@@ -1,0 +1,187 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Staff · Reports queue: totals, the filtered report list beside the chosen case, and the case's actions. *@
+<root>
+	<DrnPage Title="Reports queue" Subtitle="Claim, review and resolve player reports." State=@state StateTitle=@stateTitle
+		StateDetail=@stateDetail StateIcon="shield" Toolbar=@Switcher Retry=@(() => { Load(); })>
+		<Actions>
+			<DrnBadge Text="Staff" Kind=@DrnBadge.Tone.Neutral />
+			<DrnButton Icon="refresh" Tooltip="Reload" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { ReadTotals(); ReadList(); if ( selected != null ) ReadCase(); }) />
+		</Actions>
+		<ChildContent>
+			<div class="drn-stat-row">
+				<DrnStat Icon="inbox" Label="Open" Value=@DrnFormat.Number( open ) Tone=@DrnBadge.Tone.Neutral />
+				<DrnStat Icon="hourglass_empty" Label="Unclaimed" Value=@DrnFormat.Number( unclaimed ) Tone=@(unclaimed > 0 ? DrnBadge.Tone.Warning : DrnBadge.Tone.Success) />
+				<DrnStat Icon="support" Label="Need help" Value=@DrnFormat.Number( help ) Tone=@(help > 0 ? DrnBadge.Tone.Warning : DrnBadge.Tone.Neutral) />
+				<DrnStat Icon="schedule" Label="Oldest" Value=@OldestText Tone=@DrnBadge.Tone.Neutral />
+				@if ( canResolve )
+				{
+					<DrnStat Icon="assignment_ind" Label="My claims" Value=@(claimLimit > 0 ? $"{claims} / {claimLimit}" : DrnFormat.Number( claims )) />
+				}
+			</div>
+			<div class="drn-card drn-row-layout reviews-row">
+				<Label class="drn-label drn-grow" Tokenize=@false Text="Available for reviews" />
+				@if ( ReviewsText is { Length: > 0 } reviews )
+				{
+					<Label class="drn-caption drn-muted" Tokenize=@false Text=@reviews />
+				}
+				<DrnToggle Value=@(reviewSeconds == 0) Disabled=@(reviewSeconds == -2) Changed=@(( bool _ ) => { ToggleReviews(); }) />
+			</div>
+			<div class="queue">
+				<DrnCard class="queue-list" Title="Reports">
+					<ChildContent>
+						<DrnTabs Chips=@true Selected=@filter.ToString() Changed=@((string id) => { SetFilter( id ); }) Items=@FilterTabs />
+						<div class="drn-list">
+							@foreach ( var id in ids )
+							{
+								var pick = id;
+								<DrnListRow @key=@id Icon=@(filter == Filter.Invited ? "mail" : "flag") Title=@RowTitle( id ) Detail=@RowDetail( id )
+									Selectable=@true Selected=@(id == selected) Pressed=@(() => { Pick( pick ); }) />
+							}
+							@if ( listLoading )
+							{
+								<DrnEmptyState Loading=@true Title="Loading…" />
+							}
+							else if ( listError != null )
+							{
+								<DrnEmptyState Icon="cloud_off" Title=@listError />
+							}
+							else if ( ids.Count == 0 )
+							{
+								<DrnEmptyState Icon="check_circle" Title=@EmptyTitle />
+							}
+						</div>
+						<DrnPager Offset=@((page - 1) * 3) PageSize=@(3) HasMore=@(ids.Count >= 3) Busy=@listLoading Changed=@(( int o ) => { Page( o > (page - 1) * 3 ? 1 : -1 ); }) />
+					</ChildContent>
+				</DrnCard>
+				<DrnDetailSlot class="queue-case drn-card" Chosen=@(selected != null) Placeholder="Pick a report" Icon="flag" Tall=@true>
+					<ChildContent>
+					@if ( view == null )
+					{
+						<DrnEmptyState Loading=@caseLoading Icon="cloud_off" Title=@(caseLoading ? "Loading the report…" : "No reply from the server.") />
+					}
+					else
+					{
+						<div class="drn-stack case">
+							<div class="drn-row-layout">
+								<Label class="drn-heading drn-grow" Tokenize=@false Text=@Short( view.Id ) />
+								<DrnButton Icon="history" Tooltip=@(showHistory ? "Hide history" : "History") Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { ToggleHistory(); }) />
+								@if ( view.Mine )
+								{
+									<DrnBadge Text="Claimed by you" Kind=@DrnBadge.Tone.Success />
+								}
+								else if ( view.TakenByOther )
+								{
+									<DrnBadge Text="Claimed" Kind=@DrnBadge.Tone.Neutral />
+								}
+								else
+								{
+									<DrnBadge Text="Unclaimed" Kind=@DrnBadge.Tone.Warning />
+								}
+							</div>
+							<div class="drn-list people">
+								<DrnListRow Icon="person" Title=@PlayerName( view.Reporter ) Detail=@PersonDetail( "Reporter", view.Reporter ) />
+								<DrnListRow Icon="person_off" Title=@PlayerName( view.Target ) Detail=@PersonDetail( "Reported", view.Target ) />
+							</div>
+							<Label class="drn-text reason" Tokenize=@false Text=@view.Reason />
+							@foreach ( var note in view.Notes )
+							{
+								<Label class="drn-caption" Tokenize=@false Text=@DrnStaffCaseText.TrailText( note ) />
+							}
+							@if ( showHistory )
+							{
+								<div class="drn-list history">
+									@if ( history == null )
+									{
+										<DrnEmptyState Loading=@true Title="Loading history…" />
+									}
+									else if ( history.Length == 0 )
+									{
+										<Label class="drn-caption" Tokenize=@false Text="No history yet." />
+									}
+									else
+									{
+										@foreach ( var line in history )
+										{
+											<Label class="drn-caption" Tokenize=@false Text=@DrnStaffCaseText.TrailText( line ) />
+										}
+									}
+								</div>
+							}
+							<div class="drn-grow"></div>
+							<div class="drn-row-layout actions">
+								@if ( filter == Filter.Invited )
+								{
+									<DrnButton Icon="check" Text="Accept" Variant=@DrnButton.Kind.Primary Disabled=@busy Pressed=@(() => { Invitation( true ); }) />
+									<DrnButton Icon="close" Text="Decline" Variant=@DrnButton.Kind.Ghost Disabled=@busy Pressed=@(() => { Invitation( false ); }) />
+								}
+								else if ( view.Mine )
+								{
+									<DrnButton Text="Handled" Variant=@DrnButton.Kind.Primary Disabled=@busy Pressed=@(() => { Resolve( "handled" ); }) />
+									<DrnButton Text="Duplicate" Disabled=@busy Pressed=@(() => { Resolve( "duplicate" ); }) />
+									<DrnButton Text="No action" Disabled=@busy Pressed=@(() => { Resolve( "no_action" ); }) />
+								}
+								else if ( canResolve && !view.TakenByOther )
+								{
+									<DrnButton Icon="assignment_ind" Text="Claim" Variant=@DrnButton.Kind.Primary Disabled=@busy Pressed=@(() => { Claim( false ); }) />
+								}
+							</div>
+							@if ( view.Mine )
+							{
+								<div class="drn-row-layout actions">
+									<DrnButton Icon="help" Text="Ask reporter" Compact=@true Disabled=@busy Pressed=@(() => { AskReporter(); }) />
+									@if ( view.CanRenew )
+									{
+										<DrnButton Icon="update" Text="Renew" Compact=@true Disabled=@busy Pressed=@(() => { Renew(); }) />
+									}
+									<DrnButton Icon="undo" Text="Release" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@busy Pressed=@(() => { Claim( true ); }) />
+								</div>
+							}
+						</div>
+					}
+					</ChildContent>
+				</DrnDetailSlot>
+			</div>
+			<Label class=@(statusWarning ? "drn-caption drn-warning-text status" : "drn-caption status") Tokenize=@false Text=@(status ?? "") />
+		</ChildContent>
+	</DrnPage>
+</root>
+
+@code {
+	public DrnStaffQueuePage()
+	{
+		AddClass( "drn-staff-page" );
+		StyleSheet.Load( "/Roleplay/Modules/Moderation/Client/Staff/DrnStaffPages.scss" );
+	}
+
+	/// <summary>Optional section switch shown above the body (the Reports page passes its staff sections).</summary>
+	[Parameter] public RenderFragment Switcher { get; set; }
+	/// <summary>A report ID to open when the queue loads (from Player actions' recent activity).</summary>
+	[Parameter] public string FocusCase { get; set; }
+
+	private static readonly DrnTabs.Tab[] FilterTabs =
+	[
+		new( nameof( Filter.Unclaimed ), "Unclaimed" ),
+		new( nameof( Filter.Mine ), "Mine" ),
+		new( nameof( Filter.Help ), "Needs help" ),
+		new( nameof( Filter.Invited ), "Invited" )
+	];
+
+	private string EmptyTitle => filter switch
+	{
+		Filter.Unclaimed => "Nothing waiting",
+		Filter.Mine => "No claimed reports",
+		Filter.Help => "Nobody needs help",
+		_ => "No invitations"
+	};
+
+	protected override int BuildHash() => HashCode.Combine(
+		HashCode.Combine( state, stateDetail, open, unclaimed, help, oldest, claims, reviewSeconds ),
+		HashCode.Combine( filter, page, string.Join( ",", ids ), listLoading, listError, selected, view, caseLoading ),
+		HashCode.Combine( showHistory, history?.Length ?? -1, status, statusWarning, busy, canResolve, HashCode.Combine( DrnTheme.Revision, known.Count ) ) );
+}

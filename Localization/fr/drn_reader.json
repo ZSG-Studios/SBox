@@ -1,0 +1,11 @@
+{
+    "drn.reader.scroll": "Défilement avec ↑ / ↓ ou PgUp / PgDn",
+    "drn.reader.start": "Début · Suite ↓",
+    "drn.reader.more": "Suite du texte ↓",
+    "drn.reader.end": "Fin du texte · Haut ↑",
+    "drn.reader.fits": "Tout le texte est visible",
+    "drn.reader.up": "Page précédente",
+    "drn.reader.down": "Page suivante",
+    "drn.reader.back": "Retour au guide [Échap]",
+    "drn.reader.close": "Fermer [Échap]"
+}

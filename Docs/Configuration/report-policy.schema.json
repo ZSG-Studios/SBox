@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Server session report policy",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "Enabled": { "type": "boolean", "default": true },
+    "ShowMyReports": { "type": "boolean", "default": true },
+    "ShowReportWait": { "type": "boolean", "default": true },
+    "AllowHelpUpdates": { "type": "boolean", "default": true, "description": "Let reporters indicate whether they still need help on their own open reports. Requires Enabled and ShowMyReports. Independent of staff alerts." },
+    "AllowWithdrawal": { "type": "boolean", "default": true, "description": "Permit reporters to withdraw their own eligible open reports. Requires Enabled and ShowMyReports. Independent of AllowHelpUpdates." },
+    "AllowClarifications": { "type": "boolean", "default": true, "description": "Allow new staff requests for details and reporter clarifications when Enabled and ShowMyReports are true. Existing answers are retained." },
+    "AllowStaffQueueAlerts": { "type": "boolean", "default": true },
+    "AllowStaffGuidance": { "type": "boolean", "default": true, "description": "Manual guidance on claimed reports requires Enabled and ShowMyReports. Staff permissions are checked independently." },
+    "ClaimLifetimeSeconds": {
+      "type": "integer",
+      "default": 0,
+      "oneOf": [ { "const": 0 }, { "minimum": 60, "maximum": 86400 } ],
+      "description": "Lifetime of new staff claims in seconds. Zero disables expiry. Expiration releases the claim and leaves the report open."
+    },
+    "AllowClaimRenewal": { "type": "boolean", "default": false, "description": "Allow an authorized reviewer to renew their own active timed claim once. Requires Enabled and a positive ClaimLifetimeSeconds. Disabling renewal preserves existing deadlines." },
+    "MaxClaimsPerStaff": { "type": "integer", "minimum": 0, "maximum": 1024, "default": 0, "description": "Maximum simultaneous claims per reviewer. Zero means unlimited. Lowering the limit preserves existing claims." },
+    "CooldownSeconds": { "type": "integer", "minimum": 1, "maximum": 3600, "default": 30 },
+    "PerReporter": { "type": "integer", "minimum": 1, "maximum": 128, "default": 3 },
+    "OneOpenPerTarget": { "type": "boolean", "default": false, "description": "When reporting is enabled, limit new submissions to one open case per reporting account and reported account pair. Existing cases stay open." },
+    "Capacity": { "type": "integer", "minimum": 1, "maximum": 1024, "default": 128 }
+  },
+  "description": "The loader also requires PerReporter to be at most Capacity after applying defaults."
+}

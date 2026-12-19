@@ -1,0 +1,14 @@
+{
+  "Title": "Harbor Clerk Agenda",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "harboragenda_briefs",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "harboragenda/briefs/dock_clerk.drnbrief",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

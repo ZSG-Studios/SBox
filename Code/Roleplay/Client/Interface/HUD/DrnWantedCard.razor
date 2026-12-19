@@ -1,0 +1,48 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* "You are wanted · 14:20" for the local player while a warrant is on them (Government 3680535, R-47), in the HUD's
+   top-centre column under the emergency banner; the reason and who issued it below. Read from DrnWanted, which every
+   pushed government status fills (the banner's read on mount fills it after joining). Display only. *@
+<root class="@(warrant is not null ? "shown" : "hidden")">
+    @if ( warrant is { } w )
+    {
+        var colors = DrnTheme.Current;
+        var left = Math.Max( 0, (int)(w.ExpiresUnix - DateTimeOffset.UtcNow.ToUnixTimeSeconds()) );
+        var why = string.IsNullOrWhiteSpace( w.Reason ) ? null : w.Reason.Trim();
+        var by = string.IsNullOrWhiteSpace( w.IssuedBy ) ? null : $"Issued by {w.IssuedBy.Trim()}";
+        <div class="card" style=@($"background-color:{colors.Panel};color:{colors.Text};border-color:{colors.Danger};")>
+            <IconPanel class="glyph" Text="gavel" style=@($"color:{colors.Danger};") />
+            <div class="copy">
+                <Label class="title" Tokenize=@false Text=@($"You are wanted · {DrnCustodyCard.Clock( left )}") />
+                @if ( why != null || by != null )
+                {
+                    <Label class="reason" Tokenize=@false Text=@(why != null && by != null ? $"{why} · {by}" : why ?? by) style=@($"color:{colors.Muted};") />
+                }
+            </div>
+        </div>
+    }
+</root>
+
+@code {
+    private DrnWarrantRow? warrant;
+
+    public DrnWantedCard()
+    {
+        Style.PointerEvents = PointerEvents.None;
+        StyleSheet.Load( "/Roleplay/Client/Interface/HUD/DrnWantedCard.razor.scss" );
+    }
+
+    public override void Tick()
+    {
+        base.Tick();
+        var account = Connection.Local?.SteamId.Value ?? 0;
+        warrant = account > 0 && GamePreferences.DrawHud ? DrnWanted.Find( account ) : null;
+    }
+
+    protected override int BuildHash() =>
+        HashCode.Combine( warrant, DrnWanted.Revision, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), DrnTheme.Revision, DrnThemeSheet.HighContrast );
+}

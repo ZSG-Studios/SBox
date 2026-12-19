@@ -1,0 +1,157 @@
+@using System
+@using System.Collections.Generic
+@using System.Globalization
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* The middle-mouse tool picker (UI-Plan §7 "Middle mouse: quick tool selection"). With the tool gun out, pressing
+   the tool menu key (middle mouse by default) opens a wheel of the approved tools; point at one and release, or
+   click it. A tool with a wheel of its own (the builder's shapes) keeps the key for that wheel. Selection goes through
+   DrnSpawnTools.Select, so the host still checks the tool. Mounted inside DrnBuilderWheel. *@
+<root>
+    @if ( open )
+    {
+        <div class="wheel drn-surface" @ref="Wheel">
+            @for ( var i = 0; i < tools.Count; i++ )
+            {
+                var index = i;
+                var tool = tools[i];
+                <div class="slot drn-item @(index == hovered ? "selected" : "") @(tool.Approved ? "" : "disabled")" style="@SlotStyle( index )"
+                     @onclick=@(() => Choose( index ))>
+                    <div class="drn-item-box">
+                        <IconPanel class="drn-icon glyph" Text=@tool.Icon />
+                    </div>
+                </div>
+            }
+            <div class="middle">
+                <IconPanel class="drn-icon glyph large" Text=@(Shown?.Icon ?? "build") />
+                <Label class="drn-label name" Tokenize=@false Text=@(Shown?.Title ?? "Tools") />
+                <Label class="drn-caption drn-muted note" Tokenize=@false Text=@Note() />
+            </div>
+        </div>
+    }
+</root>
+
+@code {
+    internal sealed record Entry( string Mode, string Title, string Icon, bool Approved );
+
+    private const float Radius = 0.41f;
+    // Within this share of the wheel's half width around the middle, nothing is pointed at.
+    private const float DeadZone = 0.22f;
+
+    // Set by rp_dev_tool_wheel (DrnBuilderWheelTools.Dev.cs) in the editor dev session only.
+    private static bool devOpen;
+    private bool open;
+    private List<Entry> tools = new();
+    private int hovered = -1;
+
+    public Panel Wheel { get; set; }
+
+    private Entry Shown => hovered >= 0 && hovered < tools.Count ? tools[hovered] : tools.FirstOrDefault( t => DrnSpawnTools.IsCurrent( t.Mode ) );
+
+    private string Note() => hovered >= 0 && hovered < tools.Count && !tools[hovered].Approved ? DrnSpawnTools.Unavailable
+        : hovered >= 0 ? "Release to use" : "Point at a tool";
+
+    /// <summary>The tool gun is out, its mode has no menu of its own and no other menu is open.</summary>
+    private static bool CanOpen()
+    {
+        var player = Player.FindLocalPlayer();
+        if ( player?.GetComponent<PlayerInventory>()?.ActiveWeapon is not Toolgun gun ) return false;
+        if ( !string.IsNullOrEmpty( gun.GetCurrentMode()?.MenuAction ) ) return false;
+        return !SpawnMenuHost.IsOpen && !Inventory.IsOpen && !Input.Down( "Score" ) && Hud.IsVisible( HudElement.ToolMenu );
+    }
+
+    public override void Tick()
+    {
+        base.Tick();
+        if ( !open )
+        {
+            var wanted = devOpen && DrnDevSession.Active || Input.Pressed( "ToolMenu" ) && CanOpen();
+            if ( wanted ) Open();
+        }
+        else if ( !devOpen && (!CanOpen() || Input.EscapePressed) )
+        {
+            if ( Input.EscapePressed ) Input.EscapePressed = false;
+            Close( false );
+        }
+        else
+        {
+            Point();
+            // With the cursor free the release normally arrives as OnMouseUp; this catches it when it reaches game input.
+            if ( !devOpen && Input.Released( "ToolMenu" ) ) Close( true );
+        }
+        SetClass( "open", open );
+        // Only while open does the picker take the mouse (frees the cursor, stops the view turning).
+        Style.PointerEvents = open ? PointerEvents.All : PointerEvents.None;
+    }
+
+    private void Open()
+    {
+        tools = DrnSpawnTools.Available()
+            .Select( a => new Entry( a.Type.TargetType.Name, DrnSpawnTools.Title( a.Type ), a.Type.Icon ?? "build", DrnSpawnTools.Approved( a.Type.TargetType.Name ) ) )
+            .ToList();
+        hovered = -1;
+        open = tools.Count > 0;
+        StateHasChanged();
+    }
+
+    private void Close( bool choose )
+    {
+        if ( choose && hovered >= 0 ) Choose( hovered );
+        else { open = false; devOpen = false; StateHasChanged(); }
+    }
+
+    private void Choose( int index )
+    {
+        if ( index < 0 || index >= tools.Count ) return;
+        var tool = tools[index];
+        if ( tool.Approved && DrnSpawnTools.Select( tool.Mode ) ) Sound.Play( "sounds/ui/ui.undo.sound" );
+        open = false;
+        devOpen = false;
+        StateHasChanged();
+    }
+
+    /// <summary>Hovered slot from the cursor's direction out of the wheel's middle.</summary>
+    private void Point()
+    {
+        if ( !Wheel.IsValid() || tools.Count == 0 ) return;
+        var size = Wheel.Box.Rect.Size;
+        if ( size.x <= 0 ) return;
+        var local = Wheel.MousePosition - size * 0.5f;
+        var previous = hovered;
+        if ( local.Length < size.x * 0.5f * DeadZone ) hovered = -1;
+        else
+        {
+            var angle = MathF.Atan2( local.x, -local.y ).RadianToDegree();
+            var slice = 360f / tools.Count;
+            hovered = ((int)MathF.Round( angle / slice )).UnsignedMod( tools.Count );
+        }
+        if ( hovered != previous )
+        {
+            if ( hovered >= 0 ) Sound.Play( "sounds/ui/ui.hover.sound" );
+            StateHasChanged();
+        }
+    }
+
+    protected override void OnMouseUp( MousePanelEvent e )
+    {
+        base.OnMouseUp( e );
+        if ( !open || e.MouseButton != MouseButtons.Middle ) return;
+        e.StopPropagation();
+        Close( true );
+    }
+
+    private string SlotStyle( int index )
+    {
+        var angle = (index * 360f / Math.Max( 1, tools.Count )).DegreeToRadian();
+        float x = MathF.Sin( angle ), y = -MathF.Cos( angle );
+        return $"left: {N( 50 + x * Radius * 100 )}%; top: {N( 50 + y * Radius * 100 )}%;";
+    }
+
+    private static string N( float value ) => value.ToString( "0.###", CultureInfo.InvariantCulture );
+
+    protected override int BuildHash() => HashCode.Combine( open, hovered, tools.Count, DrnSpawnTools.PolicyRevision );
+}

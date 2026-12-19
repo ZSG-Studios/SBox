@@ -1,0 +1,297 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+@attribute [SpawnMenuHost.SpawnMenuMode]
+@attribute [Icon( "construction" )]
+@attribute [Title( "Build" )]
+@attribute [Order( -200 )]
+
+@* One layout for every tab: the section rail on the left; on the right a fixed toolbar (search first, then the tab's
+   action), an optional chip row with counts as the only sub-menu, then one pane where only the content scrolls. *@
+<root class="@(narrow ? "narrow" : "") @(tight ? "tight" : "")">
+    <div class="frame drn-surface">
+        <div class="side">
+            <DrnTabs Vertical=@true Items=@Sections Selected=@section Changed=@((string id) => { Go( id ); }) />
+        </div>
+
+        <div class="main">
+            @if ( section == "props" && pickingMaterial )
+            {
+                var materials = VisibleMaterials();
+                var currentMaterial = MaterialPath();
+                <div class="toolbar">
+                    <DrnSearch class="drn-grow" Placeholder="Search materials" Value=@query Changed=@((string q) => { SetQuery( q ); }) />
+                    <DrnButton Icon="arrow_back" Text="Back to props" Compact=@true Pressed=@(() => { ToggleMaterialPicker(); }) />
+                </div>
+                <DrnScrollArea class="pane"><ChildContent>
+                    @if ( materials.Count == 0 )
+                    {
+                        <Label class="drn-caption drn-muted empty-line" Tokenize=@false Text=@($"Nothing matches \u201c{query.Trim()}\u201d.") />
+                    }
+                    else
+                    {
+                        <div class="drn-item-grid material-grid">
+                            @foreach ( var choice in materials )
+                            {
+                                var shown = choice;
+                                var chosen = string.Equals( shown.Path, currentMaterial, StringComparison.OrdinalIgnoreCase );
+                                <DrnItemTile @key=@shown.Path Name=@shown.Title Texture=@MaterialThumb( shown ) TrueColour=@true Icon="texture" Tint=@DrnItemTile.Category.Tool
+                                    Selected=@chosen Tooltip=@shown.Path
+                                    Pressed=@(() => { ChooseMaterial( shown ); }) />
+                            }
+                        </div>
+                    }
+                </ChildContent></DrnScrollArea>
+            }
+            else if ( section is "props" or "entities" )
+            {
+                var items = VisibleItems();
+                var filters = Filters();
+                var noBuilding = NoBuildingNow;
+                var limits = TabLimits();
+                var anyFull = limits.Any( u => u.Full );
+                var limitLine = LimitLine( limits );
+                <div class="toolbar">
+                    <DrnSearch class="drn-grow" Placeholder=@(section == "props" ? "Search props" : "Search entities") Value=@query Changed=@((string q) => { SetQuery( q ); }) />
+                    @if ( section == "props" )
+                    {
+                        <DrnButton Icon="texture" Text=@MaterialName() Compact=@true Tooltip="Material for shapes" Pressed=@(() => { ToggleMaterialPicker(); }) />
+                    }
+                </div>
+                @if ( filters.Length > 1 )
+                {
+                    <div class="filters">
+                        <DrnTabs Chips=@true Items=@filters Selected=@filter Changed=@((string id) => { SetFilter( id ); }) />
+                    </div>
+                }
+                @* One fixed status line: why tiles are locked, else what the player has used of this tab's limits. *@
+                @if ( noBuilding )
+                {
+                    <div class="status-line"><IconPanel class="drn-icon" Text="lock" /><Label class="drn-caption" Tokenize=@false Text="Building is off right now. Placing is refused until it is back on." /></div>
+                }
+                else if ( limitLine != null )
+                {
+                    <div class="status-line"><IconPanel class="drn-icon" Text=@(anyFull ? "lock" : "data_usage") /><Label class=@(anyFull ? "drn-caption" : "drn-caption drn-muted") Tokenize=@false Text=@limitLine /></div>
+                }
+                <div class="browse">
+                <DrnScrollArea class="pane"><ChildContent>
+                    @if ( items.Count == 0 )
+                    {
+                        <Label class="drn-caption drn-muted empty-line" Tokenize=@false Text=@EmptyLine() />
+                    }
+                    else
+                    {
+                        <div class="drn-item-grid">
+                            @foreach ( var item in items )
+                            {
+                                var shown = item;
+                                var lockReason = LockReason( shown, noBuilding, anyFull );
+                                <DrnSpawnTile @key=@shown.Ident Ident=@shown.Ident Title=@shown.Title
+                                    PreviewMaterial=@(shown.Builder ? builderMaterial : null)
+                                    Favorite=@IsFavorite( shown ) Locked=@(lockReason != null)
+                                    Tooltip=@TileTooltip( shown, lockReason )
+                                    Pressed=@(() => { Place( shown ); }) Favorited=@(() => { ToggleFavorite( shown ); })
+                                    Hovered=@(() => { Point( shown ); }) />
+                            }
+                        </div>
+                        @if ( hiddenItems > 0 )
+                        {
+                            <div class="more-row">
+                                <DrnButton Icon="expand_more" Text=@($"Show {Math.Min( PageSize, hiddenItems )} more") Compact=@true Pressed=@(() => { ShowMore(); }) />
+                            </div>
+                        }
+                    }
+                </ChildContent></DrnScrollArea>
+                @if ( !narrow )
+                {
+                    @* The item under the pointer: picture, what it needs and what it uses. Clicking a tile still places it at once. *@
+                    var shownItem = pointed;
+                    var shownLock = shownItem == null ? null : LockReason( shownItem, noBuilding, anyFull );
+                    <DrnDetailSlot class="details" Tall=@true Chosen=@(shownItem != null) Placeholder="Point at an item" Icon="ads_click"><ChildContent>
+                        @if ( shownItem != null )
+                        {
+                            <div class="details-picture">
+                                <DrnSpawnTile @key=@($"detail:{shownItem.Ident}") Bare=@true Ident=@shownItem.Ident Title=@shownItem.Title
+                                    PreviewMaterial=@(shownItem.Builder ? builderMaterial : null) />
+                            </div>
+                            <div class="drn-stack details-text">
+                                <Label class="drn-heading" Tokenize=@false Text=@shownItem.Title />
+                                <Label class="drn-caption drn-muted" Tokenize=@false Text=@DetailGroup( shownItem ) />
+                            </div>
+                            <div class="drn-stack details-text">
+                                <Label class="drn-label" Tokenize=@false Text="Requirements" />
+                                <Label class="drn-caption drn-muted" Tokenize=@false Text=@(shownLock ?? Requirement( noBuilding )) />
+                            </div>
+                            <div class="drn-stack details-text">
+                                <Label class="drn-label" Tokenize=@false Text="Limits" />
+                                <Label class="drn-caption drn-muted" Tokenize=@false Text=@LimitFact( shownItem ) />
+                            </div>
+                            <div class="drn-row-layout">
+                                <DrnButton Icon="add_box" Text="Place" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@(shownLock != null)
+                                    Tooltip=@shownLock Pressed=@(() => { Place( shownItem ); }) />
+                                <DrnButton Icon=@(IsFavorite( shownItem ) ? "star" : "star_border") Text=@(IsFavorite( shownItem ) ? "Unfavorite" : "Favorite")
+                                    Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { ToggleFavorite( shownItem ); }) />
+                            </div>
+                        }
+                    </ChildContent></DrnDetailSlot>
+                }
+                </div>
+            }
+            else if ( section == "tools" )
+            {
+                <div class="toolbar">
+                    <DrnSearch class="drn-grow" Placeholder="Search tools" Value=@query Changed=@((string q) => { SetQuery( q ); }) />
+                </div>
+                @* UI Tools owns the whole body: grouped tool list and settings pane, each scrolling on its own. *@
+                <DrnSpawnToolsPage Query=@query />
+            }
+            else if ( section == "dupes" )
+            {
+                var dupe = DrnSpawnTools.Current as DuplicatorTool;
+                var copies = VisibleDupes();
+                var dupeApproved = DrnSpawnTools.Approved( "DuplicatorTool" );
+                <div class="toolbar">
+                    @if ( Renaming() is { } named )
+                    {
+                        @* Renaming takes over the toolbar, so the tiles never change size. *@
+                        <DrnField class="drn-grow" Placeholder=@($"Name for \u201c{named.Title}\u201d") Value=@renameText MaxLength=@RenameMax
+                            Changed=@((string t) => { renameText = t ?? ""; }) />
+                        <DrnButton Icon="check" Text="Save name" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@string.IsNullOrWhiteSpace( renameText )
+                            Pressed=@(() => { FinishRename( true ); }) />
+                        <DrnButton Icon="close" Text="Cancel" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { FinishRename( false ); }) />
+                    }
+                    else
+                    {
+                    <DrnSearch class="drn-grow" Placeholder="Search saved copies" Value=@query Changed=@((string q) => { SetQuery( q ); }) />
+                    @if ( dupe == null )
+                    {
+                        <DrnButton Icon="content_copy" Text="Use the duplicator" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@(!dupeApproved)
+                            Tooltip=@(dupeApproved ? null : DrnSpawnTools.Unavailable) Pressed=@(() => { UseTool( "DuplicatorTool" ); }) />
+                    }
+                    else
+                    {
+                        <DrnButton Icon="save" Text="Save copy" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@string.IsNullOrEmpty( dupe.CopiedJson )
+                            Pressed=@(() => { SaveDupe( dupe ); }) />
+                    }
+                    }
+                </div>
+                <DrnScrollArea class="pane"><ChildContent>
+                    @if ( copies.Count == 0 )
+                    {
+                        <Label class="drn-caption drn-muted empty-line" Tokenize=@false
+                            Text=@(string.IsNullOrWhiteSpace( query ) ? "No saved copies yet. Copy a build with the duplicator, then save it." : $"Nothing matches \u201c{query.Trim()}\u201d.") />
+                    }
+                    else
+                    {
+                        <div class="drn-item-grid">
+                            @foreach ( var copy in copies )
+                            {
+                                var shown = copy;
+                                <div class="dupe-cell" @key=@shown.Entry.Id>
+                                    <DrnItemTile Name=@shown.Title Texture=@Thumbnail( shown ) TrueColour=@true Icon="content_copy" Tint=@DrnItemTile.Category.Tool
+                                        Selected=@(dupe?.PreferredDupeId == shown.Entry.Id) Tooltip=@(Created( shown ) is { } at ? $"{shown.Title} · {at}" : shown.Title)
+                                        Pressed=@(() => { LoadDupe( shown ); }) />
+                                    <div class="dupe-actions">
+                                        <DrnButton Icon="edit" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="Rename this copy"
+                                            Pressed=@(() => { StartRename( shown ); }) />
+                                        <DrnButton Icon="delete" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="Delete this copy"
+                                            PressedFrom=@((Panel from) => { DeleteDupe( from, shown ); }) />
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </ChildContent></DrnScrollArea>
+            }
+            else if ( section == "utilities" )
+            {
+                var showingUndo = filter != BuildingTools;
+                var undoRows = showingUndo ? VisibleUndo() : null;
+                <div class="toolbar">
+                    @if ( showingUndo )
+                    {
+                        <DrnSearch class="drn-grow" Placeholder="Search undo history" Value=@query Changed=@((string q) => { SetQuery( q ); }) />
+                        <DrnButton Icon="delete_sweep" Text="Undo all" Compact=@true Disabled=@(DrnSpawnUndo.Rows().Count == 0)
+                            Tooltip="Undo everything in this list" PressedFrom=@((Panel from) => { UndoAll( from ); }) />
+                    }
+                    else
+                    {
+                        <Label class="drn-caption drn-muted drn-grow" Tokenize=@false Text="Clean up, share your builds with a friend, building help." />
+                    }
+                </div>
+                <div class="filters">
+                    <DrnTabs Chips=@true Items=@UtilityFilters() Selected=@(showingUndo ? UndoList : BuildingTools) Changed=@((string id) => { SetFilter( id ); }) />
+                </div>
+                <DrnScrollArea class="pane"><ChildContent>
+                    @if ( showingUndo )
+                    {
+                        @if ( !DrnSpawnUndo.Loaded )
+                        {
+                            <Label class="drn-caption drn-muted empty-line" Tokenize=@false Text="Loading your undo history…" />
+                        }
+                        else if ( undoRows.Count == 0 )
+                        {
+                            <Label class="drn-caption drn-muted empty-line" Tokenize=@false
+                                Text=@(string.IsNullOrWhiteSpace( query ) ? "Nothing to undo. Things you spawn or build show here, newest first." : $"Nothing matches \u201c{query.Trim()}\u201d.") />
+                        }
+                        else
+                        {
+                            <Label class="drn-caption drn-muted" Tokenize=@false Text=@UndoHint() />
+                            <div class="drn-list undo-list">
+                                @foreach ( var row in undoRows )
+                                {
+                                    var shown = row;
+                                    var ago = DrnSpawnUndo.Ago( shown.At );
+                                    <div class="drn-row undo-row" @key=@shown.Id>
+                                        <div class="drn-row-icon undo-thumb">
+                                            @if ( shown.Ident != null )
+                                            {
+                                                <DrnSpawnTile Bare=@true Ident=@shown.Ident Title=@shown.Title
+                                                    PreviewMaterial=@(shown.Ident.StartsWith( "builder:", StringComparison.Ordinal ) ? builderMaterial : null) />
+                                            }
+                                            else
+                                            {
+                                                <IconPanel class="drn-icon" Text=@shown.Icon />
+                                            }
+                                        </div>
+                                        <div class="drn-row-text">
+                                            <Label class="drn-label" Tokenize=@false Text=@shown.Title />
+                                            <Label class="drn-caption drn-muted" Tokenize=@false Text=@(ago == null ? shown.Detail : $"{shown.Detail} · {ago}") />
+                                        </div>
+                                        <div class="drn-row-trailing">
+                                            <DrnButton Icon="undo" Text="Undo" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip=@($"Undo {shown.Title}")
+                                                Pressed=@(() => { UndoOne( shown ); }) />
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="drn-section">
+                            <Label class="drn-heading">My props</Label>
+                            <div class="drn-row-layout">
+                                <DrnButton Icon="cleaning_services" Text="Clean up my props" PressedFrom=@((Panel from) => { CleanupMine( from ); }) />
+                            </div>
+                        </div>
+                        @* Protection's card: share all your builds with one player (server confirm code), or revoke. *@
+                        <DrnBuilderAccess class="builder-access" />
+                        <div class="drn-section">
+                            <Label class="drn-heading">Building</Label>
+                            <div class="drn-row-layout">
+                                <DrnButton Icon="menu_book" Text="Guide and costs" Pressed=@(() => { OpenBuild( 0 ); }) />
+                                <DrnButton Icon="pan_tool" Text="Physics gun" Pressed=@(() => { OpenBuild( 2 ); }) />
+                                <DrnButton Icon="keyboard" Text="Tool shortcuts" Pressed=@(() => { OpenBuild( 3 ); }) />
+                            </div>
+                        </div>
+                    }
+                </ChildContent></DrnScrollArea>
+            }
+        </div>
+    </div>
+</root>

@@ -1,0 +1,221 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+@import "/Roleplay/Client/Interface/Theme/DrnLayout.scss";
+
+// Colors come from the runtime theme sheet (DrnThemeSheet: .drn-prefs rules). The only inline colors left
+// are the sample swatches and previews, which show the color being picked.
+DrnPreferences {
+	width: 100%;
+	max-width: 100%;
+	max-height: 100%;
+	flex-direction: column;
+	gap: $drn-inline-gap;
+	font-family: $drn-font;
+	font-size: $drn-type-label;
+	pointer-events: all;
+
+	.palette-title {
+		flex-direction: row;
+		align-items: center;
+		flex-shrink: 0;
+		gap: $drn-inline-gap;
+		flex-wrap: wrap;
+	}
+	.palette-heading { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+	.palette-actions { flex-direction: row; gap: $drn-space-xs; flex-shrink: 0; margin-left: auto; }
+	.recovery { flex-direction: column; flex-shrink: 0; gap: $drn-inline-gap; }
+	.palette-note, .pad-hint { flex-shrink: 0; white-space: normal; }
+	.presets { flex-shrink: 0; }
+	.row, .preview, .card {
+		flex-direction: row;
+		align-items: center;
+		gap: $drn-inline-gap;
+		flex-shrink: 0;
+	}
+	.preview, .card, .chip {
+		padding: $drn-inline-gap;
+		border-radius: $drn-radius-md;
+	}
+	.preview { border: $drn-hairline solid transparent; justify-content: space-between; }
+	.fields {
+		flex-direction: column;
+		overflow-y: scroll;
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-width: 0;
+		min-height: 0;
+		gap: $drn-list-gap;
+	}
+	.dot { width: $drn-mark; height: $drn-mark; border-radius: $drn-radius-sm; flex-shrink: 0; }
+	.section-title { flex-shrink: 0; padding-top: $drn-inline-gap; }
+	.detail-title { min-width: 0; white-space: normal; }
+	.field-row {
+		width: 100%;
+		flex-direction: column;
+		gap: $drn-space-xs;
+		padding: $drn-space-xs $drn-inline-gap;
+		border-radius: $drn-radius-md;
+		border: $drn-row-border solid transparent;
+	}
+	.field-detail {
+		width: 100%;
+		flex-direction: row;
+		align-items: center;
+		gap: $drn-inline-gap;
+		flex-shrink: 0;
+	}
+	.name { flex-direction: column; flex-grow: 1; flex-shrink: 1; min-width: 0; }
+	.name .drn-label { white-space: nowrap; flex-shrink: 0; }
+	.dot { flex-shrink: 0; }
+	.hex-help { white-space: normal; flex-shrink: 0; }
+	.comparison {
+		width: 100%;
+		flex-direction: row;
+		flex-wrap: wrap;
+		flex-shrink: 0;
+		gap: $drn-space-xs;
+		label {
+			flex-grow: 1;
+			flex-basis: $drn-preset-card;
+			min-width: 0;
+			padding: $drn-inset-tight;
+			border-radius: $drn-radius-xs;
+			white-space: normal;
+			text-align: center;
+			font-size: $drn-type-caption;
+			font-weight: $drn-weight-medium;
+		}
+	}
+	.swatches {
+		width: 100%;
+		min-width: 0;
+		flex-direction: row;
+		flex-wrap: wrap;
+		flex-shrink: 0;
+		gap: $drn-space-xs;
+	}
+	button.swatch {
+		flex-grow: 0;
+		flex-shrink: 0;
+		justify-content: center;
+		align-items: center;
+		width: $drn-paint;
+		height: $drn-paint;
+		min-height: $drn-paint;
+		padding: $drn-nudge;
+		border-radius: $drn-radius-sm;
+		border: $drn-row-border solid transparent;
+		cursor: pointer;
+	}
+	.paint {
+		flex-grow: 0;
+		flex-shrink: 0;
+		width: 100%;
+		height: 100%;
+		border-radius: $drn-radius-xs;
+		pointer-events: none;
+		align-items: center;
+		justify-content: center;
+		font-weight: $drn-weight-bold;
+	}
+	// The check is an icon centred by the flex box (label text would draw top-left).
+	.paint-check { font-size: $drn-icon; pointer-events: none; }
+	.hex {
+		text-align: center;
+		width: $drn-hex-field;
+		height: $drn-space-xl;
+		padding: $drn-space-xs;
+		border: $drn-row-border solid transparent;
+		border-radius: $drn-radius-sm;
+		font-family: $drn-font;
+		font-size: $drn-type-label;
+	}
+	.repair { flex-shrink: 0; white-space: normal; }
+}
+
+// Home gives dashboard buttons wide padding and nonshrinking labels.
+// Keep the palette's action rows and paint targets within its own column.
+.home-frame .guide.home-actions > DrnPreferences {
+	.heading { margin-top: 0; font-size: $drn-type-body; flex-shrink: 0; }
+	.preview, .card { gap: $drn-layout-gap; padding: $drn-inset-tight; }
+	.preview .chip { padding: $drn-inset-tight; }
+
+	& > .row button, .recovery button, button.repair {
+		min-width: 0;
+		min-height: $drn-paint;
+		flex-shrink: 1;
+		padding: $drn-layout-gap $drn-nudge;
+		font-size: $drn-type-caption;
+		justify-content: center;
+		align-items: center;
+	}
+	& > .row button label, .recovery button label, button.repair label { font-size: $drn-type-caption; text-align: center; }
+	button.repair { flex-shrink: 0; padding: $drn-layout-gap; white-space: normal; }
+	button.swatch {
+		flex-grow: 0;
+		flex-shrink: 0;
+		min-height: $drn-paint;
+		height: $drn-paint;
+		width: $drn-paint;
+		justify-content: center;
+		padding: $drn-nudge;
+	}
+	button.swatch .paint { flex-grow: 0; flex-shrink: 0; width: 100%; height: 100%; }
+	.textentry.hex { flex-grow: 0; flex-shrink: 0; width: $drn-hex-field-small; min-height: $drn-chip; height: $drn-chip; font-size: $drn-type-label; padding: $drn-space-xs; }
+	.textentry.hex:focus { padding: $drn-nudge; }
+}
+
+// Keep the HUD child mounted in its original scroll host. Only the hotbar
+// section owns its footer while open.
+DrnPreferences, .home-frame .guide.home-actions > DrnPreferences {
+	.hotbar-link {
+		min-width: 0;
+		width: 100%;
+		min-height: $drn-rail;
+		flex-shrink: 0;
+		flex-grow: 0;
+		padding: $drn-layout-gap $drn-inset;
+		white-space: normal;
+		&:focus { border-width: $drn-focus-ring; }
+	}
+	.hotbar-note {
+		align-self: flex-start;
+		min-width: 0;
+		flex-shrink: 0;
+		white-space: normal;
+		word-break: break-word;
+	}
+	&.hotbar-open {
+		> .recovery, > .palette-title, > .presets, > .preview, > .pad-hint,
+		> .repair, > .palette-note, > .fields > .field-row, > .fields > .section-title {
+			display: none;
+		}
+		.fields { flex-basis: 0; }
+	}
+	.hotbar-page {
+		width: 100%;
+		height: 100%;
+		min-width: 0;
+		min-height: 0;
+		flex-shrink: 0;
+		flex-direction: column;
+		gap: $drn-layout-gap;
+	}
+	.hotbar-page .drn-bar-options {
+		height: auto;
+		flex-basis: 0;
+		flex-grow: 1;
+		min-height: 0;
+	}
+}
+
+// Embedded in the Settings page: the page's Discard/Apply cover the colours, and the page scrolls, not the editor.
+DrnPreferences.embedded {
+	// s&box rejects max-height: none; a cap far above any screen lifts the base 100% limit.
+	max-height: $drn-max-uncapped;
+	.palette-actions { display: none; }
+	.fields { overflow-y: visible; flex-grow: 0; flex-shrink: 0; flex-basis: auto; min-height: auto; }
+	&.hotbar-open .fields { flex-basis: auto; }
+	.hotbar-page { height: auto; }
+	.hotbar-page .drn-bar-options { flex-basis: auto; flex-grow: 0; height: auto; }
+	.drn-bar-options .bar-body { flex-basis: auto; flex-grow: 0; overflow-y: visible; }
+}

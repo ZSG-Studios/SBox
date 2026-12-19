@@ -1,0 +1,248 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+<root class="@(RootClass)">
+	@if ( visible )
+	{
+		<div class="prompt" style="background-color: @DrnTheme.Current.Panel; border-color: @(enabled ? DrnTheme.Current.Raised : DrnTheme.Current.Warning);">
+			@if ( enabled )
+			{
+				<DrnBinding class="binding" Binding=@action style=@($"background-color: {DrnTheme.Current.Raised};") />
+			}
+			else
+			{
+				<label class="binding status" style="background-color: @DrnTheme.Current.Raised; color: @DrnTheme.Current.Text;">@(French ? "Indisponible" : "Unavailable")</label>
+			}
+			<div class="copy">
+				<Label class="title" Tokenize=@false Text=@title style=@($"color: {DrnTheme.Current.Text};") />
+				@if ( !string.IsNullOrWhiteSpace( description ) )
+				{
+					<Label class="description" Tokenize=@false Text=@description style=@($"color: {DrnTheme.Current.Text};") />
+				}
+				@if ( !string.IsNullOrEmpty( greeting ) )
+				{
+					@* A business NPC's greeting to this player (Places & NPCs DrnBusinessNpc.Greeted), our style, never engine subtitles. *@
+					<Label class="greeting" Tokenize=@false Text=@($"\u201C{greeting}\u201D") style=@($"color: {DrnTheme.Current.Text};") />
+				}
+				@foreach ( var line in preview )
+				{
+					@* A bulletin board's newest notice titles (Communication 53e50a7): the real board, never a world marker. *@
+					<Label class="preview" Tokenize=@false Text=@($"· {line}") style=@($"color: {DrnTheme.Current.Muted};") />
+				}
+			</div>
+		</div>
+	}
+</root>
+
+@code {
+	private Scene shownScene;
+	private Connection shownAudience;
+	private Player shownPlayer;
+	private Component shownTarget;
+	private string action;
+	private string title;
+	private string description;
+	private string[] preview = System.Array.Empty<string>();
+	private string greeting;
+
+	// The last greeting a business NPC said to this player: shown under that NPC's name while it is looked at, for
+	// GreetingSeconds. The host sends it to the greeted player only (at most once per 90 s per NPC).
+	internal const double GreetingSeconds = 6;
+	private static GameObject greetedRoot;
+	private static string greetedText;
+	private static double greetedAt = double.NegativeInfinity;
+	private static bool greetingsHeard;
+
+	private static void HearGreeting( DrnBusinessNpc npc, string text )
+	{
+		if ( !npc.IsValid() || string.IsNullOrWhiteSpace( text ) ) return;
+		greetedRoot = npc.GameObject.Root;
+		greetedText = text.Trim().ReplaceLineEndings( " " );
+		if ( greetedText.Length > 96 ) greetedText = greetedText[..96];
+		greetedAt = RealTime.NowDouble;
+	}
+
+	private static string GreetingFor( Component target ) =>
+		greetedRoot.IsValid() && target.IsValid() && ReferenceEquals( target.GameObject.Root, greetedRoot ) &&
+		RealTime.NowDouble - greetedAt < GreetingSeconds ? greetedText : null;
+	private bool enabled;
+	private bool visible;
+	private bool French => Game.Language?.SelectedCode?.StartsWith( "fr", StringComparison.OrdinalIgnoreCase ) == true;
+
+	private string RootClass => visible ? (enabled ? "shown" : "shown unavailable") : "hidden";
+
+	/// <summary>
+	/// Passive presentation of the current supported pressable tooltip. The host must mount this directly
+	/// on the active <see cref="HudLayer"/> canvas and retire the inherited PressableHud presenter first.
+	/// This panel never routes input or invokes the pressable.
+	/// </summary>
+	public DrnUsePrompt()
+	{
+		StyleSheet.Load( "/Roleplay/Client/Interface/World/DrnUsePrompt.razor.scss" );
+		Style.PointerEvents = PointerEvents.None;
+		// Once per load; removing first keeps a hotload from adding the handler twice.
+		if ( !greetingsHeard )
+		{
+			greetingsHeard = true;
+			DrnBusinessNpc.Greeted -= HearGreeting;
+			DrnBusinessNpc.Greeted += HearGreeting;
+		}
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( !TryReadCurrent( out var nextScene, out var nextAudience, out var nextPlayer,
+			out var nextTarget, out var nextHint, out var nextAction ) )
+		{
+			Hide();
+			return;
+		}
+
+		var nextTitle = Localize( nextHint.Title );
+		if ( string.IsNullOrWhiteSpace( nextTitle ) )
+			nextTitle = nextHint.Enabled ? "Interaction" : French ? "Interaction indisponible" : "Interaction unavailable";
+		var nextDescription = Localize( nextHint.Description );
+		if ( string.IsNullOrWhiteSpace( nextDescription ) && nextTarget.GameObject.GetComponentInParent<Ownable>( true ) is { Owner: not null } )
+			nextDescription = French ? "Description indisponible." : "Description unavailable.";
+
+		var nextPreview = BoardPreview( nextTarget );
+		var nextGreeting = GreetingFor( nextTarget );
+		var changed = !visible || greeting != nextGreeting || !preview.SequenceEqual( nextPreview ) || !ReferenceEquals( shownScene, nextScene ) ||
+			!ReferenceEquals( shownAudience, nextAudience ) || !ReferenceEquals( shownPlayer, nextPlayer ) ||
+			!ReferenceEquals( shownTarget, nextTarget ) || action != nextAction || title != nextTitle ||
+			description != nextDescription || enabled != nextHint.Enabled;
+		shownScene = nextScene;
+		shownAudience = nextAudience;
+		shownPlayer = nextPlayer;
+		shownTarget = nextTarget;
+		action = nextAction;
+		title = nextTitle;
+		description = nextDescription;
+		preview = nextPreview;
+		greeting = nextGreeting;
+		enabled = nextHint.Enabled;
+		visible = true;
+		if ( changed ) StateHasChanged();
+	}
+
+	// Up to three newest notice titles when the look-at target is a bulletin board; empty otherwise.
+	private static string[] BoardPreview( Component target )
+	{
+		var board = target as DrnBulletinBoard ?? target.GameObject?.GetComponentInParent<DrnBulletinBoard>( true );
+		if ( !board.IsValid() || board.PreviewLines is not { Count: > 0 } lines ) return System.Array.Empty<string>();
+		return lines.Where( l => !string.IsNullOrWhiteSpace( l ) ).Select( l => l.Trim() ).Take( 3 ).ToArray();
+	}
+
+	private bool TryReadCurrent( out Scene scene, out Connection audience, out Player player,
+		out Component target, out Component.IPressable.Tooltip hint, out string useAction )
+	{
+		scene = Game.ActiveScene;
+		audience = Connection.Local;
+		player = Player.FindLocalPlayer();
+		target = player.IsValid() && player.Controller.IsValid() ? player.Controller.Hovered : null;
+		useAction = player.IsValid() && player.Controller.IsValid() ? player.Controller.UseButton : null;
+		hint = default;
+
+		if ( !Ready( scene, audience, player, target ) || CompetingServicePrompt() ) return false;
+		var currentHint = player.InteractionHint;
+		if ( !currentHint.HasValue ) return false;
+
+		// Re-read every identity after the tooltip. A target, scene or local connection that turns over
+		// during discovery must retire this frame rather than leave an orphan prompt on screen.
+		if ( !Ready( scene, audience, player, target ) || CompetingServicePrompt() ||
+			!ReferenceEquals( Game.ActiveScene, scene ) || !ReferenceEquals( Connection.Local, audience ) ||
+			!ReferenceEquals( Player.FindLocalPlayer(), player ) || !ReferenceEquals( player.Controller.Hovered, target ) ||
+			player.Controller.UseButton != useAction )
+			return false;
+
+		var confirmedHint = player.InteractionHint;
+		if ( !confirmedHint.HasValue || confirmedHint.Value.Enabled != currentHint.Value.Enabled ||
+			confirmedHint.Value.Title != currentHint.Value.Title || confirmedHint.Value.Description != currentHint.Value.Description )
+			return false;
+
+		hint = confirmedHint.Value;
+		return true;
+	}
+
+	private bool Ready( Scene scene, Connection audience, Player player, Component target )
+	{
+		return Parent.IsValid() && !Parent.IsDeleting && Parent.IsVisible &&
+			scene.IsValid() && !scene.IsDestroyed && !scene.IsLoading && ReferenceEquals( scene, Game.ActiveScene ) &&
+			Networking.IsActive && !Game.IsOnMenu && !Game.IsMainMenuVisible && DrnFocus.Has &&
+			audience is { IsActive: true } && audience.Id != Guid.Empty && ReferenceEquals( audience, Connection.Local ) &&
+			player.IsValid() && player.Active && player.Scene == scene && player.IsLocalPlayer && player.Health > 0 &&
+			ReferenceEquals( player.Network.Owner, audience ) && ReferenceEquals( Player.FindLocalPlayer(), player ) &&
+			player.Controller.IsValid() && player.Controller.Active && target.IsValid() && target.Active &&
+			target.Scene == scene && target.GameObject.IsValid() &&
+			GamePreferences.DrawHud && Hud.IsVisible( HudElement.InteractionHints ) && !OtherUiOwnsHint( scene );
+	}
+
+	private bool CompetingServicePrompt()
+	{
+		if ( !Parent.IsValid() ) return true;
+		// Only a downtown service hint (Shop, Jobs, Garage) in its near, usable state competes with this prompt.
+		// The City guide pointer is gone (Addons' greeter NPC, 5493531); the greeter, store counters, shelves and
+		// clerks are ordinary IPressables and show here through their tooltip.
+		return Parent.Children.Any( child => child != this && child.IsValid() && !child.IsDeleting &&
+			child.IsVisible && child.HasClass( "drn-downtown-service" ) && child.HasClass( "near" ) );
+	}
+
+	// Shared with DrnDoorLabel so both look-at hints yield to the same menus.
+	internal static bool OtherUiOwnsHint( Scene scene )
+	{
+		if ( Input.Suppressed || Input.EscapePressed || Input.Pressed( "Chat" ) ||
+			SpawnMenuHost.IsOpen || Inventory.IsOpen ||
+			Input.Down( "Score" ) || Input.Down( "ToolMenu" ) || Input.Down( "SpawnMenu" ) ||
+			Input.Down( "InspectMenu" ) || InputFocus.Current != null || InputFocus.Next != null ||
+			CityOverlay.ActiveOverlay( scene ) != null || CityOverlay.ReportOpen( scene ) ) return true;
+
+		foreach ( var reply in scene.GetAllComponents<PrivateReplies>() )
+		{
+			if ( reply.CoversEditor ) return true;
+			// Start prunes before opening. An expired tail can coexist with a newer live row.
+			if ( reply.HandlesInput && reply.Entries.Any( row => RealTime.NowDouble < row.Expires ) ) return true;
+		}
+		return false;
+	}
+
+	private void Hide()
+	{
+		if ( !visible ) return;
+		visible = false;
+		shownScene = null;
+		shownAudience = null;
+		shownPlayer = null;
+		shownTarget = null;
+		action = null;
+		title = null;
+		description = null;
+		enabled = false;
+		StateHasChanged();
+	}
+
+	private static string Localize( string value ) => !string.IsNullOrEmpty( value ) && value.StartsWith( '#' )
+		? Game.Language.GetPhrase( value[1..] )
+		: value ?? "";
+
+	protected override int BuildHash()
+	{
+		var hash = new HashCode();
+		hash.Add( visible );
+		hash.Add( enabled );
+		hash.Add( action );
+		hash.Add( title );
+		hash.Add( description );
+		hash.Add( shownScene );
+		hash.Add( shownAudience );
+		hash.Add( shownPlayer );
+		hash.Add( shownTarget );
+		hash.Add( French );
+		hash.Add( DrnTheme.Revision );
+		return hash.ToHashCode();
+	}
+}

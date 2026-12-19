@@ -1,0 +1,97 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+<root style="pointer-events: none;">
+	@if ( Read() is { } ammo )
+	{
+		var palette = DrnTheme.Current;
+		var edge = ammo.Primary == 0 ? palette.Danger : ammo.Low ? palette.Warning : palette.Accent;
+		<div class="ammo-card" style="background-color: @palette.Panel; color: @palette.Text; border-color: @edge;">
+			<Label class="weapon" Tokenize=@false Text=@ammo.Title />
+			<div class="readout">
+				<label>@(ammo.Clipped ? "Magazine" : "Ammo")</label>
+				<label class="primary">@ammo.Primary</label>
+			</div>
+			@if ( ammo.Reserve is int reserve )
+			{
+				<div class="readout"><label>Reserve</label><label class="count">@reserve</label></div>
+			}
+			@if ( ammo.Secondary is int secondary )
+			{
+				<div class="readout">
+					<label>@(ammo.SecondaryClip ? "Secondary clip" : "Secondary")</label>
+					<label class="count">@secondary</label>
+				</div>
+			}
+			@if ( ammo.Primary == 0 || ammo.Low )
+			{
+				<label class="warning">@(ammo.Primary == 0
+					? (ammo.Clipped ? "Magazine empty" : "No primary ammo") : "Low ammo")</label>
+			}
+		</div>
+	}
+</root>
+
+@code {
+	public DrnAmmo() => StyleSheet.Load( "/Roleplay/Client/Interface/Combat/DrnAmmo.razor.scss" );
+
+	// The HUD owner supplies the exact pawn for this mount, never a camera target.
+	public Player Pawn { get; set; }
+	public float LowAmmoFraction { get; set; } = 0.3f;
+
+	private readonly record struct Reading( Player Owner, BaseCombatWeapon Weapon, string Title,
+		bool Clipped, int Primary, int? Reserve, bool SecondaryClip, int? Secondary, bool Low );
+
+	private Reading? Read()
+	{
+		var pawn = Pawn;
+		var local = Connection.Local;
+		var scene = Game.ActiveScene;
+		if ( !pawn.IsValid() || pawn.GameObject.IsDestroyed || !pawn.Active || !pawn.IsLocalPlayer ||
+			!(pawn.Health > 0) || pawn.Scene != scene || !scene.IsValid() || scene.IsDestroyed ||
+			local is not { IsActive: true } || local.Id == Guid.Empty || !Networking.IsActive ||
+			Game.IsOnMenu || Game.IsMainMenuVisible || !CityOverlay.HasLiveRecipient( GameManager.Current, local.Id ) ||
+			!ReferenceEquals( pawn.Network.Owner, local ) || !ReferenceEquals( Player.FindLocalPlayer(), pawn ) ||
+			!GamePreferences.DrawHud || !GamePreferences.DrawAmmo || (pawn.HiddenHud & HudElement.Ammo) != 0 ||
+			(SpawnMenuHost.IsOpen && SpawnMenuHost.GetActiveMode() is not ContextMenuHost) ||
+			!Hud.IsVisible( HudElement.Ammo ) ) return null;
+
+		// HUD visibility listeners may retire the active scene or replace its pawn.
+		if ( !ReferenceEquals( scene, Game.ActiveScene ) || scene.IsDestroyed || !ReferenceEquals( local, Connection.Local ) ||
+			!ReferenceEquals( pawn, Player.FindLocalPlayer() ) || !pawn.IsValid() || pawn.GameObject.IsDestroyed ||
+			!pawn.Active || !(pawn.Health > 0) || !ReferenceEquals( pawn.Network.Owner, local ) ) return null;
+
+		if ( scene.GetAllComponents<PlayerObserver>().Any( observer =>
+			observer.IsValid() && observer.Active && ReferenceEquals( observer.Network.Owner, local ) ) ) return null;
+
+		var bag = pawn.GetComponent<PlayerInventory>();
+		if ( !bag.IsValid() || !bag.Active || bag.GameObject.IsDestroyed || !bag.Network.IsOwner ||
+			!ReferenceEquals( bag.Network.Owner, local ) || !ReferenceEquals( bag.Player, pawn ) ) return null;
+
+		var weapon = bag.ActiveWeapon;
+		if ( !weapon.IsValid() || weapon.GameObject.IsDestroyed || weapon.Scene != scene || !weapon.UsesAmmo ||
+			!ReferenceEquals( weapon.Inventory, bag ) || weapon.Slot < 0 || weapon.Slot >= bag.MaxSlots ||
+			!ReferenceEquals( bag.GetSlot( weapon.Slot ), weapon ) ) return null;
+
+		var title = weapon.DisplayName;
+		if ( title?.StartsWith( "#" ) == true ) title = Game.Language?.GetPhrase( title[1..] );
+		if ( string.IsNullOrWhiteSpace( title ) ) title = "Weapon";
+
+		var clipped = weapon.UsesClips;
+		var primary = Math.Max( clipped ? weapon.Clip1 : weapon.Ammo1, 0 );
+		int? reserve = clipped && weapon.PrimaryAmmoType != null ? Math.Max( weapon.Ammo1, 0 ) : null;
+		var secondaryClip = weapon.UsesSecondaryClip;
+		int? secondary = secondaryClip ? Math.Max( weapon.Clip2, 0 )
+			: weapon.SecondaryAmmoType != null ? Math.Max( weapon.Ammo2, 0 ) : null;
+		var low = clipped && weapon.ClipMaxSize > 0 &&
+			primary / (float)weapon.ClipMaxSize <= LowAmmoFraction;
+
+		return new Reading( pawn, weapon, title, clipped, primary, reserve, secondaryClip, secondary, low );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Read(), DrnTheme.Revision );
+}

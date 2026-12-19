@@ -1,0 +1,181 @@
+@using System
+@using System.Linq
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* M-menu Jobs: current job, then every job with salary and slots, each with Apply. *@
+<root>
+	<DrnPage Title="Jobs" Subtitle=@CurrentLine State=@PageState StateTitle=@StateTitle StateDetail=@StateDetail
+		StateIcon="work_off" Retry=@Reload>
+		<Actions>
+			<DrnButton Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Reload />
+		</Actions>
+		<Toolbar>
+			<DrnSearch Placeholder="Find a job" Value=@filter Changed=@((string text) => { filter = text; }) />
+		</Toolbar>
+		<ChildContent>
+			@if ( MyApplicationRows.Count > 0 )
+			{
+				<DrnCard Title="Your applications" Subtitle="Businesses answer within a day">
+					<ChildContent>
+						<div class="drn-list short">
+							@foreach ( var application in MyApplicationRows )
+							{
+								var a = application;
+								<DrnListRow Dense=@true Icon="assignment_ind" Title=@a.RoleName Detail=@MyApplicationDetail( a )>
+									<ChildContent>
+										@if ( a.State == DrnApplicationState.Pending )
+										{
+											<DrnButton Text=@(openingKey == $"{a.BusinessId}/{a.RoleId}" ? "Sending…" : "Withdraw") Compact=@true Variant=@DrnButton.Kind.Secondary
+												Disabled=@(openingKey != null) Pressed=@(() => WithdrawApplication( a )) />
+										}
+										else
+										{
+											<DrnBadge Text=@DrnApplicationRules.StateText( a.State ) Kind=@MyApplicationTone( a.State ) />
+										}
+									</ChildContent>
+								</DrnListRow>
+							}
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+			@if ( VisibleOpenings.Count > 0 )
+			{
+				<DrnCard Title="Open positions" Subtitle="Work for a business in the city">
+					<ChildContent>
+						<div class="drn-list">
+							@foreach ( var opening in VisibleOpenings )
+							{
+								var role = opening;
+								<DrnListRow Icon=@OpeningIcon( role ) Title=@role.RoleName Detail=@OpeningDetail( role )>
+									<ChildContent>
+										@if ( noteFor == OpeningKey( role ) )
+										{
+											<DrnButton Text="Cancel" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { noteFor = null; }) />
+											<DrnButton Text="Send application" Icon="send" Compact=@true Variant=@DrnButton.Kind.Primary
+												Disabled=@(openingKey != null || NoteError != null) Pressed=@(() => TakeOpening( role )) />
+										}
+										else
+										{
+											<DrnButton Text=@OpeningButton( role ) Compact=@true Variant=@(role.Joinable ? DrnButton.Kind.Primary : DrnButton.Kind.Secondary)
+												Disabled=@(openingKey != null) Pressed=@(() => TakeOpening( role )) />
+										}
+									</ChildContent>
+								</DrnListRow>
+								@if ( noteFor == OpeningKey( role ) )
+								{
+									<DrnField Label=@($"A note for {role.BusinessName}") Placeholder="Optional: why you'd be good at it" MaxLength=@(DrnApplicationRules.MaxNoteLength + 1)
+										Value=@noteText Error=@NoteError Changed=@((string text) => { noteText = text; }) />
+								}
+							}
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+			@if ( DetailJob is { } shown )
+			{
+				<DrnCard Title=@shown.Name Subtitle=@(detail is { } d0 ? CategoryText( d0.Category ) : "Job details")>
+					<Actions>
+						<DrnButton Icon="close" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="Close details" Pressed=@CloseDetail />
+					</Actions>
+					<ChildContent>
+						@if ( detailState == DetailLoad.Loading && detail is null )
+						{
+							<DrnEmptyState Loading=@true Title="Loading the job…" />
+						}
+						else if ( detailState == DetailLoad.Failed )
+						{
+							<DrnEmptyState Icon="cloud_off" Title="The job didn't load" Detail="No reply from the server.">
+								<ChildContent>
+									<DrnButton Text="Retry" Icon="refresh" Compact=@true Pressed=@LoadDetail />
+								</ChildContent>
+							</DrnEmptyState>
+						}
+						else if ( detail is { } d )
+						{
+							<div class="drn-stack">
+								<div class="drn-stat-row">
+									<DrnStat Icon="payments" Value=@(d.Salary > 0 ? DrnFormat.Money( d.Salary ) : "None") Label="Salary" />
+									<DrnStat Icon="groups" Value=@SeatsText( d ) Label="Seats" />
+									<DrnStat Icon="category" Value=@CategoryText( d.Category ) Label="Kind" />
+								</div>
+								<Label class=@EligibilityClass( d ) Tokenize=@false Text=@EligibilityText( d ) />
+								@if ( !string.IsNullOrWhiteSpace( d.Description ) )
+								{
+									<Label class="drn-text" Tokenize=@false Text=@d.Description />
+								}
+								<div class="drn-settings">
+									<DrnSettingRow Label="Equipment">
+										<ChildContent>
+											<Label class="drn-caption" Tokenize=@false Text=@(Equipment( d ).Count == 0 ? "None" : string.Join( ", ", Equipment( d ) )) />
+										</ChildContent>
+									</DrnSettingRow>
+									<DrnSettingRow Label="Uniform">
+										<ChildContent>
+											<Label class="drn-caption" Tokenize=@false Text=@UniformText( d ) />
+										</ChildContent>
+									</DrnSettingRow>
+									<DrnSettingRow Label="Job switch wait">
+										<ChildContent>
+											<Label class="drn-caption" Tokenize=@false Text=@CooldownText( d ) />
+										</ChildContent>
+									</DrnSettingRow>
+								</div>
+								@if ( EligibleNow( d ) && !shown.Full && !shown.Current )
+								{
+									<DrnButton Text=@(applying == shown.Id ? "Applying…" : $"Apply for {shown.Name}") Icon="work" Variant=@DrnButton.Kind.Primary
+										Disabled=@(applying != null) Pressed=@(() => Apply( shown )) />
+								}
+							</div>
+						}
+					</ChildContent>
+				</DrnCard>
+			}
+			@if ( Visible.Count == 0 )
+			{
+				<DrnEmptyState Icon="search_off" Title="No job matches" Detail="Try another name." />
+			}
+			else
+			{
+				<div class="drn-grid cols-2">
+					@foreach ( var row in Visible )
+					{
+						var job = row;
+						<DrnCard class="job">
+							<ChildContent>
+								<div class="drn-row-layout job-line">
+									<div class="drn-row-icon"><IconPanel class="drn-icon" Text=@IconFor( job ) /></div>
+									<div class="drn-grow drn-stack job-text">
+										<Label class="drn-heading" Tokenize=@false Text=@job.Name />
+										<Label class=@(Refused( job ) ? "drn-caption drn-danger-text" : "drn-caption") Tokenize=@false Text=@FactLine( job ) />
+									</div>
+									<DrnButton Icon="info" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="Details"
+										Pressed=@(() => ToggleDetail( job )) />
+									@if ( job.Current )
+									{
+										<DrnBadge Text="Current" Kind=@DrnBadge.Tone.Success />
+									}
+									else if ( job.Full )
+									{
+										<DrnBadge Text="Full" Kind=@DrnBadge.Tone.Warning />
+									}
+									else
+									{
+										<DrnButton Text=@(applying == job.Id ? "Applying…" : "Apply") Compact=@true
+											Disabled=@(applying != null) Pressed=@(() => Apply( job )) />
+									}
+								</div>
+								@if ( !string.IsNullOrEmpty( job.Description ) )
+								{
+									<Label class="drn-caption job-description" Tokenize=@false Text=@job.Description />
+								}
+							</ChildContent>
+						</DrnCard>
+					}
+				</div>
+			}
+		</ChildContent>
+	</DrnPage>
+</root>

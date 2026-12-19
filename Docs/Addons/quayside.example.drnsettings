@@ -1,0 +1,7 @@
+{
+  "SchemaVersion": 1,
+  "Pack": "quayside",
+  "Settings": [
+    { "Key": "valet_open", "Kind": "Bool", "DefaultBool": true }
+  ]
+}

@@ -1,0 +1,805 @@
+// Layout for the shared drn-* classes. No colors or borders here: DrnThemeSheet supplies them
+// from the live palette. Loaded by DrnThemedPanel; any panel may use these classes
+// once it (or an ancestor) is a DrnThemedPanel or calls DrnThemeSheet.Bind.
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+.drn-surface, .drn-card, .drn-raised {
+	font-family: $drn-font;
+	font-size: $drn-type-body;
+	font-weight: $drn-weight-regular;
+	min-width: 0;
+}
+.drn-card, .drn-raised {
+	flex-direction: column;
+	padding: $drn-card-pad;
+	gap: $drn-inline-gap;
+	border-radius: $drn-radius-md;
+}
+.drn-scrim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.drn-divider { height: $drn-hairline; flex-shrink: 0; min-width: 0; width: 100%; }
+.drn-stack { flex-direction: column; gap: $drn-space-sm; min-width: 0; }
+.drn-row-layout { flex-direction: row; gap: $drn-space-sm; align-items: center; min-width: 0; flex-wrap: wrap; }
+.drn-grow { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+
+// Typography. Text wraps by word; no clipped labels.
+.drn-title, .drn-heading, .drn-label, .drn-caption, .drn-text {
+	font-family: $drn-font;
+	white-space: normal;
+	word-break: break-word;
+	min-width: 0;
+	max-width: 100%;
+}
+.drn-title { font-size: $drn-type-title; font-weight: $drn-weight-heavy; }
+.drn-heading { font-size: $drn-type-heading; font-weight: $drn-weight-bold; }
+.drn-label { font-size: $drn-type-label; font-weight: $drn-weight-medium; }
+.drn-text { font-size: $drn-type-body; font-weight: $drn-weight-regular; }
+.drn-caption { font-size: $drn-type-caption; font-weight: $drn-weight-regular; }
+
+.drn-icon {
+	font-family: "Material Symbols Outlined";
+	font-size: $drn-icon;
+	flex-shrink: 0;
+	pointer-events: none;
+}
+
+// Header: accent mark, title block, trailing actions.
+.drn-header {
+	flex-direction: row;
+	align-items: center;
+	gap: $drn-space-sm;
+	padding-bottom: $drn-space-sm;
+	min-width: 0;
+	flex-shrink: 0;
+	flex-wrap: wrap;
+	.drn-header-mark { width: $drn-header-mark; align-self: stretch; min-height: $drn-space-lg; border-radius: $drn-radius-hair; flex-shrink: 0; }
+	.drn-header-text { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: $drn-header-min; min-width: 0; gap: $drn-nudge; }
+	.drn-header-actions { flex-direction: row; gap: $drn-space-xs; flex-shrink: 0; flex-wrap: wrap; max-width: 100%; }
+}
+// One accent mark per page: a card's title row has no mark and no underline, only the page header does.
+.drn-card > .drn-header, .drn-raised > .drn-header {
+	padding-bottom: 0;
+	border-bottom-width: 0;
+	.drn-header-mark { display: none; }
+}
+
+// Buttons. 45px primary, 36px compact. Focus is a 2px border, never a glow.
+.drn-btn {
+	position: relative;
+	flex-direction: row;
+	min-height: $drn-button;
+	min-width: $drn-button;
+	max-width: 100%;
+	padding: 0 $drn-space-md;
+	gap: $drn-space-xs;
+	align-items: center;
+	justify-content: center;
+	border-radius: $drn-radius-md;
+	font-family: $drn-font;
+	font-size: $drn-type-body;
+	font-weight: $drn-weight-bold;
+	text-align: center;
+	cursor: pointer;
+	pointer-events: all;
+	transition: background-color $drn-transition ease-out;
+	label { white-space: normal; word-break: break-word; min-width: 0; pointer-events: none; }
+	&.compact { min-height: $drn-button-compact; min-width: $drn-button-compact; padding: 0 $drn-space-sm; font-size: $drn-type-label; }
+	&.wide { flex-grow: 1; }
+	&.icon-only { padding: 0; }
+	&.disabled, &:disabled { cursor: default; pointer-events: none; }
+}
+
+// Tabs and section navigation: horizontal strip that wraps, or a vertical sidebar.
+.drn-tabs {
+	flex-direction: row;
+	flex-wrap: wrap;
+	gap: $drn-space-xs;
+	min-width: 0;
+	flex-shrink: 0;
+	&.vertical { flex-direction: column; flex-wrap: nowrap; }
+}
+.drn-tab {
+	position: relative;
+	flex-direction: row;
+	align-items: center;
+	gap: $drn-space-xs;
+	min-height: $drn-button-compact;
+	padding: 0 $drn-space-sm;
+	border-radius: $drn-radius-sm;
+	font-family: $drn-font;
+	font-size: $drn-type-label;
+	font-weight: $drn-weight-bold;
+	cursor: pointer;
+	pointer-events: all;
+	transition: background-color $drn-transition ease-out;
+	label { white-space: normal; min-width: 0; pointer-events: none; }
+	.drn-tab-mark { position: absolute; left: $drn-space-xs; right: $drn-space-xs; bottom: $drn-nudge; height: $drn-stripe; border-radius: $drn-radius-hair; }
+	.drn-tab-badge { margin-left: $drn-space-xs; }
+	.drn-tab-count { flex-shrink: 0; font-size: $drn-type-caption; font-weight: $drn-weight-medium; }
+	&.disabled { cursor: default; pointer-events: none; }
+}
+.drn-tabs.vertical .drn-tab {
+	min-height: $drn-button;
+	padding-left: $drn-space-md;
+	> label { flex-grow: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	> .drn-tab-count, > .drn-tab-badge { flex-grow: 0; }
+	.drn-tab-mark { left: $drn-nudge; right: auto; top: $drn-tab-mark-inset; bottom: $drn-tab-mark-inset; width: $drn-stripe; height: auto; }
+}
+// Filter chips: pills in a wrapping row; the selected chip gets the accent border (no mark, nothing grows).
+.drn-tabs.chips .drn-tab {
+	min-height: $drn-chip;
+	padding: 0 $drn-space-sm;
+	border-radius: $drn-chip;
+	font-size: $drn-type-caption;
+	.drn-tab-mark { display: none; }
+}
+
+// List rows: icon, title + detail, trailing slot.
+.drn-row {
+	flex-direction: row;
+	align-items: center;
+	gap: $drn-space-sm;
+	min-height: $drn-button;
+	padding: $drn-space-xs $drn-space-sm;
+	border-radius: $drn-radius-md;
+	min-width: 0;
+	flex-shrink: 0;
+	pointer-events: all;
+	transition: background-color $drn-transition ease-out;
+	.drn-row-icon {
+		width: $drn-button-compact;
+		height: $drn-button-compact;
+		border-radius: $drn-radius-sm;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+	}
+	.drn-row-text { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; gap: $drn-nudge; }
+	.drn-row-trailing { flex-direction: row; align-items: center; gap: $drn-space-xs; flex-shrink: 0; max-width: 50%; }
+	.drn-row-mark { width: $drn-icon; flex-shrink: 0; font-size: $drn-icon; pointer-events: none; }
+	&.clickable { cursor: pointer; }
+	// Dense: long lists (roster). Compact height, smaller icon box; selection still only border + mark.
+	&.dense { min-height: $drn-button-compact; padding: 0 $drn-space-sm; }
+	&.dense .drn-row-icon { width: $drn-chip; height: $drn-chip; }
+}
+// A heading row (column titles) that lines up with drn-row rows below it: same side padding and border width, no colour.
+.drn-row-inset {
+	flex-direction: row;
+	align-items: center;
+	gap: $drn-space-sm;
+	min-width: 0;
+	flex-shrink: 0;
+	padding: 0 $drn-space-sm;
+	border-left: $drn-row-border solid transparent;
+	border-right: $drn-row-border solid transparent;
+}
+
+// Item tile: square box with a tinted plate and a centred icon; amount bottom-right; name (and Shop price) under the box.
+.drn-item {
+	width: $drn-item-box;
+	flex-shrink: 0;
+	flex-direction: column;
+	align-items: center;
+	gap: $drn-list-gap;
+	pointer-events: all;
+	.drn-item-box {
+		position: relative;
+		width: $drn-item-box;
+		height: $drn-item-box;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		border-width: $drn-row-border;
+		border-style: solid;
+		border-radius: $drn-radius-md;
+		transition: border-color $drn-transition ease-out, background-color $drn-transition ease-out;
+	}
+	.drn-item-plate {
+		width: $drn-item-plate;
+		height: $drn-item-plate;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		border-radius: $drn-radius-sm; // the box radius minus its border, so plate and border meet without a ring
+		pointer-events: none;
+	}
+	// Full path so a container's broad `iconpanel { font-size }` (the M-menu shell has one) can't shrink the icon.
+	.drn-item-box .drn-item-plate .drn-item-glyph { font-size: $drn-item-glyph; pointer-events: none; }
+	.drn-item-image {
+		width: $drn-item-image;
+		height: $drn-item-image;
+		background-size: contain;
+		background-repeat: no-repeat;
+		background-position: center;
+		pointer-events: none;
+	}
+	// Corners sit one token ($drn-space-xs) in from both edges.
+	.drn-item-amount {
+		position: absolute;
+		right: $drn-space-xs;
+		bottom: $drn-space-xs;
+		height: $drn-mark;
+		line-height: $drn-mark; // label text centres vertically only through its line height
+		padding: 0 $drn-space-xs;
+		border-radius: $drn-radius-sm;
+		font-size: $drn-item-corner;
+		font-weight: $drn-weight-heavy;
+		align-items: center;
+		pointer-events: none;
+	}
+	// Same 16px box as the top-right marks, centred, so the key number lines up with the check (same inset, same height).
+	.drn-item-marker {
+		position: absolute;
+		left: $drn-space-xs;
+		top: $drn-space-xs;
+		width: $drn-mark;
+		height: $drn-mark;
+		align-items: center;
+		justify-content: center;
+		text-align: center;
+		line-height: $drn-mark;
+		font-size: $drn-item-corner;
+		font-weight: $drn-weight-bold;
+		pointer-events: none;
+	}
+	// Top-right marks row: state first, then the selection check.
+	.drn-item-marks {
+		position: absolute;
+		right: $drn-space-xs;
+		top: $drn-space-xs;
+		flex-direction: row;
+		gap: $drn-nudge;
+		pointer-events: none;
+	}
+	.drn-item-status {
+		width: $drn-mark;
+		height: $drn-mark;
+		border-radius: $drn-mark-radius;
+		align-items: center;
+		justify-content: center;
+		font-size: $drn-item-corner;
+		pointer-events: none;
+	}
+	.drn-item-name, .drn-item-caption {
+		width: 100%;
+		height: $drn-caption-line;
+		flex-shrink: 0;
+		font-size: $drn-type-caption;
+		text-align: center;
+		justify-content: center;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		pointer-events: none;
+	}
+	.drn-item-name { font-weight: $drn-weight-bold; }
+	.drn-item-caption { font-weight: $drn-weight-medium; }
+	&.clickable { cursor: pointer; }
+	&.empty .drn-item-box { border-style: dashed; }
+	&.empty .drn-item-plate { background-color: transparent; }
+	// Quiet empty cell (EmptyText): solid soft border, the text centred.
+	&.empty.quiet .drn-item-box { border-style: solid; }
+	.drn-item-empty-text { font-size: $drn-item-empty-text; font-weight: $drn-weight-bold; text-align: center; pointer-events: none; }
+	// Drag and drop.
+	&.dragging { opacity: $drn-drag-source-opacity; }
+	&.ghost { position: absolute; opacity: $drn-drag-ghost-opacity; pointer-events: none; z-index: 1000; }
+	&.ghost .drn-item-name, &.ghost .drn-item-caption { display: none; }
+	&.drop-invalid { opacity: $drn-drop-invalid-opacity; }
+	&.disabled { opacity: 0.45; }
+	&.compact {
+		width: $drn-item-box-compact;
+		.drn-item-box { width: $drn-item-box-compact; height: $drn-item-box-compact; }
+		.drn-item-plate { width: $drn-item-plate-compact; height: $drn-item-plate-compact; border-radius: $drn-radius-sm; }
+		.drn-item-box .drn-item-plate .drn-item-glyph { font-size: $drn-item-glyph-compact; }
+		.drn-item-image { width: $drn-item-image-compact; height: $drn-item-image-compact; }
+	}
+	&.mini {
+		width: $drn-item-box-mini;
+		.drn-item-box { width: $drn-item-box-mini; height: $drn-item-box-mini; }
+		.drn-item-plate { width: $drn-item-plate-mini; height: $drn-item-plate-mini; border-radius: $drn-radius-sm; }
+		.drn-item-box .drn-item-plate .drn-item-glyph { font-size: $drn-item-glyph-mini; }
+		.drn-item-image { width: $drn-item-image-mini; height: $drn-item-image-mini; }
+		.drn-item-marker, .drn-item-status { width: $drn-item-mark-mini; height: $drn-item-mark-mini; font-size: $drn-item-corner-mini; }
+		.drn-item-marker { line-height: $drn-item-mark-mini; }
+		.drn-item-status { border-radius: $drn-radius-sm; }
+		.drn-item-amount { height: $drn-item-mark-mini; line-height: $drn-item-mark-mini; font-size: $drn-item-corner-mini; padding: 0 $drn-inset-tight; }
+		.drn-item-marker { left: $drn-inset-tight; top: $drn-inset-tight; border-radius: $drn-radius-sm; } // backdrop colour in DrnThemeSheet, like the amount
+		.drn-item-marks { right: $drn-inset-tight; top: $drn-inset-tight; }
+		.drn-item-amount { right: $drn-inset-tight; bottom: $drn-inset-tight; }
+		.drn-item-name, .drn-item-caption { font-size: $drn-item-corner; }
+		.drn-item-empty-text { font-size: $drn-item-empty-text-mini; }
+	}
+}
+// A grid of item tiles: rows wrap, names never touch.
+.drn-item-grid { flex-direction: row; flex-wrap: wrap; gap: $drn-inline-gap; min-width: 0; align-content: flex-start; }
+
+// Search field.
+.drn-search {
+	flex-direction: row;
+	align-items: center;
+	gap: $drn-space-xs;
+	min-height: $drn-button-compact;
+	padding: 0 $drn-space-sm;
+	border-radius: $drn-radius-md;
+	min-width: 0;
+	flex-shrink: 0;
+	pointer-events: all;
+	TextEntry, textentry {
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-width: 0;
+		font-family: $drn-font;
+		font-size: $drn-type-body;
+		background-color: transparent;
+		border: 0;
+		padding: $drn-space-xs 0;
+	}
+}
+
+// Text field: label, box, one note line. Fields in a form stack $drn-section-gap apart (use .drn-stack or drn-section).
+.drn-field {
+	flex-direction: column;
+	gap: $drn-space-xs;
+	min-width: 0;
+	flex-shrink: 0;
+	.drn-field-box {
+		flex-direction: row;
+		align-items: center;
+		gap: $drn-space-xs;
+		min-height: $drn-button;
+		padding: 0 $drn-space-sm;
+		border-radius: $drn-radius-md;
+		min-width: 0;
+		pointer-events: all;
+	}
+	.drn-field-prefix { font-size: $drn-type-body; font-weight: $drn-weight-medium; flex-shrink: 0; }
+	TextEntry, textentry {
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-width: 0;
+		font-family: $drn-font;
+		font-size: $drn-type-body;
+		background-color: transparent;
+		border: 0;
+		padding: $drn-space-xs 0;
+	}
+	&.disabled { opacity: 0.6; }
+}
+
+// Page: one rail destination. Fills the shell's content area; header, toolbar and content are
+// centred in one column of $drn-page-max, the same on every page (pages never set their own max-width). Only the body scrolls, and its
+// scrollbar sits at the page edge, not inside the column.
+.drn-page {
+	flex-direction: column;
+	align-items: center;
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+	padding: $drn-space-md $drn-page-pad 0 $drn-page-pad;
+	gap: $drn-section-gap;
+	.drn-page-header, .drn-page-toolbar, .drn-page-content { width: 100%; max-width: $drn-page-max; min-width: 0; flex-shrink: 0; }
+	.drn-page-header { padding-bottom: $drn-inline-gap; }
+	// One-line subtitle.
+	.drn-page-header .drn-caption { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.drn-page-toolbar { flex-direction: column; gap: $drn-inline-gap; }
+	.drn-page-body {
+		flex-direction: column;
+		align-items: center;
+		width: 100%;
+		flex-grow: 1;
+		flex-shrink: 1;
+		flex-basis: 0;
+		min-height: 0;
+		min-width: 0;
+		overflow-y: scroll;
+	}
+	.drn-page-content { flex-direction: column; gap: $drn-section-gap; flex-grow: 1; }
+	.drn-page-end { width: 100%; height: $drn-section-gap; min-height: $drn-section-gap; flex-shrink: 0; pointer-events: none; }
+	.drn-page-content > * { flex-shrink: 0; }
+	.drn-page-state { flex-grow: 1; }
+}
+
+// Equal-column card grid. Columns keep their width on the last row, so cards line up.
+// Inside a DrnPage the cells get exact pixel widths, (inner - gaps) / n, from DrnGridLayout (calc(% - px)
+// is unreliable in a wrapping row).
+.drn-grid {
+	flex-direction: row;
+	flex-wrap: wrap;
+	gap: $drn-section-gap;
+	width: 100%;
+	min-width: 0;
+	align-items: stretch;
+	> * { flex-grow: 0; flex-shrink: 0; min-width: 0; }
+	// Fallback only: inside a DrnPage, DrnGridLayout sets each cell to an exact pixel width.
+	&.cols-1 > * { width: 100%; }
+	&.cols-2 > * { flex-grow: 1; flex-basis: 40%; }
+	&.cols-3 > * { flex-grow: 1; flex-basis: 26%; }
+	&.cols-4 > * { flex-grow: 1; flex-basis: 20%; }
+}
+
+// Stat row: equal-width stat cards on one line (2–4 of them).
+.drn-stat-row {
+	flex-direction: row;
+	gap: $drn-section-gap;
+	width: 100%;
+	min-width: 0;
+	align-items: stretch;
+	> * { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+}
+.drn-stat {
+	flex-direction: row;
+	align-items: center;
+	gap: $drn-inline-gap;
+	.drn-stat-icon { font-size: $drn-icon-large; padding: 0; }
+	.drn-stat-text { flex-direction: column; flex-grow: 1; flex-shrink: 1; min-width: 0; gap: $drn-nudge; }
+	.drn-stat-value { font-size: $drn-type-title; font-weight: $drn-weight-heavy; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.drn-stat-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+// Vertical list of rows, 5px apart.
+.drn-list { flex-direction: column; gap: $drn-list-gap; width: 100%; min-width: 0; }
+// Short list: a few rows, then it scrolls, so what follows (an amount card) stays in view.
+.drn-list.short { max-height: $drn-list-short; overflow-y: scroll; flex-shrink: 0; }
+
+// Section inside a page body: optional heading, then content. Sections are $drn-section-gap apart.
+.drn-section {
+	flex-direction: column;
+	gap: $drn-inline-gap;
+	width: 100%;
+	min-width: 0;
+}
+
+// Empty and loading states: centered, quiet.
+.drn-empty {
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	gap: $drn-space-sm;
+	padding: $drn-space-lg $drn-space-md;
+	min-width: 0;
+	flex-grow: 1;
+	.drn-empty-icon { width: $drn-empty-icon; height: $drn-empty-icon; border-radius: $drn-empty-radius; align-items: center; justify-content: center; font-size: $drn-icon-large; }
+	.drn-caption { max-width: $drn-caption-max; text-align: center; }
+}
+
+// Badges and progress.
+.drn-badge {
+	padding: $drn-hairline $drn-space-xs;
+	border-radius: $drn-radius-xs;
+	font-family: $drn-font;
+	font-size: $drn-type-caption;
+	font-weight: $drn-weight-heavy;
+	flex-shrink: 0;
+	white-space: nowrap;
+	pointer-events: none;
+}
+.drn-progress {
+	height: $drn-progress;
+	border-radius: $drn-progress-radius;
+	overflow: hidden;
+	min-width: 0;
+	flex-shrink: 0;
+	.drn-progress-fill { height: 100%; border-radius: $drn-progress-radius; }
+}
+
+// Fixed action footer strip.
+.drn-footer {
+	flex-direction: row;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	align-items: center;
+	gap: $drn-space-xs;
+	padding-top: $drn-space-sm;
+	flex-shrink: 0;
+	min-width: 0;
+}
+
+// Compact layout preference: tighter paddings, 36px controls.
+.drn-compact {
+	.drn-card, .drn-raised { padding: $drn-space-xs; gap: $drn-space-xs; }
+	.drn-btn { min-height: $drn-button-compact; padding: 0 $drn-space-sm; }
+	.drn-row { min-height: $drn-button-compact; }
+}
+// Reduced motion preference.
+.drn-reduced-motion {
+	.drn-btn, .drn-tab, .drn-row, .drn-item-box { transition: none; }
+}
+
+// Detail slot: the card for the chosen thing, always present and never shorter than $drn-detail-min.
+.drn-detail-slot {
+	min-height: $drn-detail-min;
+	flex-shrink: 0;
+	justify-content: center;
+	.drn-detail-empty { flex-direction: row; align-items: center; gap: $drn-inline-gap; min-width: 0; }
+	&.tall { min-height: $drn-detail-tall; }
+	&.tall .drn-detail-empty { min-height: $drn-detail-tall; }
+}
+
+// Scroll area: optional fixed header, then a body that scrolls with even padding, an end spacer (s&box doesn't count bottom
+// padding inside a scroll host), and a thin scrollbar drawn by DrnScrollArea (the engine draws none).
+.drn-scroll-area {
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	flex-grow: 1;
+	flex-shrink: 1;
+	.drn-scroll-header { flex-direction: column; gap: $drn-inline-gap; flex-shrink: 0; padding: $drn-space-md $drn-space-md $drn-inline-gap $drn-space-md; }
+	.drn-scroll-frame { position: relative; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-height: 0; min-width: 0; }
+	.drn-scroll-body {
+		flex-direction: column;
+		gap: $drn-inline-gap;
+		width: 100%;
+		height: 100%;
+		min-height: 0;
+		overflow-y: scroll;
+		padding: 0 $drn-space-md;
+	}
+	.drn-scroll-body > * { flex-shrink: 0; }
+	.drn-scroll-end { width: 100%; height: $drn-space-md; min-height: $drn-space-md; flex-shrink: 0; pointer-events: none; }
+	.drn-scroll-track { position: absolute; right: $drn-nudge; top: $drn-space-xs; bottom: $drn-space-xs; width: $drn-scrollbar; border-radius: $drn-scrollbar; pointer-events: none; }
+	.drn-scroll-track.hidden { display: none; }
+	.drn-scroll-thumb { position: absolute; left: 0; width: 100%; border-radius: $drn-scrollbar; }
+	&.flush .drn-scroll-header { padding: 0 0 $drn-inline-gap 0; }
+	&.flush .drn-scroll-body { padding: 0; }
+}
+
+// Settings: label column at a fixed width, control column beside it (at most $drn-setting-control), rows evenly spaced.
+.drn-settings { flex-direction: column; gap: $drn-inline-gap; width: 100%; min-width: 0; }
+.drn-setting-row {
+	flex-direction: row;
+	align-items: center;
+	gap: $drn-section-gap;
+	width: 100%;
+	min-width: 0;
+	min-height: $drn-button-compact;
+	.drn-setting-label { flex-direction: column; width: $drn-setting-label; flex-shrink: 0; min-width: 0; }
+	.drn-setting-label .drn-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.drn-setting-control { flex-direction: row; align-items: center; gap: $drn-inline-gap; flex-grow: 1; flex-shrink: 1; min-width: 0; max-width: $drn-setting-control; }
+	&.disabled { opacity: 0.6; pointer-events: none; }
+}
+
+// Page building blocks (2026-12-18): patterns pages were hand-rolling, so spacing and selection match everywhere.
+// List beside a fixed side column (roster + player card, notices + chosen notice). Side column scrolls on its own.
+.drn-split {
+	flex-direction: row;
+	align-items: flex-start;
+	gap: $drn-section-gap;
+	width: 100%;
+	min-width: 0;
+	min-height: 0;
+	> .drn-split-main { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; min-height: 0; gap: $drn-list-gap; }
+	> .drn-split-side { flex-direction: column; width: $drn-side-width; flex-shrink: 0; min-width: 0; max-height: 100%; gap: $drn-section-gap; }
+	// Fill: both columns as tall as the split (give the split a height); each scrolls inside.
+	&.fill { align-items: stretch; flex-grow: 1; }
+	&.fill > .drn-split-main, &.fill > .drn-split-side { overflow-y: scroll; }
+	// Even: two equal columns instead of a fixed side.
+	&.even > .drn-split-side { width: auto; flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
+}
+// Form actions under a card's content: an optional note that grows, then the buttons on the right (Cancel, Save).
+.drn-actions {
+	flex-direction: row;
+	align-items: center;
+	justify-content: flex-end;
+	gap: $drn-inline-gap;
+	width: 100%;
+	min-width: 0;
+	flex-shrink: 0;
+	> Label, > .drn-actions-note { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+	> .drn-btn { flex-shrink: 0; }
+}
+// A line under a DrnSettingRow (conflict, refusal), starting where the control column starts.
+.drn-setting-note {
+	flex-direction: row;
+	align-items: center;
+	gap: $drn-inline-gap;
+	width: 100%;
+	min-width: 0;
+	padding-left: calc( $drn-setting-label + $drn-section-gap );
+	> Label { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+	> .drn-badge { flex-shrink: 0; }
+}
+// Key button (Settings · Controls, key hints): fixed width so a long chord or "Press a key" never moves the row.
+.drn-btn.drn-key { width: $drn-key-width; min-width: $drn-key-width; flex-shrink: 0; }
+// Small trailing facts that stay together: distance + direction, ping + bars, job + icon.
+.drn-meta { flex-direction: row; align-items: center; gap: $drn-space-xs; flex-shrink: 0; min-width: 0; }
+// Status dot. Colour: .success / .warning / .danger / .accent; none = muted.
+.drn-dot { width: $drn-dot; height: $drn-dot; min-width: $drn-dot; border-radius: $drn-dot; flex-shrink: 0; }
+// Colour sample: the colour is the content (style background-color from data); the frame is Theme's. .selected = accent.
+.drn-swatch { width: $drn-swatch; height: $drn-swatch; flex-shrink: 0; border-radius: $drn-radius-sm; }
+.drn-swatch.large { width: $drn-button; height: $drn-button; }
+// Identity block: avatar (picture or icon), then name lines. Player card, Character page, business owner.
+.drn-identity {
+	flex-direction: row;
+	align-items: center;
+	gap: $drn-inline-gap;
+	min-width: 0;
+	flex-shrink: 0;
+	.drn-avatar {
+		width: $drn-tile-size;
+		height: $drn-tile-size;
+		flex-shrink: 0;
+		border-radius: $drn-radius-md;
+		justify-content: center;
+		align-items: center;
+		background-size: cover;
+		background-position: center;
+	}
+	.drn-avatar .drn-icon { font-size: $drn-type-title; }
+	&.large .drn-avatar { width: $drn-slot-size; height: $drn-slot-size; }
+	&.large .drn-avatar .drn-icon { font-size: $drn-item-glyph-compact; }
+	.drn-identity-text { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; gap: $drn-space-xs; }
+	.drn-identity-text > Label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+}
+// World-use sheet (ATM, store, NPC screens opened with Use): a full-screen host that centres one sheet over the scrim.
+// <div class="drn-sheet-host drn-scrim"><div class="drn-sheet drn-surface">…</div></div>. .wide for the store.
+.drn-sheet-host { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: center; pointer-events: all; }
+.drn-sheet {
+	flex-direction: column;
+	width: 94%;
+	max-width: $drn-sheet-width;
+	height: 90%;
+	max-height: $drn-sheet-height;
+	border-radius: $drn-radius-md;
+	overflow: hidden;
+	min-width: 0;
+	min-height: 0;
+	&.wide { max-width: $drn-sheet-wide; }
+}
+
+// Overlay layer for Theme's floating pieces (DrnMenuPopup, DrnConfirm): fills the UI root, above every menu.
+.drn-overlay-host {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	pointer-events: all;
+	z-index: 5000;
+	align-items: center;
+	justify-content: center;
+	font-family: $drn-font;
+}
+// Floating menu (drop-down and context menu): rows of one height; the check column is reserved on every row.
+.drn-menu {
+	position: absolute;
+	flex-direction: column;
+	min-width: $drn-menu-min;
+	max-height: $drn-menu-max-height;
+	overflow-y: scroll;
+	padding: $drn-space-xs;
+	gap: $drn-nudge;
+	border-radius: $drn-radius-md;
+	.drn-menu-item {
+		flex-direction: row;
+		align-items: center;
+		gap: $drn-space-sm;
+		min-height: $drn-button-compact;
+		padding: 0 $drn-space-sm;
+		border-radius: $drn-radius-sm;
+		flex-shrink: 0;
+		cursor: pointer;
+		pointer-events: all;
+		transition: background-color $drn-transition ease-out;
+		&.disabled { cursor: default; }
+	}
+	.drn-menu-icon { width: $drn-icon; flex-shrink: 0; font-size: $drn-icon; pointer-events: none; }
+	.drn-menu-text { flex-grow: 1; flex-shrink: 1; min-width: 0; white-space: nowrap; pointer-events: none; }
+	.drn-menu-mark { width: $drn-icon; flex-shrink: 0; font-size: $drn-icon; pointer-events: none; }
+	.drn-menu-divider { margin: $drn-space-xs 0; }
+	.drn-menu-heading { padding: $drn-space-xs $drn-space-sm 0 $drn-space-sm; flex-shrink: 0; }
+}
+// Drop-down box: looks like a field (45px, or 36px compact), chosen option and a chevron.
+.drn-select {
+	flex-direction: row;
+	align-items: center;
+	gap: $drn-space-sm;
+	min-height: $drn-button;
+	min-width: 0;
+	padding: 0 $drn-space-sm;
+	border-radius: $drn-radius-md;
+	cursor: pointer;
+	pointer-events: all;
+	font-size: $drn-type-label;
+	transition: background-color $drn-transition ease-out;
+	.drn-select-text { flex-grow: 1; flex-shrink: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+	.drn-select-icon, .drn-select-chevron { flex-shrink: 0; pointer-events: none; }
+	&.compact { min-height: $drn-button-compact; }
+	&.disabled { cursor: default; pointer-events: none; }
+}
+// On/off switch: fixed track, the knob slides; nothing else changes size.
+.drn-toggle {
+	flex-direction: row;
+	align-items: center;
+	gap: $drn-space-sm;
+	flex-shrink: 0;
+	cursor: pointer;
+	pointer-events: all;
+	.drn-toggle-track {
+		position: relative;
+		width: $drn-toggle-width;
+		height: $drn-toggle-height;
+		border-radius: $drn-toggle-height;
+		flex-shrink: 0;
+		pointer-events: none;
+		transition: background-color $drn-transition ease-out;
+	}
+	.drn-toggle-knob {
+		position: absolute;
+		top: $drn-hairline;
+		left: $drn-hairline;
+		width: $drn-toggle-knob;
+		height: $drn-toggle-knob;
+		border-radius: $drn-toggle-knob;
+		transition: left $drn-transition ease-out;
+	}
+	&.on .drn-toggle-knob { left: calc( $drn-toggle-width - $drn-toggle-knob - $drn-toggle-travel ); }
+	&.disabled { cursor: default; pointer-events: none; opacity: 0.5; }
+}
+// Pagination: previous, "25–48 of 130", next, right-aligned under a list.
+.drn-pager {
+	flex-direction: row;
+	align-items: center;
+	justify-content: flex-end;
+	gap: $drn-inline-gap;
+	width: 100%;
+	flex-shrink: 0;
+	.drn-pager-text { flex-shrink: 0; }
+	&.hidden { display: none; }
+}
+// Inline confirmation in place of an action row.
+.drn-confirm-row {
+	flex-direction: row;
+	align-items: center;
+	gap: $drn-inline-gap;
+	width: 100%;
+	min-width: 0;
+	min-height: $drn-button-compact;
+	flex-shrink: 0;
+	.drn-confirm-question { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+	> .drn-icon { flex-shrink: 0; }
+}
+// Confirmation dialog card.
+.drn-dialog {
+	width: $drn-dialog-width;
+	max-width: 90%;
+	flex-direction: column;
+	gap: $drn-inline-gap;
+	.drn-dialog-head { flex-direction: row; align-items: center; gap: $drn-inline-gap; }
+	.drn-dialog-head > .drn-icon { flex-shrink: 0; font-size: $drn-type-title; }
+	.drn-actions { margin-top: $drn-inline-gap; }
+}
+// Tooltip (the engine's tooltip panel, given class drn-tooltip by DrnTooltip): small card, wraps, never interactive.
+.drn-tooltip {
+	flex-direction: column;
+	gap: $drn-nudge;
+	max-width: $drn-tooltip-max;
+	padding: $drn-space-xs $drn-space-sm;
+	border-radius: $drn-radius-sm;
+	font-family: $drn-font;
+	font-size: $drn-type-caption;
+	font-weight: $drn-weight-medium;
+	pointer-events: none;
+	z-index: 6000;
+	white-space: normal;
+}
+// Multiline field: fixed box height (the text scrolls inside), then hint and count on one line.
+.drn-textarea {
+	.drn-textarea-box { align-items: flex-start; height: $drn-textarea; padding: $drn-space-xs $drn-space-sm; overflow-y: scroll; }
+	&.short .drn-textarea-box { height: $drn-textarea-short; }
+	&.tall .drn-textarea-box { height: $drn-textarea-tall; }
+	.drn-textarea-box TextEntry, .drn-textarea-box textentry { white-space: pre-wrap; align-self: stretch; }
+	.drn-textarea-foot { flex-direction: row; align-items: center; gap: $drn-inline-gap; min-width: 0; }
+}
+// Colour selector: swatches wrap; the chosen one keeps its size (accent border + centred check).
+.drn-color-picker {
+	flex-direction: column;
+	gap: $drn-inline-gap;
+	min-width: 0;
+	.drn-color-swatches { flex-direction: row; flex-wrap: wrap; gap: $drn-list-gap; }
+	.drn-swatch { justify-content: center; align-items: center; cursor: pointer; pointer-events: all; }
+	.drn-color-check { font-size: $drn-type-heading; pointer-events: none; }
+	.drn-color-custom { flex-direction: row; align-items: flex-start; gap: $drn-inline-gap; min-width: 0; }
+	.drn-color-custom > .drn-swatch { cursor: default; margin-top: 0; }
+	&.disabled { opacity: 0.5; pointer-events: none; }
+}

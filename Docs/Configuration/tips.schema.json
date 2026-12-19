@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional tip suggestion",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "Enabled": { "type": "boolean", "default": false },
+    "SuggestedAmount": { "type": "integer", "minimum": 1, "maximum": 100, "default": 5 },
+    "Range": { "type": "integer", "minimum": 1, "maximum": 320, "default": 160 }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "GroupId": "clocklane.studio",
+  "MapId": "drn.old-town",
+  "Title": "Lantern Studio",
+  "DoorKeys": [
+    "studio_front",
+    "studio_yard"
+  ]
+}

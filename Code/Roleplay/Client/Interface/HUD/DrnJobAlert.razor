@@ -1,0 +1,49 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* A job or city alert from the host (DrnJobNotice Alert, Server APIs ed15d092, U4-03) as a banner in the HUD's top
+   column, under the emergency banner: the title, then the text, for ShowSeconds. A newer alert replaces it. *@
+<root class="@(Showing ? "shown" : "hidden")">
+    @if ( Showing && current is { } n )
+    {
+        var colors = DrnTheme.Current;
+        <div class="banner" style=@($"background-color:{colors.Panel};color:{colors.Text};border-color:{colors.Warning};")>
+            <IconPanel class="glyph" Text="notification_important" style=@($"color:{colors.Warning};") />
+            <div class="copy">
+                <Label class="title" Tokenize=@false Text=@(string.IsNullOrWhiteSpace( n.Title ) ? "Alert" : n.Title.Trim()) />
+                @if ( !string.IsNullOrWhiteSpace( n.Text ) )
+                {
+                    <Label class="reason" Tokenize=@false Text=@n.Text.Trim() style=@($"color:{colors.Muted};") />
+                }
+            </div>
+        </div>
+    }
+</root>
+
+@code {
+    internal const double ShowSeconds = 12;
+    private static DrnJobNotice? current;
+    private static double shownAt = double.NegativeInfinity;
+    private static int revision;
+
+    /// <summary>Shows <paramref name="n"/> for ShowSeconds, replacing any alert on screen.</summary>
+    internal static void Show( DrnJobNotice n )
+    {
+        current = n;
+        shownAt = RealTime.NowDouble;
+        revision++;
+    }
+
+    private static bool Showing => current is not null && RealTime.NowDouble - shownAt < ShowSeconds && GamePreferences.DrawHud;
+
+    public DrnJobAlert()
+    {
+        Style.PointerEvents = PointerEvents.None;
+        StyleSheet.Load( "/Roleplay/Client/Interface/HUD/DrnJobAlert.razor.scss" );
+    }
+
+    protected override int BuildHash() => HashCode.Combine( revision, Showing, DrnTheme.Revision, DrnThemeSheet.HighContrast );
+}

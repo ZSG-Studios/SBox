@@ -1,0 +1,25 @@
+{
+  "RootObject": {
+    "__guid": "6b1d0c4e-2f7a-4c36-9d1e-5a0b7f3e8c21",
+    "Flags": 0,
+    "Name": "Keys",
+    "Enabled": true,
+    "Components": [
+      {
+        "__type": "DowntownKeys",
+        "__guid": "c3e8a915-7d42-4b0f-a6c1-2e9f4d8b7a03",
+        "DisplayName": "Keys",
+        "PreferredSlot": 2
+      }
+    ],
+    "Children": [],
+    "__variables": []
+  },
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": false,
+  "ResourceVersion": 1,
+  "__references": [],
+  "__version": 1
+}

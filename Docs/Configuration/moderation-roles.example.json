@@ -1,0 +1,18 @@
+{
+  "reviewer": {
+    "Members": [],
+    "Capabilities": ["drn.reports.read"]
+  },
+  "dispatcher": {
+    "Members": [],
+    "Capabilities": ["drn.staff.message"]
+  },
+  "custody_intake": {
+    "Members": [],
+    "Capabilities": ["drn.custody.detain"]
+  },
+  "custody_release": {
+    "Members": [],
+    "Capabilities": ["drn.custody.release"]
+  }
+}

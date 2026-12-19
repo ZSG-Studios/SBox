@@ -1,0 +1,4 @@
+{
+  "downtown.police_station": [ "drn.police" ],
+  "downtown-police_chief": [ "drn.police", "drn.mayor" ]
+}

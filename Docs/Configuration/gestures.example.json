@@ -1,0 +1,7 @@
+{
+  "Enabled": false,
+  "AllowDice": false,
+  "DisabledGestures": [],
+  "CooldownSeconds": 5,
+  "Range": 160
+}

@@ -1,0 +1,79 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Staff · Private updates: alerts on or off, this session's updates, and a short message to staff. *@
+<root>
+	<DrnPage Title="Private updates" Subtitle="Alerts and messages between staff." State=@state StateTitle=@stateTitle
+		StateDetail=@stateDetail StateIcon="shield" Toolbar=@Switcher Retry=@(() => { Load(); })>
+		<ChildContent>
+			@if ( canRead )
+			{
+				<DrnCard Title="Alerts">
+					<ChildContent>
+						<div class="drn-row-layout reviews-row">
+							<Label class="drn-label drn-grow" Tokenize=@false Text="New reports" />
+							@if ( queueAlerts == 0 )
+							{
+								<Label class="drn-caption drn-muted" Tokenize=@false Text="Unavailable" />
+							}
+							<DrnToggle Value=@(queueAlerts >= 2) Disabled=@(queueAlerts == 0) Changed=@(( bool _ ) => { ToggleQueueAlerts(); }) />
+						</div>
+						<div class="drn-row-layout reviews-row">
+							<Label class="drn-label drn-grow" Tokenize=@false Text="Answers to my questions" />
+							@if ( answerAlerts == 0 )
+							{
+								<Label class="drn-caption drn-muted" Tokenize=@false Text="Unavailable" />
+							}
+							<DrnToggle Value=@(answerAlerts >= 2) Disabled=@(answerAlerts == 0) Changed=@(( bool _ ) => { ToggleAnswerAlerts(); }) />
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+			<DrnCard Title="Updates">
+				<ChildContent>
+					<div class="drn-list">
+						@{ var updates = Updates(); }
+						@foreach ( var update in updates )
+						{
+							<DrnListRow @key=@update.Sequence Icon="mail" Title=@update.Text Detail=@update.From />
+						}
+						@if ( updates.Count == 0 )
+						{
+							<DrnEmptyState Icon="mark_email_read" Title="Nothing new" />
+						}
+					</div>
+				</ChildContent>
+			</DrnCard>
+			@if ( canMessage )
+			{
+				<DrnCard Title="Message staff">
+					<ChildContent>
+						<TextEntry class="drn-search note" @ref="draft" Placeholder="Write to staff" MaxLength=@MessageLimit />
+						<div class="drn-row-layout send-row">
+							<Label class=@(sending is Sending.Refused or Sending.NoReply ? "drn-caption drn-warning-text status drn-grow" : sending == Sending.Sent ? "drn-caption drn-success-text status drn-grow" : "drn-caption status drn-grow") Tokenize=@false Text=@Status />
+							<DrnButton Icon="send" Text="Send" Variant=@DrnButton.Kind.Primary Disabled=@(sending == Sending.Waiting) Pressed=@(() => { Send(); }) />
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+		</ChildContent>
+	</DrnPage>
+</root>
+
+@code {
+	public DrnStaffUpdatesPage()
+	{
+		AddClass( "drn-staff-page" );
+		StyleSheet.Load( "/Roleplay/Modules/Moderation/Client/Staff/DrnStaffPages.scss" );
+	}
+
+	/// <summary>Optional section switch shown above the body.</summary>
+	[Parameter] public RenderFragment Switcher { get; set; }
+
+	protected override int BuildHash() => HashCode.Combine( state, stateDetail, canRead, canMessage, queueAlerts, answerAlerts,
+		HashCode.Combine( UpdatesHash(), sending, statusText, DrnTheme.Revision ) );
+}

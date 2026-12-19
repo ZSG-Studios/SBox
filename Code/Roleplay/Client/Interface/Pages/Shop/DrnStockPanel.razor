@@ -1,0 +1,91 @@
+@using System
+@using System.Linq
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* A store's stock and staff prices: the products, then the chosen one's restock and price. Used by the Business page's
+   Stock tab and the store screen's staff tab. The host checks permission, bounds and the business account. *@
+<root class="drn-stack">
+	@if ( !string.IsNullOrEmpty( status ) )
+	{
+		<Label class=@(statusGood ? "drn-caption drn-success-text" : "drn-caption drn-warning-text") Tokenize=@false Text=@status />
+	}
+	@if ( Chosen is { } row )
+	{
+		<DrnCard Title=@row.Name Subtitle=@RowDetail( row )>
+			<Actions>
+				<DrnButton Icon="close" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { chosen = null; }) />
+			</Actions>
+			<ChildContent>
+				<div class="drn-settings">
+					@if ( CanStock )
+					{
+						<DrnSettingRow Label="Restock" Hint=@($"Wholesale {DrnFormat.Money( row.BasePrice )} each, from the business account")>
+							<ChildContent>
+								<div class="drn-stack">
+									<DrnTabs Chips=@true Items=@UnitTabs Selected=@unitsText Changed=@((string id) => { unitsText = id; }) />
+									<DrnField Numeric=@true MaxLength=@(3) Placeholder="Units" Value=@unitsText Changed=@((string text) => { unitsText = text; }) />
+									<DrnButton Text=@RestockText( row ) Icon="inventory_2" Variant=@DrnButton.Kind.Primary
+										Disabled=@(Busy || Units is null) Pressed=@(() => Restock( row )) />
+								</div>
+							</ChildContent>
+						</DrnSettingRow>
+					}
+					@if ( CanPrice )
+					{
+						<DrnSettingRow Label="Price" Hint=@($"{DrnFormat.Money( row.BasePrice )} to {DrnFormat.Money( row.MaxPrice )}, while staff serve")>
+							<ChildContent>
+								<div class="drn-stack">
+									<DrnField Prefix="$" Numeric=@true MaxLength=@(8) Value=@priceText Changed=@((string text) => { priceText = text; }) />
+									<DrnButton Text="Save price" Icon="sell" Disabled=@(Busy || Price( row ) is null || Price( row ) == row.Price)
+										Pressed=@(() => SetPrice( row )) />
+								</div>
+							</ChildContent>
+						</DrnSettingRow>
+					}
+				</div>
+			</ChildContent>
+		</DrnCard>
+	}
+	<DrnCard Title="Stock and prices" Subtitle=@Summary>
+		<Actions>
+			<DrnButton Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Load />
+		</Actions>
+		<ChildContent>
+			@if ( state == LoadState.Loading )
+			{
+				<DrnEmptyState Loading=@true Title="Loading stock…" />
+			}
+			else if ( state == LoadState.Failed )
+			{
+				<DrnEmptyState Icon="cloud_off" Title="Stock didn't load" Detail=@problem>
+					<ChildContent>
+						<DrnButton Text="Retry" Icon="refresh" Compact=@true Pressed=@Load />
+					</ChildContent>
+				</DrnEmptyState>
+			}
+			else if ( rows.Count == 0 )
+			{
+				<DrnEmptyState Icon="inventory_2" Title="Nothing to stock" Detail="This store has no products listed." />
+			}
+			else
+			{
+				<div class="drn-list">
+					@foreach ( var item in rows )
+					{
+						var product = item;
+						var look = DrnItemLook.Product( product.ProductId );
+						<DrnListRow Icon=@(look.Icon ?? "inventory_2") Title=@product.Name Detail=@RowDetail( product ) Selectable=@true
+							Selected=@(chosen == product.ProductId) Pressed=@(() => Choose( product ))>
+							<ChildContent>
+								<DrnBadge Text=@(product.Stock == 0 ? "Out" : DrnFormat.Number( product.Stock ))
+									Kind=@(product.Stock == 0 ? DrnBadge.Tone.Warning : DrnBadge.Tone.Neutral) />
+							</ChildContent>
+						</DrnListRow>
+					}
+				</div>
+			}
+		</ChildContent>
+	</DrnCard>
+</root>

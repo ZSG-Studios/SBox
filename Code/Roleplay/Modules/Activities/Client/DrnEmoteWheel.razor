@@ -1,0 +1,67 @@
+@using System
+@using System.Globalization
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+@* The emote wheel. DrnEmotePresenter owns the key, the mouse direction and the choice; this only draws it. It lists
+   only the emotes the server allows, and shows nothing at all when emotes are off. Mounted on the HUD canvas. *@
+<root>
+    @if ( Open && emotes.Count > 0 )
+    {
+        <div class="wheel drn-surface">
+            @for ( var i = 0; i < emotes.Count; i++ )
+            {
+                var emote = emotes[i];
+                <div class="slot drn-item @(i == Hovered ? "selected" : "")" style="@SlotStyle( i )">
+                    <div class="drn-item-box">
+                        <IconPanel class="glyph" Text=@emote.Icon />
+                    </div>
+                </div>
+            }
+            <div class="middle">
+                <Label class="drn-label name" Tokenize=@false Text=@MiddleTitle() />
+                <Label class="drn-label hint" Tokenize=@false Text=@MiddleHint() />
+            </div>
+        </div>
+    }
+</root>
+
+@code {
+    private const float Radius = 0.41f;
+    private IReadOnlyList<DrnEmote> emotes = Array.Empty<DrnEmote>();
+
+    /// <summary>Shown while the presenter has the wheel open.</summary>
+    internal bool Open { get; set; }
+
+    /// <summary>The slot under the pointer, or -1 for the middle.</summary>
+    internal int Hovered { get; set; } = -1;
+
+    /// <summary>The local player is holding a pose, so the middle stops it.</summary>
+    internal bool Posing { get; set; }
+
+    /// <summary>The emotes on the wheel, in order.</summary>
+    internal IReadOnlyList<DrnEmote> Emotes => emotes;
+
+    public override void Tick()
+    {
+        base.Tick();
+        emotes = DrnActivities.Emotes;
+        SetClass( "open", Open && emotes.Count > 0 );
+    }
+
+    private string MiddleTitle() => Hovered >= 0 && Hovered < emotes.Count ? emotes[Hovered].Label : Posing ? "Stop" : "Emotes";
+
+    private string MiddleHint() => Hovered >= 0 ? "Release to perform" : Posing ? "Release here to stand up" : "Move the mouse to pick";
+
+    private string SlotStyle( int index )
+    {
+        var angle = (index * 360f / Math.Max( 1, emotes.Count )).DegreeToRadian();
+        float x = MathF.Sin( angle ), y = -MathF.Cos( angle );
+        return $"left: {N( 50 + x * Radius * 100 )}%; top: {N( 50 + y * Radius * 100 )}%;";
+    }
+
+    private static string N( float value ) => value.ToString( "0.###", CultureInfo.InvariantCulture );
+
+    protected override int BuildHash() => HashCode.Combine( Open, Hovered, Posing, DrnActivities.Revision, DrnTheme.Revision );
+}

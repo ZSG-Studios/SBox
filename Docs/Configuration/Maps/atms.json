@@ -1,0 +1,7 @@
+{
+  "Atms": [
+    { "Position": [1024, -512, 64], "Yaw": 90, "Label": "Main Street" },
+    { "Position": [-768, 256, 64], "Yaw": 180, "Label": "Station" },
+    { "Position": [128, 1536, 72] }
+  ]
+}

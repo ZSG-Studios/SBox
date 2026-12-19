@@ -1,0 +1,22 @@
+// Loaded onto the Sandbox SpawnMenuHost panel by DrnSpawnRouter, so these inherited parts never draw,
+// not even on the frame they are created. DarkRP Next replaces each one:
+// - SpawnMenu (stock Q and its pages): DrnSpawnCatalogue.
+// - The C tools panel and settings menu bar: the Q Tools tab and Settings.
+// - Pips, wire markers, mid-pip pickers and float scrubbers: DrnPickLayer and DrnObjectCard.
+SpawnMenuHost SpawnMenu,
+SpawnMenuHost .pip-overlay,
+ContextMenuHost .tools-menu-slot,
+ContextMenuHost .settings-bar {
+    display: none;
+}
+
+// Full-size pick surface under the object card; transparent.
+DrnPickLayer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: all;
+    z-index: 0;
+}

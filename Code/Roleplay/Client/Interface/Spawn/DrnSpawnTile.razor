@@ -1,0 +1,109 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* One Q catalogue entry on the shared item tile layout: a square box with the thumbnail, the name below.
+   Click places it (the host checks every placement); right-click keeps it in Favorites. *@
+<root>
+    <div class="drn-item-box">
+        @if ( builder )
+        {
+            <BuilderThumbnail class="spawn-thumb" Data=@path PreviewMaterial=@PreviewMaterial />
+        }
+        else
+        {
+            <div class="spawn-thumb" @ref="thumb"></div>
+        }
+        @if ( Favorite )
+        {
+            <IconPanel class="spawn-star" Text="star" />
+        }
+        @if ( Locked )
+        {
+            <div class="spawn-lock"><IconPanel Text="lock" /></div>
+        }
+    </div>
+    @if ( !Bare )
+    {
+        <Label class="drn-item-name" Tokenize=@false Text=@Title />
+    }
+</root>
+
+@code {
+    /// <summary>Spawn identifier, e.g. prop:path, entity:path or builder:data.</summary>
+    [Parameter] public string Ident { get; set; }
+    [Parameter] public string Title { get; set; }
+    /// <summary>Builder pieces only: the material the preview is drawn with.</summary>
+    [Parameter] public Material PreviewMaterial { get; set; }
+    [Parameter] public bool Favorite { get; set; }
+    /// <summary>Dimmed with a lock; the reason goes in Tooltip. Clicking still asks the host, which decides.</summary>
+    [Parameter] public bool Locked { get; set; }
+    [Parameter] public Action Pressed { get; set; }
+    [Parameter] public Action Favorited { get; set; }
+    /// <summary>The pointer moved onto the tile (the Q details pane follows it).</summary>
+    [Parameter] public Action Hovered { get; set; }
+    /// <summary>Only the thumbnail box, filling its parent (list rows such as Utilities · Undo). No name.</summary>
+    [Parameter] public bool Bare { get; set; }
+
+    private bool builder;
+    private string path, icon, applied;
+    private Panel thumb = null;
+
+    public DrnSpawnTile() => AddClass( "drn-item" );
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        var (type, p, _) = SpawnlistItem.ParseIdent( Ident ?? "" );
+        builder = type == "builder";
+        path = p;
+        var next = builder || string.IsNullOrWhiteSpace( p ) ? null : $"thumb:{p}";
+        if ( next != icon ) { icon = next; applied = null; }
+    }
+
+    public override void Tick()
+    {
+        base.Tick();
+        SetClass( "clickable", Pressed != null );
+        SetClass( "locked", Locked );
+        SetClass( "bare", Bare );
+        AcceptsFocus = Pressed != null;
+        if ( builder || icon == null || icon == applied || !thumb.IsValid() ) return;
+        switch ( ThumbnailLoader.Get( icon, IsVisible, out var texture ) )
+        {
+            case ThumbnailLoader.State.Ready: thumb.Style.SetBackgroundImage( texture ); applied = icon; break;
+            case ThumbnailLoader.State.Failed: applied = icon; break;
+        }
+    }
+
+    protected override void OnAfterTreeRender( bool firstTime )
+    {
+        base.OnAfterTreeRender( firstTime );
+        if ( firstTime ) applied = null;
+    }
+
+    protected override void OnClick( MousePanelEvent e )
+    {
+        base.OnClick( e );
+        if ( Pressed == null ) return;
+        e.StopPropagation();
+        Pressed();
+    }
+
+    protected override void OnMouseOver( MousePanelEvent e )
+    {
+        base.OnMouseOver( e );
+        Hovered?.Invoke();
+    }
+
+    protected override void OnMouseDown( MousePanelEvent e )
+    {
+        if ( e.MouseButton != MouseButtons.Right || Favorited == null ) { base.OnMouseDown( e ); return; }
+        e.StopPropagation();
+        Favorited();
+    }
+
+    protected override int BuildHash() => HashCode.Combine( Ident, Title, PreviewMaterial, Favorite, Locked, Bare );
+}

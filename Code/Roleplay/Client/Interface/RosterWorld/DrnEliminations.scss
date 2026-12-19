@@ -1,0 +1,46 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Kill feed. Sizes only from Theme tokens.
+DrnEliminations {
+    position: absolute;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: $drn-list-gap;
+    font-family: $drn-font;
+    pointer-events: none;
+
+    .elimination {
+        pointer-events: none;
+        align-items: center;
+        justify-content: flex-end;
+        flex-shrink: 0;
+        max-width: 100%;
+        height: $drn-button-compact;
+        padding: 0 $drn-space-sm;
+        gap: $drn-space-xs;
+        // The coloured edge marks the row.
+        border-left: $drn-stripe solid transparent;
+        border-radius: $drn-radius-sm;
+        overflow: hidden;
+    }
+
+    .actor, .cause {
+        pointer-events: none;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .actor { font-size: $drn-type-body; font-weight: $drn-weight-medium; flex-shrink: 1; max-width: calc( $drn-tile-size * 4.5 ); }
+    .cause { font-size: $drn-type-caption; font-weight: $drn-weight-bold; flex-shrink: 0; max-width: calc( $drn-tile-size * 3.5 ); }
+    .weapon {
+        width: $drn-space-lg;
+        height: $drn-space-lg;
+        flex-shrink: 0;
+        background-position: center;
+        background-size: contain;
+        background-repeat: no-repeat;
+        pointer-events: none;
+    }
+}

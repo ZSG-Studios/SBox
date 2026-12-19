@@ -1,0 +1,64 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* The DarkRP Next crosshair (Settings › HUD › Crosshair): a dot, white by default (or the accent or another chosen colour), at
+   the chosen size and opacity. With the "weapon" style the stock reticle stays (spread, lock-on, throw arcs);
+   with "dot" or "none" DrnPlayerHud hides the stock one through IHudEvents. *@
+<root>
+    @if ( Visible() )
+    {
+        var palette = DrnTheme.Current;
+        var size = Math.Clamp( MathF.Round( 6f * Math.Clamp( DrnCrosshairPreference.Size, 0.5f, 2f ) ), 3f, 12f );
+        var opacity = Math.Clamp( DrnCrosshairPreference.Opacity, 0.25f, 1f );
+        var color = DrnCrosshairPreference.Tint is Color tint ? tint.Hex : palette.Accent;
+        <div class="dot" style=@(FormattableString.Invariant( $"width:{size}px;height:{size}px;margin-left:{-size / 2}px;margin-top:{-size / 2}px;border-radius:{size}px;background-color:{color};border-color:{palette.Background};opacity:{opacity:0.##};" ))></div>
+    }
+</root>
+
+@code {
+    public DrnCrosshair()
+    {
+        Style.PointerEvents = PointerEvents.None;
+        StyleSheet.Load( "/Roleplay/Client/Interface/HUD/DrnCrosshair.razor.scss" );
+    }
+
+    private static int styleRevision = int.MinValue;
+    private static DrnCrosshairStyle style;
+
+    /// <summary>The chosen style, read again only when the settings (or their live preview) change.</summary>
+    internal static DrnCrosshairStyle Chosen
+    {
+        get
+        {
+            var revision = DrnCrosshairPreference.Revision;
+            if ( revision == styleRevision ) return style;
+            try { style = DrnCrosshairPreference.Style; }
+            catch ( Exception ) { style = DrnCrosshairStyle.Dot; }
+            styleRevision = revision;
+            return style;
+        }
+    }
+
+    // The local live pawn holding a weapon, outside menus, freecam, seats and aimed sights. This reads the
+    // pawn's and the player's own masks, not the aggregate, because the aggregate carries our own veto.
+    private bool Visible()
+    {
+#if SERVER
+        return false;
+#else
+        if ( Chosen != DrnCrosshairStyle.Dot || Game.IsMainMenuVisible || !GamePreferences.DrawHud ||
+            !GamePreferences.DrawCrosshair || Mouse.Active ) return false;
+        var pawn = Player.FindLocalPlayer();
+        if ( !pawn.IsValid() || !pawn.Active || !(pawn.Health > 0) || (pawn.HiddenHud & HudElement.Crosshair) != 0 ) return false;
+        var weapon = pawn.GetComponent<PlayerInventory>()?.ActiveWeapon;
+        return weapon.IsValid() && weapon is not IronSightsWeapon { IsAiming: true } && weapon is not SniperWeapon { IsScoped: true };
+#endif
+    }
+
+    protected override int BuildHash() => Visible()
+        ? HashCode.Combine( true, DrnCrosshairPreference.Revision, DrnTheme.Revision )
+        : 0;
+}

@@ -1,0 +1,10 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Theme's drn-sheet-host / drn-sheet place and size the NPC's sheet.
+DrnServiceDeskScreen {
+	width: 100%;
+	height: 100%;
+
+	.gauge { flex-wrap: nowrap; }
+	.status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}

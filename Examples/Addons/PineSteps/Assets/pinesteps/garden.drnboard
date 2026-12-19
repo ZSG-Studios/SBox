@@ -1,0 +1,7 @@
+{
+  "SchemaVersion": 1,
+  "BoardId": "pinesteps.garden",
+  "Prompt": "Read the garden notice",
+  "Heading": "Pine Steps seed exchange",
+  "Message": "Find the seed drawer by the greenhouse. Label each packet with the crop and harvest year."
+}

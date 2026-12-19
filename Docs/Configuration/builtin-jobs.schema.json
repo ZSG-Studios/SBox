@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Built-in job overrides",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "tint": {
+      "type": "integer",
+      "enum": [1, 2, 3, 5, 6, 7, 8, 9, 10, 12, 13, 14],
+      "description": "Optional manual clothing suggestion. Omit for none. Use a plain integer without a fraction or exponent."
+    }
+  },
+  "properties": {
+    "drn.courier": { "type": "boolean", "default": true },
+    "AllowOperatorDemotion": { "type": "boolean", "default": false, "description": "Permit an explicit dedicated host request to return an eligible player from their exact current job to Citizen. No automatic change." },
+    "DemotionRejoinSeconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3600,
+      "default": 0,
+      "description": "Delay rejoining the same role after a successful operator demotion. Zero adds no delay. Use a plain integer. Changes leave existing deadlines and voluntary switch cooldowns intact."
+    },
+    "CitizenTint": { "$ref": "#/$defs/tint" },
+    "CourierTint": { "$ref": "#/$defs/tint" },
+    "DeliverySeconds": {
+      "type": "integer",
+      "minimum": 3,
+      "maximum": 120,
+      "default": 3,
+      "description": "Minimum travel time in seconds for newly started Courier routes. Use an integer token without a fraction or exponent."
+    },
+    "DeliveryGoal": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "description": "Display target for successful Courier deliveries this session. Omit to disable. No additional pay, delivery limit or saved progress. Use an integer token without a fraction or exponent."
+    },
+    "CourierWatchSeconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3600,
+      "default": 0,
+      "description": "Private vacancy alert duration for a full capped Courier role. Zero disables alerts. Does not set a cap or reserve a seat."
+    },
+    "CourierLimit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 64,
+      "description": "Optional Courier capacity. Omit for unlimited capacity. Use an integer token without a fraction or exponent."
+    }
+  }
+}

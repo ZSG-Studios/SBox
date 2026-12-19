@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional city bulletin",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "bulletinText": {
+      "type": "string",
+      "description": "One line of plain NFC text. The server also checks Unicode format characters and counts UTF-16 units.",
+      "maxLength": 180,
+      "not": { "pattern": "^ | $|[^\\S ]|[<>\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]" }
+    }
+  },
+  "properties": {
+    "Enabled": { "type": "boolean", "default": false },
+    "Message": { "$ref": "#/$defs/bulletinText", "default": "" },
+    "FrenchMessage": { "$ref": "#/$defs/bulletinText", "description": "Omit to use Message for French readers." }
+  },
+  "if": { "required": ["Enabled"], "properties": { "Enabled": { "const": true } } },
+  "then": {
+    "required": ["Message"],
+    "properties": {
+      "Message": { "minLength": 1 },
+      "FrenchMessage": { "minLength": 1 }
+    }
+  }
+}

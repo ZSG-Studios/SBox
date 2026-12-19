@@ -1,0 +1,45 @@
+diff --git a/Code/GameLoop/GameManager.cs b/Code/GameLoop/GameManager.cs
+index e6f605e8cd90b27ed3f67cf5882afa5e5baf36e1..9a3062a56c72302437f50c387a1e86bcb8a4f5fd 100644
+--- a/Code/GameLoop/GameManager.cs
++++ b/Code/GameLoop/GameManager.cs
+@@ -11,7 +11,11 @@ public sealed partial class GameManager : GameObjectSystem<GameManager>, Compone
+ 	{
+ 		if ( !Networking.IsActive )
+ 		{
+-			Networking.CreateLobby( new Sandbox.Network.LobbyConfig() { Privacy = Sandbox.Network.LobbyPrivacy.Public, MaxPlayers = 32, Name = "Sandbox", DestroyWhenHostLeaves = false } );
++			// DarkRP Next patch 0002 (Tools/SandboxCore/patches): listeners may replace the lobby config or cancel the lobby.
++			var e = new HostLobbyEvent { Config = new Sandbox.Network.LobbyConfig() { Privacy = Sandbox.Network.LobbyPrivacy.Public, MaxPlayers = 32, Name = "Sandbox", DestroyWhenHostLeaves = false } };
++			Scene.RunEvent<IHostLobbyEvents>( x => x.OnCreatingLobby( e ) );
++			if ( !e.Cancelled && !Networking.IsActive )
++				Networking.CreateLobby( e.Config );
+ 		}
+ 	}
+ 
+@@ -572,3 +576,27 @@ public sealed partial class GameManager : GameObjectSystem<GameManager>, Compone
+ 		Notices.AddNotice( "cleaning_services", Color.Green, message );
+ 	}
+ }
++
++/// <summary>
++/// DarkRP Next patch 0002. Host only: raised in <see cref="GameManager"/>'s <c>OnHostInitialize</c> just before Sandbox
++/// creates its default lobby (public, 32 players, kept when the host leaves). Listeners may replace <see cref="HostLobbyEvent.Config"/>
++/// or call <see cref="HostLobbyEvent.Cancel"/>; with no listener the lobby is exactly upstream's.
++/// </summary>
++public interface IHostLobbyEvents : ISceneEvent<IHostLobbyEvents>
++{
++	void OnCreatingLobby( HostLobbyEvent e ) { }
++}
++
++/// <summary>
++/// DarkRP Next patch 0002. The lobby Sandbox is about to create.
++/// </summary>
++public sealed class HostLobbyEvent
++{
++	/// <summary>The lobby to create. Starts as Sandbox's default; replace it to change any setting.</summary>
++	public Sandbox.Network.LobbyConfig Config { get; set; }
++
++	public bool Cancelled { get; private set; }
++
++	/// <summary>Create no lobby here (another system creates it, or the host stays offline).</summary>
++	public void Cancel() => Cancelled = true;
++}

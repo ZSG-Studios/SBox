@@ -1,0 +1,164 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+<root class="@(visible ? "shown" : "hidden")">
+	@if ( visible )
+	{
+		<div class="owner-card" style="background-color: @DrnTheme.Current.Panel; border-color: @DrnTheme.Current.Raised;">
+			<Label class="owner" Tokenize=@false Text=@text style=@($"color: {DrnTheme.Current.Text};") />
+		</div>
+	}
+</root>
+
+@code {
+	private Scene shownScene;
+	private Connection shownAudience;
+	private SpawnMenuHost shownHost;
+	private GameObject shownTarget;
+	private Ownable shownOwnable;
+	private Connection shownOwner;
+	private string shownName;
+	private string text;
+	private string language;
+	private bool visible;
+
+	/// <summary>
+	/// Passive presentation of the supported public object-owner label. The host must mount one instance
+	/// directly on the active <see cref="HudLayer"/> canvas and retire the inherited OwnerLabel presenter.
+	/// This panel never requests ownership, permissions or object actions.
+	/// </summary>
+	public DrnOwnerLabel()
+	{
+		StyleSheet.Load( "/Roleplay/Client/Interface/World/DrnOwnerLabel.razor.scss" );
+		Style.PointerEvents = PointerEvents.None;
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( !TryReadCurrent( out var nextScene, out var nextAudience, out var nextHost,
+			out var nextTarget, out var nextOwnable, out var nextOwner, out var nextName ) )
+		{
+			Hide();
+			return;
+		}
+
+		var nextLanguage = Game.Language?.SelectedCode ?? "";
+		var nextText = OwnedBy( nextName, nextLanguage );
+		var changed = !visible || !ReferenceEquals( shownScene, nextScene ) ||
+			!ReferenceEquals( shownAudience, nextAudience ) || !ReferenceEquals( shownHost, nextHost ) ||
+			!ReferenceEquals( shownTarget, nextTarget ) || !ReferenceEquals( shownOwnable, nextOwnable ) ||
+			!ReferenceEquals( shownOwner, nextOwner ) || shownName != nextName || language != nextLanguage ||
+			text != nextText;
+
+		shownScene = nextScene;
+		shownAudience = nextAudience;
+		shownHost = nextHost;
+		shownTarget = nextTarget;
+		shownOwnable = nextOwnable;
+		shownOwner = nextOwner;
+		shownName = nextName;
+		language = nextLanguage;
+		text = nextText;
+		visible = true;
+		if ( changed ) StateHasChanged();
+	}
+
+	private bool TryReadCurrent( out Scene scene, out Connection audience, out SpawnMenuHost host,
+		out GameObject target, out Ownable ownable, out Connection owner, out string name )
+	{
+		scene = Game.ActiveScene;
+		audience = Connection.Local;
+		host = scene.IsValid() ? scene.Get<SpawnMenuHost>() : null;
+		target = null;
+		ownable = null;
+		owner = null;
+		name = null;
+
+		if ( !Ready( scene, audience, host ) ) return false;
+		target = host.HoveredPip;
+		if ( !target.IsValid() || target.IsDestroyed || !target.Active || target.Scene != scene ) return false;
+
+		ownable = target.GetComponentInParent<Ownable>( true );
+		if ( !ownable.IsValid() || ownable.Scene != scene ) return false;
+		owner = ownable.Owner;
+		name = PublicName( owner );
+		if ( name is null ) return false;
+
+		// The projected target, ownership component and public connection can all turn over independently.
+		// Confirm each source after reading the display name so an old caption never survives replacement.
+		if ( !Ready( scene, audience, host ) || !ReferenceEquals( host.HoveredPip, target ) ||
+			!target.IsValid() || target.IsDestroyed || !target.Active || target.Scene != scene ||
+			!ReferenceEquals( target.GetComponentInParent<Ownable>( true ), ownable ) ||
+			!ownable.IsValid() || ownable.Scene != scene || !ReferenceEquals( ownable.Owner, owner ) ||
+			PublicName( owner ) != name ) return false;
+
+		return true;
+	}
+
+	private bool Ready( Scene scene, Connection audience, SpawnMenuHost host )
+	{
+		var canvas = scene.IsValid() ? scene.Get<HudLayer>()?.Canvas : null;
+		var selectInspector = !SpawnMenuHost.IsOpen && InspectCursor.ActiveSelectTool is not null;
+		return Parent.IsValid() && !Parent.IsDeleting && Parent.IsVisible && ReferenceEquals( Parent, canvas ) &&
+			scene.IsValid() && !scene.IsDestroyed && !scene.IsLoading && ReferenceEquals( scene, Game.ActiveScene ) &&
+			Networking.IsActive && !Game.IsOnMenu && !Game.IsMainMenuVisible && DrnFocus.Has &&
+			audience is { IsActive: true } && audience.Id != Guid.Empty && ReferenceEquals( audience, Connection.Local ) &&
+			host.IsValid() && host.Active && host.Scene == scene && host.GameObject.IsValid() && !host.GameObject.IsDestroyed &&
+			selectInspector && GamePreferences.DrawHud && Hud.IsVisible( HudElement.Vitals );
+	}
+
+	private static string PublicName( Connection owner )
+	{
+		if ( owner is not { IsActive: true } || owner.Id == Guid.Empty || string.IsNullOrWhiteSpace( owner.DisplayName ) )
+			return null;
+		return owner.DisplayName.Trim();
+	}
+
+	private static string OwnedBy( string name, string currentLanguage )
+	{
+		const string key = "ui.owner.owned_by";
+		var phrase = Game.Language?.GetPhrase( key, new() { { "name", name } } );
+		if ( !string.IsNullOrWhiteSpace( phrase ) && !string.Equals( phrase, key, StringComparison.OrdinalIgnoreCase ) )
+			return phrase;
+		return currentLanguage.StartsWith( "fr", StringComparison.OrdinalIgnoreCase )
+			? $"Appartient à {name}"
+			: $"Owned by {name}";
+	}
+
+	private void Hide()
+	{
+		if ( !visible ) return;
+		visible = false;
+		shownScene = null;
+		shownAudience = null;
+		shownHost = null;
+		shownTarget = null;
+		shownOwnable = null;
+		shownOwner = null;
+		shownName = null;
+		text = null;
+		language = null;
+		StateHasChanged();
+	}
+
+	protected override int BuildHash()
+	{
+		var hash = new HashCode();
+		hash.Add( visible );
+		hash.Add( shownScene );
+		hash.Add( shownAudience );
+		hash.Add( shownHost );
+		hash.Add( shownTarget );
+		hash.Add( shownOwnable );
+		hash.Add( shownOwner );
+		hash.Add( shownName );
+		hash.Add( text );
+		hash.Add( language );
+		hash.Add( DrnTheme.Revision );
+		return hash.ToHashCode();
+	}
+}

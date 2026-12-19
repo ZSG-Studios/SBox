@@ -1,0 +1,12 @@
+{
+  "orchardtray.apple": {
+    "English": "Apple",
+    "French": "Pomme",
+    "Aliases": ["Orchard fruit", "Red apple"],
+    "FrenchAliases": ["Fruit étiqueté", "Pomme rouge"],
+    "Tags": ["fruit", "snack", "collation"],
+    "CountNote": "Each unit represents one apple.",
+    "FrenchCountNote": "Chaque unité représente une pomme."
+  },
+  "oldmarket.basket": { "English": "Market basket" }
+}

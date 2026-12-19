@@ -1,0 +1,6 @@
+{
+  "harbor.dock_clerk": {
+    "Instructions": "Start at the quay desk. Ask each arriving crew for its berth and cargo, then pass the tally to the next clerk at shift change.",
+    "FrenchInstructions": "Commencez au bureau du quai. Demandez à chaque équipage qui arrive son poste à quai et la nature de sa cargaison, puis transmettez le relevé à la personne qui prend la relève."
+  }
+}

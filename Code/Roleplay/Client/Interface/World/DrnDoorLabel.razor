@@ -1,0 +1,113 @@
+@using System
+@using System.Globalization
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+<root class="@(visible ? "shown" : "hidden")">
+	@if ( visible )
+	{
+		<div class="door-card">
+			<Label class="door-title" Tokenize=@false Text=@title />
+			<Label class=@($"door-status {statusClass}") Tokenize=@false Text=@status />
+		</div>
+	}
+</root>
+
+@code {
+	private PropertyDoorInteraction shownDoor;
+	private string title;
+	private string status;
+	private string statusClass;
+	private bool visible;
+
+	/// <summary>
+	/// Passive look-at label for property doors: title, who holds it, price and lock state, read from the
+	/// host-synced summary on <see cref="PropertyDoorInteraction"/>. Shows nothing while the status is Unknown.
+	/// Grants nothing and routes no input; use and lock stay host-checked.
+	/// </summary>
+	public DrnDoorLabel()
+	{
+		StyleSheet.Load( "/Roleplay/Client/Interface/World/DrnDoorLabel.razor.scss" );
+		Style.PointerEvents = PointerEvents.None;
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		var door = AimedDoor();
+		if ( door is null || door.Ownership == PropertyDoorOwnership.Unknown )
+		{
+			Hide();
+			return;
+		}
+
+		var nextTitle = string.IsNullOrWhiteSpace( door.PropertyTitle ) ? "Property" : door.PropertyTitle.Trim();
+		var (nextStatus, nextClass) = Describe( door.Ownership, door.OwnerName, door.Price, door.Locked );
+		if ( visible && ReferenceEquals( shownDoor, door ) && title == nextTitle && status == nextStatus ) return;
+
+		shownDoor = door;
+		title = nextTitle;
+		status = nextStatus;
+		statusClass = nextClass;
+		visible = true;
+		StateHasChanged();
+	}
+
+	internal static (string Text, string Class) Describe( PropertyDoorOwnership ownership, string ownerName, int price, bool locked )
+	{
+		var owner = ownerName?.Trim();
+		var text = ownership switch
+		{
+			PropertyDoorOwnership.ForSale => price > 0 ? $"For sale · {DrnFormat.Money( price )}" : "For sale",
+			PropertyDoorOwnership.Owned => string.IsNullOrEmpty( owner ) ? "Owned" : $"Owned by {owner}",
+			PropertyDoorOwnership.City => "City property",
+			_ => "",
+		};
+		if ( locked ) text += " · Locked";
+		var css = ownership switch
+		{
+			PropertyDoorOwnership.ForSale => "for-sale",
+			PropertyDoorOwnership.City => "city",
+			_ => "owned",
+		};
+		return (text, css);
+	}
+
+	// The same exact eye ray the host uses for door use (Player.HasPropertyDoorAim), not the wider hover sweep.
+	private PropertyDoorInteraction AimedDoor()
+	{
+		var scene = Game.ActiveScene;
+		var local = Connection.Local;
+		var player = Player.FindLocalPlayer();
+		if ( !Parent.IsValid() || Parent.IsDeleting || !Parent.IsVisible ||
+			!scene.IsValid() || scene.IsDestroyed || scene.IsLoading ||
+			!Networking.IsActive || Game.IsOnMenu || Game.IsMainMenuVisible || !DrnFocus.Has ||
+			local is not { IsActive: true } || local.Id == Guid.Empty ||
+			!player.IsValid() || !player.Active || !player.IsLocalPlayer || player.Health <= 0 || player.Scene != scene ||
+			!ReferenceEquals( player.Network.Owner, local ) || !player.Controller.IsValid() ||
+			!GamePreferences.DrawHud || !Hud.IsVisible( HudElement.InteractionHints ) ||
+			DrnUsePrompt.OtherUiOwnsHint( scene ) ) return null;
+
+		var eye = player.EyeTransform;
+		var origin = eye.Position;
+		if ( !(origin.Distance( player.WorldPosition ) <= 100) ) return null;
+		var hit = scene.Trace.Ray( origin, origin + eye.Forward * 110 )
+			.IgnoreGameObjectHierarchy( player.GameObject ).Run();
+		if ( !hit.Hit || hit.StartedSolid || !hit.GameObject.IsValid() || !(origin.Distance( hit.HitPosition ) <= 110) ) return null;
+		var door = hit.GameObject.Components.Get<PropertyDoorInteraction>();
+		return door.IsValid() && door.Active && door.Scene == scene && ReferenceEquals( door.GameObject, hit.GameObject ) ? door : null;
+	}
+
+	private void Hide()
+	{
+		if ( !visible ) return;
+		visible = false;
+		shownDoor = null;
+		title = status = statusClass = null;
+		StateHasChanged();
+	}
+
+	protected override int BuildHash() => HashCode.Combine( visible, title, status, statusClass, DrnTheme.Revision );
+}

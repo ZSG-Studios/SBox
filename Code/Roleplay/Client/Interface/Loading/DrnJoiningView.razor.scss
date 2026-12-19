@@ -1,0 +1,114 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Joining hero sizes (the column over the city art). Everything else comes from DrnTokens.
+$join-column: 440px;
+$join-brand: 36px;              // "DarkRP Next" title when the wordmark image is missing
+$join-text: 15px;               // tip text, between label and body
+$join-tip-title: 12px;          // "TIP" heading
+$join-cancel: 40px;             // Cancel button height
+$join-cancel-pad: 8px;          // Cancel button icon side
+
+DrnJoiningView {
+	position: absolute;
+	left: 0; right: 0; top: 0; bottom: 0;
+	background-color: $drn-ui-background;
+	overflow: hidden;
+	align-items: center;
+	color: $drn-ui-text;
+	font-family: $drn-font;
+	pointer-events: none;
+
+	.skyline {
+		position: absolute;
+		left: 0; right: 0; top: 0; bottom: 0;
+		background-image: url("/ui/drn/downtown.png");
+		background-size: cover;
+		background-position: center center;
+		pointer-events: none;
+	}
+	.shade {
+		position: absolute;
+		left: 0; right: 0; top: 0; bottom: 0;
+		background-image: linear-gradient( to right, $drn-ui-shade-strong 0%, $drn-ui-shade 40%, $drn-ui-shade-clear 85% );
+		pointer-events: none;
+	}
+
+	.identity {
+		margin-left: 8%;
+		width: $join-column;
+		max-width: 84%;
+		max-height: 100%;
+		padding: $drn-space-sm 0;
+		flex-direction: column;
+		align-items: stretch;
+		gap: $drn-space-sm;
+		pointer-events: none;
+	}
+
+	.wordmark { width: $drn-wordmark-width; height: $drn-wordmark-height; flex-shrink: 0; pointer-events: none; }
+	.title { min-height: $drn-wordmark-height; flex-shrink: 0; align-items: center; font-size: $join-brand; font-weight: $drn-weight-heavy; pointer-events: none; }
+
+	.status {
+		flex-shrink: 0;
+		align-items: center;
+		gap: $drn-space-sm;
+		min-height: $drn-button;
+		padding: $drn-space-sm;
+		border-radius: $drn-radius-md;
+		pointer-events: none;
+	}
+	.lines { flex-direction: column; min-width: 0; flex-shrink: 1; gap: $drn-nudge; }
+	.stage { font-size: $drn-type-body; font-weight: $drn-weight-bold; }
+	.detail { font-size: $drn-type-label; opacity: 0.7; }
+	.status label, .tip label { min-width: 0; white-space: normal; word-break: break-word; pointer-events: none; }
+	.signal { flex-shrink: 0; width: $drn-dot; height: $drn-dot; border-radius: calc( $drn-dot / 2 ); pointer-events: none; }
+
+	.track { flex-shrink: 0; height: $drn-hud-meter; border-radius: calc( $drn-hud-meter / 2 ); overflow: hidden; pointer-events: none; }
+	.fill { height: 100%; border-radius: calc( $drn-hud-meter / 2 ); transition: width 0.15s ease-out; pointer-events: none; }
+	.sweep { width: 30%; animation: drn-join-sweep 1.4s linear infinite; }
+
+	.tip {
+		flex-shrink: 1;
+		min-height: 0;
+		flex-direction: column;
+		gap: $drn-space-xs;
+		padding: $drn-space-sm;
+		border-radius: $drn-radius-md;
+		pointer-events: none;
+	}
+	.tip-title { font-size: $join-tip-title; font-weight: $drn-weight-heavy; letter-spacing: $drn-nudge; }
+	.tip-text { font-size: $join-text; font-weight: $drn-weight-regular; }
+
+	.cancel {
+		align-self: flex-start;
+		flex-shrink: 0;
+		height: $join-cancel;
+		padding: 0 $drn-space-md 0 $join-cancel-pad;
+		gap: $drn-space-xs;
+		border-radius: $drn-radius-md;
+		align-items: center;
+		font-size: $drn-type-body;
+		font-weight: $drn-weight-medium;
+		cursor: pointer;
+		pointer-events: all;
+		iconpanel { font-size: $drn-icon; pointer-events: none; }
+		label { pointer-events: none; }
+		&:hover { opacity: 0.85; }
+	}
+
+	&.short {
+		.wordmark, .title { display: none; }
+		.identity { gap: $drn-space-xs; }
+		.tip-text { font-size: $drn-type-label; }
+	}
+	// High contrast (player setting): full-strength detail text and outlined panels and Cancel.
+	&.hc {
+		.detail { opacity: 1; }
+		.status, .tip, .cancel { border: $drn-row-border solid currentColor; }
+	}
+}
+
+@keyframes drn-join-sweep {
+	0% { margin-left: -30%; }
+	100% { margin-left: 100%; }
+}

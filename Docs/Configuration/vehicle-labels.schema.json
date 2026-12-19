@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional vehicle display names, search tags and garage aliases",
+  "description": "Use darkrp/vehicle-labels.json with exact trusted model IDs. Names do not approve listings. With vehicle-prices.example.json only the Millhaven cart is listed. The survey pod remains unlisted in both languages. Use {} to clear names.",
+  "type": "object",
+  "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])" },
+  "additionalProperties": {
+    "type": "object",
+    "required": ["English"],
+    "additionalProperties": false,
+    "properties": {
+      "Aliases": { "$ref": "#/$defs/aliases", "description": "English search names for the owner's garage only. Omit to supply none." },
+      "FrenchAliases": { "$ref": "#/$defs/aliases", "description": "French garage search names. Omit to search the English aliases in French." },
+      "Tags": {
+        "type": "array", "maxItems": 8, "uniqueItems": true, "default": [],
+        "items": { "type": "string", "pattern": "^[a-z0-9_-]{1,24}(?![\\s\\S])" }
+      },
+      "English": { "$ref": "#/$defs/line" },
+      "French": { "$ref": "#/$defs/line", "description": "Omit to reuse English." }
+    }
+  },
+  "$defs": {
+    "aliases": {
+      "type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true,
+      "items": { "$ref": "#/$defs/line", "maxLength": 32 },
+      "description": "The server checks 32 UTF-16 units per name and rejects duplicates within each list after folding French accents, ligatures and case. Aliases never replace titles, tags or model IDs and do not affect public vehicle searches."
+    },
+    "line": {
+      "type": "string", "minLength": 1, "maxLength": 48,
+      "description": "One plain NFC line. The server checks duplicate keys, Unicode format characters and UTF-16 length limits.",
+      "not": { "pattern": "^ | $|  |[^\\S ]|[<>\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]" }
+    }
+  }
+}

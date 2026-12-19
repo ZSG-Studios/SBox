@@ -1,0 +1,9 @@
+{
+  "GroupId": "downtown.bldg_p410",
+  "MapId": "thieves.rpdowntown3t",
+  "Title": "Eastside Warehouse",
+  "DoorKeys": [
+    "downtown-pairsite410_left",
+    "downtown-pairsite410_right"
+  ]
+}

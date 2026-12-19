@@ -1,0 +1,34 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Layout, gaps and the centred column come from DrnPage and the drn-grid / drn-split / drn-stat-row classes.
+.drn-staff-admin-page {
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+
+	.notice { white-space: normal; }
+
+	// Staff desk switcher (when given) above our tabs.
+	.staff-toolbar { flex-direction: column; gap: $drn-space-sm; min-width: 0; }
+
+	// Settings preview and status text: plain lines on a surface, scrolling inside when long.
+	.staff-settings-text {
+		flex-direction: column;
+		padding: $drn-space-sm;
+		max-height: $drn-list-short;
+		overflow-y: scroll;
+
+		label { white-space: pre; }
+	}
+}
+
+// Editor dev session probe (DrnStaffAdminProbe): the page full screen on the theme surface, inset like the menu shell.
+.drn-staff-admin-probe {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	padding: $drn-space-lg;
+}

@@ -1,0 +1,39 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+<root>
+	@ChildContent
+</root>
+
+@code {
+	/// <summary>
+	/// Called with "up", "down", "left", "right", "pageup" or "pagedown" when the focused control inside does not
+	/// use the key itself. Return true when handled. While the menu shows the cursor, keys reach the focused
+	/// panel instead of Input.Keyboard, so this is the only route arrow navigation has.
+	/// </summary>
+	[Parameter] public Func<string, bool> Typed { get; set; }
+
+	/// <summary>Frame of the last key handled here, so Input.Keyboard paths can skip the same press.</summary>
+	public static ulong HandledFrame { get; private set; }
+
+	public CityKeyRelay() => AddClass( "city-key-relay" );
+
+	public override void OnButtonTyped( ButtonEvent e )
+	{
+		var key = e.Button;
+		key = key switch { "uparrow" => "up", "downarrow" => "down", "leftarrow" => "left", "rightarrow" => "right", "pgup" => "pageup", "pgdn" => "pagedown", _ => key };
+		if ( key is "up" or "down" or "left" or "right" or "pageup" or "pagedown" &&
+			!e.HasCtrl && !e.HasAlt && InputFocus.Current is not TextEntry && Typed?.Invoke( key ) == true )
+		{
+			HandledFrame = Application.FrameCount;
+			e.StopPropagation = true;
+			return;
+		}
+		base.OnButtonTyped( e );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( ChildContent );
+}

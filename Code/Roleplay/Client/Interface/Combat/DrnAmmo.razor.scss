@@ -1,0 +1,34 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+@import "/Roleplay/Client/Interface/Theme/DrnLayout.scss";
+
+DrnAmmo {
+	position: absolute;
+	right: $drn-hud-edge;
+	bottom: $drn-hud-ammo-rest; // C# twin: DrnHudMount.AmmoRest; the mount lifts it above the hotbar when they would meet
+	width: $drn-hud-ammo-column; // C# twin: DrnHudMount.AmmoColumn (190 + 8 gutter)
+	max-width: 45%;
+	pointer-events: none;
+	font-family: $drn-font;
+	font-size: $drn-hud-text;
+
+	.ammo-card {
+		width: 100%;
+		flex-direction: column;
+		border-left: $drn-stripe solid transparent;
+		border-radius: $drn-hud-radius;
+		padding: $drn-hud-gap $drn-hud-pad;
+		pointer-events: none;
+	}
+	.readout {
+		align-items: center;
+		justify-content: space-between;
+		gap: $drn-layout-gap;
+		flex-wrap: wrap;
+		pointer-events: none;
+	}
+	label { pointer-events: none; flex-shrink: 0; white-space: nowrap; }
+	.weapon { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+	.primary { font-size: $drn-hud-hero; font-weight: 800; }
+	.count, .warning { font-weight: 700; }
+	.warning { margin-top: $drn-inset-tight; }
+}

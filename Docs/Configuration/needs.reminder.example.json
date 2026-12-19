@@ -1,0 +1,10 @@
+{
+  "Enabled": false,
+  "AllowV4FoodDebits": false,
+  "ShowFoodPicker": true,
+  "ShowFoodInfo": true,
+  "ShowLowFullnessDistance": true,
+  "LowFullnessHint": 20,
+  "AllowLowFullnessReminder": true,
+  "SecondsPerPoint": 60
+}

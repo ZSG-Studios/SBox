@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Property/Server/*.Server.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(IntermediateOutputPath)DoorBinder.g.cs" />
+    <None Include="../../Code/Roleplay/Core/Shared/DrnPropertyDoors.cs;../../Code/Roleplay/Modules/Property/Server/PropertyOwners.Server.cs;../../Code/Roleplay/Core/Server/PropertyBindings.Server.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Code/Roleplay/Modules/Downtown/DowntownBuildings.cs" Link="downtown/DowntownBuildings.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Code/Roleplay/Modules/Downtown/DowntownCity.cs;../../Code/Roleplay/Modules/Downtown/DowntownDoors.cs" Link="downtown/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Assets/darkrp/property/downtown/*.drnprop" Link="downtown/assets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Server v2 ee9a55c: PropertyDoorBinder and PropertyMarkerBinding copied unchanged into a probe namespace. -->
+  <Target Name="DoorBinderProbe" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <DoorSource>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Core/Shared/DrnPropertyDoors.cs'))</DoorSource>
+      <DoorRecord>$([System.Text.RegularExpressions.Regex]::Match($(DoorSource), 'internal readonly record struct PropertyMarkerBinding\([^;]*;').Value)</DoorRecord>
+      <DoorBinder>$([System.Text.RegularExpressions.Regex]::Match($(DoorSource), '(?s)internal static class PropertyDoorBinder\s*\{.*?\r?\n\}').Value)</DoorBinder>
+    </PropertyGroup>
+    <Error Condition="'$(DoorRecord)' == '' Or '$(DoorBinder)' == ''" Text="Review PropertyDoorBinder and PropertyMarkerBinding (Core/Shared/DrnPropertyDoors.cs)." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)DoorBinder.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
+      Lines="#nullable disable%0Anamespace DrnDoorProbe { $([MSBuild]::Escape($(DoorRecord))) $([MSBuild]::Escape($(DoorBinder))) }" />
+  </Target>
+</Project>

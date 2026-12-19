@@ -1,0 +1,14 @@
+{
+  "orchardtray.apple": {
+    "Cost": 5,
+    "StockLimit": 8
+  },
+  "papermill.notebook": {
+    "Cost": 25,
+    "StockLimit": 8
+  },
+  "papermill.postcard": {
+    "Cost": 5,
+    "StockLimit": 50
+  }
+}

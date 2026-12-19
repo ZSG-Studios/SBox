@@ -1,0 +1,14 @@
+{
+  "Title": "Alder Yard Print Exchange",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "alderyard_board",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "alderyard/prints.drnboard\nalderyard/prints.lang\nalderyard/AlderYardReader.csx",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

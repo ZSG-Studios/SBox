@@ -1,0 +1,8 @@
+{
+  "IntervalSeconds": 300,
+  "PayAutomatically": true,
+  "Amounts": {
+    "drn.citizen": 25,
+    "drn.courier": 40
+  }
+}

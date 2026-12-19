@@ -1,0 +1,8 @@
+{
+  "MaxProperties": 1,
+  "Modules": {
+    "Characters": true,
+    "Economy": true,
+    "Property": false
+  }
+}

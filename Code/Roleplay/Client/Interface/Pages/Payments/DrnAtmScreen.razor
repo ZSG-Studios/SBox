@@ -1,0 +1,120 @@
+@using System
+@using System.Linq
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* ATM screen: cash and bank, then Deposit, Withdraw or Transfer, then recent activity. The host checks every request. *@
+<root class="drn-sheet-host drn-scrim">
+	<div class="drn-sheet drn-surface">
+		<DrnPage Title=@Title Subtitle=@RulesLine>
+			<Actions>
+				<DrnButton Text="Close" Icon="close" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Close />
+			</Actions>
+			<ChildContent>
+				<div class="drn-stat-row">
+					<DrnStat Icon="payments" Value=@DrnBanking.Money( cash ) Label="Cash" />
+					<DrnStat Icon="account_balance" Value=@DrnBanking.Money( bank ) Label="Bank" />
+				</div>
+				<DrnTabs Items=@ModeTabs Selected=@ModeId Changed=@ChooseMode />
+				@if ( review is { } quote )
+				{
+					<DrnCard Title="Review transfer" Subtitle=@ReviewCountdown( quote )>
+						<Actions>
+							<DrnButton Text="Cancel" Compact=@true Pressed=@CancelReview />
+						</Actions>
+						<ChildContent>
+							<div class="drn-stack">
+								<div class="drn-stat-row">
+									<DrnStat Icon="person" Value=@quote.Name Label="Recipient" />
+									<DrnStat Icon="send" Value=@DrnBanking.Money( quote.Amount ) Label="They receive" />
+									@if ( quote.Fee > 0 )
+									{
+										<DrnStat Icon="receipt" Value=@DrnBanking.Money( quote.Fee ) Label="Transfer fee" />
+									}
+									<DrnStat Icon="account_balance" Value=@DrnBanking.Money( quote.Total ) Label="From your bank" />
+								</div>
+								<DrnButton Text=@($"Send {DrnBanking.Money( quote.Amount )}") Icon="send" Variant=@DrnButton.Kind.Primary Wide=@true Pressed=@ConfirmReview />
+							</div>
+						</ChildContent>
+					</DrnCard>
+				}
+				else
+				{
+					@if ( mode == Mode.Transfer )
+					{
+						<DrnCard Title="Recipient">
+							<ChildContent>
+								<div class="drn-stack">
+									<DrnSearch Placeholder="Find a player" Value=@filter Changed=@((string text) => { filter = text; }) />
+									@if ( People.Count == 0 )
+									{
+										<DrnEmptyState Icon="group_off" Title=@(recipients.Count == 0 ? "No one else is online" : "No player matches") />
+									}
+									else
+									{
+										<div class="drn-list short">
+											@foreach ( var person in People )
+											{
+												var chosen = person;
+												<DrnListRow Icon="person" Title=@chosen.Name Detail=@chosen.Detail Selectable=@true
+													Selected=@(selected?.Account == chosen.Account) Pressed=@(() => Choose( chosen )) />
+											}
+										</div>
+									}
+								</div>
+							</ChildContent>
+						</DrnCard>
+					}
+					<DrnCard Title="Amount">
+						<ChildContent>
+							<div class="drn-stack">
+								<DrnField Prefix="$" Numeric=@true MaxLength=@(9) Placeholder="Whole dollars" Value=@amount
+									Hint=@AmountHint Error=@problem Changed=@((string text) => { amount = text; problem = null; done = null; }) />
+								<DrnTabs Chips=@true Items=@AmountTabs Selected=@amount Changed=@((string id) => { amount = id; problem = null; done = null; }) />
+								<DrnButton Text=@ActionText Icon=@ActionIcon Variant=@DrnButton.Kind.Primary Wide=@true
+									Disabled=@(!CanSend) Pressed=@Send />
+							</div>
+						</ChildContent>
+					</DrnCard>
+				}
+				<DrnCard Title="Recent activity">
+					<Actions>
+						<DrnButton Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@LoadActivity />
+					</Actions>
+					<ChildContent>
+						@if ( activityState == Load.Loading )
+						{
+							<DrnEmptyState Loading=@true Title="Loading activity…" />
+						}
+						else if ( activityState == Load.Failed )
+						{
+							<DrnEmptyState Icon="cloud_off" Title="Activity didn't load">
+								<ChildContent>
+									<DrnButton Text="Retry" Icon="refresh" Compact=@true Pressed=@LoadActivity />
+								</ChildContent>
+							</DrnEmptyState>
+						}
+						else if ( activity.Count == 0 )
+						{
+							<DrnEmptyState Icon="receipt_long" Title="No activity yet" />
+						}
+						else
+						{
+							<div class="drn-list">
+								@foreach ( var row in activity )
+								{
+									<DrnListRow Icon=@KindIcon( row.Kind ) Title=@KindTitle( row ) Detail=@RowDetail( row )>
+										<ChildContent>
+											<DrnBadge Text=@RowAmount( row ) Kind=@RowTone( row ) />
+										</ChildContent>
+									</DrnListRow>
+								}
+							</div>
+						}
+					</ChildContent>
+				</DrnCard>
+			</ChildContent>
+		</DrnPage>
+	</div>
+</root>

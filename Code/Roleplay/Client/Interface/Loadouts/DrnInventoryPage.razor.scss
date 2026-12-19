@@ -1,0 +1,61 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Layout only: colours, spacing values and tile states come from Theme.
+DrnInventoryPage {
+	position: relative;
+	flex-grow: 1;
+	min-height: 0;
+}
+
+// Tabs sit on their own row; search fills the row below beside the sort button.
+.drn-row-layout.inv-toolbar { align-items: center; width: 100%; flex-wrap: nowrap; }
+.inv-toolbar .drn-search.inv-search { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+
+.inv-cell { flex-shrink: 0; }
+
+// Every tile on the page fills its cell: the page sets the cell's width (DrnDragCell.Fit) or the hotbar row shares it out.
+// The box stays square, the plate fills its inside and the art fills 95% of the plate, as on the HUD hotbar (78 in 82, 0b81aab), at whatever size the cell gets.
+// Theme's Compact/Mini (picked from the measured width) still set the glyph and corner marks.
+// Prefixed with the page so they outrank Theme's .drn-item.compact / .mini sizes.
+DrnInventoryPage .inv-cell > .drn-item { width: 100%; }
+DrnInventoryPage .inv-cell > .drn-item > .drn-item-box { width: 100%; height: auto; aspect-ratio: 1; }
+DrnInventoryPage .inv-cell > .drn-item > .drn-item-box > .drn-item-plate { width: 100%; height: auto; aspect-ratio: 1; }
+DrnInventoryPage .inv-cell > .drn-item > .drn-item-box > .drn-item-plate > .drn-item-image { width: 95%; height: auto; aspect-ratio: 1; }
+
+.inv-items-zone { flex-direction: column; gap: $drn-inline-gap; min-height: 0; width: 100%; }
+
+// Three bars across the card's full width: the bar button, then ten equal cells sharing the rest of the row.
+.inv-hotbars { flex-direction: column; align-items: stretch; gap: $drn-inline-gap; width: 100%; }
+.inv-bar { align-items: center; flex-wrap: nowrap; width: 100%; }
+.inv-bar > .drn-btn { flex-shrink: 0; }
+.drn-item-grid.inv-bar-cells { flex-wrap: nowrap; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; gap: $drn-list-gap; }
+.inv-bar-cells > .inv-cell { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+
+.inv-detail-head { align-items: center; }
+
+// One to three gear slots (Armor, Special, Job) on one centred row: no holes, nothing left alone on a second row.
+.inv-equip { flex-direction: column; align-items: center; justify-content: center; gap: $drn-inline-gap; width: 100%; flex-grow: 1; }
+.drn-item-grid.inv-equip-row { flex-wrap: nowrap; justify-content: center; max-width: 100%; }
+// Same width as the item tiles; shrinks only when half the page can't hold three.
+.inv-equip-row > .inv-cell { flex-shrink: 1; min-width: 0; }
+
+// Covers the page; holds the drag ghost only and never takes the mouse.
+.inv-ghost-layer {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	pointer-events: none;
+	z-index: 1000;
+}
+
+// Equipment beside the details: two equal columns at every window shape. Not a .drn-grid: there a details card that
+// can't fit half the width wraps onto its own row and leaves Equipment narrow above it (seen at 4:3).
+.inv-top { flex-direction: row; gap: $drn-section-gap; width: 100%; min-width: 0; align-items: stretch; flex-shrink: 0; }
+.inv-top > * { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+
+// Drop zone (only while a droppable item is dragged): one tile at the bottom centre of the page, over the content.
+// It lives in the ghost layer, so it never moves the page; the tile itself ignores the mouse (the page hit-tests by rect).
+.inv-ground { position: absolute; left: 0; right: 0; bottom: $drn-section-gap; flex-direction: row; justify-content: center; }
+DrnInventoryPage .inv-ground .drn-item { pointer-events: none; }

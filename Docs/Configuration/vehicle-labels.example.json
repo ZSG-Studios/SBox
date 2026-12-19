@@ -1,0 +1,15 @@
+{
+  "millhaven.market_cart": {
+    "Aliases": ["Street sweeper", "Broom cart"],
+    "FrenchAliases": ["Balayeuse", "Équipe de propreté"],
+    "Tags": ["fleet", "flotte", "cleaning", "proprete"],
+    "English": "Market Cleanup Cart",
+    "French": "Chariot de nettoyage du marché"
+  },
+  "millhaven.survey_pod": {
+    "Aliases": ["Survey capsule"],
+    "Tags": ["fleet", "flotte", "survey", "releve"],
+    "English": "Canal Survey Pod",
+    "French": "Capsule d’inspection du canal"
+  }
+}

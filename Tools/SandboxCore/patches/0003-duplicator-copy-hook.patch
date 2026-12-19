@@ -1,0 +1,54 @@
+diff --git a/Code/Weapons/ToolGun/Modes/Duplicator/DuplicatorTool.cs b/Code/Weapons/ToolGun/Modes/Duplicator/DuplicatorTool.cs
+index fec9b199a8ac1b1939752d307c4fcb68eab75a4e..607b07bc8954c14f085b69e3a3c0f3fb0fc5e624 100644
+--- a/Code/Weapons/ToolGun/Modes/Duplicator/DuplicatorTool.cs
++++ b/Code/Weapons/ToolGun/Modes/Duplicator/DuplicatorTool.cs
+@@ -206,6 +206,17 @@ public sealed partial class DuplicatorTool : ToolMode
+ 	{
+ 		if ( !Rpc.Caller.IsHost && Rpc.Caller != Network.Owner ) return;
+ 
++		// DarkRP Next patch 0003 (Tools/SandboxCore/patches): host-only, before anything is copied, listeners may
++		// refuse the copy. The scan is separate so a refused copy leaves the held copy untouched.
++		if ( Networking.IsHost && obj.IsValid() )
++		{
++			var scan = new LinkedGameObjectBuilder { RejectPlayers = true };
++			scan.AddConnected( obj );
++			var e = new DuplicatorCopyEvent { Caller = Rpc.Caller, Target = obj.Root, Objects = scan.Objects };
++			Scene.RunEvent<IDuplicatorCopyEvents>( x => x.OnCopying( e ) );
++			if ( e.Cancelled ) return;
++		}
++
+ 		if ( !additive )
+ 			builder.Clear();
+ 
+@@ -436,3 +447,31 @@ public sealed partial class DuplicatorTool : ToolMode
+ 		FromStorage( installed );
+ 	}
+ }
++
++/// <summary>
++/// DarkRP Next patch 0003. Host only: raised when a player asks the duplicator to copy from the world, before
++/// anything is copied. Listeners may only refuse; with none, the copy goes ahead exactly as upstream.
++/// </summary>
++public interface IDuplicatorCopyEvents : ISceneEvent<IDuplicatorCopyEvents>
++{
++	void OnCopying( DuplicatorCopyEvent e ) { }
++}
++
++/// <summary>
++/// DarkRP Next patch 0003. One world copy request; call <see cref="Cancel"/> to refuse it.
++/// </summary>
++public sealed class DuplicatorCopyEvent
++{
++	public Connection Caller { get; init; }
++
++	/// <summary>The root of the object the player pointed at.</summary>
++	public GameObject Target { get; init; }
++
++	/// <summary>Every root this copy would take: the target and everything connected to it, players excluded.</summary>
++	public IReadOnlyList<GameObject> Objects { get; init; }
++
++	public bool Cancelled { get; private set; }
++
++	/// <summary>Refuse the copy. A refusal can't be taken back by another listener.</summary>
++	public void Cancel() => Cancelled = true;
++}

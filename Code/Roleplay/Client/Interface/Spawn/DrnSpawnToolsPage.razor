@@ -1,0 +1,172 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* The Q menu's Tools tab body (UI Tools). The catalogue keeps the tab bar and the search box and passes the query in.
+   Left: the approved tools in grouped sections. Right: the chosen tool's pane (name and one line of description fixed,
+   presets and settings scrolling). Each pane is one drn-card with one DrnScrollArea. The host checks every selection and use. *@
+<root>
+    @{
+        var groups = Rows().GroupBy( r => r.Group ).ToList();
+        var shown = DrnSpawnTools.Find( Shown() );
+        var current = DrnSpawnTools.Current;
+        var wiringShown = tool == WiringId && DrnWireLinks.Allowed;
+        var wiringListed = DrnWireLinks.Allowed && (string.IsNullOrWhiteSpace( Query ) || "wiring".Contains( Query.Trim(), StringComparison.OrdinalIgnoreCase ));
+    }
+    <div class="pane list-pane drn-card">
+        @if ( groups.Count == 0 && !wiringListed )
+        {
+            <div class="center-state">
+                <DrnEmptyState Icon="search_off" Title="No tools match" Detail="Try a shorter search." />
+            </div>
+        }
+        else
+        {
+            <DrnScrollArea Revision=@Revision()>
+                <ChildContent>
+                    @foreach ( var g in groups )
+                    {
+                        <div class="tool-group">
+                            <Label class="drn-caption drn-muted group-title" Tokenize=@false Text=@g.Key.Title />
+                            <div class="drn-list">
+                                @foreach ( var (_, type) in g )
+                                {
+                                    var mode = type.TargetType.Name;
+                                    var approved = DrnSpawnTools.Approved( mode );
+                                    <DrnListRow @key=@mode Icon=@(type.Icon ?? "build") Title=@DrnSpawnTools.Title( type )
+                                        class=@(approved ? "tool-row" : "tool-row locked") Tooltip=@(approved ? null : DrnSpawnTools.Unavailable)
+                                        Selectable=@true Selected=@(shown?.TargetType.Name == mode) Pressed=@(() => { Use( mode ); })>
+                                        <ChildContent>
+                                            <IconPanel class=@(approved ? "drn-icon drn-muted lock-mark free" : "drn-icon drn-muted lock-mark") Text="lock" />
+                                        </ChildContent>
+                                    </DrnListRow>
+                                }
+                            </div>
+                        </div>
+                    }
+                    @if ( wiringListed )
+                    {
+                        <div class="tool-group">
+                            <Label class="drn-caption drn-muted group-title" Text="Wiring" />
+                            <div class="drn-list">
+                                <DrnListRow @key=@WiringId Icon="cable" Title="Wiring" class="tool-row" Selectable=@true Selected=@wiringShown
+                                    Pressed=@(() => { tool = WiringId; StateHasChanged(); }) />
+                            </div>
+                        </div>
+                    }
+                </ChildContent>
+            </DrnScrollArea>
+        }
+    </div>
+
+    <div class="pane sheet-pane drn-card">
+        @if ( wiringShown )
+        {
+            <DrnScrollArea Revision=@Revision()>
+                <Header>
+                    <Label class="drn-heading sheet-title" Text="Wiring" />
+                    <Label class="drn-caption drn-muted sheet-desc" Text="Connect a button, camera or light to another object." />
+                </Header>
+                <ChildContent>
+                    <div class="tool-group">
+                        <Label class="drn-caption drn-muted group-title" Text="How to wire" />
+                        <div class="drn-list">
+                            <DrnListRow Icon="looks_one" Title="Open C and select the object to wire from" />
+                            <DrnListRow Icon="looks_two" Title="Under Wiring on its card, pick an output" />
+                            <DrnListRow Icon="looks_3" Title="Select the other object, then pick its input" />
+                            <DrnListRow Icon="link_off" Title="To unlink, pick the wire on either card" />
+                        </div>
+                    </div>
+                </ChildContent>
+            </DrnScrollArea>
+        }
+        else if ( shown == null )
+        {
+            <div class="center-state">
+                <DrnEmptyState Icon="handyman" Title="Pick a tool" />
+            </div>
+        }
+        else
+        {
+            var mode = shown.TargetType.Name;
+            var active = current != null && current.GetType().Name == mode;
+            var approved = DrnSpawnTools.Approved( mode );
+            <DrnScrollArea Revision=@Revision()>
+                <Header>
+                    <Label class="drn-heading sheet-title" Tokenize=@false Text=@DrnSpawnTools.Title( shown ) />
+                    @if ( DrnSpawnTools.Description( shown ) is { } desc )
+                    {
+                        <Label class="drn-caption drn-muted sheet-desc" Tokenize=@false Text=@desc Tooltip=@desc />
+                    }
+                </Header>
+                <ChildContent>
+                    @if ( !active )
+                    {
+                        <div class="use-line">
+                            <DrnButton Icon=@(approved ? "build" : "lock") Text="Use tool" Variant=@DrnButton.Kind.Primary Disabled=@(!approved)
+                                Tooltip=@(approved ? null : DrnSpawnTools.Unavailable) Pressed=@(() => { Use( mode ); }) />
+                        </div>
+                    }
+                    else if ( current is not DuplicatorTool && DrnToolSheet.HasSettings( current ) )
+                    {
+                        <div class="tool-group">
+                            <Label class="drn-caption drn-muted group-title" Text="Presets" />
+                            <DrnToolPresets Mode=@current />
+                        </div>
+                        <DrnToolSheet @key=@current Tool=@current />
+                    }
+                    else
+                    {
+                        <Label class="drn-caption drn-muted" Text="No settings" />
+                    }
+                </ChildContent>
+            </DrnScrollArea>
+        }
+    </div>
+</root>
+
+@code {
+    /// <summary>The catalogue's search text.</summary>
+    [Parameter] public string Query { get; set; }
+
+    private string tool;
+    private const string WiringId = "wiring";
+
+    public DrnSpawnToolsPage()
+    {
+        StyleSheet.Load( "/Roleplay/Client/Interface/Spawn/DrnSpawnToolsPage.razor.scss" );
+    }
+
+    private string Shown() => tool == WiringId ? null : tool ?? DrnSpawnTools.Current?.GetType().Name ?? DrnSpawnTools.Available().Select( t => t.Type.TargetType.Name ).FirstOrDefault();
+
+    private IEnumerable<(DrnSpawnTools.Group Group, TypeDescription Type)> Rows()
+    {
+        var search = Query?.Trim();
+        var rows = DrnSpawnTools.Available();
+        return string.IsNullOrEmpty( search ) ? rows
+            : rows.Where( r => DrnSpawnTools.Title( r.Type ).Contains( search, StringComparison.OrdinalIgnoreCase ) ||
+                r.Group.Title.Contains( search, StringComparison.OrdinalIgnoreCase ) );
+    }
+
+    private void Use( string mode )
+    {
+        tool = mode;
+        if ( DrnSpawnTools.Select( mode ) ) DrnSpawnShelf.Remember( "tool:" + mode, DrnSpawnTools.Title( DrnSpawnTools.Find( mode ) ) );
+        StateHasChanged();
+    }
+
+    public override void Tick()
+    {
+        base.Tick();
+        DrnWireLinks.Refresh();
+    }
+
+    // Everything the scroll areas' slots show comes from these, so the slots rebuild whenever one moves.
+    private int Revision() => HashCode.Combine( Query, tool, DrnSpawnTools.Current, DrnSpawnTools.PolicyRevision, DrnTheme.Revision, DrnWireLinks.Allowed, DrnWireLinks.Revision );
+
+    protected override int BuildHash() => Revision();
+}

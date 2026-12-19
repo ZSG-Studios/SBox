@@ -1,0 +1,38 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+StaffInbox {
+	position: absolute;
+	right: 2%;
+	// Leave the collapsed private replies row clear.
+	top: calc( 12% + $drn-tile-size + $drn-space-xl + $drn-space-sm + $drn-nudge );
+	width: calc( $drn-tile-size * 5 );
+	max-width: 30%;
+	pointer-events: none;
+	// Retain the measured height while waiting for the notice stack to shrink.
+	&.stack-full { opacity: 0; }
+	.badge {
+		width: 100%;
+		flex-direction: column;
+		gap: $drn-hud-gap;
+		padding: $drn-hud-pad;
+		border-radius: $drn-hud-radius;
+		pointer-events: none;
+		overflow: hidden;
+	}
+	.head {
+		align-items: center;
+		gap: $drn-hud-gap;
+		min-width: 0;
+	}
+	.glyph {
+		font-size: $drn-hud-icon;
+		flex-shrink: 0;
+	}
+	label {
+		pointer-events: none;
+		min-width: 0;
+		white-space: normal;
+		word-break: break-word;
+	}
+	.count { flex-shrink: 0; }
+}

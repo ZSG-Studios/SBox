@@ -1,0 +1,13 @@
+{
+  "Enabled": true,
+  "Sites": [
+    {
+      "Id": "quayside.kiosk",
+      "Kind": "general",
+      "Title": "Quayside Kiosk",
+      "Position": [ -1480, 1260, 32 ],
+      "Yaw": 180,
+      "Products": [ "drn.water", "drn.coffee", "drn.sandwich", "bindery.bookmark" ]
+    }
+  ]
+}

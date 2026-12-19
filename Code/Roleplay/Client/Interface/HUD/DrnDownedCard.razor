@@ -1,0 +1,120 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* The death screen's EMS card (Medical 619f62b): lower centre while the host says the local player is downed.
+   Not called yet: "Respawning in Ns" and Call EMS (with the call-out fee). Called: the call's state, the responder
+   or the ambulance's ETA, and Cancel call. Always: Respawn now. Every button is a request the host answers; a
+   refusal's text shows under the buttons. Without a downed state from the host nothing shows here. *@
+<root class="@(state is { Downed: true } ? "shown" : "hidden")">
+    @if ( state is { Downed: true } s )
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        <div class="drn-card downed">
+            <Label class="drn-heading" Text="You're down" />
+            @if ( !s.Called )
+            {
+                @if ( s.HoldUntilUnix > now )
+                {
+                    <Label class="drn-caption" Tokenize=@false Text=@($"Respawning in {s.HoldUntilUnix - now}s") />
+                }
+            }
+            else
+            {
+                <Label class="drn-label" Tokenize=@false Text=@DrnMedicalText.CallState( s.CallState ) />
+                @if ( !string.IsNullOrWhiteSpace( s.ResponderName ) )
+                {
+                    <Label class="drn-caption" Tokenize=@false Text=@($"{s.ResponderName.Trim()} is coming") />
+                }
+                else if ( s.NpcEtaUnix > now )
+                {
+                    <Label class="drn-caption" Tokenize=@false Text=@($"Arriving in {s.NpcEtaUnix - now}s") />
+                }
+            }
+            <div class="actions">
+                @if ( !s.Called && s.CanCall )
+                {
+                    <DrnButton Variant=@DrnButton.Kind.Primary Icon="emergency" Disabled=@busy
+                        Text=@(s.CallFee > 0 ? $"Call EMS · {DrnFormat.Money( s.CallFee )}" : "Call EMS") Pressed=@CallEms />
+                }
+                else if ( s.Called )
+                {
+                    <DrnButton Icon="close" Text="Cancel call" Disabled=@busy Pressed=@CancelCall />
+                }
+                <DrnButton Variant=@DrnButton.Kind.Ghost Icon="restart_alt" Text="Respawn now" Disabled=@busy Pressed=@GiveUp />
+            </div>
+            @if ( !string.IsNullOrWhiteSpace( problem ) )
+            {
+                <Label class="drn-caption problem" Tokenize=@false Text=@problem />
+            }
+        </div>
+    }
+</root>
+
+@code {
+    private DrnDownedState? state;
+    private string problem;
+    private bool busy;
+    private Guid pending;
+    private double pendingAt;
+
+    public DrnDownedCard()
+    {
+        StyleSheet.Load( "/Roleplay/Client/Interface/HUD/DrnDownedCard.razor.scss" );
+        Listen( true );
+    }
+
+    public override void OnDeleted()
+    {
+        Listen( false );
+        base.OnDeleted();
+    }
+
+    // DrnDownedCard.Medical.cs: the client-only Medical state, replies and requests.
+    partial void Listen( bool on );
+    partial void Read();
+    partial void Send( int action, Guid request );
+
+    private void Ask( int action )
+    {
+        if ( busy ) return;
+        pending = Guid.NewGuid();
+        busy = true;
+        pendingAt = RealTime.NowDouble;
+        problem = null;
+        Send( action, pending );
+    }
+
+    private void CallEms() => Ask( 0 );
+    private void CancelCall() => Ask( 1 );
+    private void GiveUp() => Ask( 2 );
+
+    // A reply to this card's own request: unlock the buttons and show a refusal's text.
+    internal void Answer( Guid request, bool refused, string text )
+    {
+        if ( request == Guid.Empty || request != pending ) return;
+        pending = Guid.Empty;
+        busy = false;
+        problem = refused ? text : null;
+    }
+
+    internal void Take( DrnDownedState? next )
+    {
+        if ( next is not { Downed: true } ) { problem = null; busy = false; pending = Guid.Empty; }
+        state = next;
+    }
+
+    public override void Tick()
+    {
+        base.Tick();
+        Read();
+        // No answer in 5 s (a dropped reply): unlock the buttons rather than leave them dead.
+        if ( busy && RealTime.NowDouble - pendingAt > 5 ) { busy = false; pending = Guid.Empty; }
+        Style.PointerEvents = state is { Downed: true } ? PointerEvents.All : PointerEvents.None;
+    }
+
+    protected override int BuildHash() =>
+        HashCode.Combine( state, problem, busy, DateTimeOffset.UtcNow.ToUnixTimeSeconds() );
+}

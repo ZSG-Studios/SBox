@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional featured shop shelf",
+  "description": "Use darkrp/shop-shelf.json. A missing file, omitted or empty list, or disabled policy displays no shelf. The server rejects duplicate fields. Featuring products grants no approvals or ownership.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "Enabled": { "type": "boolean", "default": false },
+    "Featured": {
+      "description": "Display 1–12 unique product IDs in this order, subject to current listings. An empty array clears the shelf.",
+      "type": "array",
+      "default": [],
+      "maxItems": 12,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])"
+      }
+    }
+  }
+}

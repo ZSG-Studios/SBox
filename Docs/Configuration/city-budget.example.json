@@ -1,0 +1,6 @@
+{
+  "SalesTaxPercent": 5,
+  "TaxMax": 15,
+  "OpeningTreasury": 50000,
+  "DefaultLines": { "drn.police": 800, "drn.cityhall": 250, "group:medical": 700 }
+}

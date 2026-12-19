@@ -1,0 +1,10 @@
+{
+  "Enabled": true,
+  "DurationSeconds": 600,
+  "MaxAttendees": 8,
+  "WaitlistCapacity": 4,
+  "Venue": "Town square",
+  "FrenchVenue": "Place du village",
+  "Message": "Join us for the community market.",
+  "FrenchMessage": "Venez au marché de quartier."
+}

@@ -1,0 +1,11 @@
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits CityOverlay
+
+@* The ATM's overlay host: CityOverlay gives it the menu's lifetime, scale, Escape and input rules; the screen is DrnAtmScreen. *@
+<root>
+	@if ( snapshot is { } atm )
+	{
+		<DrnAtmScreen Snapshot=@atm Closed=@Dismiss />
+	}
+</root>

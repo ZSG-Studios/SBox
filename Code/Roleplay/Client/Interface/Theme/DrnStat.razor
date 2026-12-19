@@ -1,0 +1,44 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* One figure in a stat row: icon, value, label. Put 2–4 inside <div class="drn-stat-row">. *@
+<root>
+	@if ( !string.IsNullOrEmpty( Icon ) )
+	{
+		var iconClass = "drn-icon drn-stat-icon " + ToneClass();
+		<IconPanel class=@iconClass Text=@Icon />
+	}
+	<div class="drn-stat-text">
+		<Label class="drn-stat-value" Tokenize=@false Text=@Value />
+		<Label class="drn-caption drn-muted drn-stat-label" Tokenize=@false Text=@Label />
+	</div>
+</root>
+
+@code {
+	/// <summary>The figure, already formatted: "$1,250", "3 / 6", "Level 4".</summary>
+	[Parameter] public string Value { get; set; }
+	/// <summary>What it counts, one short line: "Wallet", "Doors owned".</summary>
+	[Parameter] public string Label { get; set; }
+	[Parameter] public string Icon { get; set; }
+	/// <summary>Icon color. Neutral is muted.</summary>
+	[Parameter] public DrnBadge.Tone Tone { get; set; } = DrnBadge.Tone.Accent;
+
+	public DrnStat()
+	{
+		AddClass( "drn-card" );
+		AddClass( "drn-stat" );
+	}
+
+	private string ToneClass() => Tone switch
+	{
+		DrnBadge.Tone.Accent => "drn-accent-text",
+		DrnBadge.Tone.Success => "drn-success-text",
+		DrnBadge.Tone.Warning => "drn-warning-text",
+		DrnBadge.Tone.Danger => "drn-danger-text",
+		_ => "drn-muted",
+	};
+
+	protected override int BuildHash() => HashCode.Combine( Value, Label, Icon, Tone );
+}

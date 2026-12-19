@@ -1,0 +1,33 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnSlotPanel
+
+<root>
+	@if ( !string.IsNullOrEmpty( Title ) )
+	{
+		<DrnHeader Title=@Title Subtitle=@Subtitle Revision=@Builds ChildContent=@Actions />
+	}
+	@ChildContent
+</root>
+
+@code {
+	/// <summary>Optional heading; omit for a plain information panel.</summary>
+	[Parameter] public string Title { get; set; }
+	[Parameter] public string Subtitle { get; set; }
+	[Parameter] public RenderFragment Actions { get; set; }
+	/// <summary>Use the raised layer (cards inside cards).</summary>
+	[Parameter] public bool Raised { get; set; }
+
+	public DrnCard() => AddClass( "drn-card" );
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "drn-card", !Raised );
+		SetClass( "drn-raised", Raised );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Revision, Refresh, Title, Subtitle, Actions, ChildContent );
+	protected override bool HasNamedSlots => Actions != null;
+}

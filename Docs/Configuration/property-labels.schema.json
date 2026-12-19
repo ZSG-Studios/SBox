@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional property group labels for one map",
+  "description": "Use darkrp/property-labels/{normalized-map-id}.json. The ClockLane example uses drn.old-town.json. Keys must match trusted groups on this map. Labels affect display only. Use {} to clear labels.",
+  "type": "object",
+  "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])" },
+  "additionalProperties": {
+    "type": "object",
+    "required": ["English"],
+    "additionalProperties": false,
+    "properties": {
+      "English": { "$ref": "#/$defs/line" },
+      "French": { "$ref": "#/$defs/line", "description": "Omit to reuse English." }
+    }
+  },
+  "$defs": {
+    "line": {
+      "type": "string", "minLength": 1, "maxLength": 80,
+      "description": "One plain NFC line. The server checks duplicate keys, Unicode format characters and UTF-16 length limits.",
+      "not": { "pattern": "^ | $|[^\\S ]|[<>\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]" }
+    }
+  }
+}
+

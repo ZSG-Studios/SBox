@@ -1,0 +1,148 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* Settings · HUD · Crosshair: style rows, colour swatches, size and opacity steps, and a live preview.
+   Edits go through the Settings draft (crosshair.* in DrnPlayerSettings), so Discard and Apply cover them. *@
+<root class="crosshair-settings drn-card">
+	<Label class="drn-heading" Tokenize=@false Text="Crosshair" />
+	<div class="crosshair-body">
+		<div class="crosshair-controls drn-stack">
+			<div class="crosshair-styles drn-stack">
+				@foreach ( var option in Styles )
+				{
+					var pick = option;
+					<DrnListRow @key=@pick.Id Icon=@pick.Icon Title=@pick.Title Detail=@pick.Detail Selectable=@true
+						Selected=@(ChosenStyle == pick.Id) Pressed=@(() => { Set?.Invoke( "crosshair.style", pick.Id ); }) />
+				}
+			</div>
+
+			@{ var drawn = ChosenStyle != "none"; }
+			<div class="crosshair-field">
+				<Label class="drn-caption drn-muted field-name" Tokenize=@false Text="Color" />
+				@* Theme's picker over the named colours crosshair.color accepts (no custom hex: the setting stores names). *@
+				<DrnColorPicker Value=@SwatchHex( ChosenColor ) Disabled=@(!drawn)
+					Swatches=@(Swatches.Select( s => SwatchHex( s.Id ) ).ToArray()) Names=@(Swatches.Select( s => s.Name ).ToArray())
+					Changed=@((string hex) => { if ( drawn && ColorFor( hex ) is { } id ) Set?.Invoke( "crosshair.color", id ); }) />
+			</div>
+
+			<div class="crosshair-field">
+				<div class="field-head">
+					<Label class="drn-caption drn-muted field-name" Tokenize=@false Text="Size" />
+					<Label class="drn-caption field-value" Tokenize=@false Text=@($"{ChosenSize}%") />
+				</div>
+				<div class="crosshair-steps">
+					@foreach ( var step in SizeSteps )
+					{
+						var pick = step;
+						<button @key=@pick class="@StepClass( pick, ChosenSize, SizeSteps )" Tooltip=@($"{pick}%")
+							@onclick=@(() => { if ( drawn ) Set?.Invoke( "crosshair.size", pick ); })></button>
+					}
+				</div>
+			</div>
+
+			<div class="crosshair-field">
+				<div class="field-head">
+					<Label class="drn-caption drn-muted field-name" Tokenize=@false Text="Opacity" />
+					<Label class="drn-caption field-value" Tokenize=@false Text=@($"{ChosenOpacity}%") />
+				</div>
+				<div class="crosshair-steps">
+					@foreach ( var step in OpacitySteps )
+					{
+						var pick = step;
+						<button @key=@pick class="@StepClass( pick, ChosenOpacity, OpacitySteps )" Tooltip=@($"{pick}%")
+							@onclick=@(() => { if ( drawn ) Set?.Invoke( "crosshair.opacity", pick ); })></button>
+					}
+				</div>
+			</div>
+		</div>
+
+		<div class="crosshair-preview">
+			@if ( ChosenStyle == "none" )
+			{
+				<Label class="drn-caption drn-muted" Tokenize=@false Text="No crosshair" />
+			}
+			else
+			{
+				var tint = SwatchHex( ChosenColor );
+				var alpha = (Percent( ChosenOpacity, 100 ) / 100f).ToString( System.Globalization.CultureInfo.InvariantCulture );
+				var scale = Percent( ChosenSize, 100 ) / 100f;
+				@if ( ChosenStyle == "weapon" )
+				{
+					<IconPanel class="preview-reticle" Text="add" style=@($"color: {tint}; opacity: {alpha}; font-size: {MathF.Round( 28f * scale )}px;") />
+				}
+				else
+				{
+					var dot = MathF.Round( 6f * scale );
+					<div class="preview-dot" style=@($"background-color: {tint}; opacity: {alpha}; width: {dot}px; height: {dot}px; border-radius: {dot}px;")></div>
+				}
+			}
+			<Label class="drn-caption drn-muted preview-caption" Tokenize=@false Text="Preview" />
+		</div>
+	</div>
+</root>
+
+@code {
+	/// <summary>Reads the draft value of a crosshair.* setting.</summary>
+	[Parameter] public Func<string, string> Get { get; set; }
+	/// <summary>Writes a crosshair.* setting into the Settings draft (previewed live, saved by Apply).</summary>
+	[Parameter] public Action<string, string> Set { get; set; }
+
+	private static readonly (string Id, string Icon, string Title, string Detail)[] Styles =
+	[
+		("dot", "adjust", "DarkRP Next dot", "A small dot in the centre of the screen"),
+		("weapon", "my_location", "Weapon's own", "Keeps spread, lock-on and throw cues"),
+		("none", "block", "None", "No crosshair"),
+	];
+
+	private static readonly (string Id, string Name)[] Swatches =
+	[
+		("accent", "Accent"), ("white", "White"), ("green", "Green"), ("yellow", "Yellow"),
+		("red", "Red"), ("cyan", "Cyan"), ("magenta", "Magenta"),
+	];
+
+	private static readonly string[] SizeSteps = ["50", "75", "100", "150", "200"];
+	private static readonly string[] OpacitySteps = ["25", "50", "75", "100"];
+
+	private string ChosenStyle => Read( "crosshair.style", "dot" );
+	private string ChosenColor => Read( "crosshair.color", "accent" );
+	private string ChosenSize => Read( "crosshair.size", "100" );
+	private string ChosenOpacity => Read( "crosshair.opacity", "100" );
+
+	private string Read( string id, string fallback )
+	{
+		var value = Get?.Invoke( id );
+		return string.IsNullOrEmpty( value ) ? fallback : value;
+	}
+
+	private static int Percent( string value, int fallback ) => int.TryParse( value, out var parsed ) ? parsed : fallback;
+
+	// Same colours DrnCrosshairPreference.Tint gives the HUD; Accent follows the player's palette.
+	private static string SwatchHex( string id ) => id switch
+	{
+		"white" => "#FFFFFF",
+		"green" => "#5CFF5C",
+		"yellow" => "#FFE35C",
+		"red" => "#FF5C5C",
+		"cyan" => "#5CF2FF",
+		"magenta" => "#FF5CF2",
+		_ => DrnTheme.Current.Accent,
+	};
+
+	private static string ColorFor( string hex ) =>
+		Swatches.Select( s => s.Id ).FirstOrDefault( id => string.Equals( SwatchHex( id ), hex, StringComparison.OrdinalIgnoreCase ) );
+
+	// A stepped track: every step up to the current value is filled, the current one is marked.
+	private static string StepClass( string step, string current, string[] steps )
+	{
+		var at = Array.IndexOf( steps, current );
+		var index = Array.IndexOf( steps, step );
+		return index == at ? "step filled current" : index < at ? "step filled" : "step";
+	}
+
+	protected override int BuildHash() =>
+		HashCode.Combine( ChosenStyle, ChosenColor, ChosenSize, ChosenOpacity, DrnTheme.Revision );
+}

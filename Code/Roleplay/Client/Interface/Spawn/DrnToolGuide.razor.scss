@@ -1,0 +1,64 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// The one tool helper, styled exactly as the HUD vitals card: surface background, HUD radius, padding, gap and type
+// scale; keys are Theme key caps (DrnBinding on a raised cap). Layout only: colours come from the runtime theme sheet.
+DrnToolGuide {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 36;
+	pointer-events: none;
+	font-family: $drn-font;
+
+	&.hidden { display: none; }
+
+	> .guide {
+		position: absolute;
+		right: $drn-hud-edge;
+		width: calc( $drn-tile-size * 4 );
+		max-width: 45%;
+		flex-direction: column;
+		gap: $drn-hud-gap;
+		padding: $drn-hud-pad;
+		border-radius: $drn-hud-radius;
+		overflow: hidden;
+	}
+
+	.title {
+		flex-shrink: 0;
+		font-size: $drn-hud-text;
+		font-weight: $drn-weight-bold;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.hints { flex-direction: column; gap: $drn-hud-gap; }
+	.hint { flex-direction: row; align-items: center; gap: $drn-hud-pad; min-width: 0; }
+	.combo { flex-shrink: 0; flex-direction: row; align-items: center; gap: $drn-hud-gap; }
+	.key {
+		min-width: calc( $drn-hud-icon * 1.5 );
+		height: calc( $drn-hud-icon * 1.5 );
+		padding: 0 $drn-hud-gap;
+		border-radius: $drn-radius-sm;
+		align-items: center;
+		justify-content: center;
+		font-size: $drn-hud-small;
+	}
+	// DrnBinding sets its own root classes, so the cap is this wrapper and the glyph is sized to fit inside it.
+	.key > DrnBinding { height: 100%; min-width: 0; align-items: center; justify-content: center; }
+	.key > DrnBinding.has-glyph { width: $drn-hud-icon; }
+	.plus { font-size: $drn-hud-small; }
+	.hint-label { flex-grow: 1; min-width: 0; font-size: $drn-hud-caption; white-space: normal; word-break: break-word; }
+
+	.status {
+		flex-direction: column;
+		gap: $drn-hud-gap;
+		padding: $drn-hud-gap $drn-hud-pad;
+		border-radius: $drn-radius-sm;
+	}
+	.readout { font-size: $drn-hud-caption; font-weight: $drn-weight-medium; white-space: normal; }
+	.status-hint { font-size: $drn-hud-small; white-space: normal; }
+}

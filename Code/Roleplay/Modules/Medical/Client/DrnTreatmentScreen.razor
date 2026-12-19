@@ -1,0 +1,45 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* NPC doctor: your health, then one row per treatment with its fee and a pay button. The host prices, checks range
+   and money, and applies every treatment. *@
+<root class="drn-sheet-host drn-scrim">
+	<div class="drn-sheet drn-surface">
+		<DrnPage Title=@Title Subtitle=@MoneyLine State=@PageState StateTitle="No treatment offered"
+			StateDetail="This doctor has nothing to offer right now." StateIcon="medical_services" Retry=@Reopen>
+			<Actions>
+				<DrnButton Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Reopen />
+				<DrnButton Text="Close" Icon="close" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Close />
+			</Actions>
+			<ChildContent>
+				<div class="drn-stack">
+					<div class="drn-row-layout health">
+						<Label class="drn-label drn-grow" Tokenize=@false Text="Health" />
+						<Label class="drn-label" Tokenize=@false Text=@HealthText />
+					</div>
+					<DrnProgress Value=@HealthFraction Kind=@HealthTone />
+				</div>
+				<div class="drn-stack">
+					@foreach ( var row in Snapshot.Options )
+					{
+						var option = row;
+						<DrnListRow @key=@option.Service Icon=@(option.Service == DrnMedicalService.Treat ? "medical_services" : "healing")
+							Title=@option.Name Detail=@Effect( option )>
+							<ChildContent>
+								<DrnButton Text=@(waiting == option.Service ? "Waiting…" : $"Pay {DrnFormat.Money( option.Fee )}")
+									Icon="payments" Variant=@DrnButton.Kind.Primary Disabled=@(!CanBuy( option ))
+									Pressed=@(() => Buy( option )) />
+							</ChildContent>
+						</DrnListRow>
+					}
+				</div>
+				@if ( !string.IsNullOrEmpty( status ) )
+				{
+					<Label class=@(statusGood ? "drn-caption status drn-success-text" : "drn-caption status drn-warning-text") Tokenize=@false Text=@status />
+				}
+			</ChildContent>
+		</DrnPage>
+	</div>
+</root>

@@ -1,0 +1,25 @@
+// run_csharp body (sbox-cli --connect <our editor pid> --call run_csharp '{"path":"<copy of this file>"}').
+// One complete compile of the editor snapshot's local resources, for Start-LocalServer.ps1 and Test-DedicatedBundle.ps1
+// (Docs/Release/LocalMultiplayer.md, "One complete compile"). Compiles every local asset with a source file that the
+// editor does not report as compiled and up to date (Asset.IsCompiledAndUpToDate), then reports what is still missing.
+// Set force = true below to recompile everything instead.
+var force = false;
+var all = Editor.AssetSystem.All
+	.Where( a => !a.IsCloud && a.HasSourceFile && a.AbsolutePath != null
+		&& a.AbsolutePath.Replace( '\\', '/' ).Contains( "/drn-editor-snapshot/" ) )
+	.ToList();
+int compiled = 0, skipped = 0;
+var failed = new List<string>();
+foreach ( var a in all )
+{
+	cancellationToken.ThrowIfCancellationRequested();
+	if ( !force && a.IsCompiledAndUpToDate ) { skipped++; continue; }
+	if ( !a.CanRecompile ) { failed.Add( a.RelativePath + " (cannot recompile)" ); continue; }
+	try { a.Compile( true ); compiled++; }
+	catch ( Exception e ) { failed.Add( a.RelativePath + " (" + e.Message + ")" ); }
+	if ( compiled % 20 == 0 ) await Task.Yield();
+}
+var stillMissing = all.Where( a => !a.IsCompiled || a.IsCompileFailed ).Select( a => a.RelativePath ).ToList();
+var report = new { Assets = all.Count, Compiled = compiled, AlreadyUpToDate = skipped, Failed = failed, StillNotCompiled = stillMissing };
+System.IO.File.WriteAllText( System.IO.Path.Combine( exchangeDirectory, "drn-compile-report.json" ), Json.Serialize( report ) );
+return new { report.Assets, report.Compiled, report.AlreadyUpToDate, FailedCount = failed.Count, StillNotCompiledCount = stillMissing.Count, FirstFailed = failed.Take( 15 ), FirstMissing = stillMissing.Take( 25 ) };

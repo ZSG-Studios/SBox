@@ -1,0 +1,41 @@
+{
+  "Enabled": false,
+  "Goals": {
+    "market.fruit": {
+      "Title": "Fruit stall",
+      "FrenchTitle": "Étal de fruits",
+      "Hint": "Gather two red apples for the stall.",
+      "FrenchHint": "Réunissez deux pommes rouges pour l’étal.",
+      "CompletionNote": "The fruit stall is ready.",
+      "FrenchCompletionNote": "L’étal de fruits est prêt.",
+      "Targets": { "orchardtray.apple": 2 }
+    },
+    "market.gazette": {
+      "Title": "Market gazette",
+      "FrenchTitle": "Gazette du marché",
+      "Hint": "Keep a pocket notebook for market interviews.",
+      "FrenchHint": "Gardez un carnet de poche pour les entrevues du marché.",
+      "CompletionNote": "You have a notebook for your first story.",
+      "FrenchCompletionNote": "Vous avez un carnet pour votre premier article.",
+      "Targets": { "papermill.notebook": 1 }
+    },
+    "market.post": {
+      "Title": "Postcards from the canal",
+      "FrenchTitle": "Cartes postales du canal",
+      "Hint": "Collect three copies of the canal postcard.",
+      "FrenchHint": "Réunissez trois cartes postales du canal.",
+      "CompletionNote": "Your postcard set is complete.",
+      "FrenchCompletionNote": "Votre série de cartes est complète.",
+      "Targets": { "papermill.postcard": 3 }
+    },
+    "market.tour": {
+      "Title": "Market tour",
+      "FrenchTitle": "Tour du marché",
+      "Hint": "Pack a snack, a notebook and a souvenir postcard.",
+      "FrenchHint": "Prévoyez une pomme, un carnet et une carte postale.",
+      "CompletionNote": "You have everything for the market tour.",
+      "FrenchCompletionNote": "Vous avez tout pour le tour du marché.",
+      "Targets": { "orchardtray.apple": 1, "papermill.notebook": 1, "papermill.postcard": 1 }
+    }
+  }
+}

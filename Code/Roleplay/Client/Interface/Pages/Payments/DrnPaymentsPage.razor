@@ -1,0 +1,159 @@
+@using System
+@using System.Linq
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* M-menu Payments: choose a player, enter an amount, review the server's quote, confirm or cancel. *@
+<root>
+	<DrnPage Title="Payments" Subtitle=@WalletLine State=@PageState
+		StateTitle="Not connected" StateDetail="Join a server to send money." StateIcon="cloud_off">
+		<Actions>
+			<DrnButton Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Refresh />
+		</Actions>
+		<Toolbar>
+			<DrnTabs Items=@ViewTabs Selected=@ViewId Changed=@ChooseView />
+		</Toolbar>
+		<ChildContent>
+			@if ( showDonate )
+			{
+				<DrnCard Title="Give to" Subtitle="The city treasury or a business in the city">
+					<ChildContent>
+						<div class="drn-list short">
+							@foreach ( var target in DonateTargets )
+							{
+								var t = target;
+								<DrnListRow Dense=@true Icon=@(t.Id == "city" ? "account_balance" : "storefront") Title=@t.Name Detail=@t.Detail
+									Selectable=@true Selected=@(ChosenDonateTarget.Id == t.Id) Pressed=@(() => { donateTarget = t.Id; }) />
+							}
+						</div>
+					</ChildContent>
+				</DrnCard>
+				<DrnDonateCard Target=@ChosenDonateTarget.Id TargetName=@DonateTargetName />
+			}
+			else if ( showReceipts )
+			{
+				<DrnCard Title="Receipts" Subtitle="Your purchases and payments, newest first">
+					<ChildContent>
+						@if ( receiptsState == ReceiptsLoad.Loading && receipts.Count == 0 )
+						{
+							<DrnEmptyState Loading=@true Title="Loading receipts…" />
+						}
+						else if ( receiptsState == ReceiptsLoad.Failed )
+						{
+							<DrnEmptyState Icon="cloud_off" Title="Receipts didn't load" Detail="No reply from the server.">
+								<ChildContent>
+									<DrnButton Text="Retry" Icon="refresh" Compact=@true Pressed=@RetryReceipts />
+								</ChildContent>
+							</DrnEmptyState>
+						}
+						else if ( receipts.Count == 0 )
+						{
+							<DrnEmptyState Icon="receipt_long" Title="No receipts yet" Detail="Purchases and payments you make show here." />
+						}
+						else
+						{
+							<div class="drn-stack">
+								<div class="drn-list">
+									@foreach ( var receipt in receipts )
+									{
+										var r = receipt;
+										<DrnListRow Dense=@true Icon=@ReceiptIcon( r ) Title=@ReceiptTitle( r ) Detail=@ReceiptDetail( r )>
+											<ChildContent>
+												<DrnBadge Text=@DrnFormat.MoneyChange( ReceiptTotal( r ) ) Kind=@ReceiptTone( r ) />
+											</ChildContent>
+										</DrnListRow>
+									}
+								</div>
+								<DrnPager Offset=@(receiptsPage * ReceiptsPageSize) PageSize=@ReceiptsPageSize HasMore=@receiptsMore
+									Busy=@(receiptsState == ReceiptsLoad.Loading) Changed=@TurnReceipts />
+							</div>
+						}
+					</ChildContent>
+				</DrnCard>
+			}
+			else
+			{
+			@if ( CashOn && review is null )
+			{
+				<DrnTabs Items=@KindTabs Selected=@(kind.ToString()) Changed=@ChooseKind />
+			}
+			@if ( review is { } quote )
+			{
+				<DrnCard Title="Review payment" Subtitle=@ReviewCountdown( quote )>
+					<Actions>
+						<DrnButton Text="Cancel" Compact=@true Pressed=@CancelReview />
+					</Actions>
+					<ChildContent>
+						<div class="drn-stack">
+							<div class="drn-stat-row">
+								<DrnStat Icon="person" Value=@quote.Name Label="Recipient" />
+								<DrnStat Icon="payments" Value=@DrnFormat.Money( quote.Amount ) Label="Amount" />
+								@if ( quote.Fee > 0 )
+								{
+									<DrnStat Icon="receipt" Value=@DrnFormat.Money( quote.Fee ) Label="Bank fee" />
+									<DrnStat Icon="account_balance" Value=@DrnFormat.Money( quote.Total ) Label="You pay" />
+								}
+							</div>
+							<DrnButton Text=@($"Pay {DrnFormat.Money( quote.Total )}") Icon="send" Variant=@DrnButton.Kind.Primary Wide=@true Pressed=@ConfirmReview />
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+			else
+			{
+				<DrnCard Title=@(kind == Kind.Cash ? "Nearby player" : "Recipient")>
+					<ChildContent>
+						<div class="drn-stack">
+							<DrnSearch Placeholder="Find a player" Value=@filter Changed=@((string text) => { filter = text; }) />
+							@if ( People.Count == 0 )
+							{
+								<DrnEmptyState Icon="group_off" Title=@(recipients.Count > 0 ? "No player matches" : kind == Kind.Cash ? "No one is close enough" : "No one else is online") />
+							}
+							else
+							{
+								<div class="drn-list">
+									@foreach ( var person in People )
+									{
+										var chosen = person;
+										<DrnListRow Icon="person" Title=@chosen.Name Detail=@chosen.Detail Selectable=@true
+											Selected=@(selected?.Account == chosen.Account) Pressed=@(() => Choose( chosen )) />
+									}
+								</div>
+							}
+						</div>
+					</ChildContent>
+				</DrnCard>
+				<DrnCard Title="Amount">
+					<ChildContent>
+						<div class="drn-stack">
+							<DrnField Prefix="$" Numeric=@true MaxLength=@(9) Placeholder="Whole dollars" Value=@amount Hint=@AmountHint
+								Changed=@((string text) => { amount = text; problem = null; }) Error=@problem />
+								<DrnTabs Items=@PresetTabs Selected=@amount Changed=@((string id) => { amount = id; problem = null; }) />
+							<DrnButton Text=@SendText Icon=@(kind == Kind.Cash ? "volunteer_activism" : "receipt_long")
+								Variant=@DrnButton.Kind.Primary Wide=@true Disabled=@(!CanReview) Pressed=@RequestReview />
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+			@if ( results.Count > 0 )
+			{
+				<DrnCard Title="Recent">
+					<ChildContent>
+						<div class="drn-list">
+							@foreach ( var row in results )
+							{
+								<DrnListRow Icon=@ResultIcon( row ) Title=@row.Name Detail=@ResultDetail( row )>
+									<ChildContent>
+										<DrnBadge Text=@ResultBadge( row ) Kind=@ResultTone( row ) />
+									</ChildContent>
+								</DrnListRow>
+							}
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+			}
+		</ChildContent>
+	</DrnPage>
+</root>

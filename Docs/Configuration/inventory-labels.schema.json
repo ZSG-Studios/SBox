@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional labels for saved inventory items",
+  "description": "Use darkrp/inventory-labels.json. Keys are exact saved product IDs, even for removed addons. Labels grant no items or approvals. Use {} to clear labels.",
+  "type": "object",
+  "propertyNames": {
+    "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])"
+  },
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["English"],
+    "dependentRequired": { "FrenchCountNote": ["CountNote"] },
+    "properties": {
+      "Aliases": { "$ref": "#/$defs/aliases", "description": "English alternative names for private inventory search." },
+      "FrenchAliases": { "$ref": "#/$defs/aliases", "description": "French alternative names. Omit to reuse the English alias list." },
+      "Tags": {
+        "type": "array", "maxItems": 8, "uniqueItems": true, "default": [],
+        "items": { "type": "string", "pattern": "^[a-z0-9_-]{1,24}(?![\\s\\S])" }
+      },
+      "CountNote": { "$ref": "#/$defs/line", "description": "Optional note for a private item count. Omit both notes to show no additional text." },
+      "FrenchCountNote": { "$ref": "#/$defs/line", "description": "Requires CountNote. Omit to reuse CountNote in French." },
+      "English": { "$ref": "#/$defs/label" },
+      "French": { "$ref": "#/$defs/label", "description": "Omit to reuse English." }
+    }
+  },
+  "$defs": {
+    "aliases": {
+      "type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true,
+      "items": { "$ref": "#/$defs/label", "not": { "pattern": "  " } },
+      "description": "One plain NFC line per name, up to 32 UTF-16 units. The server rejects duplicate keys and names equivalent within a list after folding case, French accents and ligatures. Aliases leave display names, IDs, tags and shop searches unchanged."
+    },
+    "label": { "$ref": "#/$defs/line", "maxLength": 32 },
+    "line": {
+      "type": "string", "minLength": 1, "maxLength": 64,
+      "description": "One plain NFC line. The server checks duplicate keys, Unicode format characters and UTF-16 length limits.",
+      "not": { "pattern": "^ | $|[^\\S ]|[<>\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]" }
+    }
+  }
+}

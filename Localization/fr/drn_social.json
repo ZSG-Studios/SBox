@@ -1,0 +1,4 @@
+{
+    "drn.social.roll.nearby": "Quelqu’un à proximité a obtenu un {face} au dé.",
+    "drn.social.roll.sized": "Quelqu’un à proximité a obtenu {face} avec un dé à {sides} faces."
+}

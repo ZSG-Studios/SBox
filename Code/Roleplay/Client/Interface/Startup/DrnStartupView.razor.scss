@@ -1,0 +1,201 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Startup hero sizes (the column over the city art). Everything else comes from DrnTokens.
+$start-column: 470px;            // left column
+$start-text: 15px;               // notice text, between label and body
+$start-brand: 36px;              // "DarkRP Next" title when the wordmark image is missing
+$start-rule: 28px;               // accent rule before the eyebrow
+$start-title: 58px;              // hero title
+$start-title-tracking: -2px;
+$start-guide-height: 310px;      // getting-started list, then it scrolls
+$start-guide-key: 150px;         // key column in the getting-started list
+$start-button-width: 340px;      // buttons, the settings pair and the notice share one width
+$start-ring-radius: 5px;         // hover and focus ring inside a button
+$start-notice-stripe: 4px;       // warning stripe on the failed-join notice
+$start-notice-icon: 22px;
+$start-pair-icon: 32px;          // icon cell in the Settings / Controls pair
+$start-icon: 24px;              // button icon glyph
+// Compact window (small or short screens)
+$start-compact-column: 385px;
+$start-compact-brand: 28px;
+$start-compact-wordmark-width: 220px;
+$start-compact-wordmark-height: 44px;
+$start-compact-title: 38px;
+$start-compact-tracking: -1px;
+$start-compact-eyebrow: 11px;
+$start-compact-eyebrow-gap: 8px;
+$start-compact-button-width: 280px;
+$start-compact-guide-height: 235px;
+$start-compact-guide-key: 120px;
+$start-short-title: 26px;        // compact guide on a short screen
+$start-short-title-wide: 30px;   // compact, short screen
+$start-short-button: 40px;
+
+DrnStartupView {
+    width: 100%;
+    height: 100%;
+    flex-shrink: 0;
+    background-color: $drn-ui-background;
+    color: $drn-ui-text;
+    font-family: $drn-font;
+    pointer-events: all;
+
+    .skyline {
+        position: absolute;
+        left: 0; top: 0; right: 0; bottom: 0;
+        background-image: url("/ui/drn/downtown.png");
+        background-size: cover;
+        background-position: center center;
+        pointer-events: none;
+    }
+    .shade {
+        position: absolute;
+        left: 0; top: 0; right: 0; bottom: 0;
+        background-image: linear-gradient( to right, $drn-ui-shade-strong 0%, $drn-ui-shade 34%, $drn-ui-shade-clear 82% );
+        pointer-events: none;
+    }
+    .column {
+        margin-left: 8%;
+        width: $start-column;
+        max-width: 84%;
+        height: 100%;
+        padding: $drn-space-sm 0;
+        flex-direction: column;
+        justify-content: center;
+        gap: $drn-space-sm;
+    }
+    .brand-title {
+        color: $drn-ui-text;
+        font-size: $start-brand;
+        font-weight: $drn-weight-heavy;
+        white-space: nowrap;
+        align-items: center;
+    }
+    .wordmark, .brand-title { width: $drn-wordmark-width; height: $drn-wordmark-height; flex-shrink: 0; }
+    .content { width: 100%; flex-direction: column; }
+    .eyebrow {
+        color: $drn-ui-accent;
+        align-items: center;
+        gap: $drn-space-xs;
+        font-weight: $drn-weight-bold;
+        font-size: $drn-type-caption;
+        letter-spacing: $drn-nudge;
+        margin-bottom: $drn-space-sm;
+    }
+    .rule { background-color: $drn-ui-accent; height: $drn-nudge; width: $start-rule; }
+    .title { font-size: $start-title; font-weight: $drn-weight-heavy; letter-spacing: $start-title-tracking; }
+    .accent { color: $drn-ui-accent; }
+    .steps {
+        flex-direction: column;
+        max-height: $start-guide-height;
+        min-height: 0;
+        overflow-y: scroll;
+        padding-right: $drn-space-sm;
+        gap: $drn-space-xs;
+        margin: $drn-space-sm 0;
+        font-size: $drn-type-heading;
+        .step { flex-shrink: 0; gap: $drn-inline-gap; align-items: baseline; }
+        .key { width: $start-guide-key; flex-shrink: 0; font-weight: $drn-weight-bold; white-space: nowrap; }
+        .what { flex-grow: 1; min-width: 0; }
+        label { max-width: 100%; white-space: normal; word-break: break-word; flex-shrink: 0; }
+    }
+    .actions { margin-top: $drn-space-sm; flex-direction: column; gap: $drn-space-xs; }
+    button {
+        flex-shrink: 0;
+        width: $start-button-width;
+        max-width: 100%;
+        height: $drn-button;
+        border-radius: $drn-radius-md;
+        padding: 0 $drn-space-sm;
+        border: $drn-row-border solid transparent;
+        background-color: $drn-ui-shade;
+        align-items: center;
+        gap: $drn-space-xs;
+        color: $drn-ui-text;
+        font-size: $drn-type-heading;
+        font-weight: $drn-weight-medium;
+        cursor: pointer;
+        pointer-events: all;
+        iconpanel { width: $drn-button; height: $drn-button; flex-shrink: 0; align-items: center; justify-content: center; font-size: $start-icon; }
+        label { flex-grow: 1; }
+        label, iconpanel { color: inherit; }
+        .action-ring {
+            position: absolute;
+            left: $drn-nudge; right: $drn-nudge; top: $drn-nudge; bottom: $drn-nudge;
+            border: $drn-row-border solid transparent;
+            border-radius: $start-ring-radius;
+            pointer-events: none;
+            opacity: 0;
+        }
+        &:hover .action-ring { opacity: 0.55; }
+        &:focus .action-ring { opacity: 1; }
+    }
+    .primary { color: $drn-ui-background; background-color: $drn-ui-accent; }
+    .back { height: $drn-button; }
+    label, iconpanel, img { pointer-events: none; }
+
+    &.compact {
+        .column { margin-left: 6%; width: $start-compact-column; max-width: 88%; gap: $drn-space-sm; padding: $drn-space-sm 0; }
+        .brand-title { font-size: $start-compact-brand; }
+        .wordmark, .brand-title { width: $start-compact-wordmark-width; height: $start-compact-wordmark-height; }
+        .content { min-height: 0; flex-shrink: 1; }
+        .eyebrow, .title, .actions { flex-shrink: 0; }
+        .title { font-size: $start-compact-title; letter-spacing: $start-compact-tracking; }
+        .eyebrow { font-size: $start-compact-eyebrow; margin-bottom: $start-compact-eyebrow-gap; }
+        .actions { margin-top: $drn-space-sm; gap: $drn-space-xs; }
+        button { width: $start-compact-button-width; height: $drn-button; font-size: $drn-type-body; }
+        .back { height: $drn-button; }
+        .steps {
+            flex-shrink: 1;
+            max-height: $start-compact-guide-height;
+            font-size: $drn-type-body;
+            gap: $drn-space-xs;
+            margin: $drn-space-xs 0 0;
+            .key { width: $start-compact-guide-key; }
+        }
+    }
+    &.compact.short-guide {
+        .wordmark, .brand-title, .eyebrow { display: none; }
+        .shade { background-color: $drn-ui-shade-soft; }
+        .title { font-size: $start-short-title; margin-bottom: $drn-space-xs; }
+        .primary { width: 100%; }
+        .steps { gap: $drn-inset-tight; padding-right: 0; }
+    }
+    .notice {
+        flex-shrink: 0;
+        width: $start-button-width;
+        max-width: 100%;
+        margin-top: $drn-space-sm;
+        padding: $drn-space-sm;
+        gap: $drn-space-sm;
+        align-items: center;
+        border-radius: $drn-radius-md;
+        border-left: $start-notice-stripe solid $drn-ui-warning;
+        background-color: $drn-ui-shade;
+        iconpanel { font-size: $start-notice-icon; flex-shrink: 0; }
+        label { min-width: 0; flex-shrink: 1; white-space: normal; word-break: break-word; font-size: $start-text; }
+    }
+    .pair {
+        flex-shrink: 0;
+        width: $start-button-width;
+        max-width: 100%;
+        gap: $drn-space-xs;
+        // Same height as the full-width buttons above and below (only the width is shared).
+        button { width: auto; flex-grow: 1; flex-basis: 0; min-width: 0; font-size: $drn-type-body; }
+        button iconpanel { width: $start-pair-icon; height: 100%; font-size: $drn-icon; }
+    }
+    &.compact .pair, &.compact .notice { width: $start-compact-button-width; }
+    &.compact.short {
+        .wordmark, .brand-title { display: none; }
+        .title { font-size: $start-short-title-wide; }
+        .eyebrow { margin-bottom: $drn-space-xs; }
+        button { height: $start-short-button; }
+        .actions { margin-top: $drn-space-xs; }
+        .notice { margin-top: $drn-space-xs; padding: $drn-space-xs $drn-space-sm; }
+    }
+    // High contrast (player setting): buttons and the notice get a visible outline in the text colour.
+    &.hc {
+        button, .notice { border: $drn-row-border solid currentColor; }
+        .notice { border-left-width: $start-notice-stripe; }
+    }
+}

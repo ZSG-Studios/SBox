@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Survival (Modules/Needs, Configuration/NeedsPolicy*): the policy, consumables, food and water sessions, the
+       lifecycle (respawn floor, reconnect memory), the stamina meter and the client status-effect list are compiled
+       as they are against a small Sandbox stand-in (Doubles.cs). Host-only paths (GameManager partials) are source pins. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Configuration/NeedsPolicy.Server.cs" />
+    <Compile Include="$(Rp)/Configuration/NeedsPolicy.Consumables.Server.cs" />
+    <Compile Include="$(Rp)/Configuration/NeedsSetup.Server.cs" />
+    <Compile Include="$(Rp)/Configuration/FoodApprovals.Server.cs" />
+    <Compile Include="$(Rp)/Configuration/PolicyValidation.Server.cs" />
+    <Compile Include="$(Rp)/Extensions/AddonMetadata.cs" />
+    <Compile Include="$(Rp)/Extensions/ProductCatalog.cs" />
+    <Compile Include="$(Rp)/Extensions/ProductResource.cs" />
+    <Compile Include="$(Rp)/Extensions/AddonReplacements.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Server/HungerState.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Server/HungerSession.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Server/NeedsController.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Server/NeedsRoster.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Server/NeedsLifecycle.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Server/FoodPreview.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Shared/StaminaMeter.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Shared/DrnConsumables.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Shared/DrnSurvival.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Shared/DrnStatusEffects.cs" />
+    <AssemblyMetadata Include="DrnRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))" />
+  </ItemGroup>
+</Project>

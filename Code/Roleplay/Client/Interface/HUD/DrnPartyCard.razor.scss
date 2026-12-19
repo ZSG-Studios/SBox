@@ -1,0 +1,68 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// Second in the HUD's left column (DrnLeftStack), under the objective card and chips: the party and its members.
+DrnPartyCard {
+    flex-shrink: 0;
+    pointer-events: none;
+    font-family: $drn-font;
+    font-size: $drn-hud-caption;
+
+    &.hidden { display: none; }
+
+    .card {
+        flex-direction: column;
+        gap: $drn-hud-gap;
+        padding: $drn-hud-pad;
+        width: $drn-hud-card-narrow; // one-off card width, narrower than the 260 vitals card
+        border-left: $drn-stripe solid transparent;
+        border-radius: $drn-hud-radius;
+        pointer-events: none;
+    }
+
+    .head {
+        flex-direction: row;
+        align-items: center;
+        gap: $drn-hud-gap;
+        pointer-events: none;
+    }
+
+    .glyph { flex-shrink: 0; font-size: $drn-hud-icon; pointer-events: none; }
+
+    .name {
+        font-size: $drn-hud-text;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        pointer-events: none;
+    }
+
+    .member {
+        flex-direction: row;
+        align-items: center;
+        gap: $drn-hud-gap;
+        pointer-events: none;
+    }
+
+    .dot {
+        flex-shrink: 0;
+        width: calc( $drn-hud-meter * 2 );
+        height: calc( $drn-hud-meter * 2 );
+        border-radius: $drn-hud-meter;
+        pointer-events: none;
+    }
+
+    .who {
+        flex-grow: 1;
+        min-width: 0;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        pointer-events: none;
+    }
+
+    .leader { flex-shrink: 0; font-size: $drn-hud-caption; pointer-events: none; }
+
+    .more { font-weight: 600; pointer-events: none; }
+}

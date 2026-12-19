@@ -1,0 +1,9 @@
+{
+  "Enabled": true,
+  "DurationSeconds": 600,
+  "MaxAttendees": 8,
+  "AllowVolunteerDraw": true,
+  "MinimumVolunteers": 2,
+  "Message": "Community market. The draw requires at least two volunteers. Opt in separately after joining the event.",
+  "FrenchMessage": "Marché de quartier. Le tirage exige au moins deux bénévoles. Inscrivez-vous séparément après avoir rejoint l’événement."
+}

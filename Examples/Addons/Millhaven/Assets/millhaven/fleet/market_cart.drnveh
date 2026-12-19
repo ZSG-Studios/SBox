@@ -1,0 +1,5 @@
+{
+  "VehicleId": "millhaven.market_cart",
+  "DisplayName": "Market Cleanup Cart",
+  "Model": "models/sbox/shop/trolley/trolley.vmdl"
+}

@@ -1,0 +1,56 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Layout, gaps and the centred column come from DrnPage and the drn-grid / drn-stat-row classes.
+.drn-reports-page {
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+}
+
+// The report form: player and reason side by side, then one status line with Cancel and Send.
+.drn-reports-page .report-form {
+	flex-direction: column;
+	gap: $drn-section-gap;
+	min-width: 0;
+
+	.columns {
+		flex-direction: row;
+		gap: $drn-section-gap;
+		align-items: flex-start;
+	}
+	.pick-player, .pick-reason {
+		flex-grow: 1;
+		flex-shrink: 1;
+		flex-basis: 0;
+		min-width: 0;
+		gap: $drn-inline-gap;
+	}
+	// About eight rows, then the list scrolls inside the card.
+	.targets {
+		max-height: calc( $drn-button * 8 );
+		overflow-y: scroll;
+	}
+	.note { width: 100%; }
+	.send-row {
+		align-items: center;
+		gap: $drn-inline-gap;
+	}
+	.status { flex-grow: 1; flex-shrink: 1; min-width: 0; white-space: normal; }
+}
+
+// Your reports: the list and the chosen report share the row equally, then the two ways to reach staff.
+.drn-reports-page .mine {
+	flex-direction: row;
+	gap: $drn-section-gap;
+	align-items: flex-start;
+	min-width: 0;
+
+	.mine-list { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; gap: $drn-inline-gap; }
+	.mine-detail { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+	.detail { gap: $drn-inline-gap; min-height: $drn-detail-tall; }
+	.progress { white-space: normal; }
+	.note { width: 100%; }
+	.send-row { align-items: center; gap: $drn-inline-gap; }
+	.status { flex-grow: 1; flex-shrink: 1; min-width: 0; white-space: normal; }
+}

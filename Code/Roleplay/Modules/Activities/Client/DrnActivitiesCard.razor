@@ -1,0 +1,186 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+@* Activities at a glance for a page (Home): the running event, the open prize draw with its Enter button, and the
+   player's job challenges. Built only from Theme components. It renders nothing when the server has none of these
+   features on, so an inactive feature is never shown as usable. Everything is the host's state (DrnActivities). *@
+<root>
+    @if ( Visible )
+    {
+        <DrnCard Title="Activities" Subtitle=@Subtitle()>
+            <ChildContent>
+            <div class="rows">
+                @if ( DrnActivities.Event is { } run )
+                {
+                    <DrnListRow Icon="celebration" Title=@($"{run.Title} · ends in {Clock( run.EndsAt )}") Detail=@EventDetail( run, true )>
+                        <ChildContent>
+                        @if ( run.Registration && !run.Registered )
+                        {
+                            <DrnButton Text=@(DrnActivities.EventPending( run ) ? "Registering…" : "Register") Variant=@DrnButton.Kind.Primary Compact=@true
+                                Disabled=@(!run.CanRegister || DrnActivities.EventPending( run )) Pressed=@(() => DrnActivities.RegisterEvent( run )) />
+                        }
+                        else if ( run.Registration && run.Attended )
+                        {
+                            <DrnBadge Text="Attended" Kind=@DrnBadge.Tone.Success />
+                        }
+                        else if ( run.Registration )
+                        {
+                            <DrnProgress Value=@Fraction( run.AttendedSeconds, run.AttendanceSeconds ) />
+                        }
+                        else if ( run.Eligible && run.HasGoal )
+                        {
+                            @if ( run.Done )
+                            {
+                                <DrnBadge Text="Done" Kind=@DrnBadge.Tone.Success />
+                            }
+                            else
+                            {
+                                <DrnProgress Value=@Fraction( run.Progress, run.Goal ) />
+                            }
+                        }
+                    </ChildContent>
+                    </DrnListRow>
+                }
+                @if ( UpcomingEvent() is { } next )
+                {
+                    <DrnListRow Icon="event" Title=@($"{next.Title} · starts in {Clock( next.StartsAt )}") Detail=@EventDetail( next, false )>
+                        <ChildContent>
+                        @if ( next.Registration )
+                        {
+                            <div class="actions">
+                            @if ( next.Registered )
+                            {
+                                <DrnBadge Text="Registered" Kind=@DrnBadge.Tone.Success />
+                                <DrnButton Text=@(DrnActivities.EventPending( next ) ? "Cancelling…" : "Cancel") Variant=@DrnButton.Kind.Ghost Compact=@true
+                                    Disabled=@(!next.CanCancel || DrnActivities.EventPending( next )) Pressed=@(() => DrnActivities.CancelEvent( next )) />
+                            }
+                            else
+                            {
+                                <DrnButton Text=@(DrnActivities.EventPending( next ) ? "Registering…" : "Register") Variant=@DrnButton.Kind.Primary Compact=@true
+                                    Disabled=@(!next.CanRegister || DrnActivities.EventPending( next )) Pressed=@(() => DrnActivities.RegisterEvent( next )) />
+                            }
+                            </div>
+                        }
+                    </ChildContent>
+                    </DrnListRow>
+                }
+
+                @if ( DrnActivities.Draw is { } draw )
+                {
+                    <DrnListRow Icon="confirmation_number" Title=@($"{draw.Title} · {Money( draw.Prize )}{(draw.Winners > 1 ? $" × {draw.Winners}" : "")}") Detail=@DrawDetail( draw )>
+                        <ChildContent>
+                        @if ( draw.Entered )
+                        {
+                            <DrnBadge Text="Entered" Kind=@DrnBadge.Tone.Success />
+                        }
+                        else
+                        {
+                            <DrnButton Text=@(DrnActivities.DrawPending ? "Entering…" : "Enter") Variant=@DrnButton.Kind.Primary Compact=@true
+                                Disabled=@(!draw.CanEnter || DrnActivities.DrawPending) Pressed=@DrnActivities.EnterDraw />
+                        }
+                    </ChildContent>
+                    </DrnListRow>
+                }
+                else if ( DrnActivities.NextDraw is { } nextDraw )
+                {
+                    <DrnListRow Icon="confirmation_number" Title=@($"{nextDraw.Title} · opens in {Clock( nextDraw.OpensAt )}") Detail=@($"{Money( nextDraw.Prize )} to win · open for {Minutes( nextDraw.ClosesAt - nextDraw.OpensAt )}") />
+                }
+
+                @foreach ( var challenge in DrnActivities.Challenges )
+                {
+                    <DrnListRow Icon=@(challenge.Done ? "task_alt" : "flag") Title=@challenge.Title Detail=@ChallengeDetail( challenge )>
+                        <ChildContent>
+                        @if ( challenge.Done )
+                        {
+                            <DrnBadge Text=@(challenge.Paid ? "Paid" : "Done") Kind=@DrnBadge.Tone.Success />
+                        }
+                        else
+                        {
+                            <DrnProgress Value=@Fraction( challenge.Progress, challenge.Goal ) />
+                        }
+                    </ChildContent>
+                    </DrnListRow>
+                }
+            </div>
+            </ChildContent>
+        </DrnCard>
+    }
+</root>
+
+@code {
+    /// <summary>True when the server has at least one of events, draws or challenges on for this player.</summary>
+    public static bool Shown => DrnActivities.Available
+        && (DrnActivities.Event is not null || DrnActivities.NextEvent is not null || DrnActivities.Draw is not null
+            || DrnActivities.NextDraw is not null || DrnActivities.Challenges.Count > 0);
+
+    private bool Visible => Shown;
+
+    public DrnActivitiesCard()
+    {
+        StyleSheet.Load( "/Roleplay/Modules/Activities/Client/DrnActivitiesCard.razor.scss" );
+    }
+
+    private static string Subtitle() => DrnActivities.Away ? "You're marked away: no progress or entries until you move." : null;
+
+    /// <summary>The next event, shown when nothing runs or when it already takes registrations.</summary>
+    private static DrnEventView UpcomingEvent() =>
+        DrnActivities.NextEvent is { } next && (DrnActivities.Event is null || next.Registration && next.Id != DrnActivities.Event.Id) ? next : null;
+
+    private static string EventDetail( DrnEventView run, bool running )
+    {
+        if ( !run.Eligible ) return "Not open to your job.";
+        var parts = new System.Collections.Generic.List<string>();
+        if ( run.Registration )
+        {
+            if ( running && run.Registered )
+                parts.Add( run.Attended ? "attendance counted" : $"attended {Duration( run.AttendedSeconds )} of {Duration( run.AttendanceSeconds )}" );
+            else if ( !run.Registered && !string.IsNullOrEmpty( run.Refusal ) ) parts.Add( run.Refusal.TrimEnd( '.' ) );
+            else if ( !running ) parts.Add( $"attend {Duration( run.AttendanceSeconds )} of it" );
+            parts.Add( run.MaxRegistrations > 0 ? $"{run.Registrations}/{run.MaxRegistrations} registered" : $"{run.Registrations} registered" );
+            if ( run.AttendanceReward > 0 ) parts.Add( $"{Money( run.AttendanceReward )} for attending" );
+        }
+        if ( run.HasGoal )
+        {
+            parts.Add( $"{Math.Min( run.Progress, run.Goal )}/{run.Goal} {DrnActivityMetrics.Unit( run.Metric, run.Goal )}" );
+            if ( run.Reward > 0 ) parts.Add( Money( run.Reward ) );
+            if ( run.TopPrizes.Length > 0 ) parts.Add( $"top {run.TopPrizes.Length} win prizes" );
+            if ( run.ChallengeBonusPercent > 100 ) parts.Add( $"challenges count ×{run.ChallengeBonusPercent / 100f:0.#}" );
+        }
+        else if ( !string.IsNullOrEmpty( run.Description ) && parts.Count == 0 ) parts.Add( run.Description );
+        return string.Join( " · ", parts );
+    }
+
+    private static string Duration( int seconds ) => seconds >= 60 ? $"{seconds / 60} min" : $"{seconds} s";
+
+    private static string DrawDetail( DrnDrawView draw )
+    {
+        var entries = $"{draw.Entrants} {(draw.Entrants == 1 ? "entry" : "entries")} · closes in {Clock( draw.ClosesAt )}";
+        return draw.Entered || draw.CanEnter || string.IsNullOrEmpty( draw.Refusal ) ? entries : $"{entries} · {draw.Refusal}";
+    }
+
+    private static string ChallengeDetail( DrnChallengeView c )
+    {
+        var progress = $"{c.Progress}/{c.Goal} {DrnActivityMetrics.Unit( c.Metric, c.Goal )}";
+        var reward = c.Reward > 0 ? $" · {Money( c.Reward )}" : "";
+        return $"{progress}{reward} · {(c.Period == "weekly" ? "weekly" : "daily")}, resets in {Clock( c.ResetsAt )}";
+    }
+
+    private static float Fraction( int progress, int goal ) => goal <= 0 ? 0 : Math.Clamp( progress / (float)goal, 0, 1 );
+
+    private static string Money( int amount ) => "$" + amount.ToString( "N0", System.Globalization.CultureInfo.InvariantCulture );
+
+    private static string Minutes( long seconds ) => seconds >= 3600 ? $"{seconds / 3600} h {seconds % 3600 / 60} min" : $"{seconds / 60} min";
+
+    private static string Clock( long unix )
+    {
+        var s = DrnActivities.SecondsUntil( unix );
+        if ( s >= 86400 ) return $"{s / 86400} d {s % 86400 / 3600} h";
+        if ( s >= 3600 ) return $"{s / 3600} h {s % 3600 / 60} min";
+        return $"{s / 60}:{s % 60:00}";
+    }
+
+    protected override int BuildHash() => HashCode.Combine( DrnActivities.Revision, DateTime.UtcNow.Second, DrnTheme.Revision );
+}

@@ -1,0 +1,10 @@
+{
+  "GroupId": "downtown.bldg_033",
+  "MapId": "thieves.rpdowntown3t",
+  "Title": "Plaza Lobby Building",
+  "DoorKeys": [
+    "downtown-door033",
+    "downtown-door034",
+    "downtown-door035"
+  ]
+}

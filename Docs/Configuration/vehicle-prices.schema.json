@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Server vehicle price approvals",
+  "type": "object",
+  "propertyNames": {
+    "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])"
+  },
+  "additionalProperties": {
+    "type": "object",
+    "oneOf": [
+      {
+        "properties": {
+          "Price": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+        },
+        "required": ["Price"],
+        "additionalProperties": false
+      },
+      {
+        "properties": {
+          "Purchasable": { "const": false }
+        },
+        "required": ["Purchasable"],
+        "additionalProperties": false
+      }
+    ]
+  }
+}

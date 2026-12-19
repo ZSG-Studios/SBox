@@ -1,0 +1,14 @@
+{
+  "Title": "Canal Garage",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "canal_garage",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "canalgarage/fleet/quay_buggy.drnveh",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

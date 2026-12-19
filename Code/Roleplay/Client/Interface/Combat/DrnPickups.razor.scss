@@ -1,0 +1,54 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+@import "/Roleplay/Client/Interface/Theme/DrnLayout.scss";
+
+DrnPickups {
+	position: absolute;
+	top: 0;
+	right: $drn-hud-edge;
+	bottom: 0;
+	width: $drn-hud-pickups;
+	max-width: 65%;
+	font-family: $drn-font;
+	font-size: $drn-hud-text;
+	pointer-events: none;
+
+	.feed {
+		position: absolute;
+		right: 0;
+		width: 100%;
+		flex-direction: column;
+		justify-content: flex-end;
+		gap: $drn-layout-gap;
+		pointer-events: none;
+	}
+	.pickup {
+		width: 100%;
+		height: $drn-hud-row-pickup;
+		flex-shrink: 0;
+		align-items: center;
+		gap: $drn-layout-gap;
+		padding: 0 $drn-hud-pad;
+		border-left: $drn-stripe solid transparent;
+		border-radius: $drn-hud-radius;
+		pointer-events: none;
+	}
+	.picture {
+		width: $drn-hud-dot;
+		height: $drn-hud-dot;
+		font-size: $drn-hud-icon;
+		background-size: contain;
+		background-repeat: no-repeat;
+		background-position: center;
+		flex-shrink: 0;
+		pointer-events: none;
+	}
+	label { pointer-events: none; white-space: nowrap; }
+	.title { min-width: 0; flex-grow: 1; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
+	.amount { flex-shrink: 0; font-weight: 700; }
+	.compact {
+		gap: $drn-nudge;
+		font-size: $drn-hud-caption;
+		.pickup { height: $drn-icon; padding: 0 $drn-hud-gap; }
+		.picture { width: $drn-mark; height: $drn-mark; font-size: $drn-hud-icon; }
+	}
+}

@@ -1,0 +1,366 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+<root class="@(retired ? "retired" : "active")">
+	@if ( !retired )
+	{
+		<DrnPage Title="Building help" Subtitle="What the server checks, and what to do when it refuses.">
+			<Toolbar>
+				<DrnTabs Items=@SectionTabs Selected=@section.ToString() Changed=@((string id) => { SelectSection( id ); })
+					TabMounted=@((string id, Panel tab) => { MountSection( id, tab ); }) />
+			</Toolbar>
+			<ChildContent>
+				@if ( section == HelpSection.Overview )
+				{
+					<DrnCard Title="Checked when you place">
+						<ChildContent>
+							<label class="drn-caption">Model, ownership, object category and recent placements are checked by the server each time.</label>
+						</ChildContent>
+					</DrnCard>
+					<DrnCard Title="Whole creations count">
+						<ChildContent>
+							<label class="drn-caption">A paste counts every object in it, not just the one you see.</label>
+						</ChildContent>
+					</DrnCard>
+					<DrnCard Title="Supported tools only">
+						<ChildContent>
+							<label class="drn-caption">@ToolPolicyCopy</label>
+						</ChildContent>
+					</DrnCard>
+				}
+				else if ( section == HelpSection.Costs )
+				{
+					<div class="drn-list">
+					<DrnListRow Icon="crop_square" Title="Single placement" Detail="One object, counted in its own category." />
+					<DrnListRow Icon="account_tree" Title="Pastes and connected builds" Detail="Every object must fit before any is placed." />
+					<DrnListRow Icon="timer" Title="Placement rate" Detail="Recent placements expire over time. Removing an object doesn't refund them." />
+					<DrnListRow Icon="calculate" Title="Planner" Detail="Estimate a build before you place it.">
+						<ChildContent>
+							<DrnButton @ref="PlannerButton" Text="Open Planner" Compact=@true Variant=@DrnButton.Kind.Primary
+								Disabled=@plannerPending Pressed=@(() => { RequestPlanner(); }) />
+						</ChildContent>
+					</DrnListRow>
+					</div>
+				}
+				else if ( section == HelpSection.Refusals )
+				{
+					<div class="drn-list">
+						@foreach ( var item in Refusals )
+						{
+							<DrnListRow @key=@item.Reason @ref="item.Control" Title=@item.Label Selectable=@true Selected=@(refusal == item.Reason)
+								Pressed=@(() => { SelectRefusal( item.Reason ); }) />
+						}
+					</div>
+					@if ( refusal == RefusalReason.None )
+					{
+						<DrnEmptyState Icon="help_outline" Title="Pick the message you saw" />
+					}
+					else
+					{
+						<DrnCard Title=@SelectedRefusalLabel>
+							<Actions>
+								<DrnButton Text="Clear" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { ClearRefusal(); }) />
+								@if ( refusal == RefusalReason.PlacementBudget )
+								{
+									<DrnButton Text="Open Planner" Compact=@true Variant=@DrnButton.Kind.Primary
+										Disabled=@plannerPending Pressed=@(() => { RequestPlanner(); }) />
+								}
+							</Actions>
+							<ChildContent>
+								<label class="drn-caption">@SelectedRefusalRecovery</label>
+							</ChildContent>
+						</DrnCard>
+					}
+				}
+				else
+				{
+					<div class="drn-list">
+					<DrnListRow Icon="history" Title="Why did an older save fail?" Detail="Saves are checked against today's rules, including everything nested inside." />
+					<DrnListRow Icon="replay" Title="Will retrying help?" Detail="Only after the cause changes: wait, remove something, or ask staff which rules apply." />
+					<DrnListRow Icon="trip_origin" Title="Are wheel props allowed?" Detail="A wheel-shaped prop can be. Powered wheels and other machinery can't." />
+					</div>
+				}
+			</ChildContent>
+		</DrnPage>
+	}
+</root>
+
+@code {
+	public enum HelpSection { Overview, Costs, Refusals, Faq }
+	// Append only: bookmarks keep the numeric value. The server sends no reason for the last four;
+	// the player picks the one that matches what they tried.
+	public enum RefusalReason { None, ModelUnavailable, PlacementBudget, RollingBurst, CategoryLimit,
+		BuildingOff, UnsupportedPart, PrefabLink, ToolRefused }
+	public sealed record HelpContext( Scene Scene, Connection Actor, Guid VisitId, long Revision );
+	public sealed record PlannerBookmark( Guid VisitId, long Revision, HelpSection Section, RefusalReason Refusal, string FocusKey );
+	public sealed record PlannerIntent( Guid Token, PlannerBookmark Bookmark );
+	public sealed record PlannerReturn( Guid Token, PlannerBookmark Bookmark );
+
+	private sealed class SectionOption
+	{
+		public HelpSection Section { get; init; }
+		public string Label { get; init; }
+		public Panel Control { get; set; }
+	}
+	private sealed class RefusalOption
+	{
+		public RefusalReason Reason { get; init; }
+		public string Label { get; init; }
+		public Panel Control { get; set; }
+	}
+
+	/// <summary>Parent-owned current visit. Revision changes whenever the route, actor or authority projection changes.</summary>
+	public Func<HelpContext> ReadContext { get; set; }
+	public Func<bool> IsCurrent { get; set; }
+	public Func<bool> CanAct { get; set; }
+	/// <summary>Navigation request only. It never opens an estimator or submits a build.</summary>
+	public Action<PlannerIntent> PlannerRequested { get; set; }
+	// Kept for the shell's wiring; the page has no Close of its own (the shell's Back to Home is the only exit).
+	public Action Dismissed { get; set; }
+
+	private readonly SectionOption[] Sections =
+	[
+		new() { Section = HelpSection.Overview, Label = "Overview" },
+		new() { Section = HelpSection.Costs, Label = "Costs" },
+		new() { Section = HelpSection.Refusals, Label = "Refusals" },
+		new() { Section = HelpSection.Faq, Label = "FAQ" }
+	];
+	private readonly RefusalOption[] Refusals =
+	[
+		new() { Reason = RefusalReason.ModelUnavailable, Label = "Model unavailable" },
+		new() { Reason = RefusalReason.PlacementBudget, Label = "Placement budget" },
+		new() { Reason = RefusalReason.RollingBurst, Label = "Rolling burst" },
+		new() { Reason = RefusalReason.CategoryLimit, Label = "Category limit" },
+		new() { Reason = RefusalReason.BuildingOff, Label = "Building is off" },
+		new() { Reason = RefusalReason.UnsupportedPart, Label = "Unsupported part" },
+		new() { Reason = RefusalReason.PrefabLink, Label = "Linked creation" },
+		new() { Reason = RefusalReason.ToolRefused, Label = "Tool did nothing" }
+	];
+
+	private HelpContext context;
+	private HelpSection section;
+	private RefusalReason refusal;
+	private Guid plannerToken;
+	private PlannerBookmark plannerBookmark;
+	private string returnFocusKey;
+	private bool plannerPending;
+	private bool queueReturnFocus;
+	private bool retired;
+	private bool deleted;
+
+	private Panel PlannerButton { get; set; }
+
+	private string ToolPolicyCopy => "The Q menu lists only the tools this city allows. Machinery such as powered wheels and thrusters isn't one of them.";
+
+	private IReadOnlyList<DrnTabs.Tab> sectionTabs;
+	private IReadOnlyList<DrnTabs.Tab> SectionTabs => sectionTabs ??= Sections.Select( x => new DrnTabs.Tab( x.Section.ToString(), x.Label ) ).ToList();
+	private RefusalOption Option( RefusalReason reason ) => Refusals.FirstOrDefault( x => x.Reason == reason );
+	private string SelectedRefusalLabel => Option( refusal )?.Label ?? "Refusal";
+	private string SelectedRefusalRecovery => refusal switch
+	{
+		RefusalReason.ModelUnavailable => "Pick another model. Ask staff if one you expected is missing.",
+		RefusalReason.PlacementBudget => "Remove an older build or simplify this one, then try again.",
+		RefusalReason.RollingBurst => "Wait a moment, then place again. Removing objects doesn't speed this up.",
+		RefusalReason.CategoryLimit => "Remove something from the full category named in the notice.",
+		RefusalReason.BuildingOff => "Wait until staff turn building back on. Your builds stay where they are.",
+		RefusalReason.UnsupportedPart => "Remove the machinery or weapon from the saved creation, save it again, then paste.",
+		RefusalReason.PrefabLink => "Rebuild the linked part from catalogue pieces and save a new copy.",
+		RefusalReason.ToolRefused => "Reset the tool's settings or pick another preset. Check the object is yours or shared with you.",
+		_ => ""
+	};
+
+	// The server names the reason in a notice. Opening Refusals right after one selects the matching entry.
+	private const double RecentRefusalSeconds = 120;
+	private static RefusalReason FromServer( DrnBuildRefusal reason ) => reason switch
+	{
+		DrnBuildRefusal.BuildingOff => RefusalReason.BuildingOff,
+		DrnBuildRefusal.ToolNotApproved or DrnBuildRefusal.SettingInvalid => RefusalReason.ToolRefused,
+		DrnBuildRefusal.ProhibitedPart => RefusalReason.UnsupportedPart,
+		DrnBuildRefusal.PrefabLink => RefusalReason.PrefabLink,
+		DrnBuildRefusal.BurstLimit => RefusalReason.RollingBurst,
+		DrnBuildRefusal.ModelPolicy => RefusalReason.ModelUnavailable,
+		_ => RefusalReason.None
+	};
+
+	public DrnBuildHelp()
+	{
+		StyleSheet.Load( "/Roleplay/Client/Interface/Build/DrnBuildHelp.razor.scss" );
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( deleted || retired ) return;
+		var next = CaptureContext();
+		if ( next is null ) { Retire(); return; }
+		if ( context is not null && !SameVisit( context, next ) ) { Retire(); return; }
+		context = next;
+		RestoreFocus();
+	}
+
+	private void SelectSection( string id )
+	{
+		if ( Enum.TryParse<HelpSection>( id, out var next ) ) SelectSection( next );
+	}
+
+	private void SelectSection( HelpSection next )
+	{
+		if ( !ActionReady() ) return;
+		section = next;
+		if ( next == HelpSection.Refusals && refusal == RefusalReason.None &&
+			DrnBuildRefusals.Known( DrnBuildRefusals.Last ) && RealTime.Now - DrnBuildRefusals.LastAt < RecentRefusalSeconds )
+			refusal = FromServer( DrnBuildRefusals.Last );
+		StateHasChanged();
+	}
+
+	// DrnTabs owns the tab panels; keep them for focus restore after the Planner returns.
+	private void MountSection( string id, Panel tab )
+	{
+		foreach ( var item in Sections )
+			if ( item.Section.ToString() == id ) item.Control = tab;
+	}
+
+	private void SelectRefusal( RefusalReason next )
+	{
+		if ( !ActionReady() || next == RefusalReason.None ) return;
+		refusal = next;
+		StateHasChanged();
+	}
+
+	private void ClearRefusal()
+	{
+		if ( !ActionReady() ) return;
+		refusal = RefusalReason.None;
+		StateHasChanged();
+	}
+
+	private void RequestPlanner()
+	{
+		var current = CaptureContext();
+		if ( current is null || !ActionReady() || plannerPending || PlannerRequested is null ) return;
+		var token = Guid.NewGuid();
+		var bookmark = new PlannerBookmark( current.VisitId, current.Revision, section, refusal, FocusKey() );
+		plannerToken = token;
+		plannerBookmark = bookmark;
+		plannerPending = true;
+		StateHasChanged();
+		try { PlannerRequested.Invoke( new( token, bookmark ) ); }
+		catch
+		{
+			plannerPending = false;
+			plannerToken = Guid.Empty;
+			plannerBookmark = null;
+			StateHasChanged();
+		}
+	}
+
+	/// <summary>
+	/// Completes navigation only for the retained panel, exact opaque token and unchanged visit/revision. The parent
+	/// should keep this panel mounted while Planner is visible; a replacement panel intentionally cannot inherit state.
+	/// </summary>
+	public bool RestoreFromPlanner( PlannerReturn value )
+	{
+		var current = CaptureContext();
+		if ( value is null || !plannerPending || value.Token == Guid.Empty || value.Token != plannerToken ||
+			plannerBookmark is null || value.Bookmark != plannerBookmark || current is null ||
+			value.Bookmark.VisitId != current.VisitId || value.Bookmark.Revision != current.Revision || !CurrentAuthority() ) return false;
+		section = value.Bookmark.Section;
+		refusal = value.Bookmark.Refusal;
+		returnFocusKey = value.Bookmark.FocusKey;
+		plannerPending = false;
+		plannerToken = Guid.Empty;
+		plannerBookmark = null;
+		queueReturnFocus = true;
+		StateHasChanged();
+		return true;
+	}
+
+	private HelpContext CaptureContext()
+	{
+		if ( ReadContext is null || !CurrentVisit() ) return null;
+		HelpContext value;
+		try { value = ReadContext.Invoke(); } catch { return null; }
+		var scene = Game.ActiveScene;
+		var actor = Connection.Local;
+		if ( value is null || value.VisitId == Guid.Empty || value.Revision <= 0 ||
+			value.Scene != scene || value.Actor is not { IsActive: true } || !ReferenceEquals( value.Actor, actor ) ||
+			!scene.IsValid() || scene.IsDestroyed || scene.IsLoading || !Networking.IsActive ||
+			actor is not { IsActive: true } || actor.Id == Guid.Empty || !Parent.IsValid() || Parent.IsDeleting ) return null;
+		return value;
+	}
+
+	private bool ActionReady() => !retired && CaptureContext() is not null && CurrentAuthority() &&
+		Parent.IsVisible && IsVisible && FocusOwned();
+	private bool CurrentVisit() { try { return IsCurrent?.Invoke() == true; } catch { return false; } }
+	private bool CurrentAuthority() { try { return CanAct?.Invoke() == true; } catch { return false; } }
+	private static bool SameVisit( HelpContext left, HelpContext right ) => left.VisitId == right.VisitId &&
+		left.Revision == right.Revision && ReferenceEquals( left.Scene, right.Scene ) && ReferenceEquals( left.Actor, right.Actor );
+
+	private bool FocusOwned() =>
+		(InputFocus.Current is null || !InputFocus.Current.IsValid() || InputFocus.Current.IsDeleting || Inside( InputFocus.Current )) &&
+		(InputFocus.Next is null || !InputFocus.Next.IsValid() || InputFocus.Next.IsDeleting || Inside( InputFocus.Next ));
+	private bool Inside( Panel panel )
+	{
+		for ( var current = panel; current is not null; current = current.Parent )
+			if ( ReferenceEquals( current, this ) ) return true;
+		return false;
+	}
+
+	private string FocusKey()
+	{
+		var focus = InputFocus.Next ?? InputFocus.Current;
+		foreach ( var item in Refusals ) if ( ReferenceEquals( focus, item.Control ) ) return $"refusal:{item.Reason}";
+		foreach ( var item in Sections ) if ( ReferenceEquals( focus, item.Control ) ) return $"section:{item.Section}";
+		return section == HelpSection.Refusals && refusal != RefusalReason.None ? $"refusal:{refusal}" : $"section:{section}";
+	}
+
+	private void RestoreFocus()
+	{
+		if ( !queueReturnFocus || string.IsNullOrWhiteSpace( returnFocusKey ) ) return;
+		if ( InputFocus.Next is not null && !Inside( InputFocus.Next ) ) { queueReturnFocus = false; return; }
+		if ( InputFocus.Current is { } current && current.IsValid() && !current.IsDeleting && !Inside( current ) )
+		{
+			queueReturnFocus = false;
+			returnFocusKey = null;
+			return;
+		}
+		Panel target = null;
+		foreach ( var item in Refusals )
+			if ( returnFocusKey == $"refusal:{item.Reason}" ) { target = item.Control; break; }
+		if ( target is null )
+			foreach ( var item in Sections )
+				if ( returnFocusKey == $"section:{item.Section}" ) { target = item.Control; break; }
+		if ( target is null )
+			foreach ( var item in Sections ) if ( item.Section == section ) { target = item.Control; break; }
+		if ( target is null || !target.IsValid() || target.IsDeleting ) return;
+		queueReturnFocus = false;
+		returnFocusKey = null;
+		target.Focus();
+	}
+
+	private void Retire()
+	{
+		retired = true;
+		plannerPending = false;
+		plannerToken = Guid.Empty;
+		plannerBookmark = null;
+		returnFocusKey = null;
+		queueReturnFocus = false;
+		StateHasChanged();
+	}
+
+	public override void OnDeleted()
+	{
+		deleted = true;
+		plannerPending = false;
+		plannerToken = Guid.Empty;
+		plannerBookmark = null;
+		returnFocusKey = null;
+		base.OnDeleted();
+	}
+}

@@ -1,0 +1,76 @@
+diff --git a/Code/Signals/SignalSystem.Wiring.cs b/Code/Signals/SignalSystem.Wiring.cs
+index 67274b6a8e2194784bc69d12cdf7a97c353f95f9..522020e0f468670cb6dda4aaf935ed509b7b39c3 100644
+--- a/Code/Signals/SignalSystem.Wiring.cs
++++ b/Code/Signals/SignalSystem.Wiring.cs
+@@ -125,6 +125,7 @@ internal sealed partial class SignalSystem
+ 	{
+ 		var (source, outputId, target, inputId) = wire;
+ 		if ( !source.IsValid() || !target.IsValid() ) return;
++		if ( WiringRefused( source, target, false ) ) return; // DarkRP Next patch 0004
+ 		if ( !source.GameObject.HasAccess( Rpc.Caller ) || !target.GameObject.HasAccess( Rpc.Caller ) ) return;
+ 		if ( !TryFindOutput( source, outputId, out var output ) || !TryFindInput( target, inputId, out var input ) ) return;
+ 
+@@ -149,6 +150,18 @@ internal sealed partial class SignalSystem
+ 		SendConnectionNotice( Rpc.Caller, source, output, target, input, false );
+ 	}
+ 
++	/// <summary>
++	/// DarkRP Next patch 0004 (Tools/SandboxCore/patches): host only, before the access checks, listeners may
++	/// refuse a link, an unlink or one wire of a cleared port. True means refused: the caller changes nothing.
++	/// </summary>
++	private static bool WiringRefused( Component source, Component target, bool connecting )
++	{
++		if ( !Networking.IsHost ) return false;
++		var e = new SignalWiringEvent { Caller = Rpc.Caller, Source = source, Target = target, Connecting = connecting };
++		source.Scene?.RunEvent<ISignalWiringEvents>( x => x.OnWiring( e ) );
++		return e.Cancelled;
++	}
++
+ 	/// <summary>
+ 	/// Checks whether the output is connected to the input.
+ 	/// </summary>
+@@ -193,6 +206,7 @@ internal sealed partial class SignalSystem
+ 	private static void CreateLinkRpc( Component source, string outputId, Component target, string inputId )
+ 	{
+ 		if ( !source.IsValid() || !target.IsValid() ) return;
++		if ( WiringRefused( source, target, true ) ) return; // DarkRP Next patch 0004
+ 		if ( !source.GameObject.HasAccess( Rpc.Caller ) || !target.GameObject.HasAccess( Rpc.Caller ) ) return;
+ 		if ( !TryFindOutput( source, outputId, out var output ) || !TryFindInput( target, inputId, out var input ) ) return;
+ 		if ( IsConnectedInternal( source, output, target, input ) ) return;
+@@ -230,6 +244,7 @@ internal sealed partial class SignalSystem
+ 	private static void SetConnectionRpc( Component source, string outputId, Component target, string inputId, bool connected )
+ 	{
+ 		if ( !source.IsValid() || !target.IsValid() ) return;
++		if ( WiringRefused( source, target, connected ) ) return; // DarkRP Next patch 0004
+ 		if ( !source.GameObject.HasAccess( Rpc.Caller ) || !target.GameObject.HasAccess( Rpc.Caller ) ) return;
+ 
+ 		// Wires can't leave the contraption.
+@@ -442,3 +457,28 @@ internal sealed partial class SignalSystem
+ 		}
+ 	}
+ }
++
++/// <summary>
++/// DarkRP Next patch 0004. Host only: raised when a player asks to link, unlink or clear signal wires, after the
++/// ends are known valid and before Sandbox's own access checks, so a listener can refuse with its own reason.
++/// A refusal is final and the call changes nothing; with no listener, wiring behaves exactly as upstream.
++/// </summary>
++public interface ISignalWiringEvents : ISceneEvent<ISignalWiringEvents>
++{
++	void OnWiring( SignalWiringEvent e ) { }
++}
++
++public sealed class SignalWiringEvent
++{
++	/// <summary>The connection that asked.</summary>
++	public Connection Caller { get; init; }
++	/// <summary>The component whose output carries the wire.</summary>
++	public Component Source { get; init; }
++	/// <summary>The component whose input receives the wire.</summary>
++	public Component Target { get; init; }
++	/// <summary>True for a new link, false for an unlink or one wire of a cleared port.</summary>
++	public bool Connecting { get; init; }
++	public bool Cancelled { get; private set; }
++	/// <summary>Refuse the change. Final: no listener can undo it.</summary>
++	public void Cancel() => Cancelled = true;
++}

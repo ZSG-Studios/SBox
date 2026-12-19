@@ -1,0 +1,49 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+DrnDamageCue {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    overflow: hidden;
+    pointer-events: none;
+
+    .direction, .unknown {
+        position: absolute;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        border: $drn-hairline solid transparent;
+        pointer-events: none;
+    }
+
+    .direction {
+        width: $drn-hud-dot;
+        height: $drn-hud-dot;
+        border-radius: $drn-hud-dot-radius;
+    }
+
+    IconPanel {
+        width: $drn-icon;
+        height: $drn-icon;
+        font-size: $drn-icon;
+        text-align: center;
+        pointer-events: none;
+    }
+
+    .unknown {
+        width: $drn-hud-unknown-w;
+        height: $drn-hud-unknown-h;
+        border-radius: $drn-hud-radius;
+        flex-direction: column;
+        font-family: $drn-font;
+        font-weight: 700;
+        font-size: $drn-hud-caption;
+        line-height: $drn-hud-line-small;
+    }
+
+    label {
+        white-space: nowrap;
+        pointer-events: none;
+    }
+}

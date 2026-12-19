@@ -1,0 +1,8 @@
+12:43:38 [Generic] Info: [drn.physics] rules from defaults: Enabled=True BlockPropDamage=True BlockSpawnedDamage=True AllowVehicleDamage=True ThrowLimit=True (500, freeze above 2500) Ghosting=True (spawn True, held True r250) AntiPush=True (40) AntiSurf=True (60) AntiClimb=True Guards=True (per player 40, total 300, lag 150 ms x5 Freeze, spam 80/s)
+12:43:38 [Generic] Info: [drn.physics] 0 player-made props: 0 ghosted, 0 held, 0 unfrozen. Ghost rule player x drn_ghost = Ignore
+12:45:48 [Generic] Info: [drn.physics] froze drn_test_fling owned by ZSGaming1998 (76561198119373485): thrown at 4000 u/s (limit 2500)
+12:45:49 [Generic] Info: [drn.physics] blocked prop impact (40 damage) to ZSGaming1998 (76561198119373485) from drn_test_hit owned by ZSGaming1998 (76561198119373485), handled by ZSGaming1998 (76561198119373485)
+12:45:59 [Generic] Info: [drn.physics] froze 9 of ZSGaming1998 (76561198119373485)'s props: 49 unfrozen (limit 40)
+12:46:00 [Generic] Info: [drn.physics] rules from defaults: Enabled=True BlockPropDamage=True BlockSpawnedDamage=True AllowVehicleDamage=True ThrowLimit=True (500, freeze above 2500) Ghosting=True (spawn True, held True r250) AntiPush=True (40) AntiSurf=True (60) AntiClimb=True Guards=True (per player 40, total 300, lag 150 ms x5 Freeze, spam 80/s)
+12:46:00 [Generic] Info: [drn.physics] 50 player-made props: 0 ghosted, 0 held, 40 unfrozen. Ghost rule player x drn_ghost = Ignore
+12:46:27 [Generic] Warn: [drn.physics] lag guard froze 36 moving props after 5 frames over 150 ms (last 223 ms). By owner: ZSGaming1998 (76561198119373485): 36

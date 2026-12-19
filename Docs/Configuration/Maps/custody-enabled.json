@@ -1,0 +1,7 @@
+{
+  "Modules": {
+    "Characters": true,
+    "Moderation": true,
+    "Custody": true
+  }
+}

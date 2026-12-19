@@ -1,0 +1,30 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits CityOverlay
+
+@* "What's changed" for returning players (U4-39): the server owner's short notice, once per notice id. *@
+<root>
+	@if ( shown is { } notice )
+	{
+		<div class="drn-sheet-host drn-scrim">
+			<div class="whats-changed">
+				<DrnCard Title="What's changed" Subtitle=@notice.Date>
+					<ChildContent>
+						<div class="drn-stack lines">
+							@foreach ( var line in notice.Lines )
+							{
+								<label class="drn-text">@line</label>
+							}
+						</div>
+						<div class="drn-row-layout actions">
+							<DrnButton Text="More in Help" Icon="help" Pressed=@OpenHelp />
+							<DrnButton Text="Got it" Icon="check" Variant=@DrnButton.Kind.Primary Pressed=@Finish />
+						</div>
+					</ChildContent>
+				</DrnCard>
+			</div>
+		</div>
+	}
+</root>

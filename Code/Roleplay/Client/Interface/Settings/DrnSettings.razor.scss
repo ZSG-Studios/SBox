@@ -1,0 +1,13 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+DrnSettings {
+	// The whole Settings page: fills the shell content area; DrnPage supplies padding and scroll.
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+
+	.settings-toolbar { width: 100%; align-items: center; gap: $drn-inline-gap; }
+
+	.settings-rows { gap: $drn-space-xs; }
+}

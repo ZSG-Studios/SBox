@@ -1,0 +1,79 @@
+@using System
+@using System.Collections.Generic
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* Who is speaking near you (Communication's proximity voice, 825d87d, P-21), in the HUD's left column: your own
+   "You're talking" row while your mic records, then up to MaxRows players this client hears, nearest first, "+N more"
+   after that. Read from DrnCommsVoice each tick; nobody out of range or muted is heard, so nobody shows. *@
+<root class="@(rows.Count > 0 ? "shown" : "hidden")">
+    @if ( rows.Count > 0 )
+    {
+        var colors = DrnTheme.Current;
+        <div class="card" style=@($"background-color:{colors.Panel};color:{colors.Text};border-color:{colors.Success};")>
+            @foreach ( var row in rows )
+            {
+                <div class="row" @key=@row>
+                    <IconPanel class="glyph" Text=@(row == Self ? "mic" : "volume_up") style=@($"color:{colors.Success};") />
+                    <Label class="name" Tokenize=@false Text=@row />
+                </div>
+            }
+            @if ( more > 0 )
+            {
+                <Label class="more" Tokenize=@false Text=@($"+{more} more") style=@($"color:{colors.Muted};") />
+            }
+        </div>
+    }
+</root>
+
+@code {
+    internal const string Self = "You're talking";
+    internal const int MaxRows = 4;
+    private readonly List<string> rows = new();
+    private int more;
+    private int hash;
+
+    public DrnVoiceCard()
+    {
+        Style.PointerEvents = PointerEvents.None;
+        StyleSheet.Load( "/Roleplay/Client/Interface/HUD/DrnVoiceCard.razor.scss" );
+    }
+
+    /// <summary>Rows for the card: "You're talking" first when <paramref name="self"/>, then names up to MaxRows in all.</summary>
+    internal static (List<string> Rows, int More) Layout( bool self, IReadOnlyList<string> others )
+    {
+        var list = new List<string>( MaxRows );
+        if ( self ) list.Add( Self );
+        var shown = 0;
+        foreach ( var name in others )
+        {
+            if ( list.Count >= MaxRows ) break;
+            list.Add( string.IsNullOrWhiteSpace( name ) ? "Someone" : name.Trim() );
+            shown++;
+        }
+        return (list, Math.Max( 0, others.Count - shown ));
+    }
+
+    public override void Tick()
+    {
+        base.Tick();
+        var self = false;
+        var others = new List<string>();
+        if ( GamePreferences.DrawHud ) Read( ref self, others );
+        var (next, rest) = Layout( self, others );
+        var nextHash = HashCode.Combine( rest, string.Join( "\n", next ) );
+        if ( nextHash == hash ) return;
+        hash = nextHash;
+        rows.Clear();
+        rows.AddRange( next );
+        more = rest;
+        StateHasChanged();
+    }
+
+    // Client-only (DrnVoiceCard.Voice.cs): fills from DrnCommsVoice, or the dev sample.
+    partial void Read( ref bool self, List<string> others );
+
+    protected override int BuildHash() => HashCode.Combine( hash, DrnTheme.Revision, DrnThemeSheet.HighContrast );
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Host job agenda approvals",
+  "type": "object",
+  "propertyNames": {
+    "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])"
+  },
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["Instructions"],
+    "properties": {
+      "Instructions": { "$ref": "#/$defs/line", "description": "Must exactly match the current mounted agenda Instructions." },
+      "FrenchInstructions": { "$ref": "#/$defs/line", "description": "Optional operator translation. Omit to reuse Instructions." }
+    }
+  },
+  "$defs": {
+    "line": {
+      "type": "string", "minLength": 1, "maxLength": 240,
+      "description": "One plain NFC line with single interior spaces. The host counts UTF-16 units.",
+      "not": { "pattern": "^ | $|  |[^\\S ]|[<>\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]" }
+    }
+  }
+}

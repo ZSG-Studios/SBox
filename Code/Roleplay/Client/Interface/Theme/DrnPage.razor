@@ -1,0 +1,104 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnSlotPanel
+
+@* One rail destination: a header, an optional pinned toolbar, one scrollable body, an inline state. No footer:
+   actions belong in the header (page-wide) or next to what they act on. *@
+<root>
+	<DrnHeader class="drn-page-header" Title=@Title Subtitle=@Subtitle Large=@true Revision=@Builds ChildContent=@Actions />
+	@if ( Toolbar != null )
+	{
+		<div class="drn-page-toolbar">@Toolbar</div>
+	}
+	<div class="drn-page-body" @ref="body">
+		<div class="drn-page-content">
+		@if ( State == Status.Ready )
+		{
+			@ChildContent
+		}
+		else
+		{
+			var retry = Retry;
+			<DrnEmptyState class="drn-page-state" Loading=@(State == Status.Loading) Icon=@StateIconOrDefault()
+				Title=@StateTitleOrDefault() Detail=@StateDetail>
+				<ChildContent>
+					@if ( State != Status.Loading && retry != null )
+					{
+						<DrnButton Text=@(RetryText ?? "Retry") Icon="refresh" Compact=@true Pressed=@retry />
+					}
+				</ChildContent>
+			</DrnEmptyState>
+		}
+		</div>
+		@* Bottom space the scroll includes (padding inside a scroll host is not counted). *@
+		<div class="drn-page-end"></div>
+	</div>
+</root>
+
+@code {
+	public enum Status { Ready, Loading, Empty, Error }
+	public enum Column { Standard, Narrow, Full }
+
+	/// <summary>Page name, as in the rail.</summary>
+	[Parameter] public string Title { get; set; }
+	/// <summary>One line under the title; cut with an ellipsis. Leave empty rather than explain the page.</summary>
+	[Parameter] public string Subtitle { get; set; }
+	/// <summary>Page-wide buttons, right of the title (Reload, New listing). Compact DrnButtons.</summary>
+	[Parameter] public RenderFragment Actions { get; set; }
+	/// <summary>Row that stays put above the scrolling body: DrnTabs, DrnSearch, filters.</summary>
+	[Parameter] public RenderFragment Toolbar { get; set; }
+
+	/// <summary>Ready shows the body; the others replace it with one inline message.</summary>
+	[Parameter] public Status State { get; set; }
+	/// <summary>Defaults: "Loading…", "Nothing here yet", "This page couldn't load".</summary>
+	[Parameter] public string StateTitle { get; set; }
+	/// <summary>What the player can do, e.g. "Items you buy in the Shop appear here."</summary>
+	[Parameter] public string StateDetail { get; set; }
+	[Parameter] public string StateIcon { get; set; }
+	/// <summary>Shown as a button on Empty and Error when set.</summary>
+	[Parameter] public Action Retry { get; set; }
+	[Parameter] public string RetryText { get; set; }
+	/// <summary>Kept so existing pages compile; ignored. Every page uses the one $drn-page-max column, so all pages share their edges.</summary>
+	[Parameter] public Column Width { get; set; }
+
+	private Panel body = null;
+	private RealTimeSince gridMeasured = 1;
+
+	/// <summary>The scrolling body, for focus or scroll restore.</summary>
+	public Panel Body => body;
+
+	public DrnPage() => AddClass( "drn-page" );
+
+	public override void Tick()
+	{
+		base.Tick();
+		// Grid columns are measured, not calc()'d; a few times a second is plenty for layout changes.
+		if ( gridMeasured > 0.1f )
+		{
+			gridMeasured = 0;
+			DrnGridLayout.Apply( this );
+		}
+	}
+
+	/// <summary>Call when the page's content changes identity (new tab, new filter).</summary>
+	public void ScrollToTop()
+	{
+		if ( body.IsValid() ) body.ScrollOffset = Vector2.Zero;
+	}
+
+	private string StateTitleOrDefault() => StateTitle ?? State switch
+	{
+		Status.Loading => "Loading…",
+		Status.Error => "This page couldn't load",
+		_ => "Nothing here yet",
+	};
+
+	private string StateIconOrDefault() => StateIcon ?? (State == Status.Error ? "cloud_off" : "inventory_2");
+
+	protected override bool HasNamedSlots => Actions != null || Toolbar != null;
+
+	protected override int BuildHash() => HashCode.Combine(
+		HashCode.Combine( Title, Subtitle, Actions, Toolbar, ChildContent, Revision, Refresh ),
+		State, StateTitle, StateDetail, StateIcon, Retry != null, RetryText );
+}

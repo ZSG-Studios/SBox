@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Advisory poll reminders, turnout and recent results",
+  "description": "An absent file or {} disables reminders and turnout and restores the single-result limit. Players must request each reminder. No automatic subscriptions or election reminders.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "RecentResultsLimit": {
+      "description": "Maximum advisory poll results kept in memory. Does not include elections or extend VoteResultSeconds.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5,
+      "default": 1
+    },
+    "ShowTurnout": {
+      "description": "Allow aggregate participation status during an active advisory poll, independently of reminders. No vote choices or voter identities.",
+      "type": "boolean",
+      "default": false
+    },
+    "SecondsBeforeClose": {
+      "description": "Zero disables reminders. Otherwise allow one private reminder per requesting player per active advisory poll, this many seconds before close.",
+      "type": "integer",
+      "default": 0,
+      "anyOf": [{ "const": 0 }, { "minimum": 5, "maximum": 60 }]
+    }
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Server roleplay name and chat policy",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "MinNameLength": { "type": "integer", "minimum": 1, "maximum": 64, "default": 3 },
+    "MaxNameLength": { "type": "integer", "minimum": 1, "maximum": 64, "default": 32 },
+    "MaxMessageLength": { "type": "integer", "minimum": 1, "maximum": 512, "default": 256 },
+    "MaxChatPauseMinutes": { "type": "integer", "minimum": 1, "maximum": 60, "default": 60 },
+    "ProximityRange": { "type": "integer", "minimum": 1, "maximum": 5000, "default": 600 },
+    "TeamRange": {
+      "description": "Zero keeps same-job chat scene-wide. Positive values limit /team in world units independently of ProximityRange.",
+      "type": "integer", "minimum": 0, "maximum": 5000, "default": 0
+    },
+    "AllowAsides": {
+      "description": "Allow recipients to opt in for this session to one-to-one /aside text within ordinary proximity.",
+      "type": "boolean", "default": false
+    },
+    "AsideReceptionSeconds": {
+      "description": "After explicit opt-in, zero lasts for the session. Timed reception requires AllowAsides.",
+      "type": "integer", "minimum": 0, "maximum": 3600, "default": 0,
+      "anyOf": [{ "const": 0 }, { "minimum": 30 }]
+    },
+    "AllowSceneDescriptions": { "type": "boolean", "default": false },
+    "AllowLocalActions": { "type": "boolean", "default": false },
+    "WhisperRange": {
+      "description": "Zero disables whispers. Positive world-unit distances must not exceed the effective ProximityRange.",
+      "type": "integer", "minimum": 0, "maximum": 5000, "default": 0
+    },
+    "YellRange": {
+      "description": "Zero disables /yell. A positive range must exceed the effective ProximityRange.",
+      "type": "integer", "minimum": 0, "maximum": 5000, "default": 0,
+      "not": { "const": 1 }
+    },
+    "YellCooldownSeconds": { "type": "integer", "minimum": 1, "maximum": 120, "default": 10 },
+    "MessageCooldownMilliseconds": { "type": "integer", "minimum": 100, "maximum": 60000, "default": 1000 }
+  },
+  "allOf": [{
+    "if": { "required": ["AsideReceptionSeconds"], "properties": { "AsideReceptionSeconds": { "minimum": 1 } } },
+    "then": { "required": ["AllowAsides"], "properties": { "AllowAsides": { "const": true } } }
+  }],
+  "if": { "not": { "required": ["ProximityRange"] } },
+  "then": {
+    "properties": {
+      "WhisperRange": { "maximum": 600 },
+      "YellRange": { "anyOf": [{ "const": 0 }, { "minimum": 601 }] }
+    }
+  },
+  "else": {
+    "if": { "properties": { "ProximityRange": { "const": 5000 } } },
+    "then": { "properties": { "YellRange": { "const": 0 } } }
+  }
+}

@@ -1,0 +1,76 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* Government's emergency state (Lockdown, Curfew, State of disaster) as a banner at the top centre (PauseReports R-39):
+   "Lockdown · 9:42" and the reason. Built from GovernmentStatusReply, which the host pushes to every citizen when an
+   emergency is declared or ends (Government PushGovernmentStatusToAll); between pushes it counts down locally. *@
+<root class="@(Showing ? "shown" : "hidden")">
+    @if ( Showing )
+    {
+        var colors = DrnTheme.Current;
+        <div class="banner" style=@($"background-color:{colors.Panel};color:{colors.Text};border-color:{colors.Danger};")>
+            <IconPanel class="glyph" Text="campaign" style=@($"color:{colors.Danger};") />
+            <div class="copy">
+                <Label class="title" Tokenize=@false Text=@($"{DrnGovernmentText.Emergency( kind )} · {DrnCustodyCard.Clock( Remaining )}") />
+                @if ( !string.IsNullOrWhiteSpace( reason ) )
+                {
+                    <Label class="reason" Tokenize=@false Text=@reason style=@($"color:{colors.Muted};") />
+                }
+            </div>
+        </div>
+    }
+</root>
+
+@code {
+    // One read on mount (a player joining mid-emergency gets no push), retried while unanswered; then one confirmation
+    // after the local count runs out, in case the end push was missed.
+    private DrnEmergencyKind kind;
+    private int seconds;
+    private string reason;
+    private double receivedAt = double.NegativeInfinity;
+    private double nextAsk;
+
+    public DrnEmergencyBanner()
+    {
+        Style.PointerEvents = PointerEvents.None;
+        StyleSheet.Load( "/Roleplay/Client/Interface/HUD/DrnEmergencyBanner.razor.scss" );
+        Listen( true );
+    }
+
+    public override void OnDeleted()
+    {
+        Listen( false );
+        base.OnDeleted();
+    }
+
+    // DrnEmergencyBanner.Status.cs: the client-only reply subscription and request.
+    partial void Listen( bool on );
+    partial void Ask();
+
+    internal void Accept( DrnEmergencyKind next, int secondsLeft, string why, double now )
+    {
+        kind = next;
+        seconds = next == DrnEmergencyKind.None ? 0 : Math.Max( 0, secondsLeft );
+        reason = seconds > 0 ? (why ?? "").Trim() : null;
+        receivedAt = now;
+        nextAsk = seconds > 0 ? now + seconds + DrnCustodyCard.ConfirmAfterExpiry : double.PositiveInfinity;
+    }
+
+    private int Remaining => DrnCustodyCard.Left( seconds, receivedAt, RealTime.NowDouble );
+    private bool Showing => kind != DrnEmergencyKind.None && Remaining > 0 && GamePreferences.DrawHud;
+
+    public override void Tick()
+    {
+        base.Tick();
+        var now = RealTime.NowDouble;
+        if ( now < nextAsk ) return;
+        nextAsk = now + DrnCustodyCard.RetryUnanswered;
+        Ask();
+    }
+
+    protected override int BuildHash() =>
+        HashCode.Combine( kind, Remaining, reason, GamePreferences.DrawHud, DrnTheme.Revision, DrnThemeSheet.HighContrast );
+}

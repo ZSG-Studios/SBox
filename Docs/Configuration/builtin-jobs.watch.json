@@ -1,0 +1,5 @@
+{
+  "drn.courier": true,
+  "CourierLimit": 2,
+  "CourierWatchSeconds": 300
+}

@@ -1,0 +1,194 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* M menu · Reports. Your open reports at a glance, and the three ways in: report a player, your reports, message staff. *@
+<root>
+	@if ( section == "queue" )
+	{
+		<DrnStaffQueuePage @key=@focusCase Switcher=@Sections FocusCase=@focusCase />
+	}
+	else if ( section == "updates" )
+	{
+		<DrnStaffUpdatesPage Switcher=@Sections />
+	}
+	else if ( section == "players" )
+	{
+		<DrnStaffPlayersPage Switcher=@Sections ReportRequested=@ReportFromPlayers CaseRequested=@ShowCase />
+	}
+	else if ( section == "admin" && DrnStaffAdminAccess.CanOpen )
+	{
+		@* Staff admin (Staff Admin 82e2d48, 7b438fd) puts the section tabs in its own toolbar, above its tabs: one header. *@
+		<DrnStaffAdminPage Switcher=@Sections />
+	}
+	else
+	{
+	<DrnPage Title="Reports" Subtitle="Private to you and staff." State=@state StateTitle=@stateTitle StateDetail=@stateDetail
+		StateIcon="cloud_off" Toolbar=@(staff ? Sections : null) Retry=@(() => { Read(); })>
+		<Actions>
+			<DrnButton Icon="refresh" Tooltip="Reload" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { Read(); }) />
+		</Actions>
+		<ChildContent>
+			@if ( composing )
+			{
+				<div class="report-form">
+					<div class="columns">
+						<DrnCard class="pick-player" Title="Player" Subtitle=@(targetName ?? "Who are you reporting?")>
+							<ChildContent>
+								<DrnSearch Placeholder="Search players" Value=@playerQuery MaxLength=@(32) Changed=@((string q) => { playerQuery = q; }) />
+								<div class="drn-list targets">
+									@{ var targets = Targets().ToList(); }
+									@foreach ( var row in targets )
+									{
+										var pick = row;
+										<DrnListRow @key=@row.Id Icon="person" Title=@row.Name Detail=@row.Job Selectable=@true Selected=@(row.Account == targetAccount) Pressed=@(() => { PickTarget( pick ); }) />
+									}
+									@if ( targets.Count == 0 )
+									{
+										<DrnEmptyState Icon="person_search" Title=@(playerQuery.Length > 0 ? "No players match" : "No other players online") />
+									}
+								</div>
+							</ChildContent>
+						</DrnCard>
+						<DrnCard class="pick-reason" Title="Reason">
+							<ChildContent>
+								<div class="drn-list">
+									@for ( var i = 0; i < Reasons.Length; i++ )
+									{
+										var index = i;
+										<DrnListRow Title=@Reasons[i] Selectable=@true Selected=@(reasonIndex == i) Pressed=@(() => { PickReason( index ); }) />
+									}
+								</div>
+								<TextEntry class="drn-search note" @ref="noteEntry" Placeholder="What happened? (optional)" MaxLength=@NoteLimit />
+							</ChildContent>
+						</DrnCard>
+					</div>
+					<div class="drn-row-layout send-row">
+						<Label class=@(StatusIsWarning ? "drn-caption drn-warning-text status" : sending == DrnReportFormText.Sending.Sent ? "drn-caption drn-success-text status" : "drn-caption status") Tokenize=@false Text=@(FormStatus ?? "") />
+						<DrnButton Text=@(sending == DrnReportFormText.Sending.Sent ? "Done" : "Cancel") Variant=@DrnButton.Kind.Ghost Pressed=@(() => { HideForm(); }) />
+						<DrnButton Icon="flag" Text="Send report" Variant=@DrnButton.Kind.Primary Disabled=@(!CanSend) Pressed=@(() => { Send(); }) />
+					</div>
+				</div>
+			}
+			else
+			{
+			<div class="drn-stat-row">
+				<DrnStat Icon="hourglass_empty" Label="Waiting for staff" Value=@DrnFormat.Number( unclaimed ) Tone=@DrnBadge.Tone.Neutral />
+				<DrnStat Icon="support_agent" Label="With staff" Value=@DrnFormat.Number( claimed ) />
+				<DrnStat Icon="flag" Label="Reports left" Value=@(enabled ? DrnFormat.Number( slots ) : "Off")
+					Tone=@(enabled && slots > 0 ? DrnBadge.Tone.Success : DrnBadge.Tone.Warning) />
+			</div>
+			<div class="mine">
+				<DrnCard class="mine-list" Title="My reports">
+					<ChildContent>
+						<DrnTabs Chips=@true Selected=@mineFilter.ToString() Changed=@((string id) => { SetMineFilter( id ); }) Items=@MineTabs />
+						<div class="drn-list">
+							@foreach ( var id in mineIds )
+							{
+								var pick = id;
+								<DrnListRow @key=@id Icon="flag" Title=@($"#{id[..Math.Min( 8, id.Length )]}") Selectable=@true Selected=@(id == mineSelected) Pressed=@(() => { PickMine( pick ); }) />
+							}
+							@if ( mineLoading )
+							{
+								<DrnEmptyState Loading=@true Title="Loading…" />
+							}
+							else if ( mineError != null )
+							{
+								<DrnEmptyState Icon="cloud_off" Title=@mineError />
+							}
+							else if ( mineIds.Count == 0 )
+							{
+								<DrnEmptyState Icon="inbox" Title=@MineEmpty />
+							}
+						</div>
+						<DrnPager Offset=@((minePage - 1) * 3) PageSize=@(3) HasMore=@(mineIds.Count >= 3) Busy=@mineLoading Changed=@(( int o ) => { MinePage( o > (minePage - 1) * 3 ? 1 : -1 ); }) />
+					</ChildContent>
+				</DrnCard>
+				<DrnDetailSlot class="mine-detail drn-card" Chosen=@(mineSelected != null) Placeholder="Pick a report" Icon="flag" Tall=@true>
+					<ChildContent>
+						<div class="drn-stack detail">
+							<Label class="drn-heading" Tokenize=@false Text=@($"#{(mineSelected ?? "")[..Math.Min( 8, (mineSelected ?? "").Length )]}") />
+							@if ( progressLoading )
+							{
+								<DrnEmptyState Loading=@true Title="Loading…" />
+							}
+							else if ( progress != null )
+							{
+								@foreach ( var line in progress )
+								{
+									<Label class="drn-text progress" Tokenize=@false Text=@line />
+								}
+							}
+							<div class="drn-grow"></div>
+							@if ( mineFilter == Mine.Details )
+							{
+								<TextEntry class="drn-search note" @ref="answerEntry" Placeholder="Answer staff's question" MaxLength=@(ReasonLimit) />
+							}
+							<div class="drn-row-layout send-row">
+								<Label class=@(mineWarning ? "drn-caption drn-warning-text status" : "drn-caption status") Tokenize=@false Text=@(mineStatus ?? "") />
+								@if ( mineFilter == Mine.Details )
+								{
+									<DrnButton Icon="send" Text="Answer" Variant=@DrnButton.Kind.Primary Disabled=@(mineAction != Guid.Empty) Pressed=@(() => { Answer(); }) />
+								}
+								@if ( canWithdraw )
+								{
+									<DrnButton Icon="undo" Text="Withdraw" Variant=@DrnButton.Kind.Ghost Disabled=@(mineAction != Guid.Empty) Pressed=@(() => { Withdraw(); }) />
+								}
+							</div>
+						</div>
+					</ChildContent>
+				</DrnDetailSlot>
+			</div>
+			<div class="drn-grid cols-2">
+				<DrnCard Title="Report a player" Subtitle=@ReportNote>
+					<ChildContent>
+						<DrnButton Icon="flag" Text="Report" Variant=@DrnButton.Kind.Primary Disabled=@(!CanReport) Pressed=@(() => { Report(); }) />
+					</ChildContent>
+				</DrnCard>
+				<DrnCard Title="Message staff" Subtitle="No report needed.">
+					<ChildContent>
+						<DrnButton Icon="mail" Text="Write" Pressed=@(() => { WriteStaff(); }) />
+					</ChildContent>
+				</DrnCard>
+			</div>
+			}
+		</ChildContent>
+	</DrnPage>
+	}
+</root>
+
+@code {
+	public DrnReportsPage()
+	{
+		AddClass( "drn-reports-page" );
+		StyleSheet.Load( "/Roleplay/Modules/Moderation/Client/DrnReportsPage.razor.scss" );
+	}
+
+	// Staff see their sections as tabs above the page; players see only their own reports.
+	private RenderFragment Sections => @<DrnTabs Selected=@section Changed=@((string id) => { section = id; focusCase = null; StateHasChanged(); }) Items=@VisibleSections />;
+
+	private static readonly DrnTabs.Tab[] MineTabs =
+	[
+		new( nameof( Mine.Open ), "Open" ),
+		new( nameof( Mine.Details ), "Needs details" ),
+		new( nameof( Mine.Resolved ), "Resolved" ),
+		new( nameof( Mine.Withdrawn ), "Withdrawn" )
+	];
+
+	private static readonly DrnTabs.Tab[] SectionTabs =
+	[
+		new( "mine", "My reports", "flag" ),
+		new( "queue", "Reports queue", "shield" ),
+		new( "players", "Player actions", "group" ),
+		new( "updates", "Private updates", "mail" )
+	];
+
+	// "Staff admin" only while the host says this player may open it (DrnStaffAdminAccess, false until it answers).
+	private static readonly DrnTabs.Tab AdminTab = new( "admin", "Staff admin", "admin_panel_settings" );
+	private static DrnTabs.Tab[] VisibleSections => DrnStaffAdminAccess.CanOpen ? [.. SectionTabs, AdminTab] : SectionTabs;
+
+	protected override int BuildHash() => HashCode.Combine( HashCode.Combine( state, unclaimed, claimed, enabled, slots, wait, stateDetail ), composing, targetAccount, reasonIndex, playerQuery, sending, statusText, HashCode.Combine( DrnRosterModel.Snapshot().Count(), staff, section, MineHash(), DrnStaffAdminAccess.CanOpen ) );
+}

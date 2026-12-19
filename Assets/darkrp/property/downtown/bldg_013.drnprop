@@ -1,0 +1,9 @@
+{
+  "GroupId": "downtown.bldg_013",
+  "MapId": "thieves.rpdowntown3t",
+  "Title": "Spawn Corner Building",
+  "DoorKeys": [
+    "downtown-door013",
+    "downtown-door014"
+  ]
+}

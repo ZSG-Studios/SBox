@@ -1,0 +1,10 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+DrnControlsSettings {
+	width: 100%;
+	min-width: 0;
+	gap: $drn-section-gap;
+
+	// A row and the notes under it (conflict, refused key). Key width and note indent come from Theme (drn-key, DrnSettingNote).
+	.control-entry { flex-direction: column; gap: $drn-list-gap; width: 100%; min-width: 0; }
+}

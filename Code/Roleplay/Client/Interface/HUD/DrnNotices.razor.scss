@@ -1,0 +1,75 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// Top right, on the HUD edge margin, the same card style as the vitals card.
+DrnNotices {
+    position: absolute;
+    top: $drn-hud-edge;
+    right: $drn-hud-edge;
+    width: $drn-hud-notice;
+    max-width: 45%;
+    pointer-events: none;
+    font-family: $drn-font;
+    font-size: $drn-hud-text;
+    transition: opacity 0.15s ease-out;
+
+    .stack {
+        width: 100%;
+        flex-direction: column;
+        gap: $drn-hud-gap;
+        pointer-events: none;
+    }
+
+    .notice {
+        width: 100%;
+        flex-direction: column;
+        flex-shrink: 0;
+        border-radius: $drn-hud-radius;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    .body {
+        flex-direction: row;
+        align-items: center;
+        gap: $drn-hud-pad;
+        padding: $drn-hud-pad;
+        pointer-events: none;
+    }
+
+    .glyph {
+        flex-shrink: 0;
+        font-size: $drn-hud-icon;
+        pointer-events: none;
+    }
+
+    .copy {
+        flex-grow: 1;
+        min-width: 0;
+        white-space: normal;
+        word-break: break-word;
+        font-weight: 600;
+        pointer-events: none;
+    }
+
+    // Repeat count of merged identical notices, a small pill at the end of the line.
+    .count {
+        flex-shrink: 0;
+        padding: 0 $drn-space-xs;
+        border-radius: $drn-radius-sm;
+        font-size: $drn-hud-small;
+        font-weight: 700;
+        pointer-events: none;
+    }
+
+    .track {
+        width: 100%;
+        height: $drn-nudge;
+        flex-shrink: 0;
+        pointer-events: none;
+    }
+
+    .remaining {
+        height: 100%;
+        pointer-events: none;
+    }
+}

@@ -1,0 +1,37 @@
+@import "/Roleplay/Client/Interface/Theme/DrnSurface.scss";
+
+DrnCrosshairSettings {
+	// Settings · HUD · Crosshair: controls on the left, a fixed live preview on the right.
+	width: 100%;
+	flex-shrink: 0;
+	flex-direction: column;
+	gap: $drn-space-sm;
+	padding: $drn-card-pad;
+
+	.crosshair-body { width: 100%; flex-direction: row; gap: $drn-section-gap; align-items: flex-start; }
+	.crosshair-controls { flex-grow: 1; flex-basis: 0; min-width: 0; gap: $drn-space-md; }
+	.crosshair-styles { gap: $drn-list-gap; }
+
+	.crosshair-field { flex-direction: column; gap: $drn-space-xs; }
+	.field-head { flex-direction: row; align-items: center; gap: $drn-inline-gap; }
+	.field-name { flex-grow: 1; }
+	.field-value { color: $drn-text; }
+
+	// A stepped track: equal segments, filled up to the current value. Selection never resizes a step.
+	.crosshair-steps { flex-direction: row; gap: $drn-space-xs; width: 100%; }
+	.step {
+		flex-grow: 1; flex-basis: 0; height: $drn-space-md; border-radius: $drn-radius-sm;
+		background-color: $drn-ui-raised; cursor: pointer;
+		&:hover { background-color: $drn-ui-raised-hover; }
+		&.filled { background-color: $drn-ui-accent; }
+		&.current { border: $drn-row-border solid $drn-text; }
+	}
+
+	.crosshair-preview {
+		flex-shrink: 0; width: $drn-tile-large; height: $drn-tile-large; border-radius: $drn-radius-md;
+		background-color: $drn-ui-background; border: $drn-hairline solid $drn-line;
+		flex-direction: column; align-items: center; justify-content: center; position: relative;
+	}
+	.preview-reticle { font-weight: 400; }
+	.preview-caption { position: absolute; bottom: $drn-space-xs; }
+}

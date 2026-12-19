@@ -1,0 +1,78 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Item details · manage: favourite, protect from discard, discard (reviewed by the server), and check a give. *@
+<root class="drn-stack item-manage">
+	@{ var row = Row; }
+	@if ( row != null )
+	{
+		var locked = row.Flags.HasFlag( DrnItemFlags.ServerProtected );
+		var personal = row.Flags.HasFlag( DrnItemFlags.Protected );
+		var canProtect = row.Actions.HasFlag( DarkRPNext.DrnItemActions.Protect ) && !locked;
+		var canDiscard = row.Actions.HasFlag( DarkRPNext.DrnItemActions.Discard ) && !locked && !personal && row.Free > 0 && limit != 0;
+		@if ( confirming && canDiscard )
+		{
+			<DrnConfirmRow Question=@($"Discard {amount} × {row.Name}? This can't be undone.") ConfirmText=@($"Discard {amount}") ConfirmIcon="delete"
+				Busy=@Busy Confirmed=@(() => { Discard( row ); }) Cancelled=@(() => { confirming = false; }) />
+		}
+		else
+		{
+			@if ( canDiscard || row.Free > 0 )
+			{
+				<div class="drn-row-layout item-amount">
+					<DrnButton Icon="remove" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@(amount <= 1) Pressed=@(() => { Step( row, -1 ); }) />
+					<Label class="drn-label item-amount-value" Tokenize=@false Text=@amount.ToString() />
+					<DrnButton Icon="add" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@(amount >= Most( row )) Pressed=@(() => { Step( row, 1 ); }) />
+				</div>
+			}
+			<div class="drn-row-layout item-manage-actions">
+				@{ var favorite = row.Flags.HasFlag( DrnItemFlags.Favorite ); }
+				@if ( favorite || row.Quantity > 0 )
+				{
+					<DrnButton Text=@(favorite ? "Unfavorite" : "Favorite") Icon="star" Compact=@true Disabled=@Busy
+						Tooltip=@(favorite ? "Take it off the Favorites tab" : "Keep it on the Favorites tab") Pressed=@(() => { Favorite( row, !favorite ); }) />
+				}
+				@if ( DrnItemDrops.Droppable( row ) )
+				{
+					<DrnButton Text="Drop" Icon="file_download" Compact=@true Disabled=@Busy
+						Tooltip=@($"Drop {Math.Min( amount, DrnItemDrops.Most( row ) )} on the ground in front of you. Anyone nearby can pick it up.") Pressed=@(() => { Drop( row ); }) />
+				}
+				@if ( canDiscard )
+				{
+					<DrnButton Text="Discard" Icon="delete" Compact=@true Disabled=@Busy Pressed=@(() => { confirming = true; }) />
+				}
+				@if ( canProtect )
+				{
+					<DrnButton Text=@(personal ? "Unprotect" : "Protect") Icon=@(personal ? "lock_open" : "lock") Compact=@true Disabled=@Busy Pressed=@(() => { Protect( row, !personal ); }) />
+				}
+				@if ( row.Free > 0 )
+				{
+					<DrnButton Text="Check give" Icon="volunteer_activism" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="Checks a handoff to the player you are looking at. Nothing moves."
+						Disabled=@Busy Pressed=@(() => { CheckGive( row ); }) />
+				}
+			</div>
+			@if ( locked )
+			{
+				<Label class="drn-caption drn-muted" Tokenize=@false Text="The server keeps this item from being discarded." />
+			}
+		}
+		@if ( !string.IsNullOrEmpty( status ) )
+		{
+			<div class="drn-row-layout">
+				<DrnBadge Text=@(failed ? "Not changed" : "Done") Kind=@(failed ? DrnBadge.Tone.Warning : DrnBadge.Tone.Success) />
+				<Label class="drn-caption drn-grow" Tokenize=@false Text=@status />
+			</div>
+		}
+	}
+</root>
+
+@code {
+	/// <summary>The selected stack, from DrnInventoryBrowser.</summary>
+	[Parameter] public DrnInventoryRow Row { get; set; }
+	/// <summary>Owner's check that this screen may still send requests.</summary>
+	[Parameter] public Func<bool> CanAct { get; set; }
+
+	protected override int BuildHash() => HashCode.Combine( Row, amount, confirming, status, failed, limit, Busy );
+}

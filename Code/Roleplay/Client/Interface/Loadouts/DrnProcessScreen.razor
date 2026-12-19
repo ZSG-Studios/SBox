@@ -1,0 +1,134 @@
+@using System
+@using System.Linq
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Processing station screen (P-11): the station's recipes as inputs → output tiles with Start, then a progress bar with
+   Cancel while one runs. The host checks every start and cancel; DrnProcessing holds the state and the English lines. *@
+<root class="drn-sheet-host drn-scrim">
+	<div class="drn-sheet drn-surface">
+		<DrnPage Title=@StationTitle Subtitle=@Subtitle State=@PageState StateIcon="precision_manufacturing"
+			StateTitle="No recipes here" StateDetail="This server has no recipes for this station.">
+			<Actions>
+				<DrnButton Text="Close" Icon="close" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Close />
+			</Actions>
+			<ChildContent>
+				@if ( DrnProcessing.Running.Length > 0 )
+				{
+					var look = DrnItemLook.Product( DrnProcessing.RunningOutput );
+					<DrnCard Title=@($"Making {OutputName( DrnProcessing.RunningOutput, DrnProcessing.RunningUnits )}") Subtitle=@LeftText>
+						<Actions>
+							<DrnButton Text=@(DrnProcessing.Cancelling ? "Cancelling…" : "Cancel") Icon="close" Compact=@true
+								Variant=@DrnButton.Kind.Danger Disabled=@DrnProcessing.Busy Pressed=@Cancel />
+						</Actions>
+						<ChildContent>
+							<div class="proc-running">
+								<DrnItemTile Compact=@true Name=@DrnItemPresentation.Name( DrnProcessing.RunningOutput ) Image=@look.Image
+									Icon=@look.Icon Tint=@look.Tint Amount=@DrnProcessing.RunningUnits />
+								<div class="drn-stack proc-bar">
+									<DrnProgress Value=@DrnProcessing.Progress />
+									<label class="drn-caption">Stay near the station until it's done. Leaving gives your items back.</label>
+								</div>
+							</div>
+						</ChildContent>
+					</DrnCard>
+				}
+				@if ( !string.IsNullOrEmpty( DrnProcessing.Note ) )
+				{
+					<div class="proc-note">
+						<DrnBadge Text=@DrnProcessing.Note Kind=@DrnProcessing.NoteTone />
+					</div>
+				}
+				<div class="drn-stack">
+					@foreach ( var recipe in DrnProcessing.Recipes )
+					{
+						var chosen = recipe;
+						var locked = DrnProcessing.Locked.Contains( chosen.Id );
+						var output = DrnItemLook.Product( chosen.Output );
+						<DrnCard Title=@OutputName( chosen.Output, chosen.OutputQuantity ) Subtitle=@RecipeLine( chosen, locked )>
+							<Actions>
+								<DrnButton Text=@StartText( chosen ) Icon="play_arrow" Compact=@true Variant=@DrnButton.Kind.Primary
+									Disabled=@(locked || !CanStart) Pressed=@(() => Start( chosen )) />
+							</Actions>
+							<ChildContent>
+								<div class="proc-recipe">
+									<div class="drn-item-grid proc-inputs">
+										@foreach ( var input in chosen.Inputs )
+										{
+											var look = DrnItemLook.Product( input.Product );
+											<DrnItemTile Compact=@true Name=@DrnItemPresentation.Name( input.Product ) Image=@look.Image Icon=@look.Icon
+												Tint=@look.Tint Amount=@input.Quantity Disabled=@locked />
+										}
+									</div>
+									<i class="proc-arrow">arrow_forward</i>
+									<DrnItemTile Compact=@true Name=@DrnItemPresentation.Name( chosen.Output ) Image=@output.Image Icon=@output.Icon
+										Tint=@output.Tint Amount=@chosen.OutputQuantity Disabled=@locked />
+								</div>
+							</ChildContent>
+						</DrnCard>
+					}
+				</div>
+			</ChildContent>
+		</DrnPage>
+	</div>
+</root>
+
+@code {
+	/// <summary>Close request (the overlay dismisses itself).</summary>
+	[Parameter] public Action Closed { get; set; }
+
+	private DrnPage.Status PageState => DrnProcessing.Recipes.Count == 0 ? DrnPage.Status.Empty : DrnPage.Status.Ready;
+
+	private static string StationTitle
+	{
+		get
+		{
+			var kind = DrnProcessing.Kind.Replace( '_', ' ' ).Replace( '-', ' ' ).Trim();
+			return kind.Length == 0 ? "Station" : char.ToUpperInvariant( kind[0] ) + kind[1..];
+		}
+	}
+
+	private static string Subtitle =>
+		DrnProcessing.Recipes.Count == 1 ? "1 recipe" : $"{DrnProcessing.Recipes.Count} recipes";
+
+	private static bool CanStart => !DrnProcessing.Busy && DrnProcessing.Running.Length == 0;
+
+	private static string LeftText =>
+		DrnProcessing.Cancelling ? "Cancelling…" : DrnFormatSeconds( DrnProcessing.SecondsLeft ) + " left";
+
+	private static string StartText( DrnRecipe recipe ) =>
+		DrnProcessing.Busy && !DrnProcessing.Cancelling && DrnProcessing.Running.Length == 0 ? "Starting…" : "Start";
+
+	private static string OutputName( string product, int units ) =>
+		units > 1 ? $"{units} × {DrnItemPresentation.Name( product )}" : DrnItemPresentation.Name( product );
+
+	private static string RecipeLine( DrnRecipe recipe, bool locked ) =>
+		DrnFormatSeconds( (int)MathF.Ceiling( recipe.Seconds ) ) + (locked ? " · for another job"
+			: DrnProcessing.JobsLine( recipe ) is { Length: > 0 } jobs ? $" · {jobs}" : "");
+
+	// 75 → "1 min 15 s"; 40 → "40 s".
+	private static string DrnFormatSeconds( int seconds )
+	{
+		seconds = Math.Max( 0, seconds );
+		if ( seconds < 60 ) return $"{seconds} s";
+		var minutes = seconds / 60;
+		var rest = seconds % 60;
+		return rest == 0 ? $"{minutes} min" : $"{minutes} min {rest} s";
+	}
+
+	private void Start( DrnRecipe recipe ) => DrnProcessing.Start( recipe );
+
+	private void Cancel() => DrnProcessing.Cancel();
+
+	private void Close() => Closed?.Invoke();
+
+	public override void Tick()
+	{
+		base.Tick();
+		DrnProcessing.Tick();
+	}
+
+	protected override int BuildHash() => HashCode.Combine( DrnProcessing.Generation, DrnProcessing.SecondsLeft,
+		(int)(DrnProcessing.Progress * 200) );
+}

@@ -1,0 +1,111 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* The local player's party (Parties d360153, GameManager.LocalParty), in the HUD left column (DrnLeftStack) under the objective card: a group icon
+   and the party name, then one row per member: a star for the leader, an online dot, the name (offline members muted).
+   Hidden when not in a party. The host pushes every change; the card reads once per GameManager. No world markers. *@
+<root class="@(Showing ? "shown" : "hidden")">
+    @if ( Showing && party is { } p )
+    {
+        var colors = DrnTheme.Current;
+        var members = Order( p.Members );
+        <div class="card" style=@($"background-color:{colors.Panel};color:{colors.Text};border-color:{colors.Accent};")>
+            <div class="head">
+                <IconPanel class="glyph" Text="group" style=@($"color:{colors.Accent};") />
+                <Label class="name" Tokenize=@false Text=@(string.IsNullOrWhiteSpace( p.Name ) ? "Party" : p.Name.Trim()) />
+            </div>
+            @foreach ( var m in members.Take( MaxRows ) )
+            {
+                <div class="member" @key=@m.Account>
+                    <div class="dot" style=@($"background-color:{(m.Online ? colors.Success : colors.Raised)};")></div>
+                    <Label class="who" Tokenize=@false Text=@(string.IsNullOrWhiteSpace( m.Name ) ? "Player" : m.Name.Trim())
+                        style=@($"color:{(m.Online ? colors.Text : colors.Muted)};") />
+                    @if ( m.Leader )
+                    {
+                        <IconPanel class="leader" Text="star" style=@($"color:{colors.Warning};") />
+                    }
+                </div>
+            }
+            @if ( members.Count > MaxRows )
+            {
+                <Label class="more" Tokenize=@false Text=@($"+{members.Count - MaxRows} more") style=@($"color:{colors.Muted};") />
+            }
+        </div>
+    }
+</root>
+
+@code {
+    internal const int MaxRows = 8;
+    internal const double RetryUnanswered = 10;
+
+    private DrnPartyView party;
+    private object askedOf;
+    private bool answered;
+    private double nextAsk;
+
+    public DrnPartyCard()
+    {
+        Style.PointerEvents = PointerEvents.None;
+        StyleSheet.Load( "/Roleplay/Client/Interface/HUD/DrnPartyCard.razor.scss" );
+        Listen( true );
+    }
+
+    public override void OnDeleted()
+    {
+        Listen( false );
+        base.OnDeleted();
+    }
+
+    // DrnPartyCard.Parties.cs: the client-only party state, change event and request.
+    partial void Listen( bool on );
+    partial void Read( ref DrnPartyView current, ref bool known );
+    partial void Ask();
+
+    internal void Answered() => answered = true;
+
+    /// <summary>Leader first, then online members, then by name.</summary>
+    internal static System.Collections.Generic.List<DrnPartyMember> Order( System.Collections.Generic.IReadOnlyList<DrnPartyMember> members ) =>
+        (members ?? Array.Empty<DrnPartyMember>()).Where( m => m is not null )
+            .OrderByDescending( m => m.Leader ).ThenByDescending( m => m.Online )
+            .ThenBy( m => m.Name ?? "", StringComparer.OrdinalIgnoreCase ).ToList();
+
+    private bool Showing => party is { Members.Count: > 0 } && GamePreferences.DrawHud;
+
+    public override void Tick()
+    {
+        base.Tick();
+        DrnPartyView current = null;
+        var known = false;
+        Read( ref current, ref known );
+        party = current;
+        if ( known ) answered = true;
+
+        // A new GameManager (join, reconnect) gets one fresh read; the host pushes every later change.
+        var manager = GameManager.Current;
+        if ( !ReferenceEquals( manager, askedOf ) ) { askedOf = manager; answered = known; nextAsk = 0; }
+        if ( manager is null || answered ) return;
+        var now = RealTime.NowDouble;
+        if ( now < nextAsk ) return;
+        nextAsk = now + RetryUnanswered;
+        Ask();
+    }
+
+    private int PartyHash()
+    {
+        var hash = new HashCode();
+        if ( party is { } p )
+        {
+            hash.Add( p.Name );
+            foreach ( var m in p.Members ?? Array.Empty<DrnPartyMember>() )
+                if ( m is not null ) hash.Add( HashCode.Combine( m.Account, m.Name, m.Online, m.Leader ) );
+        }
+        return hash.ToHashCode();
+    }
+
+    protected override int BuildHash() =>
+        HashCode.Combine( PartyHash(), Showing, DrnTheme.Revision, DrnThemeSheet.HighContrast );
+}

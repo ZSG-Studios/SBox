@@ -1,0 +1,46 @@
+// DarkRP Next window interior card: a dim room with a warm ceiling glow, a little self-illuminated so it reads at
+// night and never shows the void. Put it a few units behind a pane (or in place of one). UVs 0..1 across the pane.
+// Textures from build-interior.ps1.
+Layer0
+{
+	shader "shaders/standard.shader"
+
+	//---- PBR ----
+	F_SELF_ILLUM 1
+	F_SPECULAR 1
+
+	//---- Color ----
+	g_flModelTintAmount "1.000"
+	g_vColorTint "[1.000000 1.000000 1.000000 0.000000]"
+	TextureColor "materials/drn/window/interior_color.png"
+
+	//---- Fog ----
+	g_bFogEnabled "1"
+
+	//---- Metalness ----
+	g_flMetalness "0.000"
+
+	//---- Normal ----
+	TextureNormal "[0.500000 0.500000 1.000000 0.000000]"
+
+	//---- Roughness ----
+	g_flRoughnessScaleFactor "1.000"
+	TextureRoughness "[0.850000 0.850000 0.850000 0.000000]"
+
+	//---- Ambient Occlusion ----
+	TextureAmbientOcclusion "[1.000000 1.000000 1.000000 0.000000]"
+
+	//---- Self Illum ----
+	g_flSelfIllumAlbedoFactor "1.000"
+	g_flSelfIllumBrightness "1.500"
+	g_flSelfIllumScale "1.000"
+	g_vSelfIllumOffset "[0.000 0.000]"
+	g_vSelfIllumScrollSpeed "[0.000 0.000]"
+	g_vSelfIllumTint "[1.000000 0.820000 0.600000 1.000000]"
+	TextureSelfIllumMask "materials/drn/window/interior_selfillum.png"
+
+	//---- Texture Coordinates ----
+	g_vTexCoordOffset "[0.000 0.000]"
+	g_vTexCoordScale "[1.000 1.000]"
+	g_vTexCoordScrollSpeed "[0.000 0.000]"
+}

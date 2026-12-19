@@ -1,0 +1,6 @@
+{
+  "Enabled": false,
+  "AllowReviewRequests": true,
+  "MaxMessageLength": 240,
+  "MessageCooldownMilliseconds": 3000
+}

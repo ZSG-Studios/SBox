@@ -1,0 +1,28 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+DrnCloudActivity {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    align-items: center;
+    justify-content: center;
+    padding-top: $drn-hud-cloud-top;
+    pointer-events: none;
+    font-family: $drn-font;
+
+    .activity {
+        align-items: center;
+        flex-shrink: 0;
+        gap: $drn-hud-gap;
+        padding: $drn-hud-gap $drn-hud-pad;
+        height: $drn-hud-row;
+        border-radius: $drn-hud-radius;
+        font-size: $drn-hud-text;
+        font-weight: 600;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+    IconPanel { font-size: $drn-hud-icon; pointer-events: none; }
+    label { pointer-events: none; }
+}

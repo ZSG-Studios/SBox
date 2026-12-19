@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Property sharing and rights inspection",
+  "description": "These preferences independently control new grants, the owner list and inspection of the caller’s own rights. Existing access and revocation remain independent.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "AllowUseGrants": { "type": "boolean", "default": true },
+    "AllowLockGrants": { "type": "boolean", "default": true },
+    "ShowAccessList": { "type": "boolean", "default": true },
+    "ShowMyRights": { "type": "boolean", "default": true }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "__guid": "c7c39499-35ca-42dd-9735-e8165f86450a",
+  "GameObjects": [
+    {
+      "__guid": "6c3f9df3-b763-4700-af21-fd0c2aa0aa27",
+      "__version": 2,
+      "Flags": 0,
+      "Name": "DarkRP Next",
+      "Position": "0,0,0",
+      "Rotation": "0,0,0,1",
+      "Scale": "1,1,1",
+      "Enabled": true,
+      "NetworkMode": 0,
+      "NetworkTransmit": false,
+      "Components": [
+        {
+          "__type": "Sandbox.ScreenPanel",
+          "__guid": "9c51ac95-ab51-45d6-8f4b-659bfba68936",
+          "__enabled": true,
+          "AutoScreenScale": true,
+          "ScaleStrategy": "FollowDesktopScaling",
+          "Scale": 1,
+          "Opacity": 1,
+          "ZIndex": 10
+        },
+        {
+          "__type": "DarkRPNext.Client.DrnStartupMenu",
+          "__guid": "9fe395c0-4081-4339-83cf-a21413db04a4",
+          "__enabled": true
+        },
+        {
+          "__type": "DarkRPNext.Client.DrnStartupHost",
+          "__guid": "aa3f1a3f-6b88-4393-8335-561a23632d9e",
+          "__enabled": true
+        }
+      ],
+      "Children": []
+    }
+  ],
+  "SceneProperties": { "TimeScale": 1, "WantsSystemScene": false },
+  "ResourceVersion": 3,
+  "Title": "DarkRP Next",
+  "__references": [],
+  "__version": 3
+}

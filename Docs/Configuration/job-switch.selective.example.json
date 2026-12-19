@@ -1,0 +1,4 @@
+{
+  "WatchSeconds": 300,
+  "DisabledWatchJobs": ["harbor.dock_clerk"]
+}

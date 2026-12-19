@@ -1,0 +1,7 @@
+DrnAtmOverlay {
+	// Fill the screen root's content box, like the M menu, so the screen centres in the area the window gives it.
+	width: 100%;
+	height: 100%;
+	flex-shrink: 0;
+	pointer-events: all;
+}

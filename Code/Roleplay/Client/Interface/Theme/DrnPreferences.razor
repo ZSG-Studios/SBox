@@ -1,0 +1,485 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+<root class="@(hotbarOpen ? "drn-prefs hotbar-open" : "drn-prefs palette-open")">
+	@{
+		var language = Game.Language?.SelectedCode;
+		ObserveLanguage( language );
+		var epoch = generation; var version = edits;
+		var observed = DrnTheme.Revision;
+		BindController();
+		var draft = Draft();
+		var sample = lastValid;
+		var ready = draft?.Readable == true && !HasNewerPalette;
+		var needsReset = draft?.Readable != true || failed;
+		var detail = FirstInvalid();
+		if ( detail < 0 ) detail = editedSlot;
+		if ( sameSession == null )
+		{
+			var local = Connection.Local;
+			var id = local?.Id;
+			var account = local?.SteamId.Value;
+			// A retained panel must not inherit the replacement visit's account.
+			sameSession = () => local != null && ReferenceEquals( Connection.Local, local ) &&
+				local.Id == id && local.SteamId.Value == account;
+		}
+		var active = DrnTheme.Current;
+		var savedColors = active.Values;
+		var previewColors = sample.Values;
+		var pending = ready && !failed && !draft.Values.SequenceEqual( savedColors, StringComparer.OrdinalIgnoreCase );
+		var englishUI = language?.StartsWith( "fr", StringComparison.OrdinalIgnoreCase ) != true;
+	}
+	@* Title row: heading, unsaved badge, and the palette's own actions next to what they change (no footer). *@
+	<div class="palette-title">
+		<label class="drn-heading palette-heading">@Words( "Interface colors", "Couleurs de l’interface" )</label>
+		@if ( englishUI && pending )
+		{
+			<label class="drn-badge warning palette-pending">Unsaved changes</label>
+		}
+		<div class="palette-actions">
+			@if ( needsReset )
+			{
+				<button class="drn-btn compact" AcceptsFocus="true" TabIndex=@(0) @onclick=@(() => SelectPalette( epoch, version, DrnTheme.Default, language ))>@Words( "Reset", "Réinitialiser" )</button>
+			}
+			<button class="drn-btn compact" TabIndex=@(0) @ref="cancelControl" @onclick=@(() => CancelButton( epoch, version ))>@Words( "Cancel", "Annuler" )</button>
+			<button class="@(ready ? "drn-btn compact primary" : "drn-btn compact disabled")" Disabled=@(!ready) TabIndex=@(ready ? 0 : -1) @onclick=@(() => Apply( epoch, version ))>@(failed ? Words( "Retry", "Réessayer" ) : Words( "Apply", "Appliquer" ))</button>
+		</div>
+	</div>
+	@if ( HasNewerPalette )
+	{
+		<div class="recovery">
+			<label class="drn-caption drn-warning-text">@Words( "Saved colors changed. Your draft is still here.", "Couleurs modifiées. Brouillon conservé." )</label>
+			<div class="drn-row-layout">
+				<button class="drn-btn compact" AcceptsFocus="true" TabIndex=@(0) @onclick=@(() => Resolve( epoch, version, language, observed, false ))>@Words( "Load saved colors", "Charger les couleurs" )</button>
+				<button class="drn-btn compact" AcceptsFocus="true" TabIndex=@(0) @onclick=@(() => Resolve( epoch, version, language, observed, true ))>@Words( "Keep draft", "Garder le brouillon" )</button>
+			</div>
+		</div>
+	}
+	else if ( ShowRecovery )
+	{
+		<div class="recovery">
+			<label class="drn-caption drn-warning-text">@RecoveryMessage()</label>
+			<div class="drn-row-layout">
+				<button class="drn-btn compact" AcceptsFocus="true" TabIndex=@(0) @onclick=@(() => Repair( epoch, version, language, true ))>@RestoreLabel()</button>
+				<button class="drn-btn compact" AcceptsFocus="true" TabIndex=@(0) @onclick=@(() => Repair( epoch, version, language, false ))>@Words( "Keep editing", "Continuer" )</button>
+			</div>
+		</div>
+	}
+	else if ( restored )
+	{
+		<label class="drn-caption drn-success-text palette-note">@Words( "Defaults saved. Draft unchanged.", "Valeurs par défaut enregistrées. Brouillon intact." )</label>
+	}
+	<div class="drn-row-layout presets">
+		@if ( !needsReset )
+		{
+			<button class="drn-btn compact" AcceptsFocus="true" TabIndex=@(0) @onclick=@(() => SelectPalette( epoch, version, DrnTheme.Default, language ))>@Words( "Default", "DarkRP Next" )</button>
+		}
+		<button class="drn-btn compact" AcceptsFocus="true" TabIndex=@(0) @onclick=@(() => SelectPalette( epoch, version, DrnTheme.Gray, language ))>@Words( "Gray", "Gris" )</button>
+		<button class="drn-btn compact" AcceptsFocus="true" TabIndex=@(0) @onclick=@(() => SelectPalette( epoch, version, DrnTheme.Dawn, language ))>@Words( "Golden Dawn", "Aube dorée" )</button>
+	</div>
+	<div class="preview" style="background-color: @sample.Background;">
+		<label class="detail-title" style="color: @sample.Text;">@(englishUI && HasNewerPalette ? "Preview" : detail >= 0 ? FieldName( detail ) : Words( "Preview", "Aperçu" ))</label>
+		<div class="card" style="background-color: @sample.Panel;">
+			<label class="chip" style="background-color: @sample.Accent; color: @sample.AccentInk;">@Words( "Selected", "Sélection" )</label>
+			<div class="card" style="background-color: @sample.Raised;">
+				<label style="color: @sample.Text;">@Words( "Status", "État" )</label>
+				@foreach ( var fill in new[] { sample.Success, sample.Warning, sample.Danger } )
+				{
+					<div class="dot" style="background-color: @fill;"></div>
+				}
+			</div>
+		</div>
+	</div>
+	@if ( Input.UsingController )
+	{
+		<label class="pad-hint drn-caption drn-muted">@(Input.GetButtonOrigin( "SlotPrev" )) / @(Input.GetButtonOrigin( "SlotNext" )) @Words( "Swatches", "Nuances" ) · @(Input.GetButtonOrigin( "Use" )) @Words( "Pick", "Choisir" ) · @(Input.GetButtonOrigin( "Reload" )) @Words( "Back", "Retour" )</label>
+	}
+	<div class="fields" @ref="fieldScroll">
+		@for ( var i = 0; i < fields.Length; i++ )
+		{
+			var slot = i;
+			var generation = EntryGeneration( epoch, slot );
+			var swatch = ColorValue( fields[i] );
+			var options = Swatches( slot );
+			if ( (slot == 0 || slot == 3 || slot == 5) && language?.StartsWith( "fr", StringComparison.OrdinalIgnoreCase ) != true )
+			{
+				<label class="section-title drn-label drn-muted">@(slot == 0 ? "Surfaces" : slot == 3 ? "Text and accent" : "Status")</label>
+			}
+			<div class="@(slot == detail ? "row field-row current" : "row field-row")">
+				<div class="field-detail">
+					<div class="dot" style="background-color: @(swatch ?? "transparent");"></div>
+					<div class="name">
+						<label class="drn-label">@FieldName( slot )</label>
+						@if ( englishUI && swatch == null )
+						{
+							<label class="hex-help drn-caption drn-danger-text">Use 6 hex digits (0–9, A–F)</label>
+						}
+						else if ( IsCustom( swatch, options ) )
+						{
+							<label class="custom drn-caption drn-muted">@Words( "Custom", "Personnalisé" )</label>
+						}
+					</div>
+					<TextEntry @ref="hexEntries[slot]" class="@(swatch == null ? "hex invalid" : "hex")" TabIndex=@(0) @key=@(generation * 8 + slot) Text=@(fields[slot]) MaxLength=@(16)
+						OnTextEdited=@((string value) => Edit( epoch, slot, value )) oncancel=@(() => CancelEntry( epoch )) />
+				</div>
+				<div class="swatches">
+					@foreach ( var option in options )
+					{
+						var padIndex = slot * Columns + Array.IndexOf( options, option );
+						var selected = string.Equals( option, swatch, StringComparison.OrdinalIgnoreCase );
+						<button class="swatch" TabIndex=@(0) AcceptsFocus="true" @ref="swatchButtons[padIndex]" Tooltip=@(FieldName( slot ) + " " + option + Words( " • Click or Enter", " • Clic ou Entrée" ))
+							@onclick=@(() => Pick( epoch, version, slot, option, language ))>
+							<div class="paint" style="background-color: @option; color: @DrnTheme.Ink( option );">@if ( selected ) { <IconPanel class="paint-check" Text="check" /> }</div>
+						</button>
+					}
+				</div>
+				@if ( englishUI && HasNewerPalette && (slot == detail || !string.Equals( previewColors[slot], savedColors[slot], StringComparison.OrdinalIgnoreCase )) )
+				{
+					<div class="comparison">
+						<label style="background-color: @(previewColors[slot]); color: @DrnTheme.Ink( previewColors[slot] );">Preview @(previewColors[slot])</label>
+						<label style="background-color: @(savedColors[slot]); color: @DrnTheme.Ink( savedColors[slot] );">Saved @(savedColors[slot])</label>
+					</div>
+				}
+			</div>
+		}
+		@if ( HotbarEnglish )
+		{
+			var shownBar = barSnapshot;
+			var barStamp = barEpoch;
+			@if ( hotbarOpen )
+			{
+				<div class="hotbar-page" @ref="barPage">
+					@if ( barSource?.Publish == null )
+					{
+						<label class="hotbar-note drn-badge warning">Preview only</label>
+					}
+					@if ( HasNewerPalette )
+					{
+						<label class="hotbar-note drn-caption drn-warning-text">Saved colors changed. Your color draft is kept.</label>
+					}
+					<DrnBarOptions @key=@barStamp @ref="barEditor" />
+				</div>
+			}
+			else if ( shownBar != null )
+			{
+				@if ( barNotice != null )
+				{
+					<label class="hotbar-note drn-caption drn-muted">@barNotice</label>
+				}
+				<button class="hotbar-link drn-btn compact" @ref="barTrigger" AcceptsFocus="true" TabIndex=@(0)
+					@onclick=@(() => OpenHotbar( shownBar, barStamp, epoch, version ))>@(barSource?.Publish == null ? "Preview hotbar" : "Hotbar settings")</button>
+			}
+			else
+			{
+				<label class="hotbar-note drn-caption drn-muted">Hotbar settings unavailable.</label>
+			}
+		}
+	</div>
+	@if ( draft == null )
+	{
+		<button class="repair drn-btn compact" AcceptsFocus="true" TabIndex=@(0) @onclick=@(() => RecoverHex( epoch, version, language ))>
+			@(englishUI ? "Edit " + FieldName( FirstInvalid() ) + " · Preview paused" : Words( "Edit", "Modifier" ) + " · " + Feedback( draft ))
+		</button>
+	}
+	else if ( failed || !draft.Readable )
+	{
+		@* Only problems are shown here: a failed save, or the contrast pair that pauses the preview. *@
+		<label class="palette-note drn-caption drn-danger-text">@Feedback( draft )</label>
+	}
+</root>
+
+@code
+{
+	public Func<bool> CanApply { get; set; }
+	public Action<bool> Finished { get; set; }
+	private bool hotbarOpen;
+	private Action cancelHotbar;
+	private static readonly string[] english = { "Background", "Panel", "Raised", "Text", "Accent", "Success", "Warning", "Danger" };
+	private static readonly string[] french = { "Fond", "Panneau", "Relief", "Texte", "Accent", "Succès", "Alerte", "Danger" };
+	private string[] fields = DrnTheme.Current.Values;
+	private DrnTheme.Palette lastValid = DrnTheme.Current;
+	private Func<bool> sameSession { get; set; }
+	private bool retired;
+	internal bool SessionRetired
+	{
+		get
+		{
+			if ( !retired && sameSession?.Invoke() == false ) retired = true;
+			return retired;
+		}
+	}
+	private Func<bool> padBack { get; set; }
+	private Func<bool> padBusy { get; set; }
+	private Func<bool> usingPad { get; set; }
+	private Action manualReturn { get; set; }
+	private int generation;
+	private int edits;
+	private string renderedLanguage = Game.Language?.SelectedCode;
+
+	private void ObserveLanguage( string language )
+	{
+		if ( language == renderedLanguage ) return;
+		// Invalidate localized actions without rekeying the active text entry.
+		renderedLanguage = language;
+		edits++;
+		focusReturn = null;
+	}
+
+	private int editedSlot = -1;
+	private bool failed;
+	private bool dismissed;
+	private bool repairFailed;
+	private bool restored { get; set; }
+	private int savedRevision = DrnTheme.Revision;
+	private bool HasNewerPalette => savedRevision != DrnTheme.Revision;
+	private bool ShowRecovery => !HasNewerPalette && DrnTheme.NeedsRepair && !dismissed;
+
+	private void Resolve( int epoch, int version, string language, int observed, bool keepDraft )
+	{
+		if ( !HasNewerPalette || observed != DrnTheme.Revision || language != Game.Language?.SelectedCode ||
+			!CanChange( epoch, version ) ) return;
+
+		// Neither choice writes. Retire every previously rendered save and field callback.
+		savedRevision = observed;
+		if ( !keepDraft )
+		{
+			Choose( DrnTheme.Current );
+			return;
+		}
+		generation++;
+		focusReturn = null;
+		restored = false;
+		failed = false;
+	}
+
+	private string RecoveryMessage() => repairFailed
+		? Words( "Save failed. Draft kept.", "Échec de sauvegarde. Brouillon conservé." )
+		: Words( "Saved colors could not load. Using defaults.", "Couleurs illisibles. Valeurs par défaut utilisées." );
+
+	private string RestoreLabel() => repairFailed
+		? Words( "Retry defaults", "Réessayer par défaut" )
+		: Words( "Save defaults", "Enregistrer par défaut" );
+
+	private void Repair( int epoch, int version, string language, bool saveDefaults )
+	{
+		if ( !ShowRecovery || language != Game.Language?.SelectedCode || !CanChange( epoch, version ) ) return;
+
+		// Invalidate queued clicks without replacing text entries or their draft.
+		focusReturn = null;
+		edits++;
+		if ( !saveDefaults )
+		{
+			dismissed = true;
+			return;
+		}
+
+		restored = DrnTheme.TryApply( DrnTheme.Default );
+		repairFailed = !restored;
+		if ( restored )
+		{
+			savedRevision = DrnTheme.Revision;
+			failed = false;
+		}
+	}
+	private (int Slot, int Epoch, int Version, string Language)? focusReturn { get; set; }
+
+	private static string Words( string en, string fr ) =>
+		Game.Language?.SelectedCode?.StartsWith( "fr", StringComparison.OrdinalIgnoreCase ) == true ? fr : en;
+
+	private bool CanChange( int epoch, int version ) =>
+		!hotbarOpen && epoch == generation && version == edits && !SessionRetired && padBusy?.Invoke() != true && this.IsValid() && !IsDeleting &&
+		IsVisible && Parent.IsValid() && Finished != null && CanApply?.Invoke() == true;
+
+	private static readonly string[] cool = { "#10243A", "#193451", "#254468", "#D6ECFF", "#78C9FF", "#56DAB9", "#FFDB78", "#FF879C" };
+	private static readonly string[] warm = { "#291F25", "#35282C", "#46333C", "#FFF0DE", "#FFAD75", "#BDEB91", "#FFD36B", "#FF9292" };
+
+	private static string[] Swatches( int slot ) => new[] {
+		DrnTheme.Default.Values[slot], DrnTheme.Gray.Values[slot], DrnTheme.Dawn.Values[slot], cool[slot], warm[slot]
+	};
+
+	// Entry identity is independent of the epoch captured by callbacks. A preset,
+	// session transition or controller exit still renews all eight entries.
+	private readonly int[] swatchGenerations = new int[8];
+	private int swatchEpoch = -1;
+	private int EntryGeneration( int epoch, int slot ) =>
+		swatchEpoch == epoch ? swatchGenerations[slot] : epoch;
+
+	private void Pick( int epoch, int version, int slot, string option, string language )
+	{
+		if ( (uint)slot >= (uint)fields.Length || language != Game.Language?.SelectedCode ||
+			Array.IndexOf( Swatches( slot ), option ) < 0 || !CanChange( epoch, version ) ) return;
+
+		Edit( epoch, slot, option );
+		// Retire every queued callback, but only replace the entry we changed.
+		if ( swatchEpoch != epoch )
+		{
+			for ( int i = 0; i < swatchGenerations.Length; i++ ) swatchGenerations[i] = epoch;
+		}
+		generation++;
+		swatchEpoch = generation;
+		swatchGenerations[slot] = generation;
+		focusReturn = (slot, generation, edits, language);
+	}
+
+	private static bool IsCustom( string value, string[] options ) =>
+		value != null && !Array.Exists( options, option => string.Equals( option, value, StringComparison.OrdinalIgnoreCase ) );
+
+	private int FirstInvalid() => Array.FindIndex( fields, value => ColorValue( value ) == null );
+
+	private void SelectPalette( int epoch, int version, DrnTheme.Palette palette, string language )
+	{
+		if ( language == Game.Language?.SelectedCode ) SelectPalette( epoch, version, palette );
+	}
+
+	private void SelectPalette( int epoch, int version, DrnTheme.Palette palette )
+	{
+		if ( !CanChange( epoch, version ) ) return;
+		var invalid = FirstInvalid();
+		var slot = invalid >= 0 ? invalid : editedSlot;
+		Choose( palette );
+		if ( slot < 0 ) return;
+		editedSlot = slot;
+		focusReturn = (slot, generation, edits, Game.Language?.SelectedCode);
+	}
+
+	private void Choose( DrnTheme.Palette palette )
+	{
+		restored = false;
+		focusReturn = null;
+		editedSlot = -1;
+		lastValid = palette;
+		fields = palette.Values;
+		generation++;
+		failed = false;
+	}
+
+	private static string ColorValue( string value )
+	{
+		if ( value is { Length: 6 } ) value = "#" + value;
+		return DrnTheme.IsHex( value ) ? value : null;
+	}
+
+	private DrnTheme.Palette Draft() => DrnTheme.Parse( Array.ConvertAll<string, string>( fields, ColorValue ) );
+
+	// Keep the public Cancel path available to the M menu during teardown.
+	private void CancelButton( int epoch, int version )
+	{
+		if ( CanChange( epoch, version ) ) Cancel();
+	}
+
+	private void CancelEntry( int epoch )
+	{
+		if ( epoch == generation && padBusy?.Invoke() != true ) Cancel();
+	}
+
+	private void Edit( int epoch, int slot, string value )
+	{
+		if ( !CanChange( epoch, edits ) ) return;
+		restored = false;
+		editedSlot = slot;
+		fields[slot] = value;
+		if ( Draft() is { Readable: true } next ) lastValid = next;
+		failed = false;
+		edits++;
+	}
+
+	private static string FieldName( int index ) => Words( english[index], french[index] );
+
+	private string Feedback( DrnTheme.Palette p )
+	{
+		if ( failed ) return Words( "Save failed. Draft kept. Retry or cancel.", "Échec de sauvegarde. Réessayez ou annulez." );
+		if ( p == null )
+		{
+			var invalid = FirstInvalid();
+			return FieldName( invalid ) + Words( " needs 6 hex digits. Preview paused.", " exige 6 chiffres hexadécimaux. Aperçu en pause." );
+		}
+
+		if ( !p.Readable )
+		{
+			var values = p.Values;
+			for ( int color = 3; color < values.Length; color++ )
+			{
+				var minimum = color == 3 ? 4.5 : 3.0;
+				for ( int surface = 0; surface < 3; surface++ )
+				{
+					if ( DrnTheme.Ratio( values[color], values[surface] ) >= minimum ) continue;
+					return $"{FieldName( color )} / {FieldName( surface )} < {minimum}:1" +
+						Words( " • Preview paused", " • Aperçu en pause" );
+				}
+			}
+		}
+		return Words( "Text", "Texte" ) + $" {p.TextContrast:F2}:1   •   " +
+			Words( "Indicators", "Indicateurs" ) + $" {p.IndicatorContrast:F2}:1";
+	}
+	public void Cancel()
+	{
+		if ( hotbarOpen )
+		{
+			cancelHotbar?.Invoke();
+			if ( Finished != null ) return;
+		}
+		// The M menu clears Finished before retiring a panel. That cleanup is local.
+		if ( Finished != null && (SessionRetired || padBack?.Invoke() == true) ) return;
+		savedRevision = DrnTheme.Revision;
+		Choose( DrnTheme.Current );
+		Finished?.Invoke( false );
+	}
+
+	private void Apply( int epoch, int version )
+	{
+		// The locale may already have changed before Razor refreshes the callbacks.
+		if ( renderedLanguage != Game.Language?.SelectedCode ) return;
+		var draft = Draft();
+		if ( draft?.Readable != true || !CanChange( epoch, version ) || HasNewerPalette ) return;
+		failed = !DrnTheme.TryApply( draft );
+		if ( failed ) return;
+		savedRevision = DrnTheme.Revision;
+		Finished?.Invoke( true );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( generation, edits, failed, Game.Language?.SelectedCode,
+		ShowRecovery, restored, DrnTheme.Revision, HashCode.Combine( CanApply, usingPad?.Invoke(), barEpoch, HotbarEnglish, barTicket != null ) );
+
+	private readonly TextEntry[] hexEntries = new TextEntry[8];
+
+	private void RecoverHex( int epoch, int version, string language )
+	{
+		if ( language != Game.Language?.SelectedCode || !CanChange( epoch, version ) ) return;
+		var slot = FirstInvalid();
+		if ( slot < 0 ) return;
+		focusReturn = null;
+		FocusHex( slot );
+	}
+
+	protected override void OnAfterTreeRender( bool firstTime )
+	{
+		base.OnAfterTreeRender( firstTime );
+		var handoff = manualReturn;
+		manualReturn = null;
+		if ( focusReturn is not { } target )
+		{
+			handoff?.Invoke();
+			return;
+		}
+		focusReturn = null;
+		if ( target.Language != Game.Language?.SelectedCode || !CanChange( target.Epoch, target.Version ) ) return;
+		// An automatic return must not take the caret from a newer editor.
+		// The explicit invalid-field action can still move it within this panel.
+		if ( InputFocus.Current is TextEntry current && current.IsValid() && !current.IsDeleting &&
+			current != hexEntries[target.Slot] ) return;
+		FocusHex( target.Slot );
+	}
+
+	private void FocusHex( int slot )
+	{
+		var entry = hexEntries[slot];
+		var next = InputFocus.Next;
+		if ( next != null && next != entry && next != InputFocus.Current ) return;
+		if ( entry.IsValid() && !entry.IsDeleting && entry.AncestorsAndSelf.Contains( this ) )
+			entry.Focus();
+	}
+}

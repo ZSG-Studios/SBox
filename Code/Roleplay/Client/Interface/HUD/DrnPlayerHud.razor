@@ -1,0 +1,101 @@
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits PanelComponent
+
+@* One compact vitals card: name, then job and wallet on one line, then thin labelled bars for health,
+   armour, food, water and stamina. Values show only when low; low turns warning, critical turns danger. *@
+@{ var shown = CurrentCard(); }
+<root class="@(shown?.Compact == true ? "compact" : "")">
+	@if ( shown is { } data )
+	{
+		var colors = DrnTheme.Current;
+		var pay = CurrentPay( data );
+		<div @key=@data.Pawn class="stack" @ref="Card" style="@CardStyle( colors, data.Compact )">
+			<div class="card">
+				<div class="identity-row">
+					@if ( !data.HidePortrait && PortraitKey( data.Account ) is { } portrait )
+					{
+						@* The player's Steam avatar (Settings · HUD "Show portrait"), sized to the name line. *@
+						<img class="portrait" src=@($"avatar:{portrait}") />
+					}
+					<Label class="identity" Tokenize=@false Text=@data.Name />
+				</div>
+				<div class="line">
+					@if ( !string.IsNullOrWhiteSpace( data.JobTitle ) )
+					{
+						@if ( data.OnDuty )
+						{
+							@* On duty for a business: a work mark in the accent colour; the line reads "Role · Business". *@
+							<IconPanel class="economy-icon" Text="work" style=@($"color: {colors.Accent};") />
+						}
+						<Label class="job-title" Tokenize=@false Text=@data.JobTitle />
+					}
+					else
+					{
+						<div class="divider" style="background-color: @colors.Raised"></div>
+					}
+					@if ( pay.Balance is not null || pay.Savings is not null )
+					{
+						@* Cash then bank, each the amount beside its own icon, on the job's line. *@
+						<div class="wallet">
+							@if ( pay.Balance is { } balance )
+							{
+								<div class="money">
+									<IconPanel class="economy-icon" Text="payments" style=@($"color: {colors.Muted};") />
+									<Label class="economy" Tokenize=@false Text=@balance />
+								</div>
+							}
+							@if ( pay.Savings is { } savings )
+							{
+								<div class="money">
+									<IconPanel class="economy-icon" Text="account_balance" style=@($"color: {colors.Muted};") />
+									<Label class="economy" Tokenize=@false Text=@savings />
+								</div>
+							}
+						</div>
+					}
+				</div>
+				@if ( pay.Rate is { } rate )
+				{
+					@* Salary (Settings · HUD "Show salary"): the gross pay and how often it arrives. *@
+					<div class="salary">
+						<IconPanel class="economy-icon" Text="schedule" style=@($"color: {colors.Muted};") />
+						<Label class="economy" Tokenize=@false Text=@rate style=@($"color: {colors.Muted};") />
+					</div>
+				}
+				@foreach ( var meter in Meters( data ) )
+				{
+					var tone = meter.Critical ? colors.Danger : meter.Low ? colors.Warning : null;
+					<div class="meter @(meter.Faded ? "faded" : "")" @key=@meter.Icon>
+						<IconPanel Text=@meter.Icon style=@($"color: {tone ?? colors.Muted};") />
+						<Label class="meter-name" Text=@meter.Name style=@($"color: {colors.Muted};") />
+						<div class="track" style="background-color: @colors.Raised">
+							<div class="fill" style="@Fill( meter.Value, meter.Maximum, tone ?? DrnTheme.Mix( colors.Raised, colors.Text, 70 ) )"></div>
+						</div>
+						<Label class="meter-value" Text=@meter.Value.ToString() style=@($"color: {tone ?? colors.Muted};") />
+						@if ( meter.Slows )
+						{
+							<IconPanel class="slows" Text="directions_walk" style=@($"color: {tone ?? colors.Warning};") />
+						}
+					</div>
+				}
+				@if ( Effects( data ) is { Count: > 0 } effects )
+				{
+					@* Survival's status effects (e7eaa05), most serious first: icon, title and a countdown when one applies. *@
+					<div class="effects">
+						@foreach ( var effect in effects )
+						{
+							var tint = effect.Danger ? colors.Danger : colors.Warning;
+							<div class="effect" @key=@effect.Id style=@($"border-color: {tint};")>
+								<IconPanel Text=@effect.Icon style=@($"color: {tint};") />
+								<Label Tokenize=@false Text=@effect.Text />
+							</div>
+						}
+					</div>
+				}
+			</div>
+		</div>
+	}
+	@{ RecordTree( shown ); }
+</root>

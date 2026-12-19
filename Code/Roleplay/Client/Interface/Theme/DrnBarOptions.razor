@@ -1,0 +1,238 @@
+@using System
+@using System.Linq
+@using System.Collections.Generic
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Hotbar options inside the colour editor: one heading row with the actions, a sample, then one choice row per setting. *@
+<root>
+    @if (source == null)
+    {
+        <label class="drn-caption drn-muted">Hotbar settings unavailable.</label>
+    }
+    else
+    {
+        var stamp = generation;
+        var saved = source.Saved;
+        var edit = draft;
+        var reset = Supported(source.Defaults) ? source.Defaults : null;
+        var dirty = saved != edit;
+        var busy = pending != null;
+        var size = TileSize(edit);
+        var split = size * 10 + 45 > available;
+        <div class="bar-head">
+            <label class="drn-heading">Hotbar</label>
+            @if (busy)
+            {
+                <DrnBadge Text="Applying…" />
+            }
+            else if (dirty)
+            {
+                <DrnBadge Text="Unsaved" Kind=@DrnBadge.Tone.Warning />
+            }
+            <div class="drn-grow"></div>
+            <div class="drn-row-layout bar-actions">
+                <DrnButton Icon="restart_alt" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@(busy || reset == null || reset == edit)
+                    Pressed=@(() => { Change(stamp, reset); }) />
+                <DrnButton Text="Cancel" Compact=@true Disabled=@busy Pressed=@(() => { Cancel(stamp); }) />
+                <DrnButton Text=@(busy ? "Applying…" : "Apply") Compact=@true Variant=@DrnButton.Kind.Primary
+                    Disabled=@(!dirty || busy || submit == null) Pressed=@(() => { Apply(stamp); }) />
+            </div>
+        </div>
+        @if (failed)
+        {
+            <label class="drn-caption drn-danger-text">Couldn't apply. Your preview is kept.</label>
+        }
+        <div class="bar-body">
+            <div class="bar-sample drn-card">
+                @if (edit.Indicator)
+                {
+                    <label class="drn-badge accent">Bar</label>
+                }
+                @for (var row = 0; row < (split ? 2 : 1); row++)
+                {
+                    <div class="bar-strip">
+                        @for (var index = row * 5; index < (split ? row * 5 + 5 : 10); index++)
+                        {
+                            <div class="drn-item">
+                                <div class="bar-cell drn-item-box" style=@($"width:{size}px;height:{size}px;")>
+                                @if (edit.Numbers)
+                                {
+                                    <label>@((index + 1) % 10)</label>
+                                }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            @foreach (var field in Fields)
+            {
+                var name = field;
+                var choices = Choices(name, edit).ToList();
+                var tabs = choices.Select((c, i) => new DrnTabs.Tab(i.ToString(), c.Caption, Disabled: busy || !c.Enabled)).ToList();
+                var picked = choices.FindIndex(c => c.Value == edit).ToString();
+                <div class="bar-field">
+                    <label class="drn-label">@name</label>
+                    <DrnTabs Items=@tabs Selected=@picked Changed=@((string id) => { Pick(stamp, choices, id); }) />
+                </div>
+            }
+        </div>
+    }
+</root>
+
+@code {
+    public sealed record Values(string Mode, bool Numbers, bool Indicator, int Percent);
+    public sealed record Snapshot(object Identity, long Revision, Values Saved, Values Defaults,
+        IReadOnlyList<string> Modes, IReadOnlyList<int> Scales, bool CanChangeNumbers, bool CanChangeIndicator);
+    private sealed record Choice(string Caption, Values Value, bool Enabled);
+    private static readonly string[] Fields = ["Display mode","Number labels","Bar indicator","Scale"];
+
+    private Snapshot source;
+    private Values draft;
+    private string[] modes;
+    private int[] scales;
+    private Func<Snapshot,bool> current;
+    private Action<Snapshot,Values,Action<bool>> submit;
+    private Action<Snapshot> cancel;
+    private object pending;
+    private long generation;
+    private bool failed;
+    private int available = 280;
+
+    public DrnBarOptions()
+    {
+        AddClass("drn-bar-options");
+        StyleSheet.Load("/Roleplay/Client/Interface/Theme/DrnBarOptions.razor.scss");
+    }
+
+    public void Open(Snapshot snapshot, Func<Snapshot,bool> isCurrent,
+        Action<Snapshot,Values,Action<bool>> apply, Action<Snapshot> onCancel)
+    {
+        if (pending != null && snapshot != null && ReferenceEquals(snapshot.Identity,source.Identity)
+            && snapshot.Revision == source.Revision && Valid(generation)) return;
+        Retire();
+        if (snapshot?.Identity == null || snapshot.Saved == null || isCurrent == null ||
+            string.IsNullOrWhiteSpace(snapshot.Saved.Mode) || snapshot.Saved.Percent <= 0) return;
+        var stamp = generation;
+        if (!isCurrent(snapshot) || generation != stamp) return;
+        source = snapshot;
+        current = isCurrent;
+        modes = (snapshot.Modes ?? Array.Empty<string>()).Where(x => !string.IsNullOrWhiteSpace(x))
+            .Append(snapshot.Saved.Mode).Distinct().ToArray();
+        scales = (snapshot.Scales ?? Array.Empty<int>()).Where(x => x > 0)
+            .Append(snapshot.Saved.Percent).Distinct().OrderBy(x => x).ToArray();
+        draft = snapshot.Saved;
+        submit = apply;
+        cancel = onCancel;
+    }
+
+    public void Retire()
+    {
+        generation++;
+        source = null;
+        draft = null;
+        modes = null;
+        scales = null;
+        pending = null;
+        current = null;
+        submit = null;
+        cancel = null;
+        failed = false;
+    }
+
+    private bool Valid(long stamp)
+    {
+        if (stamp != generation || source == null || !this.IsValid() || IsDeleting) return false;
+        var valid = current(source);
+        if (stamp != generation) return false;
+        if (!valid) Retire();
+        return valid;
+    }
+
+    private bool Supported(Values value) => value != null && modes.Contains(value.Mode) && scales.Contains(value.Percent)
+        && (source.CanChangeNumbers || value.Numbers == source.Saved.Numbers)
+        && (source.CanChangeIndicator || value.Indicator == source.Saved.Indicator);
+
+    private IEnumerable<Choice> Choices(string field, Values value)
+    {
+        if (field == "Display mode")
+        {
+            foreach (var mode in modes) yield return new Choice(mode,value with { Mode = mode },true);
+        }
+        else if (field == "Scale")
+        {
+            foreach (var scale in scales) yield return new Choice($"{scale}%",value with { Percent = scale },true);
+        }
+        else
+        {
+            var numbers = field == "Number labels";
+            foreach (var enabled in new[] { true,false })
+            {
+                var next = numbers ? value with { Numbers = enabled } : value with { Indicator = enabled };
+                yield return new Choice(enabled ? "On" : "Off",next,Supported(next));
+            }
+        }
+    }
+
+    private void Change(long stamp, Values next)
+    {
+        if (!Valid(stamp) || pending != null || !Supported(next)) return;
+        draft = next;
+        failed = false;
+        generation++;
+    }
+
+    private void Pick(long stamp, List<Choice> choices, string id)
+    {
+        if (!int.TryParse(id, out var index) || index < 0 || index >= choices.Count || !choices[index].Enabled) return;
+        Change(stamp, choices[index].Value);
+    }
+
+    private void Cancel(long stamp)
+    {
+        if (!Valid(stamp) || pending != null) return;
+        var previous = source;
+        var close = cancel;
+        Retire();
+        close?.Invoke(previous);
+    }
+
+    private void Apply(long stamp)
+    {
+        if (!Valid(stamp) || pending != null || draft == source.Saved || submit == null || !Supported(draft)) return;
+        var ticket = new object();
+        pending = ticket;
+        var attempt = ++generation;
+        failed = false;
+        void Complete(bool accepted)
+        {
+            if (!ReferenceEquals(ticket,pending) || !Valid(attempt)) return;
+            if (accepted) { Retire(); return; }
+            pending = null;
+            failed = true;
+            generation++;
+        }
+        try { submit(source,draft,Complete); }
+        catch (Exception) { Complete(false); }
+    }
+
+    private int TileSize(Values value)
+    {
+        var desired = Math.Round(45.0 * value.Percent / 100);
+        return (int)Math.Clamp(desired,18.0,Math.Max(18,(available - 20) / 5));
+    }
+
+    public override void Tick()
+    {
+        base.Tick();
+        if (source != null && !Valid(generation)) return;
+        var width = (int)(Box.Rect.Width * ScaleFromScreen);
+        available = Math.Max(0,width - 56);
+        SetClass("compact",width < 700 || Box.Rect.Height * ScaleFromScreen < 480);
+    }
+
+    protected override int BuildHash() => HashCode.Combine(generation,available,DrnTheme.Revision);
+}

@@ -1,0 +1,11 @@
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits CityOverlay
+
+@* The NPC doctor's overlay host: CityOverlay gives it the menu's lifetime, scale, Escape and input rules; the screen is DrnTreatmentScreen. *@
+<root>
+	@if ( snapshot is { } treatment )
+	{
+		<DrnTreatmentScreen Snapshot=@treatment Closed=@Dismiss />
+	}
+</root>

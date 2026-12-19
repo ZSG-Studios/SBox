@@ -1,0 +1,11 @@
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits CityOverlay
+
+@* The store's overlay host: CityOverlay gives it the menu's lifetime, scale, Escape and input rules; the screen is DrnStoreScreen. *@
+<root>
+	@if ( snapshot is { } store )
+	{
+		<DrnStoreScreen Snapshot=@store Closed=@Dismiss />
+	}
+</root>

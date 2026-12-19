@@ -1,0 +1,173 @@
+// DarkRP Next design tokens. The single source for sizes, spacing and type.
+// Colors here are the Default palette for compile-time fallbacks only: live,
+// player-chosen colors come from DrnTheme.Current through the runtime theme
+// sheet (see DrnThemeSheet.cs). Prefer the drn-* component classes over these.
+
+// Typography: one family, five steps.
+$drn-font: "Inter";
+$drn-type-title: 22px;   // page titles
+$drn-type-heading: 18px; // section and card headings
+$drn-type-body: 16px;    // body text, button labels
+$drn-type-label: 14px;   // field labels, rows, tabs
+$drn-type-caption: 13px; // descriptions, hints, badges
+$drn-weight-regular: 500;
+$drn-weight-medium: 600;
+$drn-weight-bold: 700;
+$drn-weight-heavy: 800;
+
+// Spacing (UI-Plan §5 measurements).
+$drn-space-xs: 5px;  // compact spacing
+$drn-space-sm: 10px; // standard padding
+$drn-space-md: 16px; // section spacing
+$drn-space-lg: 24px;
+$drn-space-xl: 32px;
+
+// Spacing roles: use these names, not raw steps, so every page spaces alike.
+$drn-page-pad: $drn-space-lg;      // page sides; header sits $drn-space-md from the top
+$drn-section-gap: $drn-space-md;   // header ↔ toolbar ↔ body, and between cards/sections
+$drn-card-pad: $drn-space-md;      // inside a card
+$drn-inline-gap: $drn-space-sm;    // controls in a row, card content blocks
+$drn-list-gap: $drn-space-xs;      // rows in a list, tiles in a grid
+
+// Page widths: content is centred in the shell at one of these.
+$drn-page-max: 1040px;    // standard page
+$drn-page-narrow: $drn-page-max; // retired: every page shares one column (Coordinator audit, 2026-12-18)
+
+// Controls and slots.
+$drn-button: 45px;          // primary button
+$drn-button-compact: 36px;  // compact button
+$drn-tile-size: 64px;       // sizing unit for widths (columns, search boxes, wheel slots)
+$drn-tile-large: 96px;      // sizing unit for picture boxes
+$drn-item-box: 92px;          // item tile box (inventory, equipment, shop); 2px border, 88 inside
+$drn-item-plate: 88px;        // tinted plate fills the inside of the box (no ring between plate and border)
+$drn-item-glyph: 58px;        // icon, about two thirds of the inside
+$drn-item-image: 74px;        // picture (item art), about 84% of the inside, aspect kept (contain)
+$drn-item-box-compact: 54px;  // hotbar editor cell (= $drn-hotbar-size)
+$drn-item-plate-compact: 50px; // fills the inside
+$drn-item-glyph-compact: 34px;
+$drn-item-image-compact: 42px; // about 84% of the inside
+$drn-item-box-mini: 40px;      // densest hotbar editor cell (DrnItemTile Mini)
+$drn-item-plate-mini: 36px;    // fills the inside; corner marks sit on dark pills over the art
+$drn-item-glyph-mini: 24px;
+$drn-item-image-mini: 30px;  // about 84% of the inside
+$drn-item-corner-mini: 10px;  // amount, marker and marks on Mini tiles
+$drn-item-mark-mini: 13px;     // marker and mark boxes on Mini tiles (16px otherwise)
+$drn-item-empty-text: 15px;    // key text in a quiet empty cell (DrnItemTile EmptyText)
+$drn-item-empty-text-mini: 13px;
+$drn-item-corner: 11px;       // amount, hotbar marker and equipped badge text
+$drn-drag-ghost-opacity: 0.75;   // the copy under the cursor
+$drn-drag-source-opacity: 0.35;  // the tile being dragged, left in place
+$drn-drop-invalid-opacity: 0.4;  // targets that can't take the item
+$drn-drop-glow: 12px;            // soft glow around a valid target
+$drn-detail-min: 88px;           // DrnDetailSlot: one item-row high (icon, two lines, a button), chosen or not
+$drn-detail-tall: 200px;         // DrnDetailSlot Tall: details with a picture (Garage vehicle shot)
+$drn-detail-media: 320px;        // picture width in a Tall detail slot (16:10 with $drn-detail-tall)
+$drn-chip: 30px;                // filter chip height (DrnTabs Chips)
+$drn-scrollbar: 4px;            // DrnScrollArea thumb width
+$drn-setting-label: 240px;      // DrnSettingRow label column
+$drn-setting-control: 420px;    // DrnSettingRow control column, at most
+$drn-side-width: 320px;        // .drn-split side column (player card, chosen notice); = 5 tile units
+$drn-key-width: 128px;         // .drn-key: one width for "M", "Alt+1" or "Press a key", so capturing never resizes
+$drn-dot: 10px;                // .drn-dot status dot (online, staffed, on duty)
+$drn-swatch: 24px;             // .drn-swatch colour sample
+$drn-row-border: 2px;          // drn-row, drn-btn, drn-tab border width (DrnThemeSheet draws it); .drn-row-inset mirrors it
+$drn-stripe: 3px;              // coloured accent edge or stripe (kill feed, HUD cards, tab mark)
+$drn-list-short: 192px;        // .drn-list.short: a few rows, then it scrolls (player pickers); = 3 tile units
+$drn-sheet-width: 704px;       // .drn-sheet (ATM, small world-use screens); = 11 tile units
+$drn-sheet-wide: 896px;        // .drn-sheet.wide (store); = 14 tile units
+$drn-sheet-height: 768px;      // .drn-sheet max height; = 12 tile units
+$drn-toggle-width: 44px;       // DrnToggle track
+$drn-toggle-height: 24px;
+$drn-toggle-knob: 18px;        // knob, 1px inside the track's 2px border
+$drn-menu-min: 192px;          // DrnMenuPopup at least this wide (3 tile units); a DrnSelect menu matches its box
+$drn-menu-max-height: 384px;   // then it scrolls (6 tile units)
+$drn-dialog-width: 448px;      // DrnConfirm card (7 tile units)
+$drn-tooltip-max: 320px;       // DrnTooltip wraps at this width (= $drn-side-width)
+$drn-textarea-short: 72px;     // DrnTextArea box heights: about 3, 6 and 10 lines of body text
+$drn-textarea: 144px;
+$drn-textarea-tall: 240px;
+// Fine measurements (small marks, insets and hairlines inside components). Use these, never raw px.
+$drn-hairline: 1px;           // dividers; knob inset inside a 2px border
+$drn-nudge: 2px;              // gap between stacked text lines; small insets
+$drn-inset-tight: 3px;        // corner marks and padding on Mini tiles
+$drn-focus-ring: 3px;         // focus outline width (keyboard and pad focus)
+$drn-radius-hair: 2px;        // thin marks and stripes
+$drn-radius-xs: 4px;          // badges, small chips
+$drn-icon: 20px;              // Material icon glyph in rows, menus and buttons
+$drn-icon-large: 28px;        // stat and empty-state glyphs
+$drn-mark: 16px;              // round state marks and amount pills on item tiles
+$drn-mark-radius: 8px;        // = half of $drn-mark
+$drn-caption-line: 18px;      // one caption line under an item tile
+$drn-header-mark: 4px;        // accent bar beside a header
+$drn-header-min: 200px;       // header text column before actions wrap
+$drn-empty-icon: 56px;        // round icon plate in DrnEmptyState
+$drn-empty-radius: 28px;      // = half of $drn-empty-icon
+$drn-caption-max: 420px;      // centred captions wrap at this width (= $drn-setting-control)
+$drn-progress: 6px;           // DrnProgress bar height
+$drn-progress-radius: 3px;    // = half of $drn-progress
+$drn-toggle-travel: 5px;      // knob offset from the track end when on (border + inset)
+$drn-tab-mark-inset: 8px;     // vertical tab mark inset from the tab top and bottom
+$drn-preset-card: 134px;      // DrnPreferences: colour preset card, two per row in the settings column
+$drn-paint: 34px;             // DrnPreferences: colour paint swatch and its icon buttons
+$drn-hex-field: 102px;        // DrnPreferences: hex text entry (7 characters plus padding)
+$drn-hex-field-small: 90px;   // DrnPreferences compact hex entry
+$drn-max-uncapped: 100000px;  // "no limit" for max-height (s&box rejects max-height: none)
+// DrnWorkspace navigation bar (Build guide shell): column bases so the bar wraps in a fixed order.
+$drn-workspace-list: 220px;
+$drn-workspace-list-max: 145px; // about four rows, then it scrolls
+$drn-workspace-title: 170px;
+$drn-workspace-route: 160px;
+$drn-workspace-brand-compact: 63px;
+$drn-workspace-brand-max: 104px;
+$drn-workspace-title-compact: 69px;
+$drn-slot-size: 72px;       // equipment slot
+$drn-hotbar-size: 54px;     // hotbar slot
+$drn-radius-sm: 6px;
+$drn-radius-md: 8px;
+$drn-transition: 0.12s;     // 100–160ms
+
+// HUD cards (vitals, ammo, alerts, ride status, notices): one shape and type scale on screen.
+$drn-hud-radius: $drn-radius-md;     // every HUD card
+$drn-hud-pad: $drn-space-sm;         // inside a HUD card
+$drn-hud-gap: $drn-space-xs;         // between lines and chips in a HUD card
+$drn-hud-edge: $drn-space-lg;        // 24, HUD card distance from the screen edge, and between cards
+$drn-hud-hero: 28px;                 // the one headline figure per card, e.g. ammo in the clip
+$drn-hud-value: 20px;                // big numbers: health, ammo, wallet
+$drn-hud-icon: 16px;                 // icon glyphs in HUD cards
+$drn-hud-meter: 4px;                 // thin HUD meter bars (stamina, reload); radius = half
+$drn-hud-text: $drn-type-label;      // names and main lines
+$drn-hud-caption: $drn-type-caption; // secondary lines, units, key hints
+$drn-hud-small: 11px;                // slot numbers and quantities on hotbar tiles only
+
+// Default palette fallbacks.
+$drn-ui-background: #161415;
+$drn-ui-panel: #252122;
+$drn-ui-raised: #373032;
+$drn-ui-text: #FFF6E8;
+$drn-ui-accent: #FF972E;
+$drn-ui-success: #C6DE86;
+$drn-ui-warning: #FFCA68;
+$drn-ui-danger: #FF8585;
+$drn-ui-raised-hover: #514548;
+// Match Default.AccentHover and Default.AccentPressed with black ink.
+$drn-ui-accent-hover: #FFA347;
+$drn-ui-accent-pressed: #FFAD5B;
+// Background shades for screens drawn before the palette sheet binds (startup, intro, joining): scrims and
+// left-to-right fades over art. Literal rgba (not rgba($var, a)), so they parse without SCSS colour functions.
+$drn-ui-scrim: rgba(10, 9, 10, 0.55);           // dims the world behind a dialog
+$drn-ui-shade-strong: rgba(22, 20, 21, 0.96);   // fade start, near solid
+$drn-ui-shade: rgba(22, 20, 21, 0.8);           // panels over art
+$drn-ui-shade-soft: rgba(22, 20, 21, 0.52);     // light shade over art
+$drn-ui-shade-clear: rgba(22, 20, 21, 0.04);    // fade end, nearly clear
+$drn-shadow-dialog: 0 8px 32px rgba(0, 0, 0, 0.45); // lifted cards over art or the world (intro, dialogs drawn before the palette binds)
+$drn-wordmark-width: 290px;   // "DarkRP Next" wordmark box (startup, joining)
+$drn-wordmark-height: 58px;
+
+// Earlier names, kept so existing stylesheets compile unchanged.
+$drn-ui-font: $drn-font;
+$drn-ui-small: $drn-type-label;
+$drn-ui-body: $drn-type-body;
+$drn-ui-weight: $drn-weight-medium;
+$drn-ui-gap: $drn-space-xs;
+$drn-ui-inset: $drn-space-sm;
+$drn-ui-radius: $drn-radius-md;

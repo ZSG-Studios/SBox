@@ -1,0 +1,332 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* M menu · Settings. One page: Discard and Apply in the header, Undo and Reset beside the group tabs. *@
+<root>
+	<DrnPage Title="Settings"
+		State=@(draft == null ? DrnPage.Status.Empty : DrnPage.Status.Ready)
+		StateTitle="Settings are not available yet" StateDetail="Join a city first." StateIcon="settings">
+		<Actions>
+			@if ( draft != null )
+			{
+				<DrnButton Text="Discard" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@(!Dirty) Pressed=@(() => { Discard(); }) />
+				<DrnButton Text="Apply" Icon="check" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@(!Dirty) Pressed=@(() => { Apply(); }) />
+			}
+		</Actions>
+		<Toolbar>
+			@if ( draft != null )
+			{
+				<div class="drn-row-layout settings-toolbar">
+					<DrnTabs Items=@GroupTabs() Selected=@GroupId( group ) Changed=@((string id) => { SelectGroup( id ); }) />
+					<div class="drn-grow"></div>
+					<DrnButton Icon="undo" Tooltip="Undo" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@(!draft.CanUndo) Pressed=@(() => { Undo(); }) />
+					@if ( group == DrnSettingGroup.Controls )
+					{
+						<DrnButton Text="Reset all keys" Icon="restart_alt" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { ResetGroup(); }) />
+					}
+					else
+					{
+						<DrnButton Icon="restart_alt" Tooltip=@("Reset " + GroupLabel( group )) Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { ResetGroup(); }) />
+					}
+				</div>
+			}
+		</Toolbar>
+		<ChildContent>
+		@if ( draft != null )
+		{
+			@if ( DrnPlayerSettings.NeedsRepair )
+			{
+				<div class="drn-row-layout">
+					<DrnBadge Text="Needs repair" Kind=@DrnBadge.Tone.Warning />
+					<Label class="drn-caption drn-muted drn-grow" Tokenize=@false Text="Saved settings couldn't be read; defaults are in use." />
+				</div>
+			}
+
+			<div class="settings-rows drn-stack">
+				@foreach ( var setting in DrnSettingsCatalog.All.Where( d => d.Group == group ) )
+				{
+					var definition = setting;
+					if ( definition.Store is DrnSettingStore.Palette or DrnSettingStore.HotbarDisplay ) continue;
+					// Crosshair has its own section below (DrnCrosshairSettings); keys have DrnControlsSettings.
+					if ( definition.Id.StartsWith( "crosshair." ) || definition.Kind == DrnSettingKind.Key ) continue;
+				var value = Value( definition );
+				var title = definition.Label;
+
+					<DrnListRow @key=@definition.Id Title=@title Detail=@(Detail( definition, value ))>
+						<ChildContent>
+							@* Theme's controls: a switch for on/off, chips for a few choices, a dropdown for a long list. *@
+							@if ( IsSwitch( definition ) )
+							{
+								<DrnToggle Value=@(value == "on") Disabled=@(!CanEdit( definition ))
+									Changed=@((bool on) => { SetValue( definition, on ? "on" : "off" ); }) />
+							}
+							else if ( definition.Choices.Count <= ChipLimit )
+							{
+								<DrnTabs Chips=@true Selected=@value
+									Items=@(definition.Choices.Select( c => new DrnTabs.Tab( c, ChoiceLabel( definition, c ), Disabled: !CanEdit( definition ) ) ).ToArray())
+									Changed=@((string pick) => { if ( CanEdit( definition ) ) SetValue( definition, pick ); }) />
+							}
+							else
+							{
+								<DrnSelect Compact=@true Selected=@value Disabled=@(!CanEdit( definition ))
+									Options=@(definition.Choices.Select( c => new DrnSelect.Option( c, ChoiceLabel( definition, c ) ) ).ToArray())
+									Changed=@((string pick) => { SetValue( definition, pick ); }) />
+							}
+						</ChildContent>
+					</DrnListRow>
+			}
+		</div>
+
+		@if ( group == DrnSettingGroup.Hud )
+		{
+			<DrnCrosshairSettings Get=@CrosshairValue Set=@SetCrosshair />
+		}
+		@if ( group == DrnSettingGroup.Controls )
+		{
+			<DrnControlsSettings Draft=@draft Edited=@(() => { status = null; }) />
+		}
+
+		@if ( !string.IsNullOrEmpty( status ) )
+		{
+			<div class="drn-row-layout">
+				<DrnBadge Text=@statusTitle Kind=@statusTone />
+				<Label class="drn-caption drn-grow" Tokenize=@false Text=@status />
+			</div>
+		}
+			@if ( group == DrnSettingGroup.Appearance || group == DrnSettingGroup.Hotbar )
+			{
+				@Extra
+			}
+		}
+		</ChildContent>
+	</DrnPage>
+</root>
+
+@code {
+	/// <summary>Owner's check that this screen is still the one shown. Previews stop when it returns false.</summary>
+	[Parameter] public Func<bool> Attached { get; set; }
+	/// <summary>Shown under the Appearance and Hotbar rows: the colour and hotbar-display editor (DrnPreferences), whose
+	/// own heading row holds its Apply. Palette and hotbar-display rows are not listed here for that reason.</summary>
+	[Parameter] public RenderFragment Extra { get; set; }
+
+	private static readonly DrnSettingGroup[] groups =
+		{ DrnSettingGroup.Appearance, DrnSettingGroup.Hud, DrnSettingGroup.Hotbar, DrnSettingGroup.Notifications, DrnSettingGroup.Controls };
+
+	private DrnSettingsDraft draft;
+	private DrnHudChoices.Draft hudDraft;
+	private DrnSettingGroup group = DrnSettingGroup.Appearance;
+	private string status;
+	private string statusTitle;
+	private DrnBadge.Tone statusTone;
+
+	public DrnSettings()
+	{
+		AddClass( "drn-settings" );
+		AddClass( "drn-shell-page" );
+	}
+
+	private bool Live() => this.IsValid() && !IsDeleting && Attached?.Invoke() != false;
+
+	// The colour editor in the Extra slot (Theme's DrnPreferences, Embedded): this page's Discard and Apply cover it too.
+	private DrnPreferences Colors => Descendants.OfType<DrnPreferences>().FirstOrDefault( p => p.Embedded );
+
+	private bool Dirty => draft?.Dirty == true || hudDraft?.Dirty == true || Colors?.HasChanges == true;
+
+	public override void Tick()
+	{
+		base.Tick();
+		// Begin once a local player exists; a closed screen's draft detaches on its own through Live().
+		if ( draft == null && Live() )
+		{
+			DrnPlayerSettings.Refresh();
+			draft = DrnPlayerSettings.Begin( Live );
+		}
+		if ( hudDraft is not { Active: true } && Live() && hudDraft?.Dirty != true )
+			hudDraft = DrnHudChoices.Current?.Begin( Live );
+	}
+
+	public override void OnDeleted()
+	{
+		base.OnDeleted();
+		DrnPlayerSettings.Cancel( draft );
+		hudDraft?.Cancel();
+		draft = null;
+		hudDraft = null;
+	}
+
+	private static string GroupId( DrnSettingGroup value ) => value.ToString();
+
+	private static string GroupLabel( DrnSettingGroup value ) => value switch
+	{
+		DrnSettingGroup.Hud => "HUD",
+		_ => value.ToString(),
+	};
+
+	private static string GroupIcon( DrnSettingGroup value ) => value switch
+	{
+		DrnSettingGroup.Appearance => "palette",
+		DrnSettingGroup.Hud => "dashboard",
+		DrnSettingGroup.Hotbar => "view_week",
+		DrnSettingGroup.Notifications => "notifications",
+		_ => "keyboard",
+	};
+
+	private IReadOnlyList<DrnTabs.Tab> GroupTabs()
+	{
+		var conflicts = draft?.Conflicts( null ) ?? Array.Empty<DrnControlConflict>();
+		return groups.Select( g => new DrnTabs.Tab( GroupId( g ), GroupLabel( g ), GroupIcon( g ),
+			g == DrnSettingGroup.Controls && conflicts.Any( c => c.Blocking ) ? "!" : null ) ).ToArray();
+	}
+
+	private void SelectGroup( string id )
+	{
+		if ( !Enum.TryParse<DrnSettingGroup>( id, out var next ) ) return;
+		group = next;
+		DrnKeyCapture.Cancel();
+	}
+
+	// HUD rows are stored as display flags. "on" means shown, except compact which means compact.
+	private static DrnHudChoices.Option? HudFlag( DrnSettingDefinition definition ) => definition.Id switch
+	{
+		"hud.portrait" => DrnHudChoices.Option.HidePortrait,
+		"hud.wallet" => DrnHudChoices.Option.HideWallet,
+		"hud.salary" => DrnHudChoices.Option.HideSalary,
+		"hud.compact" => DrnHudChoices.Option.Compact,
+		_ => null,
+	};
+
+	private bool CanEdit( DrnSettingDefinition definition ) =>
+		definition.Editable || (definition.Store == DrnSettingStore.HudChoices && hudDraft is { Active: true } && HudFlag( definition ) != null);
+
+	private string Value( DrnSettingDefinition definition )
+	{
+		if ( definition.Store != DrnSettingStore.HudChoices ) return draft.Value( definition.Id );
+		var flag = HudFlag( definition );
+		var current = hudDraft?.Value ?? DrnHudChoices.Current?.Value;
+		if ( flag == null || current == null ) return definition.Default;
+		var set = (current.Value & flag.Value) != 0;
+		return (flag == DrnHudChoices.Option.Compact ? set : !set) ? "on" : "off";
+	}
+
+	// The Crosshair section edits the same draft as the generic rows, so Discard, Apply and Undo cover it.
+	private string CrosshairValue( string id ) =>
+		DrnSettingsCatalog.All.FirstOrDefault( d => d.Id == id ) is { } definition ? Value( definition ) : null;
+
+	private void SetCrosshair( string id, string value )
+	{
+		if ( DrnSettingsCatalog.All.FirstOrDefault( d => d.Id == id ) is { } definition && CanEdit( definition ) &&
+			definition.Choices.Contains( value ) ) SetValue( definition, value );
+	}
+
+	private void SetValue( DrnSettingDefinition definition, string value )
+	{
+		status = null;
+		if ( definition.Store == DrnSettingStore.HudChoices )
+		{
+			if ( HudFlag( definition ) is { } flag && Value( definition ) != value ) hudDraft?.Edit( flag );
+			return;
+		}
+		draft.Set( definition.Id, value );
+	}
+
+	// Up to this many choices show as chips; more go in a dropdown.
+	private const int ChipLimit = 5;
+
+	private static bool IsSwitch( DrnSettingDefinition definition ) =>
+		definition.Choices.Count == 2 && definition.Choices.Contains( "on" ) && definition.Choices.Contains( "off" );
+
+	private static string Detail( DrnSettingDefinition definition, string value ) =>
+		value == definition.Default ? null : definition.WhenDisabled;
+
+	private static string ChoiceLabel( DrnSettingDefinition definition, string choice ) => choice switch
+	{
+		"on" => "On",
+		"off" => "Off",
+		"all" => "All",
+		"important" => "Important only",
+		_ when int.TryParse( choice, out _ ) => choice + "%",
+		_ => char.ToUpperInvariant( choice[0] ) + choice.Substring( 1 ),
+	};
+
+	private void Undo()
+	{
+		status = null;
+		DrnKeyCapture.Cancel();
+		draft.Undo();
+	}
+
+	private void ResetGroup()
+	{
+		status = null;
+		DrnKeyCapture.Cancel();
+		draft.Reset( group );
+		if ( group == DrnSettingGroup.Hud && hudDraft != null && DrnHudChoices.Current is { } saved )
+		{
+			// HUD defaults: everything shown, full status panel.
+			foreach ( var flag in new[] { DrnHudChoices.Option.HidePortrait, DrnHudChoices.Option.HideWallet,
+				DrnHudChoices.Option.HideSalary, DrnHudChoices.Option.Compact } )
+				if ( (hudDraft.Value & flag) != 0 ) hudDraft.Edit( flag );
+		}
+	}
+
+	private void Discard()
+	{
+		Colors?.DiscardChanges();
+		DrnPlayerSettings.Cancel( draft );
+		hudDraft?.Cancel();
+		draft = null;
+		hudDraft = null;
+		DrnKeyCapture.Cancel();
+		Report( "Discarded", DrnBadge.Tone.Neutral, "Your saved settings are unchanged." );
+	}
+
+	private void Apply()
+	{
+		DrnKeyCapture.Cancel();
+		var hudOk = hudDraft?.Dirty != true || hudDraft.Apply();
+		var colors = Colors;
+		var colorsOk = colors?.HasChanges != true || colors.ApplyChanges();
+		if ( hudOk && hudDraft != null && !hudDraft.Active ) hudDraft = null;
+
+		var result = draft.Dirty ? DrnPlayerSettings.Apply( draft ) : DrnApplyResult.Unchanged;
+		if ( result == DrnApplyResult.Saved )
+		{
+			// Apply ends the preview; keep editing on a fresh draft of the new saved values.
+			draft = DrnPlayerSettings.Begin( Live );
+		}
+
+		if ( !hudOk ) { Report( "Not saved", DrnBadge.Tone.Danger, "HUD choices could not be saved. Try again." ); return; }
+		if ( !colorsOk ) { group = DrnSettingGroup.Appearance; Report( "Not saved", DrnBadge.Tone.Danger, "These colours are hard to read. Adjust them, then apply." ); return; }
+		switch ( result )
+		{
+			case DrnApplyResult.Conflict:
+				group = DrnSettingGroup.Controls;
+				Report( "Not saved", DrnBadge.Tone.Danger, "Two shortcuts use the same key. Change one of them, then apply." );
+				break;
+			case DrnApplyResult.ExternalChange:
+				Report( "Review", DrnBadge.Tone.Warning, "Your settings were changed somewhere else. Check the values and apply again." );
+				break;
+			case DrnApplyResult.Unavailable:
+				Report( "Not saved", DrnBadge.Tone.Danger, "Settings could not be saved right now. Nothing changed." );
+				break;
+			default:
+				Report( "Saved", DrnBadge.Tone.Success, "Your settings are saved." );
+				break;
+		}
+	}
+
+	private void Report( string title, DrnBadge.Tone tone, string text )
+	{
+		statusTitle = title;
+		statusTone = tone;
+		status = text;
+	}
+
+	protected override int BuildHash() => HashCode.Combine( draft?.Revision, hudDraft?.Revision, hudDraft?.Active,
+		DrnPlayerSettings.Revision, DrnPlayerSettings.NeedsRepair, group, status );
+}

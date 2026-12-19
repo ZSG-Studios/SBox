@@ -1,0 +1,28 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnSlotPanel
+
+<root>
+	<IconPanel class="drn-icon drn-empty-icon" Text=@(Loading ? "hourglass_empty" : Icon ?? "inventory_2") />
+	<Label class="drn-heading" Tokenize=@false Text=@Title />
+	@if ( !string.IsNullOrEmpty( Detail ) )
+	{
+		<Label class="drn-caption" Tokenize=@false Text=@Detail />
+	}
+	@ChildContent
+</root>
+
+@code {
+	[Parameter] public string Icon { get; set; }
+	/// <summary>What is missing, e.g. "No items yet".</summary>
+	[Parameter] public string Title { get; set; }
+	/// <summary>What the player can do about it.</summary>
+	[Parameter] public string Detail { get; set; }
+	/// <summary>Loading variant: hourglass icon.</summary>
+	[Parameter] public bool Loading { get; set; }
+
+	public DrnEmptyState() => AddClass( "drn-empty" );
+
+	protected override int BuildHash() => HashCode.Combine( Revision, Icon, Title, Detail, Loading, ChildContent );
+}

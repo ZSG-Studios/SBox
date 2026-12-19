@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup Condition="'$(DrnSide)' == 'server'">
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+  </PropertyGroup>
+  <!-- Project inside Code/ (Check.ps1 builds Code/darkrp_next.csproj in place): globs are relative to Code/. -->
+  <ItemGroup Condition="'$(DrnCode)' == ''">
+    <Compile Remove="obj/**;bin/**" />
+    <!-- The generated IDE project may already exclude server files. -->
+    <Compile Remove="**/*.Server.cs" />
+    <Compile Include="**/*.Server.cs" Exclude="obj/**;bin/**;**/editor/**;**/unittest/**" Condition="'$(DrnSide)' == 'server'" />
+  </ItemGroup>
+  <!-- Tools/AnalyzerBuild template: sources are linked from $(DrnCode), which already leaves out *.Server.cs. -->
+  <ItemGroup Condition="'$(DrnCode)' != '' and '$(DrnSide)' == 'server'">
+    <Compile Include="$(DrnCode)/**/*.Server.cs" Exclude="@(DrnSourceExclude)" Link="%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

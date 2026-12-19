@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional vendor directions and public names",
+  "description": "Use darkrp/vendor-hints.json. Each key is an exact vendor ID. Directions do not register or approve a vendor. Use {} to clear hints.",
+  "type": "object",
+  "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])" },
+  "additionalProperties": {
+    "type": "object",
+    "required": ["English"],
+    "dependentRequired": { "FrenchName": ["Name"] },
+    "additionalProperties": false,
+    "properties": {
+      "Name": { "$ref": "#/$defs/line", "maxLength": 32, "description": "Omit to keep the mounted display name." },
+      "FrenchName": { "$ref": "#/$defs/line", "maxLength": 32, "description": "Requires Name. Omit to reuse Name." },
+      "English": { "$ref": "#/$defs/line" },
+      "French": { "$ref": "#/$defs/line", "description": "Omit to reuse English." }
+    }
+  },
+  "$defs": {
+    "line": {
+      "type": "string", "minLength": 1, "maxLength": 64,
+      "description": "One plain NFC line. The server checks duplicate keys, Unicode format characters and UTF-16 length limits.",
+      "not": { "pattern": "^ | $|[^\\S ]|[<>\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]" }
+    }
+  }
+}

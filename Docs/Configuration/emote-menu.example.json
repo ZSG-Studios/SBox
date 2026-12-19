@@ -1,0 +1,19 @@
+{
+  "Enabled": true,
+  "Introduction": "Choose an action to share with nearby players.",
+  "FrenchIntroduction": "Choisissez une action à partager avec les joueurs à proximité.",
+  "Choices": {
+    "city.greet": {
+      "Label": "Say hello",
+      "Action": "waves hello.",
+      "FrenchLabel": "Saluer",
+      "FrenchAction": "salue de la main."
+    },
+    "city.thanks": {
+      "Label": "Give thanks",
+      "Action": "nods in thanks.",
+      "FrenchLabel": "Remercier",
+      "FrenchAction": "hoche la tête en signe de remerciement."
+    }
+  }
+}

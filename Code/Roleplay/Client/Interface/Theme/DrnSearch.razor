@@ -1,0 +1,50 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+<root>
+	<IconPanel class="drn-icon drn-search-icon" Text="search" />
+	<TextEntry @ref="entry" Placeholder=@Placeholder Text=@Value MaxLength=@MaxLength TabIndex=@(0)
+		OnTextEdited=@Edited />
+	@if ( !string.IsNullOrEmpty( Value ) )
+	{
+		<IconPanel class="drn-icon drn-search-icon drn-search-clear" Text="close" @onclick=@Clear />
+	}
+</root>
+
+@code {
+	private TextEntry entry = null;
+
+	[Parameter] public string Placeholder { get; set; }
+	/// <summary>Current query. The owner keeps it and passes it back.</summary>
+	[Parameter] public string Value { get; set; }
+	[Parameter] public int MaxLength { get; set; } = 64;
+	/// <summary>Called on every edit with the new query.</summary>
+	[Parameter] public Action<string> Changed { get; set; }
+
+	public TextEntry Entry => entry;
+
+	public DrnSearch() => AddClass( "drn-search" );
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "focused", entry.IsValid() && ReferenceEquals( InputFocus.Current, entry ) );
+	}
+
+	private void Edited( string text )
+	{
+		Value = text;
+		Changed?.Invoke( text );
+	}
+
+	private void Clear()
+	{
+		Value = string.Empty;
+		Changed?.Invoke( Value );
+		entry?.Focus();
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Placeholder, Value );
+}

@@ -1,0 +1,104 @@
+@using System
+@using System.Globalization
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* The builder tool's shape wheel. Sandbox's BuilderTool.ShapeMenu owns the key, the mouse direction and the choice;
+   this only draws it. Mounted on the HUD canvas by DrnSpawnRouter. It also holds the middle-mouse tool picker
+   (DrnBuilderWheelTools) for tools without a wheel of their own. *@
+<root>
+    @if ( menu != null )
+    {
+        <div class="wheel drn-surface">
+            @for ( var i = 0; i < menu.Shapes.Count; i++ )
+            {
+                var shape = menu.Shapes[i];
+                <div class="slot drn-item @(shape == menu.Hovered ? "selected" : "")" style="@SlotStyle( i )">
+                    <div class="drn-item-box">
+                        <div class="glyph drn-accent-bar" style="@GlyphStyle( shape )"></div>
+                    </div>
+                </div>
+            }
+            <div class="middle">
+                <div class="glyph large drn-accent-bar" style="@GlyphStyle( menu.Hovered ?? current )"></div>
+                <Label class="drn-label name" Tokenize=@false Text=@TitleOf( menu.Hovered ?? current ) />
+            </div>
+        </div>
+    }
+    <DrnBuilderWheelTools />
+</root>
+
+@code {
+    private BuilderShapeMenu menu;
+    private BuilderCatalog.Shape current;
+
+    private const float Radius = 0.41f;
+
+    /// <summary>The builder tool whose wheel is open for the local player, or null.</summary>
+    internal static BuilderTool OpenBuilder()
+    {
+        var tool = Player.FindLocalPlayer()?.GetComponent<PlayerInventory>()?.ActiveWeapon is Toolgun gun
+            ? gun.GetCurrentMode() as BuilderTool : null;
+        return tool is { ShapeMenu.IsOpen: true } && Hud.IsVisible( HudElement.ToolMenu ) ? tool : null;
+    }
+
+    public override void Tick()
+    {
+        base.Tick();
+        var tool = OpenBuilder();
+        menu = tool?.ShapeMenu;
+        if ( tool != null ) current = tool.Shape;
+        SetClass( "open", menu != null );
+    }
+
+    private string SlotStyle( int index )
+    {
+        var angle = menu.AngleOf( index ).DegreeToRadian();
+        float x = MathF.Sin( angle ), y = -MathF.Cos( angle );
+        return $"left: {N( 50 + x * Radius * 100 )}%; top: {N( 50 + y * Radius * 100 )}%;";
+    }
+
+    private static string GlyphStyle( BuilderCatalog.Shape shape ) =>
+        IconOf( shape ) is { } icon ? $"mask-image: url( /UI/building/{icon}.svg );" : null;
+
+    private static string IconOf( BuilderCatalog.Shape shape ) => shape switch
+    {
+        BuilderCatalog.Shape.Box => "box",
+        BuilderCatalog.Shape.BoxFrame => "boxframe",
+        BuilderCatalog.Shape.Triangle => "triangle",
+        BuilderCatalog.Shape.Carved => "triangleframe",
+        BuilderCatalog.Shape.Trapezium => "trapezium",
+        BuilderCatalog.Shape.Tube => "tube",
+        BuilderCatalog.Shape.HalfPipe => "halfpipe",
+        BuilderCatalog.Shape.Ring => "disc",
+        BuilderCatalog.Shape.Bend => "benttube",
+        BuilderCatalog.Shape.PlateHole => "platewithhole",
+        BuilderCatalog.Shape.Cone => "cone",
+        BuilderCatalog.Shape.MirroredCone => "doublecone",
+        BuilderCatalog.Shape.Sphere => "sphere",
+        BuilderCatalog.Shape.Dome => "dome",
+        BuilderCatalog.Shape.QuarterDome => "halfdome",
+        BuilderCatalog.Shape.Stairs => "stairs",
+        BuilderCatalog.Shape.Parallelogram => "parallelogram",
+        BuilderCatalog.Shape.Pentagon => "pentagon",
+        _ => null
+    };
+
+    private static string TitleOf( BuilderCatalog.Shape shape )
+    {
+        try
+        {
+            var title = TypeLibrary.GetEnumDescription( typeof( BuilderCatalog.Shape ) ).GetEntry( shape ).Title;
+            var resolved = LocalizedText.Resolve( title );
+            if ( !string.IsNullOrWhiteSpace( resolved ) ) return resolved;
+        }
+        catch { }
+        return shape.ToString();
+    }
+
+    private static string N( float value ) => value.ToString( "0.###", CultureInfo.InvariantCulture );
+
+    protected override int BuildHash() => HashCode.Combine( menu != null, menu?.Hovered, current, DrnTheme.Revision );
+}

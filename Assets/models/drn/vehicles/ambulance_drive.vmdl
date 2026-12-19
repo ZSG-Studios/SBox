@@ -1,0 +1,34 @@
+<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:modeldoc30:version{8c2d7a91-9c42-4bf0-883a-5a3b1762d4f1} -->
+{
+    rootNode = {
+        _class = "RootNode"
+        children = [
+            { _class = "MaterialGroupList" children = [
+                { _class = "DefaultMaterialGroup" remaps = [] use_global_default = true global_default_material = "models/drn/vehicles/vehicles.vmat" },
+            ] },
+            { _class = "Skeleton" children = [
+                { _class = "Bone" name = "root" origin = [ 0, 0, 0 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [
+                    { _class = "Bone" name = "wheel_fl" origin = [ 70, 41, 24 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [ { _class = "Bone" name = "wheel_fl_steer" origin = [ 0, 0, 0 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [ { _class = "Bone" name = "wheel_fl_spin" origin = [ 0, 0, -8 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [  ] }, ] }, ] },
+                    { _class = "Bone" name = "wheel_fr" origin = [ 70, -41, 24 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [ { _class = "Bone" name = "wheel_fr_steer" origin = [ 0, 0, 0 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [ { _class = "Bone" name = "wheel_fr_spin" origin = [ 0, 0, -8 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [  ] }, ] }, ] },
+                    { _class = "Bone" name = "wheel_rl" origin = [ -70, 41, 24 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [ { _class = "Bone" name = "wheel_rl_spin" origin = [ 0, 0, -8 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [  ] }, ] },
+                    { _class = "Bone" name = "wheel_rr" origin = [ -70, -41, 24 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [ { _class = "Bone" name = "wheel_rr_spin" origin = [ 0, 0, -8 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [  ] }, ] },
+                    { _class = "Bone" name = "steering_wheel" origin = [ 78, 20, 58 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [  ] },
+                    { _class = "Bone" name = "pedal_gas" origin = [ 86, 14, 28 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [  ] },
+                    { _class = "Bone" name = "pedal_brake" origin = [ 86, 20, 28 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [  ] },
+                    { _class = "Bone" name = "pedal_clutch" origin = [ 86, 26, 28 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [  ] },
+                ] },
+            ] },
+            { _class = "RenderMeshList" children = [
+                { _class = "RenderMeshFile" name = "body" filename = "models/drn/vehicles/ambulance_drive_body.obj" import_translation = [ 0, 0, 0 ] import_rotation = [ 0, 0, 0 ] import_scale = 1.0 align_origin_x_type = "None" align_origin_y_type = "None" align_origin_z_type = "None" parent_bone = "root" import_filter = { exclude_by_default = false exception_list = [] } },
+                { _class = "RenderMeshFile" name = "wheel_fl" filename = "models/drn/vehicles/wheel.obj" import_translation = [ 0, 0, 0 ] import_rotation = [ 0, 0, 0 ] import_scale = 1.0 align_origin_x_type = "None" align_origin_y_type = "None" align_origin_z_type = "None" parent_bone = "wheel_fl_spin" import_filter = { exclude_by_default = false exception_list = [] } },
+                { _class = "RenderMeshFile" name = "wheel_fr" filename = "models/drn/vehicles/wheel.obj" import_translation = [ 0, 0, 0 ] import_rotation = [ 0, 0, 0 ] import_scale = 1.0 align_origin_x_type = "None" align_origin_y_type = "None" align_origin_z_type = "None" parent_bone = "wheel_fr_spin" import_filter = { exclude_by_default = false exception_list = [] } },
+                { _class = "RenderMeshFile" name = "wheel_rl" filename = "models/drn/vehicles/wheel.obj" import_translation = [ 0, 0, 0 ] import_rotation = [ 0, 0, 0 ] import_scale = 1.0 align_origin_x_type = "None" align_origin_y_type = "None" align_origin_z_type = "None" parent_bone = "wheel_rl_spin" import_filter = { exclude_by_default = false exception_list = [] } },
+                { _class = "RenderMeshFile" name = "wheel_rr" filename = "models/drn/vehicles/wheel.obj" import_translation = [ 0, 0, 0 ] import_rotation = [ 0, 0, 0 ] import_scale = 1.0 align_origin_x_type = "None" align_origin_y_type = "None" align_origin_z_type = "None" parent_bone = "wheel_rr_spin" import_filter = { exclude_by_default = false exception_list = [] } },
+            ] },
+            { _class = "PhysicsShapeList" children = [
+                { _class = "PhysicsShapeBox" parent_bone = "" surface_prop = "metal" collision_tags = "solid" origin = [ -1, 0, 61 ] angles = [ 0, 0, 0 ] dimensions = [ 234, 92, 94 ] },
+            ] },
+        ]
+        model_archetype = "" primary_associated_entity = "" anim_graph_name = "" base_model_name = ""
+    }
+}

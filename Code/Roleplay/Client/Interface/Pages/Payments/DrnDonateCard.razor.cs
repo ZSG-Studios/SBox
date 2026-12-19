@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Sandbox.UI;
+
+namespace DarkRPNext.Client;
+
+/// <summary>
+/// Donation card (Status P-23): <c>GameManager.RequestDonate( target, amount, from, request )</c>, answered by
+/// <c>BankResultReply</c> with action Donate and this request. <see cref="Target"/> is "city" or a business id. Used by
+/// the Payments page's Donate view and the store counter screen. A gift to a player is Payments' Give cash instead.
+/// </summary>
+public partial class DrnDonateCard
+{
+	/// <summary>"city" or a business id, as Banking's donate takes it.</summary>
+	[Parameter] public string Target { get; set; }
+	/// <summary>Shown in the title and the result: "the city", a business name.</summary>
+	[Parameter] public string TargetName { get; set; }
+	/// <summary>Optional: shows a Close button.</summary>
+	[Parameter] public Action Closed { get; set; }
+
+	private const double ReplySeconds = 6;
+	private static readonly int[] Presets = { 10, 50, 100, 500 };
+
+	private string amount = "";
+	private DrnDonateFrom from = DrnDonateFrom.CashFirst;
+	private Guid pending;
+	private double pendingSince;
+	private int pendingAmount;
+	private string result;
+	private bool resultGood;
+	private string seenTarget;
+#if !SERVER
+	private bool subscribed;
+#endif
+
+	private static readonly IReadOnlyList<DrnTabs.Tab> PresetTabs =
+		Presets.Select( p => new DrnTabs.Tab( p.ToString( System.Globalization.CultureInfo.InvariantCulture ), DrnFormat.Money( p ) ) ).ToList();
+
+	private static readonly IReadOnlyList<DrnTabs.Tab> SourceTabs = new List<DrnTabs.Tab>
+	{
+		new( nameof( DrnDonateFrom.CashFirst ), "Cash first", "payments" ),
+		new( nameof( DrnDonateFrom.Cash ), "Cash", "money" ),
+		new( nameof( DrnDonateFrom.Bank ), "Bank", "account_balance" ),
+	};
+
+#if !SERVER
+	private static (long? Cash, long? Bank) Balances => GameManager.LocalBankBalances;
+#else
+	private static (long? Cash, long? Bank) Balances => default;
+#endif
+
+	private static bool CashOn => Balances.Cash != null;
+
+	private int? Amount => DrnBusinessRules.ParseAmount( amount );
+
+	private bool Waiting => pending != Guid.Empty;
+
+	private bool CanDonate => !Waiting && Amount is not null && !string.IsNullOrEmpty( Target );
+
+	private string ButtonText => Waiting ? "Donating…"
+		: Amount is { } value ? $"Donate {DrnFormat.Money( value )}" : "Donate";
+
+	private string SourceHint => Balances switch
+	{
+		{ Cash: { } cash, Bank: { } bank } => from switch
+		{
+			DrnDonateFrom.Cash => $"From your cash: {DrnFormat.Money( cash )}",
+			DrnDonateFrom.Bank => $"From your bank: {DrnFormat.Money( bank )}",
+			_ => $"Cash first ({DrnFormat.Money( cash )}), else your bank ({DrnFormat.Money( bank )})",
+		},
+		_ => "From your wallet",
+	};
+
+	private void ChooseSource( string id )
+	{
+		if ( Enum.TryParse<DrnDonateFrom>( id, out var next ) ) from = next;
+	}
+
+	private void Donate()
+	{
+		if ( !CanDonate ) return;
+		Subscribe();
+		pending = Guid.NewGuid();
+		pendingSince = RealTime.NowDouble;
+		pendingAmount = Amount.Value;
+		result = null;
+#if !SERVER
+		GameManager.RequestDonate( Target, pendingAmount.ToString( System.Globalization.CultureInfo.InvariantCulture ), CashOn ? from : DrnDonateFrom.CashFirst, pending );
+#endif
+	}
+
+	private void ReceiveResult( Guid request, DrnBankAction action, DrnBankRefusal refusal, long cash, long bank )
+	{
+		if ( request != pending || request == Guid.Empty ) return;
+		pending = Guid.Empty;
+		resultGood = refusal == DrnBankRefusal.None;
+		result = resultGood ? $"Thank you. You gave {DrnFormat.Money( pendingAmount )} to {TargetName}." : DrnBanking.Reason( refusal );
+		if ( resultGood ) amount = "";
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( seenTarget != Target )
+		{
+			seenTarget = Target;
+			amount = "";
+			result = null;
+			pending = Guid.Empty;
+		}
+		if ( Waiting && RealTime.NowDouble - pendingSince > ReplySeconds )
+		{
+			pending = Guid.Empty;
+			resultGood = false;
+			result = "No answer from the bank. Check your balance before trying again.";
+		}
+	}
+
+	protected override int BuildHash() =>
+		HashCode.Combine( Target, TargetName, amount, from, pending, result, Balances, Closed != null );
+
+	public override void OnDeleted()
+	{
+		Unsubscribe();
+		base.OnDeleted();
+	}
+
+	private void Subscribe()
+	{
+#if !SERVER
+		if ( subscribed ) return;
+		subscribed = true;
+		GameManager.BankResultReply += ReceiveResult;
+#endif
+	}
+
+	private void Unsubscribe()
+	{
+#if !SERVER
+		if ( !subscribed ) return;
+		subscribed = false;
+		GameManager.BankResultReply -= ReceiveResult;
+#endif
+	}
+}

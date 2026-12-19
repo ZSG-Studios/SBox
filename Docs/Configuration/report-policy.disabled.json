@@ -1,0 +1,11 @@
+{
+  "Enabled": false,
+  "AllowHelpUpdates": false,
+  "AllowWithdrawal": false,
+  "AllowClarifications": false,
+  "AllowStaffQueueAlerts": false,
+  "AllowStaffGuidance": false,
+  "ClaimLifetimeSeconds": 0,
+  "AllowClaimRenewal": false,
+  "MaxClaimsPerStaff": 0
+}

@@ -1,0 +1,121 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Colour selector: a wrapping grid of swatches (the chosen one has the accent border and a check), then, with
+   AllowCustom, a hex field with a preview swatch. Values are "#RRGGBB". The owner keeps Value; the server checks
+   any colour that matters (tints, team colours) again. *@
+<root>
+	<div class="drn-color-swatches">
+		@for ( var i = 0; i < SwatchList.Count; i++ )
+		{
+			var hex = SwatchList[i];
+			var name = NameAt( i );
+			var chosen = Same( hex, Value );
+			<div @key=@hex class=@(chosen ? "drn-swatch large selected" : "drn-swatch large") style=@($"background-color: {hex};")
+				Tooltip=@name onclick=@(() => { Pick( hex ); })>
+				@if ( chosen )
+				{
+					<IconPanel class="drn-icon drn-color-check" style=@($"color: {DrnTheme.Ink( hex )};") Text="check" />
+				}
+			</div>
+		}
+	</div>
+	@if ( AllowCustom )
+	{
+		<div class="drn-color-custom">
+			<div class="drn-swatch large" style=@($"background-color: {(DrnTheme.IsHex( Normal( draft ) ) ? Normal( draft ) : "transparent")};")></div>
+			<DrnField class="drn-grow" Placeholder="#1A2B3C" Value=@draft MaxLength=@(7) Error=@draftError
+				Changed=@((string text) => { Typed( text ); }) />
+		</div>
+	}
+</root>
+
+@code {
+	/// <summary>The chosen colour, "#RRGGBB".</summary>
+	[Parameter] public string Value { get; set; }
+	/// <summary>Called with the new "#RRGGBB".</summary>
+	[Parameter] public Action<string> Changed { get; set; }
+	/// <summary>The colours to offer; null uses <see cref="Defaults"/>. Permitted colours only (e.g. a job's tints).</summary>
+	[Parameter] public IReadOnlyList<string> Swatches { get; set; }
+	/// <summary>Player-facing colour names matched to <see cref="Swatches"/> by index, shown as each swatch's tooltip ("Sky blue"). Missing or blank entries fall back to the hex code. Null with the default swatches uses <see cref="DefaultNames"/>.</summary>
+	[Parameter] public IReadOnlyList<string> Names { get; set; }
+	/// <summary>Show a hex field for any colour.</summary>
+	[Parameter] public bool AllowCustom { get; set; }
+	[Parameter] public bool Disabled { get; set; }
+
+	/// <summary>Twelve clear, distinct colours (crosshair, markers, simple tints).</summary>
+	public static readonly IReadOnlyList<string> Defaults = new[]
+	{
+		"#FFFFFF", "#9E9E9E", "#212121", "#E53935", "#FB8C00", "#FDD835",
+		"#43A047", "#00ACC1", "#1E88E5", "#5E35B1", "#D81B60", "#6D4C41",
+	};
+
+	/// <summary>Names for <see cref="Defaults"/>, by index.</summary>
+	public static readonly IReadOnlyList<string> DefaultNames = new[]
+	{
+		"White", "Grey", "Black", "Red", "Orange", "Yellow",
+		"Green", "Teal", "Blue", "Purple", "Pink", "Brown",
+	};
+
+	private string draft;
+	private string draftError;
+	private string draftFor;
+
+	private IReadOnlyList<string> SwatchList => Swatches ?? Defaults;
+
+	private string NameAt( int index )
+	{
+		var names = Names ?? ( Swatches == null ? DefaultNames : null );
+		var name = names != null && index < names.Count ? names[index] : null;
+		return string.IsNullOrWhiteSpace( name ) ? SwatchList[index] : name;
+	}
+
+	public DrnColorPicker() => AddClass( "drn-color-picker" );
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "disabled", Disabled );
+		// The hex field follows outside changes (a swatch click, a reset) unless the player is typing in it.
+		if ( draftFor != Value )
+		{
+			draftFor = Value;
+			draft = Value;
+			draftError = null;
+		}
+	}
+
+	private static bool Same( string a, string b ) => string.Equals( a, b, StringComparison.OrdinalIgnoreCase );
+
+	private static string Normal( string text )
+	{
+		if ( string.IsNullOrWhiteSpace( text ) ) return "";
+		var t = text.Trim().ToUpperInvariant();
+		return t.StartsWith( "#" ) ? t : "#" + t;
+	}
+
+	private void Pick( string hex )
+	{
+		if ( Disabled || Same( hex, Value ) ) return;
+		Changed?.Invoke( hex.ToUpperInvariant() );
+	}
+
+	private void Typed( string text )
+	{
+		draft = text;
+		var hex = Normal( text );
+		if ( hex.Length < 7 ) { draftError = null; return; }
+		if ( !DrnTheme.IsHex( hex ) ) { draftError = "Use a colour like #1A2B3C."; return; }
+		draftError = null;
+		draftFor = hex;
+		Pick( hex );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Value, AllowCustom, Disabled, draft, draftError,
+		SwatchList.Aggregate( 17, ( h, s ) => HashCode.Combine( h, s ) ),
+		( Names ?? DefaultNames ).Aggregate( 17, ( h, s ) => HashCode.Combine( h, s ) ) );
+}

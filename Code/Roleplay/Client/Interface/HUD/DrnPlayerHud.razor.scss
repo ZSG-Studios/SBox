@@ -1,0 +1,201 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// The compact vitals card, bottom left on the HUD edge margin.
+DrnPlayerHud {
+	position: absolute;
+	left: $drn-hud-edge;
+	bottom: $drn-hud-edge;
+	pointer-events: none;
+	transition: opacity 0.15s ease-out;
+
+	.stack {
+		width: $drn-hud-card; // C# twin: the 260 in DrnHudMount.BarLane (BarOptions.cs); change both together
+		flex-direction: column;
+		transform-origin: 0% 100%;
+		border-radius: $drn-hud-radius;
+		overflow: hidden;
+		font-family: $drn-font;
+		pointer-events: none;
+	}
+
+	.card {
+		width: 100%;
+		flex-shrink: 0;
+		flex-direction: column;
+		gap: $drn-hud-gap;
+		padding: $drn-hud-pad;
+		min-width: 0;
+		overflow: hidden;
+		pointer-events: none;
+	}
+
+	// Portrait (when shown) then the name, one line.
+	.identity-row {
+		width: 100%;
+		flex-shrink: 0;
+		flex-direction: row;
+		align-items: center;
+		gap: $drn-hud-gap;
+		min-width: 0;
+		pointer-events: none;
+	}
+
+	.portrait {
+		width: $drn-icon; // the name line's height
+		height: $drn-icon;
+		flex-shrink: 0;
+		border-radius: $drn-hud-radius;
+		pointer-events: none;
+	}
+
+	// The salary line under the job line: schedule icon and "+$50 every 5 min".
+	.salary {
+		width: 100%;
+		flex-shrink: 0;
+		flex-direction: row;
+		align-items: center;
+		gap: $drn-hud-gap;
+		pointer-events: none;
+	}
+
+	.identity {
+		flex-grow: 1;
+		min-width: 0;
+		flex-shrink: 1;
+		font-size: $drn-hud-text;
+		font-weight: 700;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	// Job title on the left, wallet on the right: one line, the job shortens first.
+	.line {
+		width: 100%;
+		flex-shrink: 0;
+		flex-direction: row;
+		align-items: center;
+		gap: $drn-hud-pad;
+		min-height: $drn-hud-line;
+		margin-bottom: $drn-nudge;
+		pointer-events: none;
+	}
+
+	.job-title {
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-width: 0;
+		font-size: $drn-hud-caption;
+		font-weight: 600;
+		opacity: 0.75;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.divider { flex-grow: 1; height: $drn-nudge; }
+
+	.wallet {
+		flex-shrink: 0;
+		flex-direction: row;
+		align-items: center;
+		gap: $drn-hud-pad;
+		margin-left: auto;
+		pointer-events: none;
+	}
+
+	.money {
+		flex-shrink: 0;
+		flex-direction: row;
+		align-items: center;
+		gap: $drn-hud-gap;
+		pointer-events: none;
+	}
+
+	.economy-icon {
+		font-size: $drn-hud-icon;
+		pointer-events: none;
+	}
+
+	.economy {
+		font-size: $drn-hud-caption;
+		font-weight: 700;
+		white-space: nowrap;
+		pointer-events: none;
+	}
+
+	// Icon, name, thin bar, and a value only when it matters.
+	.meter {
+		width: 100%;
+		flex-shrink: 0;
+		height: $drn-hud-icon;
+		flex-direction: row;
+		align-items: center;
+		gap: $drn-hud-gap;
+		font-size: $drn-hud-small;
+		transition: opacity 0.4s ease-out;
+		pointer-events: none;
+
+		IconPanel { width: $drn-hud-icon; flex-shrink: 0; font-size: $drn-hud-icon; pointer-events: none; }
+
+		&.faded { opacity: 0; }
+	}
+
+	// Survival's status chips under the bars: they wrap, and the card grows upward within PayAllowance.
+	.effects {
+		width: 100%;
+		flex-shrink: 0;
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: $drn-hud-gap;
+		margin-top: $drn-nudge;
+		pointer-events: none;
+	}
+
+	.effect {
+		flex-shrink: 0;
+		flex-direction: row;
+		align-items: center;
+		gap: $drn-hud-gap;
+		padding: 0 $drn-hud-gap;
+		border: $drn-row-border solid transparent; // colour set inline from the effect's severity
+		border-radius: $drn-hud-radius;
+		font-size: $drn-hud-small;
+		font-weight: 600;
+		white-space: nowrap;
+		pointer-events: none;
+
+		IconPanel { font-size: $drn-hud-small; pointer-events: none; }
+	}
+
+	// Survival's "slowed" cue after a low Food or Water number; the track gives up its width, the row keeps its height.
+	.meter IconPanel.slows { width: $drn-hud-slows; font-size: $drn-hud-small; }
+
+	.meter-name {
+		width: $drn-hud-meter-name;
+		flex-shrink: 0;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+
+	.track {
+		flex-grow: 1;
+		height: $drn-hud-meter;
+		border-radius: calc( $drn-hud-meter / 2 );
+		overflow: hidden;
+	}
+
+	.fill { height: 100%; border-radius: calc( $drn-hud-meter / 2 ); }
+
+	.meter-value {
+		width: $drn-hud-meter-value;
+		flex-shrink: 0;
+		font-weight: 700;
+		text-align: right;
+	}
+
+	&.compact {
+		.stack { width: $drn-hud-stack; }
+		.meter-name { display: none; }
+	}
+}

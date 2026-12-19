@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Physics Safety (f5ab8ea, 6ed9cf0, dd071c5; Docs/Architecture.md "City fixtures"): the rules record compiled as it
+       is, and source checks on the city-fixture opt-in (prefabs, Npcs, Stores, Services, Medical), the city-lock skip,
+       the fixture damage path, the physgun tag bookkeeping, the vehicle pass rule and the dev-session gate. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/PhysicsSafety/Shared/DrnPhysicsSafetyRules.cs" />
+    <AssemblyMetadata Include="DrnRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))" />
+  </ItemGroup>
+</Project>

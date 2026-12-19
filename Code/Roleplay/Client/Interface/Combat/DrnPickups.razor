@@ -1,0 +1,205 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+<root style="pointer-events: none;">
+	@{
+		var current = CurrentInventory();
+		var lane = current == null ? default : BoundsForFeed();
+		var palette = DrnTheme.Current;
+	}
+	@if ( lane.Height > 0 && current is { } bag )
+	{
+		var now = RealTime.Now;
+		var rows = bag.PickupNotices;
+		var compact = lane.Height < 143;
+		var capacity = compact ? Math.Min( 4, (lane.Height + 2) / 22 ) : 4;
+		var live = rows.Where( row => VisibleAt( row, now ) ).TakeLast( capacity );
+		<div class="@(compact ? "feed compact" : "feed")" style=@($"top:{lane.Top}px;height:{lane.Height}px;")>
+			@foreach ( var row in live )
+			{
+				<div class="pickup" @key=@row style="background-color: @palette.Panel; color: @palette.Text; border-color: @palette.Accent;">
+					@if ( row.Icon is { Width: > 0, Height: > 0 } icon )
+					{
+						<Image class="picture" Texture=@icon style=@($"background-tint: {palette.Text};") />
+					}
+					else
+					{
+						<IconPanel class="picture" Text=@(row.Ammo is null ? "inventory_2" : "add_circle") />
+					}
+					<Label class="title" Tokenize=@false Text=@DisplayTitle( row.Title ) />
+					@if ( row.Ammo is not null )
+					{
+						<label class="amount">@($"+{row.Amount}")</label>
+					}
+				</div>
+			}
+		</div>
+	}
+</root>
+
+@code {
+	public DrnPickups() => StyleSheet.Load( "/Roleplay/Client/Interface/Combat/DrnPickups.razor.scss" );
+
+	// Mount against the exact local HUD lifetime. Never follow a spectator camera.
+	public Player Pawn { get; set; }
+	public PlayerInventory Inventory { get; set; }
+	public Connection Recipient { get; set; }
+	public int TopInset { get; set; } = 65;
+	public int BottomInset { get; set; } = 207;
+
+	// Keep the tool instructions above the actual occupied pickup lane.
+	internal int GuideClearance()
+	{
+		if ( CurrentInventory() is not { } bag ) return 0;
+		var lane = BoundsForFeed();
+		if ( lane.Height <= 0 ) return 0;
+		var count = 0;
+		var now = RealTime.Now;
+		foreach ( var row in bag.PickupNotices )
+			if ( VisibleAt( row, now ) && ++count == 4 ) break;
+		if ( count == 0 ) return 0;
+		var compact = lane.Height < 143;
+		var occupied = Math.Min( lane.Height, count * (compact ? 22 : 37) );
+		var bottom = lane.Top + lane.Height;
+		return Math.Max( 0, (int)(Parent.Box.Rect.Height * Parent.ScaleFromScreen * 0.58f) - bottom + occupied );
+	}
+
+	private (int Top, int Height) BoundsForFeed()
+	{
+		if ( !Parent.IsValid() || Parent.IsDeleting || !Parent.IsVisible ) return default;
+		var scale = Parent.ScaleFromScreen;
+		var height = Parent.Box.Rect.Height * scale;
+		if ( !float.IsFinite( height ) || height <= 0 ) return default;
+		var top = Math.Max( 65, TopInset );
+		var bottom = Math.Min( height - Math.Max( 0, BottomInset ), height * 0.58f - 10 );
+		if ( bottom - top < 20 ) return default;
+
+		// Only reserve visible rectangles that cross this column. Convert screen
+		// coordinates to the local canvas before applying the eight-unit gutter.
+		(int Start, int End) Band( Panel other )
+		{
+			if ( !other.IsValid() || other.IsDeleting || !other.IsVisible || other.Opacity <= 0 ) return default;
+			var rect = other.Box.Rect;
+			if ( rect.Width <= 0 || rect.Height <= 0 || rect.Right <= Box.Rect.Left || rect.Left >= Box.Rect.Right )
+				return default;
+			var origin = Parent.Box.Rect.Top;
+			return ((int)MathF.Floor( (rect.Top - origin) * scale ) - 8,
+				(int)MathF.Ceiling( (rect.Bottom - origin) * scale ) + 8);
+		}
+
+		var scene = Game.ActiveScene;
+		if ( !scene.IsValid() || scene.IsDestroyed ) return default;
+		var feed = scene.Get<Sandbox.Feed>();
+		if ( feed.IsValid() && feed.Active && feed.Panel.IsValid() && feed.Panel.HasChildren )
+			top = Math.Max( top, Band( feed.Panel ).End );
+		var staff = scene.Get<StaffInbox>();
+		var badge = staff.IsValid() && staff.Active && staff.Panel.IsValid() && staff.Panel.HasChildren
+			? Band( staff.Panel ) : default;
+		var replies = scene.Get<PrivateReplies>();
+		// The replies root spans the entire screen, only its card occupies space.
+		var card = replies.IsValid() && replies.Active && replies.Panel.IsValid() && replies.Panel.IsVisible
+			? Band( replies.Panel.Children.FirstOrDefault( p => p.HasClass( "preview" ) || p.HasClass( "window" ) ) )
+			: default;
+		return FreeLane( top, (int)bottom, badge, card );
+	}
+
+	private static (int Top, int Height) FreeLane( int top, int bottom,
+		(int Start, int End) first, (int Start, int End) second )
+	{
+		if ( first.Start > second.Start ) (first, second) = (second, first);
+		(int Top, int Height) best = default;
+		void GapTo( int end )
+		{
+			var size = Math.Min( bottom, end ) - top;
+			if ( size >= 20 && size >= best.Height ) best = (top, size);
+		}
+		GapTo( first.Start );
+		top = Math.Max( top, first.End );
+		GapTo( second.Start );
+		top = Math.Max( top, second.End );
+		GapTo( bottom );
+		return best;
+	}
+
+	private PlayerInventory CurrentInventory()
+	{
+		var owner = Recipient;
+		var player = Pawn;
+		var bag = Inventory;
+		var scene = Game.ActiveScene;
+		if ( !scene.IsValid() || scene.IsDestroyed || !Networking.IsActive || Game.IsOnMenu ||
+			Game.IsMainMenuVisible || (SpawnMenuHost.IsOpen && SpawnMenuHost.GetActiveMode() is not ContextMenuHost) ||
+			!GamePreferences.DrawHud ||
+			!GamePreferences.DrawAmmo || !Hud.IsVisible( HudElement.Pickups ) ) return null;
+
+		if ( !ReferenceEquals( scene, Game.ActiveScene ) || scene.IsDestroyed ||
+			owner is not { IsActive: true } || owner.Id == Guid.Empty || !ReferenceEquals( owner, Connection.Local ) ||
+			!CityOverlay.HasLiveRecipient( GameManager.Current, owner.Id ) ||
+			!player.IsValid() || player.GameObject.IsDestroyed || !player.Active || !player.IsLocalPlayer ||
+			player.Scene != scene || !(player.Health > 0) || !ReferenceEquals( player.Network.Owner, owner ) ||
+			!ReferenceEquals( Player.FindLocalPlayer(), player ) || (player.HiddenHud & HudElement.Pickups) != 0 ||
+			!bag.IsValid() || bag.GameObject.IsDestroyed || !bag.Active || !bag.Network.IsOwner ||
+			!ReferenceEquals( bag.Network.Owner, owner ) || !ReferenceEquals( bag.Player, player ) ||
+			!ReferenceEquals( player.GetComponent<PlayerInventory>(), bag ) || bag.PickupNotices.Count == 0 ) return null;
+
+		return scene.GetAllComponents<PlayerObserver>().Any( observer => observer.IsValid() &&
+			observer.Active && ReferenceEquals( observer.Network.Owner, owner ) ) ? null : bag;
+	}
+
+	private static bool VisibleAt( PlayerInventory.PickupNotice row, float now ) =>
+		row != null && float.IsFinite( row.ExpiresAt ) && row.ExpiresAt > now &&
+		(row.Ammo is null || row.Amount > 0);
+
+	private static string DisplayTitle( string title )
+	{
+		var raw = title?.Trim();
+		if ( !string.IsNullOrWhiteSpace( raw ) )
+		{
+			try
+			{
+				var text = LocalizedText.Resolve( raw )?.Trim();
+				if ( !string.IsNullOrWhiteSpace( text ) &&
+					(!raw.StartsWith( '#' ) || (text != raw && text != raw[1..]) || raw.StartsWith( "##" )) )
+					return text;
+			}
+			catch { }
+		}
+		try
+		{
+			var unknown = Game.Language?.GetPhrase( "ui.resource.unknown" )?.Trim();
+			if ( !string.IsNullOrWhiteSpace( unknown ) &&
+				!string.Equals( unknown.TrimStart( '#' ), "ui.resource.unknown", StringComparison.OrdinalIgnoreCase ) )
+				return unknown;
+		}
+		catch { }
+		return "Unknown resource";
+	}
+
+	protected override int BuildHash()
+	{
+		var hash = new HashCode();
+		hash.Add( DrnTheme.Revision );
+		hash.Add( Game.Language?.SelectedCode );
+		var bag = CurrentInventory();
+		hash.Add( bag );
+		if ( bag != null )
+		{
+			hash.Add( BoundsForFeed() );
+			var now = RealTime.Now;
+			foreach ( var row in bag.PickupNotices )
+			{
+				if ( !VisibleAt( row, now ) ) continue;
+				hash.Add( row );
+				hash.Add( row.Amount );
+				hash.Add( row.ExpiresAt );
+				hash.Add( row.Icon?.Width ?? 0 );
+				hash.Add( row.Icon?.Height ?? 0 );
+			}
+		}
+		return hash.ToHashCode();
+	}
+}

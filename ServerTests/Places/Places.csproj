@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Places & NPCs (8c8b806, Docs/Places.md): the pure NPC post rules compiled as they are, source checks on the host
+       Use path, and the marker contract (no floating world-marker type is mounted; the waiting ones shrink to none). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Npcs/Shared/DrnNpcPosts.cs" />
+    <AssemblyMetadata Include="DrnRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))" />
+  </ItemGroup>
+  <!-- DrnNpcLabels (06f6aba) is engine-bound (GameObject); its pure parts, RoleTitle and Clean, are copied unchanged at build. -->
+  <Target Name="NpcLabelCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <LabelFile>$(IntermediateOutputPath)NpcLabels.g.cs</LabelFile>
+      <LabelText>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Npcs/Shared/DrnNpcLabels.cs'))</LabelText>
+      <TitleSource>$([System.Text.RegularExpressions.Regex]::Match($(LabelText), '(?s)\tpublic static string RoleTitle\( string role \) =&gt; role switch.*?\r?\n\t\};').Value)</TitleSource>
+      <CleanSource>$([System.Text.RegularExpressions.Regex]::Match($(LabelText), '(?s)\tprivate static string Clean\( string s \) =&gt;.*?;\r?\n').Value)</CleanSource>
+    </PropertyGroup>
+    <Error Condition="'$(TitleSource)' == ''" Text="RoleTitle not found in DrnNpcLabels.cs" />
+    <Error Condition="'$(CleanSource)' == ''" Text="Clean not found in DrnNpcLabels.cs" />
+    <WriteLinesToFile File="$(LabelFile)" Lines="namespace DarkRPNext%3B internal static class NpcLabelParts {$([MSBuild]::Escape($(TitleSource))) $([MSBuild]::Escape($(CleanSource.Replace('private static','internal static'))))}" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(LabelFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

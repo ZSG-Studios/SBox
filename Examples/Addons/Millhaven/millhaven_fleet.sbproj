@@ -1,0 +1,14 @@
+{
+  "Title": "Millhaven Municipal Fleet",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "millhaven_fleet",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "millhaven/fleet/market_cart.drnveh\nmillhaven/fleet/survey_pod.drnveh",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

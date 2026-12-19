@@ -1,0 +1,355 @@
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits PanelComponent
+
+<root>
+	@if ( Current() && expanded )
+	{
+		var displayed = revision;
+		var shownAttempt = capacityAttempt;
+		@if ( expanded )
+		{
+			<div class="window drn-surface">
+				<div class="bar">
+					<label class="title drn-heading">@ReplyText( "title", "Private replies" )</label>
+					@if ( entries.Count > 0 && !newOnly && group == ReplyGroup.All )
+					{
+						<button class="drn-btn ghost compact" @ref="ClearButton" @onclick=@(() => ClearDisplayed( displayed ))>@ReplyText( "clear", "Clear all" )</button>
+					}
+					<button class="drn-btn compact" @ref="BackButton" @onclick=@(() => Back( displayed ))>@ReplyText( "back", "Back" )</button>
+				</div>
+				@{
+					// A complete match can use the original ordered rows. Only a partial match needs a subset.
+					var inventoryDestination = InventoryBackPage;
+					var shownCount = entries.Count( InGroup );
+					System.Collections.Generic.IReadOnlyList<Entry> shownRows = shownCount == entries.Count
+						? entries
+						: shownCount == 0 ? System.Array.Empty<Entry>() : entries.Where( InGroup ).ToArray();
+					var selected = SelectedEntry();
+					var newCount = 0;
+					var showExpiry = reviewExpired;
+					foreach ( var row in shownRows )
+					{
+						if ( row.NewThisVisit ) newCount++;
+						if ( row.Confirmation != null && !LiveReview( row ) ) showExpiry = true;
+					}
+				}
+				@if ( entries.Count > 0 )
+				{
+					var filterLanguage = Game.Language?.SelectedCode;
+					var unreadTotal = entries.Count( row => row.Unread );
+					<div class="bar reply-counts">
+						@if ( DrnMenu.FrenchSelected() )
+						{
+							<label class="badge drn-badge accent">@ReplyText( "shownCount", "Shown · {0}  ({1} new)" ).Replace( "{0}", shownCount.ToString() ).Replace( "{1}", newCount.ToString() )</label>
+							<label class="hint drn-caption">@ReplyText( "storedCount", "Stored · {0}  ({1} unread)" ).Replace( "{0}", entries.Count.ToString() ).Replace( "{1}", unreadTotal.ToString() )</label>
+						}
+						else
+						{
+							@if ( unreadTotal > 0 )
+							{
+								<label class="badge drn-badge accent">@($"{unreadTotal} unread")</label>
+							}
+						}
+					</div>
+					<div class="bar filters drn-tabs chips">
+						<button class="drn-tab @(newOnly ? "selected" : "")" @ref="NewFilter" @onclick=@(() => ChangeFilter( displayed, filterLanguage, null ))>@ReplyText( "newGroup", "New only" )</button>
+						@foreach ( var choice in Groups )
+						{
+							<button @key=@choice class="drn-tab @(group == choice ? "selected" : "")" @ref="filterButtons[(int)choice]" @onclick=@(() => ChangeFilter( displayed, filterLanguage, choice ))>@GroupLabel( choice )</button>
+						}
+					</div>
+				}
+				@if ( shownCount > 1 )
+				{
+					var selectorLanguage = Game.Language?.SelectedCode;
+					<div class="reply-picker">
+						@for ( var i = 0; i < shownCount; i++ )
+						{
+							var candidate = shownRows[i];
+							var pick = candidate.ControlsFor( displayed );
+							var current = ReferenceEquals( candidate, selected );
+							var caption = $"{i + 1} · {Category( candidate )}";
+							<button @key=@pick @ref="pick.SelectButton" class="@(current ? "pick drn-row selected" : "pick drn-row")"
+									Tooltip=@caption @onclick=@(() => SelectEntry( candidate, displayed, selectorLanguage ))>
+								<Label class="pick-label" Tokenize=@false Text=@caption />
+								<IconPanel class="pick-mark drn-row-mark" Text=@(current ? "check" : candidate.Unread ? "fiber_manual_record" : "") />
+							</button>
+						}
+					</div>
+				}
+				@if ( shownCount > 0 )
+				{
+					var pages = MeasuredPages();
+					<div class="navigation">
+						@if ( pages.Total > 1 )
+						{
+							@if ( pages.Previous >= 0 )
+							{
+								<button class="drn-btn compact" @ref="PreviousButton" @onclick=@(() => MovePage( displayed, pages.Previous, -1 ))>@ReplyText( "previous", "Previous" )</button>
+							}
+							else
+							{
+								<label class="edge drn-muted">@ReplyText( "previous", "Previous" )</label>
+							}
+							<div class="kind"></div>
+							@if ( pages.Next < pages.Total )
+							{
+								<button class="drn-btn compact" @ref="NextButton" @onclick=@(() => MovePage( displayed, pages.Next, 1 ))>@ReplyText( "next", "Next" )</button>
+							}
+							else
+							{
+								<label class="edge drn-muted">@ReplyText( "next", "Next" )</label>
+							}
+						}
+					</div>
+				}
+				@{ var shownList = ListFor( displayed ); }
+				<div class="entries" @key=@revision @ref="shownList.List">
+					@if ( showExpiry )
+					{
+						<label class="warning drn-warning-text">@ReplyText( "expired", "A review expired. Its actions are unavailable. Return to the original menu to request a new review." )</label>
+					}
+					@if ( entries.Count == 0 )
+					{
+						<div class="reply-empty drn-raised">
+							<IconPanel Text="inbox" />
+							<label>@ReplyText( "empty", "No private replies left." )</label>
+						</div>
+					}
+					else if ( shownCount == 0 )
+					{
+						var resetLanguage = Game.Language?.SelectedCode;
+						<div class="reply-empty drn-raised">
+							<IconPanel Text="filter_list" />
+							<label>@($"{FilterLabel} · {ReplyText( "filteredEmpty", "No replies match these filters." )}")</label>
+							@if ( !DrnMenu.FrenchSelected() )
+							{
+								<label class="hint drn-caption">@(newOnly ? "Turn off New only to keep this category, or show all replies." : "Choose another category or show all replies.")</label>
+							}
+						</div>
+						<button class="filter-reset drn-btn primary" @ref="ResetFilters" @onclick=@(() => ChangeFilter( displayed, resetLanguage, null, reset: true ))>@ReplyText( "resetFilters", "Show all replies" )</button>
+					}
+					@{ var shownCopy = copyAttempt; var copyLanguage = Game.Language?.SelectedCode; }
+					@{ var capacityReview = CapacityReview; }
+					@if ( selected is { } item )
+					{
+						var slots = item.ControlsFor( displayed );
+						var live = LiveReview( item );
+						var capacity = live && ReferenceEquals( item, capacityReview );
+						<div class="receipt drn-card" @key=@item @ref="slots.Row">
+							<div class="bar reply-heading" @ref="slots.Heading" AcceptsFocus="true">
+								@if ( item.NewThisVisit )
+								{
+									<label class="badge drn-badge accent">@ReplyText( "new", "New" )</label>
+								}
+								<label class="kind drn-label">@Category( item )</label>
+								<button class="dismiss drn-btn ghost compact" @ref="slots.DismissButton" @onclick=@(() => Dismiss( item, displayed ))>@ReplyText( "dismiss", "Dismiss" )</button>
+							</div>
+							@if ( live )
+							{
+								@if ( item.Kind == QuoteKind.Payment )
+								{
+									<label class="hint drn-caption">@(DrnMenu.FrenchSelected() ? "Montant proposé uniquement. Après confirmation, vérifiez le reçu ou votre solde." : "Proposed amount only. After confirming, check your receipt or balance.")</label>
+								}
+								else if ( item.Kind == QuoteKind.Access )
+								{
+									<label class="hint drn-caption">@(DrnMenu.FrenchSelected()
+										? "Aperçu uniquement. Le premier identifiant désigne le groupe de portes. Vérifiez le groupe, le compte, le droit et l’action. Si la porte ou le destinataire change, laissez expirer le code."
+										: "Preview only. The preview starts with the door group ID. Verify it along with the account, permission and action. If the door or recipient changes, let the code expire.")</label>
+									<label class="hint drn-caption">@(DrnMenu.FrenchSelected()
+										? "Pour confirmer, visez la même porte et saisissez la commande dans les 30 s suivant l’aperçu. Ouvrir les réponses ne prolonge pas ce délai. La propriété reste inchangée."
+										: "To confirm, aim at the same door and enter the command within 30 seconds of the preview. Opening replies does not extend that deadline. Ownership stays unchanged.")</label>
+									<label class="hint drn-caption">@(DrnMenu.FrenchSelected()
+										? "En cas de refus, ce groupe et ce compte identifient uniquement cet aperçu. Ne réutilisez pas le code. Vérifiez les droits sur la même porte."
+										: "If refused, the group and account here identify only this preview. Do not reuse the code. Check rights at the same door.")</label>
+									<label class="hint drn-caption">@DrnMenu.PropertyAccessReturnHint()</label>
+								}
+								@if ( capacity )
+								{
+									<label class="badge drn-badge accent">@ReplyText( "purchaseActions", "Inventory capacity check below" )</label>
+								}
+								@if ( item.ReplacesReview )
+								{
+									<label class="warning drn-warning-text">@ReplyText( "replaced", "The previous code is no longer available. Review these details before copying the new code." )</label>
+								}
+							}
+							<Label class="message" Tokenize=@false Selectable=@true Text=@item.Text />
+							@if ( live )
+							{
+								var copyResult = copyFeedback is { } feedback && feedback.Revision == displayed && feedback.Language == copyLanguage &&
+									ReferenceEquals( feedback.Anchor, item.Anchor ) ? copyFeedback : null;
+								var copyLabel = copyResult switch
+								{
+									{ Failed: true } => ReplyText( "copyRetry", "Copy failed · Retry" ),
+									{ Failed: false } => ReplyText( "copyAgain", "Copy requested · Retry" ),
+									_ => ReplyText( "copy", "Copy confirmation command" )
+								};
+								<div class="bar review-actions">
+									@if ( capacity )
+									{
+										<button class="drn-btn" @ref="slots.CapacityButton" @onclick=@(() => { if ( ReferenceEquals( slots.CapacityButton, item.CapacityButton ) ) ReadCapacity( item, displayed, shownAttempt ); })>@ReplyText( "capacity", "Check inventory capacity" )</button>
+									}
+									<button class="copy drn-btn primary" @ref="slots.CopyButton" @onclick=@(() => { if ( shownCopy == copyAttempt && copyLanguage == Game.Language?.SelectedCode && item.CopyButton.IsValid() && item.Row.IsValid() && item.CopyButton.AncestorsAndSelf.Contains( item.Row ) ) CopyCommand( item, displayed ); })>@copyLabel</button>
+								</div>
+								@if ( copyResult is { } result )
+								{
+									<label class="@(result.Failed ? "warning drn-warning-text" : "hint drn-caption")">@(result.Failed
+										? ReplyText( "copyFailed", "Could not copy the command. Try again while this review is active." )
+										: ReplyText( "copyRequested", "Copy requested. Check the pasted command before using it." ))</label>
+								}
+								<label class="hint drn-caption">@ReplyText( "deadline", "Copying does not extend the deadline. Request a new review if the code expires." )</label>
+								@if ( capacity )
+								{
+									<label class="hint drn-caption">@(capacityUnavailableAt == displayed
+										? ReplyText( "capacityUnavailable", "Capacity check unavailable. Return to the game or reconnect, then try again. The quote deadline is unchanged." )
+										: ReplyText( "capacityHelp", "The private check buys nothing. The original quote deadline still applies." ))</label>
+								}
+								else if ( item.Kind == QuoteKind.Purchase )
+								{
+									<label class="warning drn-warning-text">@ReplyText( "capacityUnavailable", "Capacity check unavailable. Return to the game or reconnect, then try again. The quote deadline is unchanged." )</label>
+								}
+							}
+						</div>
+					}
+					@if ( shownCount > 0 && inventoryDestination is int destinationPage )
+					{
+						<label class="hint drn-caption">@(DrnMenu.FrenchSelected()
+							? $"Retour → Inventaire · Page {destinationPage}, sans actualisation. PgUp / PgDn : défilement des réponses uniquement."
+							: EnglishController ? $"Back → Inventory · Page {destinationPage}, without refreshing."
+							: $"Back → Inventory · Page {destinationPage}, without refreshing. PgUp / PgDn scroll through replies only.")</label>
+						<label class="hint drn-caption">@(DrnMenu.FrenchSelected()
+							? $"« {GroupLabel( ReplyGroup.Results )} » peut contenir des pages précédentes. Vérifiez les quantités avant d’utiliser un objet."
+							: $"“{GroupLabel( ReplyGroup.Results )}” may include earlier pages. Recheck quantities before using an item.")</label>
+					}
+					else if ( !inventoryDestination.HasValue && DrnMenu.IsOpen( Scene ) && entries.Any( row => row.Receipt && row.Confirmation == null ) )
+					{
+						<label class="hint drn-caption">@(DrnMenu.FrenchSelected()
+							? $"Inventaire ? Consultez « {GroupLabel( ReplyGroup.Results )} ». Retour vous ramène à la tâche en cours."
+							: $"Looking for an inventory page? Check “{GroupLabel( ReplyGroup.Results )}”. Back returns to your current task.")</label>
+					}
+					@if ( shownCount == 0 && inventoryDestination is int emptyReturnPage )
+					{
+						<label class="hint drn-caption">@(DrnMenu.FrenchSelected()
+							? $"Une réponse absente ou expirée ne confirme aucune quantité. Retour → Inventaire · Page {emptyReturnPage}. Demandez une nouvelle liste avec B."
+							: EnglishController ? $"Missing or expired replies cannot verify quantities. Back → Inventory · Page {emptyReturnPage}. Request a fresh list there."
+							: $"Missing or expired replies can’t verify quantities. Back → Inventory · Page {emptyReturnPage}. Press B there to request a fresh list.")</label>
+					}
+				</div>
+			</div>
+		}
+	}
+	@if ( Current() && !expanded && unreadChip is { } chip )
+	{
+		<div class="unread drn-raised">
+			<IconPanel Text="mark_email_unread" />
+			<label>@chip</label>
+		</div>
+	}
+</root>
+
+@code {
+	private bool copying;
+
+	private void CopyCommand( Entry item, int displayed )
+	{
+		if ( copying || displayed != revision || !expanded ) return;
+		var language = Game.Language?.SelectedCode;
+		var button = item.CopyButton;
+		var focus = InputFocus.Next ?? InputFocus.Current;
+		if ( !(CanUse( displayed ) && entries.Contains( item ) && InGroup( item ) && LiveReview( item )) ||
+			string.IsNullOrEmpty( item.Confirmation ) || !DetailControl( item, button ) ||
+			(InputFocus.Next.IsValid() && InputFocus.Next != button) ||
+			(focus.IsValid() && !focus.AncestorsAndSelf.Contains( Panel )) ) return;
+
+		// Retire the rendered click before a clipboard handoff can reenter the reader.
+		copyAttempt++;
+		copyFeedback = null;
+		copying = true;
+		var failed = false;
+		try
+		{
+			// The engine returns void, so a normal return only confirms the attempt.
+			Clipboard.SetText( item.Confirmation );
+		}
+		catch ( System.Exception )
+		{
+			failed = true;
+		}
+		finally
+		{
+			copying = false;
+		}
+
+		if ( displayed == revision && language == Game.Language?.SelectedCode && expanded && Current() && !Typing && !Input.EscapePressed &&
+			button.IsValid() && ReferenceEquals( button, item.CopyButton ) && item.Row.IsValid() &&
+			button.AncestorsAndSelf.Contains( item.Row ) && ReferenceEquals( focus, InputFocus.Next ?? InputFocus.Current ) &&
+			entries.Contains( item ) && InGroup( item ) && LiveReview( item ) )
+			copyFeedback = (item.Anchor, displayed, language, failed);
+	}
+
+	private void ClearDisplayed( int displayed )
+	{
+		if ( CanUse( displayed ) && !newOnly && group == ReplyGroup.All && OwnsControl( ClearButton ) ) Close();
+	}
+
+	private bool MeasuredList => list.IsValid() && list.Box.Rect.Height > 0;
+	private float ReaderOffset => MeasuredList ? list.ScrollOffset.y : 0f;
+
+	private void RestoreOffset( float offset )
+	{
+		list.ScrollTo( new Vector2( 0, Math.Clamp( offset, 0f, Math.Max( 0f, list.ScrollSize.y ) ) ) );
+	}
+
+	// Screen pixels for the actual rendered list, independent of any server page in the text.
+	private (int Number, int Total, float Step, int Previous, int Next) Pages() =>
+		expanded && entries.Any( InGroup ) ? MeasuredPages() : (1, 1, 0, -1, 1);
+
+	private (int Number, int Total, float Step, int Previous, int Next) MeasuredPages()
+	{
+		if ( !MeasuredList ) return (0, 0, 0, -1, 0);
+		if ( list.ScrollSize.y <= 0 ) return (1, 1, 0, -1, 1);
+		var steps = Math.Max( 1, (int)Math.Ceiling( list.ScrollSize.y / (list.Box.Rect.Height * 0.9f) ) );
+		var step = list.ScrollSize.y / steps;
+		var offset = Math.Clamp( ReaderOffset, 0f, list.ScrollSize.y );
+		var position = offset / step;
+		// A wheel or focus change can leave the viewport between two page anchors.
+		var previous = (int)Math.Ceiling( position - 0.001f ) - 1;
+		var next = (int)Math.Floor( position + 0.001f ) + 1;
+		return (1 + (int)Math.Round( position ), steps + 1, step, previous, next);
+	}
+
+	private Panel PreviousButton { get; set; }
+	private Panel NextButton { get; set; }
+
+	private void MovePage( int displayed, int destination, int direction )
+	{
+		var button = direction < 0 ? PreviousButton : NextButton;
+		if ( !CanUse( displayed ) || !entries.Any( InGroup ) || !OwnsControl( button ) ) return;
+		var pages = MeasuredPages();
+		if ( destination != (direction < 0 ? pages.Previous : pages.Next) ||
+			destination < 0 || destination >= pages.Total ) return;
+		restoreScroll = null;
+		list.ScrollTo( new Vector2( 0, destination * pages.Step ) );
+		if ( destination == 0 || destination == pages.Total - 1 ) BackButton?.Focus();
+	}
+
+	partial void ScrollPage( int direction )
+	{
+		var pages = Pages();
+		var destination = direction < 0 ? pages.Previous : pages.Next;
+		if ( destination >= 0 && destination < pages.Total )
+			list.ScrollTo( new Vector2( 0, destination * pages.Step ) );
+	}
+
+	private int? InventoryBackPage => expanded ? (CityOverlay.ActiveOverlay( Scene ) as DrnMenuShell)?.InventoryReturnPage : null;
+
+	protected override int BuildHash()
+	{
+		PrepareReplyRoot();
+		var visible = Current();
+		return HashCode.Combine( HashCode.Combine( revision, replyLayoutRevision, Shortcuts, Input.UsingController ), expanded, visible, Game.Language?.SelectedCode, capacityAttempt,
+			capacityUnavailableAt, Pages(), HashCode.Combine( copyAttempt, copyFeedback, visible && !expanded ? PreviewContext : default, visible && !expanded && Typing, visible && !expanded && HasCoveredList, visible ? CapacityReview : null, visible ? InventoryBackPage : null, DrnTheme.Revision ) );
+	}
+}

@@ -1,0 +1,9 @@
+{
+  "drn.apple": { "Cost": 5, "StockLimit": 20 },
+  "drn.bread": { "Cost": 8, "StockLimit": 10 },
+  "drn.sandwich": { "Cost": 15, "StockLimit": 10 },
+  "drn.burger": { "Cost": 25, "StockLimit": 5 },
+  "drn.water": { "Cost": 5, "StockLimit": 20 },
+  "drn.soda": { "Cost": 8, "StockLimit": 10 },
+  "drn.coffee": { "Cost": 12, "StockLimit": 10 }
+}

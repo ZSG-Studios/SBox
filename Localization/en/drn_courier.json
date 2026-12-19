@@ -1,0 +1,13 @@
+{
+    "drn.courier.bearing.n": "N",
+    "drn.courier.bearing.ne": "NE",
+    "drn.courier.bearing.e": "E",
+    "drn.courier.bearing.se": "SE",
+    "drn.courier.bearing.s": "S",
+    "drn.courier.bearing.sw": "SW",
+    "drn.courier.bearing.w": "W",
+    "drn.courier.bearing.nw": "NW",
+    "drn.courier.drop": "Parcel drop",
+    "drn.courier.unit": "unit",
+    "drn.courier.units": "units"
+}

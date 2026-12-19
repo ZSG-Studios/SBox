@@ -1,0 +1,9 @@
+{
+  "Allowed": [
+    "models/construction/wheels/wheel_race.vmdl",
+    "models/construction/wheels/wheel_smooth_24.vmdl"
+  ],
+  "Blocked": [
+    "models/construction/wheels/wheel_race.vmdl"
+  ]
+}

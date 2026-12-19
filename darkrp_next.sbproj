@@ -1,0 +1,51 @@
+{
+  "Title": "DarkRP Next",
+  "Type": "game",
+  "Org": "local",
+  "OrgTitle": null,
+  "Ident": "darkrp_next",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": true,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": null,
+  "IsStandaloneOnly": false,
+  "AI": {
+    "EnableMcpCommunication": true
+  },
+  "Metadata": {
+    "LaunchMode": "DedicatedServerOnly",
+    "AddonTypes": [
+      "Jobs",
+      "Commerce",
+      "Property",
+      "Maps",
+      "Interactions",
+      "Presentation"
+    ],
+    "MaxPlayers": 64,
+    "MinPlayers": 1,
+    "TickRate": 50,
+    "GameNetworkType": "Multiplayer",
+    "MapSelect": "Unrestricted",
+    "MapSettings": {
+      "UseCreateGameModal": false,
+      "NeedsMap": true,
+      "ShowChangeMap": true,
+      "DefaultMap": "3834411495",
+      "MapTarget": "*"
+    },
+    "MapList": [
+      "thieves.rpdowntown3t"
+    ],
+    "RankType": "None",
+    "PerMapRanking": false,
+    "LeaderboardType": "None",
+    "CsProjName": "",
+    "MenuScene": "scenes/drn_startup.scene",
+    "StartupScene": "scenes/minimal.scene",
+    "SystemScene": "scenes/drn_system.scene"
+  }
+}

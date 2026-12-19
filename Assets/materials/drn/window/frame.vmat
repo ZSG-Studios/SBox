@@ -1,0 +1,27 @@
+// DarkRP Next window frame: satin painted metal, tileable (build-frame.ps1). Colour comes from the vertex colour
+// (vertex_tint.shader multiplies the near-white texture by it), so Downtown sets charcoal or off-white per window.
+Layer0
+{
+	shader "shaders/vertex_tint.shader"
+
+	//---- Fog ----
+	g_bFogEnabled "1"
+
+	//---- Material ----
+	DetailIntensity "0"
+	DetailScale "1.000"
+	MetalnessScale "1.000"
+	RoughnessScale "1.000"
+	TextureAmbientOcclusion "[1.000000 1.000000 1.000000 0.000000]"
+	TextureColor "materials/drn/window/frame_color.png"
+	TextureMetalness "[0.150000 0.150000 0.150000 0.000000]"
+	TextureNormal "materials/drn/window/frame_normal.png"
+	TextureNormalDetail "[0.500000 0.500000 1.000000 0.000000]"
+	TextureRoughness "materials/drn/window/frame_rough.png"
+	TextureTintMask "materials/default/default.tga"
+
+	SystemAttributes
+	{
+		PhysicsSurfaceProperties "metal"
+	}
+}

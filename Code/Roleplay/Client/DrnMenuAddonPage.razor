@@ -1,0 +1,15 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* An addon's rail page (Rp.Ui.TryRegisterTab): the standard page frame with the tab's title, and the addon's panel as
+   the body. A factory that throws or returns nothing shows the page's error state with Retry. *@
+<root>
+	<DrnPage Title=@title State=@state StateTitle=@(state == DrnPage.Status.Error ? "This addon page couldn't load." : null)
+		StateDetail=@(state == DrnPage.Status.Error ? "The addon that added it failed to build it." : null) Retry=@Retry>
+		<ChildContent>
+			<div class="addon-body" @ref="slot"></div>
+		</ChildContent>
+	</DrnPage>
+</root>

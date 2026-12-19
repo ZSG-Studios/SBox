@@ -1,0 +1,11 @@
+{
+    "drn.reader.scroll": "Scroll with ↑ / ↓ or PgUp / PgDn",
+    "drn.reader.start": "Start · More below ↓",
+    "drn.reader.more": "More text below ↓",
+    "drn.reader.end": "End of text · Up ↑",
+    "drn.reader.fits": "All text visible",
+    "drn.reader.up": "Page up",
+    "drn.reader.down": "Page down",
+    "drn.reader.back": "Back to guide [Esc]",
+    "drn.reader.close": "Close [Esc]"
+}

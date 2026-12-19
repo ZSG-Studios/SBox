@@ -1,0 +1,156 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Colours come only from the drn-* theme classes (DrnThemeSheet); sizes only from tokens.
+// One centred panel: header (server name, who is online), toolbar (scope tabs with counts, search),
+// then the roster grouped by job beside a fixed player card.
+DrnScoreboard {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	justify-content: center;
+	align-items: center;
+	pointer-events: all;
+	font-family: $drn-font;
+	font-size: $drn-type-body;
+	font-weight: $drn-weight-medium;
+	z-index: 250;
+
+	.frame {
+		flex-direction: column;
+		width: calc( $drn-page-max + $drn-page-pad * 2 );
+		max-width: 94%;
+		height: 82%;
+		padding: $drn-space-md $drn-page-pad $drn-page-pad $drn-page-pad;
+		gap: $drn-section-gap;
+		border-radius: $drn-radius-md;
+	}
+
+	Label { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+
+	button {
+		cursor: pointer;
+		align-items: center;
+		background-color: transparent;
+	}
+
+	.toolbar {
+		flex-shrink: 0;
+		flex-direction: row;
+		align-items: center;
+		gap: $drn-inline-gap;
+
+		.drn-tabs { flex-grow: 1; }
+		.search { width: calc( $drn-tile-size * 5 ); }
+	}
+
+	// drn-split (Theme): the list stretches to the frame and scrolls its rows; the card stays as tall as its content.
+	.body { flex-grow: 1; align-items: stretch; }
+
+	// Column headings and rows share these widths, so every column lines up.
+	.columns, .entry {
+		.portrait-space, .portrait { width: $drn-button-compact; flex-shrink: 0; }
+		.name { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+		.job { width: calc( $drn-tile-size * 2.5 ); flex-shrink: 0; }
+		.score { width: calc( $drn-tile-size * 1.25 ); flex-shrink: 0; justify-content: center; text-align: center; }
+		.ping { width: calc( $drn-tile-size * 1.25 ); flex-shrink: 0; justify-content: flex-end; text-align: right; }
+		.mark-space, .mark { width: $drn-space-lg; flex-shrink: 0; justify-content: center; align-items: center; }
+	}
+
+	.columns {
+		flex-direction: row;
+		flex-shrink: 0;
+		align-items: center;
+		gap: $drn-inline-gap;
+		min-height: $drn-chip;
+		// drn-row-inset (Theme) gives the rows' side padding and border width, so the columns line up.
+
+		.col { height: 100%; padding: 0; }
+		.col.active { font-weight: $drn-weight-heavy; }
+	}
+
+	.rows {
+		flex-direction: column;
+		flex-grow: 1;
+		min-height: 0;
+		overflow-y: scroll;
+		gap: $drn-section-gap;
+	}
+
+	.group {
+		flex-direction: column;
+		flex-shrink: 0;
+		gap: $drn-list-gap;
+	}
+
+	// Job heading: colour stripe, title, count, collapse chevron.
+	.group-head {
+		flex-direction: row;
+		min-height: $drn-chip;
+		gap: $drn-inline-gap;
+		padding: 0 $drn-space-sm 0 0;
+
+		.stripe { width: $drn-space-xs; height: calc( $drn-chip - $drn-space-sm ); border-radius: $drn-radius-sm; flex-shrink: 0; }
+		.group-title { flex-shrink: 1; text-transform: uppercase; font-weight: $drn-weight-bold; }
+		.group-count { flex-shrink: 0; }
+	}
+
+	// Every player line is the same height; selecting changes only the border and the check mark.
+	.entry {
+		height: $drn-button;
+		min-height: $drn-button;
+		max-height: $drn-button;
+		gap: $drn-inline-gap;
+
+		.portrait {
+			height: $drn-button-compact;
+			border-radius: $drn-button-compact;
+			justify-content: center;
+			align-items: center;
+		}
+		.name {
+			flex-direction: row;
+			align-items: center;
+			gap: $drn-space-xs;
+		}
+		.player { flex-shrink: 1; min-width: 0; }
+		.tag, .flag { flex-shrink: 0; }
+	}
+
+	// The player card: a fixed column beside the list, as tall as its content.
+	// drn-split-side (Theme) sets the width; drn-identity the avatar and name lines.
+	.card {
+		align-self: flex-start;
+		min-height: 0;
+		overflow-y: scroll;
+
+		.badges { flex-direction: row; gap: $drn-space-xs; }
+
+		// Three figures side by side: ping, kills, deaths.
+		.facts {
+			flex-direction: row;
+			gap: $drn-list-gap;
+			flex-shrink: 0;
+		}
+		.fact {
+			flex-direction: column;
+			align-items: center;
+			flex-grow: 1;
+			flex-shrink: 1;
+			flex-basis: 0;
+			min-width: 0;
+			padding: $drn-space-sm $drn-space-xs;
+			border-radius: $drn-radius-md;
+		}
+
+		.actions, .staff-block, .police-block {
+			flex-direction: column;
+			gap: $drn-list-gap;
+			flex-shrink: 0;
+		}
+		.staff, .police { flex-direction: row; gap: $drn-list-gap; flex-wrap: nowrap; }
+		// Kick and Ban share the row equally; Ban asks in a confirmation dialog.
+		.staff > .drn-btn, .police > * { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+	}
+}

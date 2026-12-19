@@ -1,0 +1,88 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// The C# report form (ReportPanel) loads this sheet. Colours come from the drn-* classes it adds
+// (drn-scrim, drn-surface, drn-card, drn-btn, drn-search, text classes); sizes from tokens.
+.drn-report-form {
+	width: 100%;
+	height: 100%;
+	pointer-events: all;
+	align-items: center;
+	justify-content: center;
+	font-family: $drn-font;
+	font-size: $drn-type-body;
+
+	.report-card {
+		width: calc( $drn-tile-size * 12 );
+		max-width: 94%;
+		height: 90%;
+		overflow: hidden;
+		flex-direction: column;
+		padding: $drn-space-md $drn-page-pad $drn-page-pad $drn-page-pad;
+		gap: $drn-section-gap;
+		border-radius: $drn-radius-md;
+	}
+	.report-card > *, .report-scroll > *, .stack > *, .report-status > *, .feedback > *, .report-footer > * { flex-shrink: 0; }
+	.report-scroll {
+		min-height: 0;
+		min-width: 0;
+		flex-grow: 1;
+		flex-shrink: 1;
+		flex-direction: column;
+		overflow-y: scroll;
+		gap: $drn-section-gap;
+	}
+	label { min-width: 0; white-space: normal; word-break: break-word; }
+	.report-body {
+		max-width: 100%;
+		white-space: pre-wrap;
+		line-height: 1.35;
+	}
+	.report-identity, .report-reason, .report-support {
+		min-width: 0;
+		max-width: 100%;
+		flex-direction: column;
+	}
+	.report-reason .report-entry { white-space: normal; }
+	.report-footer {
+		width: 100%;
+		min-width: 0;
+		flex-wrap: wrap;
+		gap: $drn-inline-gap;
+		justify-content: flex-end;
+	}
+	.report-footer > .drn-btn { flex-grow: 1; flex-basis: 0; }
+	.report-detail {
+		.report-heading { white-space: pre-wrap; word-break: break-all; }
+		.report-body {
+			min-height: $drn-tile-size;
+			word-break: break-all;
+			flex-shrink: 1;
+			overflow-y: scroll;
+			pointer-events: all;
+		}
+	}
+	.report-status, .stack, .feedback { flex-direction: column; gap: $drn-list-gap; }
+	.pager { flex-direction: row; gap: $drn-inline-gap; flex-wrap: wrap; }
+	.receipt, .player-name { word-break: break-all; }
+	.player-name { pointer-events: none; }
+	.target-review {
+		max-width: 100%;
+		white-space: pre-wrap;
+		word-break: break-all;
+	}
+	.report-entry {
+		min-height: $drn-button;
+		height: auto;
+		min-width: 0;
+		pointer-events: all;
+		padding: $drn-space-xs $drn-space-sm;
+	}
+	.drn-btn {
+		min-width: 0;
+		max-width: 100%;
+		white-space: normal;
+		word-break: break-word;
+		pointer-events: all;
+		flex-shrink: 0;
+	}
+}

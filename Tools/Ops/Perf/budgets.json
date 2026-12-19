@@ -1,0 +1,54 @@
+{
+  "Note": "DarkRP Next performance budgets. Why each number: Docs/Operations/Performance.md. A row without Max is recorded only until a baseline exists.",
+  "Probe": [
+    { "Name": "HUD idle: frame time p95 (ms)", "Path": "hudIdle.frameMs.p95", "Max": 16.7 },
+    { "Name": "HUD idle: managed alloc per frame avg (KiB)", "Path": "hudIdle.allocKBPerFrame.avg", "Max": 16 },
+    { "Name": "HUD idle: gen-2 GCs in window", "Path": "hudIdle.gc.gen2", "Max": 0 },
+    { "Name": "HUD idle: exceptions in window", "Path": "hudIdle.exceptions", "Max": 0 },
+    { "Name": "HUD idle: panels", "Path": "hudIdle.panels" },
+    { "Name": "HUD idle: messages sent per s", "Path": "hudIdle.messagesSentPerSecond" },
+    { "Name": "Menu open: frame time p95 (ms)", "Path": "menuOpen.frameMs.p95", "Max": 16.7 },
+    { "Name": "Menu open: managed alloc per frame avg (KiB)", "Path": "menuOpen.allocKBPerFrame.avg", "Max": 64 },
+    { "Name": "Menu open: gen-2 GCs in window", "Path": "menuOpen.gc.gen2", "Max": 0 },
+    { "Name": "Menu open: exceptions in window", "Path": "menuOpen.exceptions", "Max": 0 },
+    { "Name": "Menu open: panels", "Path": "menuOpen.panels" },
+    { "Name": "Menu open: messages sent per s", "Path": "menuOpen.messagesSentPerSecond" },
+    { "Name": "First open: visible (ms)", "Path": "menuOpenFirst.firstMs", "Max": 100 },
+    { "Name": "First open: worst frame (ms)", "Path": "menuOpenFirst.worstFrameMs", "Max": 50 },
+    { "Name": "Open cycles: visible p95 (ms)", "Path": "menuCycles.firstMs.p95", "Max": 100 },
+    { "Name": "Open cycles: settled p95 (ms)", "Path": "menuCycles.settledMs.p95", "Max": 250 },
+    { "Name": "Open cycles: worst frame max (ms)", "Path": "menuCycles.worstFrameMs.max", "Max": 50 },
+    { "Name": "Open cycles: retained panel growth", "Path": "menuCycles.retainedPanelGrowth", "Max": 0 },
+    { "Name": "After close: exceptions", "Path": "afterClose.exceptions", "Max": 0 },
+    { "Name": "Process memory (MiB)", "Path": "processMemoryMB" }
+  ],
+  "Server": [
+    { "Name": "Payment (append) at 1,024 transfers", "Transfers": 1024, "Operation": "append", "MaxMs": 4 },
+    { "Name": "Repeat payment at 1,024 transfers", "Transfers": 1024, "Operation": "repeat", "MaxMs": 4 },
+    { "Name": "Login (warm) at 1,024 transfers", "Transfers": 1024, "Operation": "login", "MaxMs": 4 },
+    { "Name": "Receipt retry at 1,024 transfers", "Transfers": 1024, "Operation": "retry", "MaxMs": 4 },
+    { "Name": "Payment (append) at 256 transfers", "Transfers": 256, "Operation": "append", "MaxMs": 4 },
+    { "Name": "Cold restart open at 1,024 transfers", "Transfers": 1024, "Operation": "restart", "MaxMs": 1000 }
+  ],
+  "Load": [
+    { "Name": "64 players: DarkRP Next work per working tick p99 (ms)", "Path": "tickMs.p99", "Max": 10 },
+    { "Name": "64 players: worst tick (ms)", "Path": "tickMs.max", "Max": 20 },
+    { "Name": "64 players: payment median (ms)", "Path": "operations.pay.medianMs", "Max": 4 },
+    { "Name": "64 players: cold restart, all accounts reopened (ms)", "Path": "restartMs", "Max": 1000 },
+    { "Name": "64 players: rolling journal verifier per tick, average (ms)", "Path": "rollingVerifier.averageMs", "Max": 1 },
+    { "Name": "64 players: errors", "Path": "errorCount", "Max": 0 }
+  ],
+  "LoadBuilding": [
+    { "Name": "64 builders: work per tick p99 (ms)", "Path": "tickMs.p99", "Max": 10 },
+    { "Name": "64 builders: work per tick p99.9 (ms)", "Path": "tickMs.p999", "Max": 20 },
+    { "Name": "64 builders: worst tick (ms, machine noise included)", "Path": "tickMs.max" },
+    { "Name": "64 builders: prop spawn median (ms)", "Path": "operations.spawn.medianMs", "Max": 1 },
+    { "Name": "64 builders: paste p99 (ms)", "Path": "operations.paste.p99Ms", "Max": 20 },
+    { "Name": "64 builders: physgun access check median (ms)", "Path": "operations.move.medianMs", "Max": 0.1 },
+    { "Name": "64 builders: undo median (ms)", "Path": "operations.undo.medianMs", "Max": 1 },
+    { "Name": "64 builders: disconnect median (ms)", "Path": "operations.leave.medianMs", "Max": 4 },
+    { "Name": "64 builders: protection sweep p99 (ms)", "Path": "operations.sweep.p99Ms", "Max": 2 },
+    { "Name": "64 builders: props at end", "Path": "finalProps" },
+    { "Name": "64 builders: errors", "Path": "errorCount", "Max": 0 }
+  ]
+}

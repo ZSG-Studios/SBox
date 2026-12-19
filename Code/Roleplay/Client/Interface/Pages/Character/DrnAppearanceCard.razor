@@ -1,0 +1,233 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Character · Appearance. Preview on the left, the server's permitted colours, strength, two saved favourites
+   and the job's uniform on the right. Nothing changes until Apply; the host validates every change. *@
+<root>
+	<div class="drn-split">
+		<div class="drn-split-side">
+			<DrnCard Title="Preview">
+				<ChildContent>
+					<DrnCharacterPreview Tint=@Shown />
+					<Label class="drn-caption" Tokenize=@false Text=@PreviewCaption() />
+				</ChildContent>
+			</DrnCard>
+		</div>
+		<div class="drn-split-main">
+			<DrnCard Title="Clothing colour">
+				<ChildContent>
+					@if ( State == View.Loading )
+					{
+						<DrnListRow Icon="hourglass_empty" Title="Loading colours…" />
+					}
+					else if ( State == View.NoOutfit )
+					{
+						<DrnListRow Icon="checkroom" Title="No outfit to tint" Detail="Your current clothes can't take a colour." />
+					}
+					else if ( State == View.Error )
+					{
+						<DrnListRow Icon="cloud_off" Title="Colours unavailable" Detail=@status>
+							<ChildContent>
+								<DrnButton Text="Retry" Icon="refresh" Compact=@true Pressed=@(() => { Read(); }) />
+							</ChildContent>
+						</DrnListRow>
+					}
+					else
+					{
+						@if ( Locked )
+						{
+							<DrnListRow Icon="lock" Title="Uniform required" Detail="Your job requires its uniform. Leave the job to pick another colour." />
+						}
+						<div class="drn-section">
+							<DrnListRow Title=@HueName( Appearance.Original ) Selectable=@(!Locked) Selected=@(choice == Appearance.Original)
+								Pressed=@(() => { ChooseHue( Appearance.Original ); })>
+								<ChildContent>
+									<div class="drn-swatch" style=@SwatchStyle( Appearance.Original )></div>
+								</ChildContent>
+							</DrnListRow>
+							@if ( HueHexes() is { Count: > 0 } hexes )
+							{
+								<DrnColorPicker Value=@ChosenHex Swatches=@hexes Names=@HueNames() Disabled=@Locked Changed=@((string hex) => { PickHex( hex ); }) />
+							}
+						</div>
+
+						@if ( choice > 0 && (Permitted( Appearance.WithStrength( Appearance.Hue( choice ), false ) ) || Permitted( Appearance.WithStrength( Appearance.Hue( choice ), true ) )) )
+						{
+							var hue = Appearance.Hue( choice );
+							<div class="drn-section">
+								<Label class="drn-heading" Text="Tint strength" />
+								<div class="drn-grid cols-2">
+									@foreach ( var light in new[] { false, true } )
+									{
+										var strength = light;
+										var id = Appearance.WithStrength( hue, strength );
+										if ( Permitted( id ) )
+										{
+											<DrnListRow @key=@strength Title=@(strength ? "Light" : "Full") Selectable=@(!Locked)
+												Selected=@(Appearance.Light( choice ) == strength) Pressed=@(() => { Choose( id ); })>
+												<ChildContent>
+													<div class="drn-swatch" style=@SwatchStyle( id )></div>
+												</ChildContent>
+											</DrnListRow>
+										}
+										else
+										{
+											<DrnListRow @key=@strength Title=@(strength ? "Light" : "Full") Detail="Not allowed on this server" />
+										}
+									}
+								</div>
+							</div>
+						}
+					}
+				</ChildContent>
+			</DrnCard>
+
+			<DrnCard Title="Favourites">
+				<ChildContent>
+					<div class="drn-list">
+						@for ( var slot = 0; slot < 2; slot++ )
+						{
+							var second = slot == 1;
+							var saved = Favourite( second );
+							<DrnListRow @key=@slot Icon="star" Title=@($"Favourite {slot + 1}") Detail=@(saved > 0 ? TintName( saved ) : "Empty")>
+								<ChildContent>
+									@if ( saved > 0 )
+									{
+										<div class="drn-swatch" style=@SwatchStyle( saved )></div>
+									}
+									<DrnButton Text="Recall" Icon="history" Compact=@true Variant=@DrnButton.Kind.Ghost
+										Disabled=@(saved <= 0 || !Permitted( saved ) || saved == choice || Busy || !Allowed( saved )) Pressed=@(() => { Choose( saved ); }) />
+									<DrnButton Text="Save" Icon="bookmark_add" Compact=@true Variant=@DrnButton.Kind.Ghost
+										Disabled=@(choice <= 0 || choice == saved) Pressed=@(() => { SaveFavourite( second ); }) />
+								</ChildContent>
+							</DrnListRow>
+						}
+					</div>
+				</ChildContent>
+			</DrnCard>
+
+			<DrnCard Title="Job uniform">
+				<ChildContent>
+					<DrnListRow Icon="badge" Title=@UniformTitle() Detail=@UniformDetail()>
+						<ChildContent>
+							@if ( uniform > 0 )
+							{
+								<div class="drn-swatch" style=@SwatchStyle( uniform )></div>
+								<DrnButton Text="Use" Icon="checkroom" Compact=@true Variant=@DrnButton.Kind.Ghost
+									Disabled=@(!Permitted( uniform ) || uniform == choice || Busy) Pressed=@(() => { Choose( uniform ); }) />
+							}
+						</ChildContent>
+					</DrnListRow>
+				</ChildContent>
+			</DrnCard>
+
+			<div class="drn-actions">
+				<Label class="drn-caption drn-grow" Tokenize=@false Text=@status />
+				<DrnButton Text="Undo" Icon="undo" Variant=@DrnButton.Kind.Ghost Disabled=@(!CanUndo) Pressed=@(() => { Undo(); }) />
+				<DrnButton Text="Reset" Icon="format_color_reset" Variant=@DrnButton.Kind.Ghost
+					Disabled=@(State != View.Ready || choice == Appearance.Original || Busy || Locked) Pressed=@(() => { Choose( Appearance.Original ); }) />
+				<DrnButton Text="Cancel" Icon="close" Variant=@DrnButton.Kind.Ghost
+					Disabled=@(choice == Worn || Busy) Pressed=@(() => { CancelPick(); }) />
+				<DrnButton Text="Apply" Icon="check" Variant=@DrnButton.Kind.Primary
+					Disabled=@(!CanApply) Pressed=@(() => { Apply(); }) />
+			</div>
+		</div>
+	</div>
+</root>
+
+@code {
+	public enum View { Loading, NoOutfit, Error, Ready }
+
+	private IReadOnlyList<Api.AppearancePreset> allowed = Array.Empty<Api.AppearancePreset>();
+	private int choice = -1;
+	private string status = "";
+	private bool started;
+
+	public DrnAppearanceCard()
+	{
+		AddClass( "drn-appearance-card" );
+		StyleSheet.Load( "/Roleplay/Client/Interface/Pages/Character/DrnCharacterPage.razor.scss" );
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( !started )
+		{
+			started = true;
+			TakePrefill();
+			Read();
+		}
+		Expire();
+	}
+
+	public override void OnDeleted()
+	{
+		base.OnDeleted();
+		Retire();
+	}
+
+	// What the preview shows: the pick, or the worn tint when nothing is picked.
+	private int Shown => choice >= 0 ? choice : Worn;
+
+	private string PreviewCaption()
+	{
+		var worn = Worn;
+		if ( worn < 0 ) return "";
+		if ( choice < 0 || choice == worn ) return $"Wearing {TintName( worn )}";
+		return $"Preview: {TintName( choice )}. Apply to wear it.";
+	}
+
+	private void Choose( int id )
+	{
+		if ( Busy || !Appearance.Valid( id ) || !Allowed( id ) ) return;
+		choice = id;
+		refusal = null;
+		status = "";
+		StateHasChanged();
+	}
+
+	// A colour keeps the strength already picked when the server permits it, else takes the other one.
+	private void ChooseHue( int hue )
+	{
+		if ( hue == Appearance.Original ) { Choose( Appearance.Original ); return; }
+		var light = choice > 0 && Appearance.Light( choice );
+		var id = Appearance.WithStrength( hue, light );
+		if ( !Permitted( id ) ) id = Appearance.WithStrength( hue, !light );
+		Choose( id );
+	}
+
+	private void CancelPick()
+	{
+		choice = Worn;
+		refusal = null;
+		status = "";
+		StateHasChanged();
+	}
+
+	internal static string HueName( int id ) => Appearance.Hue( id ) switch
+	{
+		1 => "Sky blue",
+		2 => "Sage",
+		3 => "Terracotta",
+		8 => "Plum",
+		9 => "Amber",
+		10 => "Rose",
+		_ => "Original"
+	};
+
+	internal static string TintName( int id )
+	{
+		if ( id <= 0 || !Appearance.Valid( id ) ) return "Original";
+		var hue = HueName( id );
+		return Appearance.Light( id ) ? $"Light {hue.ToLowerInvariant()}" : hue;
+	}
+
+	protected override int BuildHash() =>
+		HashCode.Combine( State, allowed, choice, Worn, status, Busy, HashCode.Combine( uniform, job, undoTint, FavouriteRevision, Locked ) );
+}

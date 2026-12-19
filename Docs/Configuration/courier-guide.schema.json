@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Private Courier destination indicator",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "ShowDestination": { "type": "boolean", "default": true }
+  }
+}

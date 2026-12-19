@@ -1,0 +1,14 @@
+{
+  "Title": "Ash Pier Tide Walk",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "ashpier_board",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "ashpier/tides.drnboard\nashpier/AshPierReader.csx",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

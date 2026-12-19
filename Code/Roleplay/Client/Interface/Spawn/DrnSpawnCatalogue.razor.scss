@@ -1,0 +1,128 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Colours come from the runtime theme sheet (DrnThemedPanel); this sheet is layout only.
+DrnSpawnCatalogue {
+    width: 100%;
+    height: 100%;
+    // Clear the top HUD strip and the active hotbar.
+    padding: $drn-space-xl $drn-page-pad calc( $drn-hotbar-size + $drn-space-lg );
+    justify-content: center;
+    align-items: stretch;
+    font-family: $drn-font;
+    pointer-events: all;
+
+    .frame {
+        width: 100%;
+        max-width: calc( $drn-page-max + $drn-setting-control );
+        height: 100%;
+        flex-direction: row;
+        border-radius: $drn-radius-md;
+        overflow: hidden;
+    }
+
+    .side {
+        width: calc( $drn-tile-size * 3 ); // section rail
+        flex-shrink: 0;
+        flex-direction: column;
+        padding: $drn-card-pad $drn-inline-gap;
+    }
+
+    .main {
+        flex-grow: 1;
+        min-width: 0;
+        flex-direction: column;
+        gap: $drn-inline-gap;
+        padding: $drn-card-pad;
+    }
+
+    // Fixed rows above the pane: the toolbar (search first, then the tab's action) and the chip sub-menu.
+    .toolbar { flex-shrink: 0; gap: $drn-inline-gap; align-items: center; }
+    .filters { flex-shrink: 0; }
+    // One fixed line under the chips: Building off, or the tab's limit use.
+    .status-line {
+        flex-shrink: 0;
+        flex-direction: row;
+        align-items: center;
+        gap: $drn-space-xs;
+        .drn-icon { font-size: $drn-type-label; }
+    }
+
+    // The one scrolling region of a tab (Theme's DrnScrollArea: padding, end spacer, thin scrollbar).
+    .pane { flex-grow: 1; flex-basis: 0; min-height: 0; min-width: 0; }
+    .pane .drn-scroll-body { gap: $drn-section-gap; }
+
+    // Props and Entities: the grid's pane and, on wide screens, the details pane beside it (UI-Plan §16 mock).
+    .browse { flex-direction: row; flex-grow: 1; flex-basis: 0; min-height: 0; min-width: 0; gap: $drn-inline-gap; }
+    .browse > .pane { flex-basis: 0; }
+    .details {
+        width: calc( $drn-tile-size * 4 );
+        flex-shrink: 0;
+        align-self: flex-start;
+        flex-direction: column;
+        gap: $drn-inline-gap;
+    }
+    .details-picture {
+        width: calc( $drn-tile-size * 2 );
+        height: calc( $drn-tile-size * 2 );
+        align-self: center;
+        flex-shrink: 0;
+        .drn-item.bare { width: 100%; height: 100%; gap: 0; pointer-events: none; }
+        .drn-item.bare .drn-item-box { width: 100%; height: 100%; }
+    }
+    .details-text { gap: $drn-list-gap; }
+    .empty-line { flex-shrink: 0; }
+    .more-row { flex-shrink: 0; flex-direction: row; justify-content: center; }
+
+
+    .dupe-cell { flex-direction: column; align-items: center; gap: $drn-list-gap; }
+    .dupe-actions { flex-direction: row; justify-content: center; gap: $drn-list-gap; }
+
+    // Utilities · My builds: Protection's trusted-builder card at a readable width, left-aligned with the sections.
+    .builder-access { width: 100%; max-width: calc( $drn-setting-label + $drn-setting-control ); flex-shrink: 0; }
+
+    // Utilities · Undo: one row per entry, a square thumbnail (or the action's glyph) at the compact item size.
+    .undo-row { padding: $drn-space-xs $drn-space-sm; }
+    .undo-row .undo-thumb {
+        width: $drn-item-box-compact;
+        height: $drn-item-box-compact;
+        overflow: hidden;
+        .drn-icon { font-size: $drn-item-glyph-compact; }
+        .drn-item.bare { width: 100%; height: 100%; gap: 0; pointer-events: none; }
+        .drn-item.bare .drn-item-box { width: 100%; height: 100%; border-width: 0; background-color: transparent; }
+    }
+
+    // Thumbnails fill the item box; builder previews render themselves.
+    .drn-item-box { overflow: hidden; }
+    .spawn-thumb {
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        background-size: contain;
+        background-position: center;
+        background-repeat: no-repeat;
+    }
+    .spawn-star {
+        position: absolute;
+        left: $drn-space-xs;
+        top: $drn-space-xs;
+        font-size: $drn-type-label;
+        pointer-events: none;
+    }
+    .spawn-lock {
+        position: absolute;
+        right: $drn-space-xs;
+        bottom: $drn-space-xs;
+        font-size: $drn-type-label;
+        pointer-events: none;
+    }
+    .drn-item.locked .spawn-thumb { opacity: 0.4; }
+    .drn-item.locked { opacity: 0.55; }
+
+    &.narrow {
+        .side { width: calc( $drn-tile-size * 2 + $drn-space-lg ); }
+    }
+    &.tight {
+        padding: $drn-space-sm $drn-space-sm calc( $drn-hotbar-size + $drn-space-xs );
+        .main { padding: $drn-inline-gap; }
+    }
+}

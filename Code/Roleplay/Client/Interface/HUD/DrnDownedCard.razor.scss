@@ -1,0 +1,31 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// Lower centre, above the hotbar's band, while the player is down.
+DrnDownedCard {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 30%;
+    justify-content: center;
+    font-family: $drn-font;
+
+    &.hidden { display: none; }
+
+    .downed {
+        flex-direction: column;
+        align-items: center;
+        gap: $drn-hud-gap;
+        max-width: $drn-hud-card-wider; // one-off card width
+        border-radius: $drn-hud-radius;
+    }
+
+    .actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: $drn-inline-gap;
+        margin-top: $drn-hud-gap;
+    }
+
+    .problem { text-align: center; }
+}

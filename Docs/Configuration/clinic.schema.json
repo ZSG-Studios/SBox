@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional free clinic for one map",
+  "description": "Use darkrp/clinic.json. Verify the map and world position locally before enabling. Use {} to reset. A rejected replacement retains the last accepted policy.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "Enabled": { "type": "boolean", "default": false },
+    "MapId": {
+      "type": "string",
+      "description": "Exact lowercase package ID or positive decimal Workshop ID. The server checks the unsigned 64-bit limit.",
+      "pattern": "^(?:[1-9][0-9]{0,19}|(?!(?:con|prn|aux|nul|com[0-9]|lpt[0-9])\\.)[a-z0-9_-]{2,63}\\.[a-z0-9_-]{2,63})(?![\\s\\S])"
+    },
+    "Position": {
+      "description": "Verified world coordinates in X, Y, Z order, in game units.",
+      "type": "array", "minItems": 3, "maxItems": 3,
+      "items": { "type": "number", "minimum": -1000000, "maximum": 1000000 }
+    },
+    "Annex": {
+      "description": "Optional second site sharing the primary map, radius, heal points and cooldown. When enabled, the server requires a distinct position at game precision.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Position", "Label", "FrenchLabel"],
+      "properties": {
+        "Position": { "$ref": "#/properties/Position" },
+        "Label": { "$ref": "#/$defs/label" },
+        "FrenchLabel": { "$ref": "#/$defs/label" },
+        "Directions": { "$ref": "#/$defs/line" },
+        "FrenchDirections": { "$ref": "#/$defs/line" }
+      },
+      "dependentRequired": { "FrenchDirections": ["Directions"] }
+    },
+    "Radius": { "type": "integer", "minimum": 1, "maximum": 320, "default": 96 },
+    "HealPoints": { "type": "integer", "minimum": 1, "maximum": 100, "default": 25 },
+    "CooldownSeconds": { "type": "integer", "minimum": 1, "maximum": 3600, "default": 60 },
+    "Directions": { "$ref": "#/$defs/line", "description": "Optional player directions. Replace the example with verified local directions or omit both fields." },
+    "FrenchDirections": { "$ref": "#/$defs/line", "description": "Requires Directions. Omit to reuse Directions for French readers." },
+    "Label": { "$ref": "#/$defs/label", "default": "Clinic" },
+    "FrenchLabel": { "$ref": "#/$defs/label", "description": "Defaults to a supplied Label, otherwise Clinique." }
+  },
+  "dependentRequired": { "FrenchDirections": ["Directions"] },
+  "if": { "required": ["Enabled"], "properties": { "Enabled": { "const": true } } },
+  "then": { "required": ["MapId", "Position"] },
+  "$defs": {
+    "label": { "$ref": "#/$defs/line", "maxLength": 48 },
+    "line": {
+      "type": "string", "minLength": 1, "maxLength": 80,
+      "description": "One plain NFC line. The server checks Unicode format characters and counts UTF-16 units.",
+      "not": { "pattern": "^ | $|[^\\S ]|[<>\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]" }
+    }
+  }
+}

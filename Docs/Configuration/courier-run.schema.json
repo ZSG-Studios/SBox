@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional Courier run",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "Enabled": { "type": "boolean", "default": false },
+    "TrackPersonalBest": {
+      "type": "boolean",
+      "default": false,
+      "description": "Track the fastest completed run this session only when runs are enabled. Adds no deadline or payout."
+    },
+    "MinimumDistances": {
+      "$ref": "#/$defs/distances",
+      "description": "Minimum route distance for each leg in order, in game units."
+    },
+    "MaximumDistances": {
+      "$ref": "#/$defs/distances",
+      "description": "Inclusive upper limit for each leg. Omit for 900 per leg. The server checks each maximum against its corresponding minimum."
+    }
+  },
+  "if": { "required": ["Enabled"], "properties": { "Enabled": { "const": true } } },
+  "then": { "required": ["MinimumDistances"] },
+  "dependentSchemas": {
+    "MaximumDistances": {
+      "required": ["MinimumDistances"],
+      "oneOf": [
+        { "properties": { "MinimumDistances": { "$ref": "#/$defs/two" }, "MaximumDistances": { "$ref": "#/$defs/two" } } },
+        { "properties": { "MinimumDistances": { "$ref": "#/$defs/three" }, "MaximumDistances": { "$ref": "#/$defs/three" } } },
+        { "properties": { "MinimumDistances": { "$ref": "#/$defs/four" }, "MaximumDistances": { "$ref": "#/$defs/four" } } },
+        { "properties": { "MinimumDistances": { "$ref": "#/$defs/five" }, "MaximumDistances": { "$ref": "#/$defs/five" } } },
+        { "properties": { "MinimumDistances": { "$ref": "#/$defs/six" }, "MaximumDistances": { "$ref": "#/$defs/six" } } }
+      ]
+    }
+  },
+  "$defs": {
+    "distances": {
+      "description": "Repeated values are allowed. The reader rejects duplicate fields and fractional or exponent notation.",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 6,
+      "items": { "type": "integer", "minimum": 300, "maximum": 900 }
+    },
+    "two": { "minItems": 2, "maxItems": 2 },
+    "three": { "minItems": 3, "maxItems": 3 },
+    "four": { "minItems": 4, "maxItems": 4 },
+    "five": { "minItems": 5, "maxItems": 5 },
+    "six": { "minItems": 6, "maxItems": 6 }
+  }
+}

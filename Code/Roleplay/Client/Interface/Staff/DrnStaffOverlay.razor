@@ -1,0 +1,49 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits PanelComponent
+
+@* Staff-only overlay: the staff camera's label (top centre) and the diagnostics card (top left). Created only after
+   the host granted a staff camera or diagnostics; removed when both end. Draws nothing for players. *@
+<root class="drn-staff-overlay">
+	@if ( DrnStaffCamera.Mode != DrnStaffView.None )
+	{
+		<DrnCard class="staff-view" Title=@ViewTitle Subtitle=@ViewHint />
+	}
+	@if ( Sample is { } s )
+	{
+		<DrnCard class="staff-diag" Title="Diagnostics" Subtitle=@($"Up {DrnFormat.Duration( s.UptimeSeconds )}")>
+			<ChildContent>
+				<div class="drn-stack">
+					<DrnListRow Dense=@true Title="Server frame rate" Detail=@($"{s.ServerFps:0} fps · {s.FrameMs:0.0} ms") />
+					<DrnListRow Dense=@true Title="Your frame rate" Detail=@($"{LocalFps:0} fps") />
+					<DrnListRow Dense=@true Title="Players" Detail=@($"{s.Players} · ping {s.AvgPing} ms") />
+					<DrnListRow Dense=@true Title="Objects" Detail=@DrnFormat.Number( s.Objects ) />
+					<DrnListRow Dense=@true Title="Props" Detail=@DrnFormat.Number( s.Props ) />
+					<DrnListRow Dense=@true Title="Network" Detail=@($"in {s.NetInKBps:0.0} KB/s · out {s.NetOutKBps:0.0} KB/s") />
+					<DrnListRow Dense=@true Title="Server memory" Detail=@(s.MemoryMB >= 0 ? $"{DrnFormat.Number( s.MemoryMB )} MB" : "Not reported") />
+					@foreach ( var p in s.TopProps ?? [] )
+					{
+						<DrnListRow Dense=@true Title=@p.Name Detail=@($"{p.Count} props") />
+					}
+				</div>
+				@if ( !string.IsNullOrEmpty( s.Missing ) )
+				{
+					<Label class="drn-caption drn-muted" Tokenize=@false Text=@s.Missing />
+				}
+			</ChildContent>
+		</DrnCard>
+	}
+</root>
+
+@code {
+	private string ViewTitle => DrnStaffCamera.Mode == DrnStaffView.Spectate
+		? (DrnStaffCamera.TargetName.Length > 0 ? $"Spectating {DrnStaffCamera.TargetName}" : "Spectating · player left")
+		: "Free camera";
+
+	private const string ViewHint = "Staff admin page · Stop to return";
+
+	protected override int BuildHash() => HashCode.Combine( DrnStaffCamera.Mode, DrnStaffCamera.TargetName, Sample, (int)LocalFps );
+}

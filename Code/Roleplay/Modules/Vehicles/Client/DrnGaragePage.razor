@@ -1,0 +1,181 @@
+@using System
+@using System.Linq
+@using System.Collections.Generic
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* M-menu "Garage" destination. Lists the caller's own vehicles from the host's garage reply; park, take out,
+   locate and guest passes all go through the host RPCs, which check ownership, occupants and distance. *@
+<root>
+	<DrnPage Title="Garage" State=@PageState() StateIcon=@StateIcon() StateTitle=@StateTitle() StateDetail=@StateDetail()
+		Retry=@RetryAction()>
+		<Actions>
+			<DrnButton Icon="refresh" Tooltip="Reload" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => { RequestList(); }) />
+		</Actions>
+		<Toolbar>
+			<DrnTabs Items=@Tabs Selected=@tab Changed=@((string id) => { SelectTab( id ); }) />
+		</Toolbar>
+		<ChildContent>
+			@if ( tab is Fleet or Find )
+			{
+				@* Theme's detail slot holds its place, so picking a vehicle never moves the list. Tall holds one picture row high in both states. *@
+				var car = Selected;
+				<DrnDetailSlot class="drn-garage-detail" Tall=@true Chosen=@(car != null) Placeholder=@(note ?? "Pick a vehicle") Icon="directions_car">
+					<ChildContent>
+						@if ( car != null )
+						{
+						<div class="drn-garage-detail-row">
+							<GarageVehicleThumb class="drn-garage-preview drn-raised" Large=@true ModelId=@car.ModelId />
+							<div class="drn-garage-detail-text">
+									<Label class="drn-title" Tokenize=@false Text=@NameOf( car ) />
+									<DrnBadge Text=@(car.Parked ? "Parked" : "Active") Kind=@(car.Parked ? DrnBadge.Tone.Neutral : DrnBadge.Tone.Success) />
+									<div class="drn-row-layout drn-garage-actions">
+										<DrnButton Text=@(car.Parked ? "Take out" : "Park") Icon=@(car.Parked ? "directions_car" : "local_parking")
+											Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => { ParkOrTakeOut( car ); }) />
+										<DrnButton Text="Locate" Icon="explore" Disabled=@Busy Pressed=@(() => { Locate( car ); }) />
+										<DrnButton Text=@(Pinned( car ) ? "Unpin" : "Pin") Icon="push_pin" Tooltip="Pinned vehicles stay at the top of your fleet"
+											Variant=@DrnButton.Kind.Ghost Pressed=@(() => { TogglePin( car ); }) />
+										@if ( !car.Parked )
+										{
+											<DrnButton Text="Lend" Icon="key" Disabled=@Busy Pressed=@(() => { LendFrom( car ); }) />
+										}
+									</div>
+								@if ( note != null )
+								{
+									<Label class=@NoteClass Tokenize=@false Text=@note />
+								}
+							</div>
+						</div>
+						}
+					</ChildContent>
+				</DrnDetailSlot>
+
+				@if ( tab == Find )
+				{
+					<DrnSearch Placeholder="Search your vehicles" Value=@query Changed=@((string text) => { query = text ?? ""; }) />
+				}
+
+				var shown = Shown();
+				@if ( shown.Count == 0 )
+				{
+					<DrnEmptyState Icon="search_off" Title="No matching vehicles" />
+				}
+				else
+				{
+					<div class="drn-list">
+						@foreach ( var row in shown )
+						{
+							<DrnListRow @key=@row.Id Icon=@(Pinned( row ) ? "push_pin" : "directions_car") Title=@NameOf( row ) Detail=@DetailOf( row ) Selectable=@true
+								Selected=@(row.Id == selectedId) Pressed=@(() => { Select( row ); }) />
+						}
+					</div>
+				}
+			}
+			else if ( tab == Guests )
+			{
+				<DrnCard Title="Lend a vehicle">
+					<ChildContent>
+						@{ var active = Ordered( vehicles.Where( row => !row.Parked ) ); }
+						@if ( active.Count == 0 )
+						{
+							<DrnEmptyState Icon="key" Title="No vehicles out" />
+						}
+						else
+						{
+							<div class="drn-list">
+								@foreach ( var row in active )
+								{
+									<DrnListRow @key=@row.Id Icon="directions_car" Title=@NameOf( row ) Detail=@DetailOf( row ) Selectable=@true
+										Selected=@(row.Id == lendId) Pressed=@(() => { lendId = row.Id; guestNote = null; }) />
+								}
+							</div>
+							var players = Players();
+							@if ( players.Count == 0 )
+							{
+								<Label class="drn-muted" Tokenize=@false Text="No other players are in the city." />
+							}
+							else
+							{
+								<div class="drn-list">
+									@foreach ( var player in players )
+									{
+										<DrnListRow @key=@player.Account Icon="person" Title=@player.Name Selectable=@true Selected=@(player.Account == lendAccount)
+											Pressed=@(() => { lendAccount = player.Account; guestNote = null; }) />
+									}
+								</div>
+							}
+							<div class="drn-row-layout">
+								@foreach ( var length in Lengths )
+								{
+									<DrnButton Text=@length.Label Compact=@true Disabled=@(players.Count == 0)
+										Variant=@(length.Minutes == lendMinutes ? DrnButton.Kind.Secondary : DrnButton.Kind.Ghost)
+										Pressed=@(() => { lendMinutes = length.Minutes; }) />
+								}
+								<div class="drn-grow"></div>
+								<DrnButton Text="Give pass" Icon="key" Variant=@DrnButton.Kind.Primary Disabled=@(!CanLend) Pressed=@(() => { Lend(); }) />
+							</div>
+						}
+						@if ( guestNote != null )
+						{
+							<Label class=@GuestNoteClass Tokenize=@false Text=@guestNote />
+						}
+					</ChildContent>
+				</DrnCard>
+
+				<DrnCard Title="Passes you gave">
+					<ChildContent>
+						@if ( issuedToken == Guid.Empty && issuedHeld == 0 && issuedNote == null )
+						{
+							<DrnEmptyState Icon="key_off" Title="No passes given" />
+						}
+						else
+						{
+						<div class="drn-row-layout">
+							@if ( issuedToken != Guid.Empty )
+							{
+								<Label class="drn-grow" Tokenize=@false Text=@($"Take back {issuedCount} {(issuedCount == 1 ? "pass" : "passes")}?") />
+								<DrnButton Text="Cancel" Compact=@true Pressed=@(() => { AbandonIssued(); }) />
+								<DrnButton Text="Take back" Variant=@DrnButton.Kind.Danger Compact=@true Disabled=@Busy Pressed=@(() => { ConfirmIssued(); }) />
+							}
+							else
+							{
+								<Label class="drn-grow drn-muted" Tokenize=@false Text=@(issuedNote ?? (issuedHeld is int given ? DrnFormat.Count( given, "active pass", "active passes" ) : "Checking…")) />
+								<DrnButton Text="Take back all" Tooltip="Ends every driver pass you've given" Compact=@true Disabled=@Busy Pressed=@(() => { ReviewIssued(); }) />
+							}
+						</div>
+						}
+					</ChildContent>
+				</DrnCard>
+			}
+			else
+			{
+				<DrnCard Title="Borrowed vehicles">
+					<ChildContent>
+						@if ( borrowedToken == Guid.Empty && borrowedHeld == 0 && borrowedNote == null )
+						{
+							<DrnEmptyState Icon="swap_horiz" Title="Nothing borrowed" />
+						}
+						else
+						{
+						<div class="drn-row-layout">
+							@if ( borrowedToken != Guid.Empty )
+							{
+								<Label class="drn-grow" Tokenize=@false Text=@($"Return {borrowedCount} borrowed {(borrowedCount == 1 ? "vehicle" : "vehicles")}?") />
+								<DrnButton Text="Cancel" Compact=@true Pressed=@(() => { AbandonBorrowed(); }) />
+								<DrnButton Text="Return" Variant=@DrnButton.Kind.Primary Compact=@true Disabled=@Busy Pressed=@(() => { ConfirmBorrowed(); }) />
+							}
+							else
+							{
+								<Label class="drn-grow drn-muted" Tokenize=@false Text=@(borrowedNote ?? (borrowedHeld is int held ? DrnFormat.Count( held, "borrowed vehicle" ) : "Checking…")) />
+								<DrnButton Text="Return all" Tooltip="Gives back every vehicle someone lent you" Compact=@true Disabled=@Busy Pressed=@(() => { ReviewBorrowed(); }) />
+							}
+						</div>
+						}
+					</ChildContent>
+				</DrnCard>
+			}
+		</ChildContent>
+	</DrnPage>
+</root>

@@ -1,0 +1,74 @@
+// HUD sizes that Theme's scale (Theme/DrnTokens.scss) has no token for. HUD, Combat, Driving and World stylesheets
+// import this file and take every size from a token: a Theme token where one fits, otherwise one of these.
+// "C# twin" marks a size C# also lays out with; change both together.
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Card widths
+$drn-hud-card-narrow: 220px;  // party card
+$drn-hud-stack: 240px;        // vitals card text column, compact layout
+$drn-hud-pickups: 246px;      // pickup feed
+$drn-hud-card: 260px;         // vitals card. C# twin: the 260 in DrnHudMount.BarLane (BarOptions.cs)
+$drn-hud-notice: 340px;       // notices and the objective card
+$drn-hud-card-wide: 420px;    // AFK, custody and wanted cards; door and owner labels
+$drn-hud-card-wider: 460px;   // downed card
+$drn-hud-banner: 560px;       // emergency banner and care offer, at most
+$drn-hud-owner-clear: 583px;  // owner label stays clear of the right-hand column this wide (or 70vw)
+
+// Rows and lines
+$drn-hud-row: 28px;           // one-line HUD chip (cloud activity)
+$drn-hud-row-pickup: 32px;    // pickup row; compact rows use $drn-icon
+$drn-hud-ride: 38px;          // ride pill. C# twin: DrnRideStatus places the limp line 44 below its top (38 + 6)
+$drn-hud-ride-compact: 30px;  // ride pill, compact; C# twin offset 36
+$drn-hud-line: 18px;          // a text line in HUD cards and world labels (= $drn-caption-line)
+$drn-hud-line-tight: 17px;    // caption line height in world labels
+$drn-hud-line-small: 15px;    // hotbar index row, damage cue caption line
+$drn-hud-line-mini: 14px;     // world-label status badge line
+$drn-hud-line-body: 20px;     // title line in the look-at prompt
+$drn-hud-badge: 12px;         // status badge text in the look-at prompt
+$drn-hud-dot: 22px;           // damage direction dot and pickup picture
+$drn-hud-dot-radius: 11px;    // = half of $drn-hud-dot
+$drn-hud-unknown-w: 104px;    // "Hit from somewhere" damage card
+$drn-hud-unknown-h: 34px;
+$drn-hud-cloud-top: 104px;    // cloud activity sits this far below the screen centre
+
+// Vitals card columns
+$drn-hud-meter-name: 50px;    // "Food", "Water" column
+$drn-hud-meter-value: 26px;   // number column
+$drn-hud-slows: 14px;         // the walking icon after a low Food or Water number
+
+// Ammo. C# twins: DrnHudMount.AmmoRest (75) and AmmoColumn (190 + 8 gutter)
+$drn-hud-ammo-rest: 75px;
+$drn-hud-ammo-column: 190px;
+
+// Hotbar. C# twins: BarOptions.BarCell (86) and BarGap (4); DrnWeaponBar.razor sets them inline
+$drn-hud-cell: 86px;          // one slot
+$drn-hud-cell-box: 82px;      // tile inside the slot's 2px border
+$drn-hud-cell-art: 78px;      // item picture
+$drn-hud-cell-index: 76px;    // slot number row, inset from the slot edges
+$drn-hud-cell-name: 80px;     // name under the slot
+$drn-hud-cell-glyph: 56px;    // glyph for items without a picture
+$drn-hud-bar-key: 18px;       // key label width beside the bar
+$drn-hud-bar-column: 20px;    // bar number and bar dots column
+$drn-hud-bar-dot: 12px;       // bar page dot
+$drn-hud-vacancy-w: 44px;     // empty-slot placeholder
+$drn-hud-vacancy-h: 26px;
+$drn-hud-bar-cursor: 28px;    // selected-slot underline width
+$drn-hud-amount: 17px;        // amount pill on a hotbar tile
+$drn-hud-index-icon: 15px;    // icon in the slot number row
+$drn-hud-hands: 64px;         // empty-hands strip height (= $drn-tile-size)
+
+// Look-at prompt binding badges
+$drn-hud-binding-min: 86px;
+$drn-hud-binding-max: 112px;
+$drn-hud-binding-wide: 160px;
+$drn-hud-binding-pad: 8px;
+
+// World label lift shadow: 0 $drn-hud-shadow-y $drn-hud-shadow-blur
+$drn-hud-shadow-y: 4px;
+$drn-hud-shadow-blur: 16px;
+$drn-hud-label-pad-y: 6px;
+$drn-hud-label-pad-x: 12px;
+$drn-hud-owner-lines: 116px;  // owner label list, at most (or 16vh)
+
+// Addon HUD elements (Rp.Ui.TryRegisterHudElement): each sits in a DrnAddonSlot capped to one card
+$drn-hud-addon-height: 160px; // at most this tall; width is $drn-hud-card-wide (top) or $drn-hud-notice (left)

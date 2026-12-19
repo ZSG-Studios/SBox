@@ -1,0 +1,17 @@
+{
+  "orchardtray.apple": {
+    "English": "Red apple",
+    "French": "Pomme rouge",
+    "Tags": ["market", "marche", "fruit", "snack", "collation"]
+  },
+  "papermill.notebook": {
+    "English": "Pocket notebook",
+    "French": "Carnet de poche",
+    "Tags": ["market", "marche", "paper", "papier", "writing", "ecriture"]
+  },
+  "papermill.postcard": {
+    "English": "Canal postcard",
+    "French": "Carte postale du canal",
+    "Tags": ["market", "marche", "paper", "papier", "souvenir", "mail", "courrier"]
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Survival policy: food, water and stamina",
+  "type": "object",
+  "additionalProperties": false,
+  "if": { "required": ["AllowLowFullnessReminder"], "properties": { "AllowLowFullnessReminder": { "const": true } } },
+  "then": { "required": ["LowFullnessHint"] },
+  "allOf": [{
+    "if": { "required": ["ShowFoodCapacity"], "properties": { "ShowFoodCapacity": { "const": true } } },
+    "then": { "properties": { "ShowFoodInfo": { "const": true } } }
+  }, {
+    "if": { "required": ["ShowLowFullnessDistance"], "properties": { "ShowLowFullnessDistance": { "const": true } } },
+    "then": { "required": ["LowFullnessHint"] }
+  }, {
+    "if": { "required": ["AvoidFoodWaste"], "properties": { "AvoidFoodWaste": { "const": true } } },
+    "then": { "required": ["ShowFoodSuggestion"], "properties": { "ShowFoodSuggestion": { "const": true } } }
+  }],
+  "not": {
+    "required": ["ShowFoodSuggestion", "ShowFoodPicker"],
+    "properties": { "ShowFoodSuggestion": { "const": true }, "ShowFoodPicker": { "const": false } }
+  },
+  "properties": {
+    "Enabled": { "type": "boolean", "default": true, "description": "Master switch for food, water and stamina." },
+    "FoodEnabled": { "type": "boolean", "default": true },
+    "WaterEnabled": { "type": "boolean", "default": true },
+    "StaminaEnabled": { "type": "boolean", "default": true },
+    "WaterSecondsPerPoint": { "type": "integer", "minimum": 1, "maximum": 3600, "default": 45 },
+    "LowLevel": { "type": "integer", "minimum": 0, "maximum": 99, "default": 25 },
+    "LowStaminaRegenPercent": { "type": "integer", "minimum": 0, "maximum": 100, "default": 50 },
+    "LowMoveSpeedPercent": { "type": "integer", "minimum": 25, "maximum": 100, "default": 85, "description": "Walk, run and crouch speed while Food or Water is low, in percent." },
+    "EmptyMoveSpeedPercent": { "type": "integer", "minimum": 25, "maximum": 100, "default": 70, "description": "Walk, run and crouch speed while Food or Water is 0, in percent. Must not be above LowMoveSpeedPercent." },
+    "StarveDamage": { "type": "integer", "minimum": 0, "maximum": 100, "default": 1 },
+    "StarveIntervalSeconds": { "type": "integer", "minimum": 1, "maximum": 600, "default": 5 },
+    "StarveMinHealth": { "type": "integer", "minimum": 0, "maximum": 99, "default": 0 },
+    "SprintDrainPerSecond": { "type": "integer", "minimum": 0, "maximum": 100, "default": 12 },
+    "JumpCost": { "type": "integer", "minimum": 0, "maximum": 100, "default": 10 },
+    "StaminaRegenPerSecond": { "type": "integer", "minimum": 0, "maximum": 100, "default": 15 },
+    "StaminaRegenDelayMs": { "type": "integer", "minimum": 0, "maximum": 30000, "default": 1000 },
+    "StaminaRecoverAt": { "type": "integer", "minimum": 0, "maximum": 100, "default": 25 },
+    "RespawnLevel": { "type": "integer", "minimum": 0, "maximum": 100, "default": 50 },
+    "RememberMinutes": { "type": "integer", "minimum": 0, "maximum": 1440, "default": 30 },
+    "AllowV4FoodDebits": { "type": "boolean", "default": false },
+    "ShowFoodPicker": { "type": "boolean", "default": true },
+    "ShowFoodSuggestion": { "type": "boolean", "default": false },
+    "AvoidFoodWaste": {
+      "type": "boolean", "default": false,
+      "description": "Requires ShowFoodSuggestion when true. Skip suggestions that would waste fullness points. Preview and eating are unchanged."
+    },
+    "ShowFoodInfo": { "type": "boolean", "default": true },
+    "ShowFoodCapacity": {
+      "type": "boolean", "default": false,
+      "description": "Requires ShowFoodInfo, which defaults to true. Private shop foodinfo can show remaining fullness room alongside the food's base points."
+    },
+    "ShowLowFullnessDistance": {
+      "type": "boolean", "default": false,
+      "description": "Requires LowFullnessHint when true. Private status shows points above the threshold, with no time estimate or change to reminders."
+    },
+    "AllowLowFullnessReminder": {
+      "type": "boolean", "default": false,
+      "description": "Requires LowFullnessHint when true. Does not enable Needs or inventory debits."
+    },
+    "LowFullnessHint": { "type": "integer", "minimum": 1, "maximum": 99 },
+    "SecondsPerPoint": { "type": "integer", "minimum": 1, "maximum": 3600, "default": 60 }
+  }
+}

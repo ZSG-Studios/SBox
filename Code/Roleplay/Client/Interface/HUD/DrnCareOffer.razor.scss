@@ -1,0 +1,31 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// Top centre, below the custody card's line, while a care offer is open.
+DrnCareOffer {
+    position: absolute;
+    pointer-events: none;
+    left: 0;
+    right: 0;
+    top: 15%;
+    justify-content: center;
+    font-family: $drn-font;
+
+    &.hidden { display: none; }
+
+    .offer {
+        flex-direction: row;
+        align-items: center;
+        gap: $drn-hud-pad;
+        max-width: $drn-hud-banner; // one-off card width
+        border-radius: $drn-hud-radius;
+    }
+
+    .glyph { flex-shrink: 0; font-size: $drn-hud-icon; }
+
+    .copy {
+        flex-direction: column;
+        flex-grow: 1;
+        min-width: 0;
+        gap: $drn-hud-gap;
+    }
+}

@@ -1,0 +1,8 @@
+{
+  "Enabled": true,
+  "ShowFoodInfo": true,
+  "ShowFoodCapacity": true,
+  "ShowFoodPicker": false,
+  "AllowV4FoodDebits": false,
+  "AllowLowFullnessReminder": false
+}

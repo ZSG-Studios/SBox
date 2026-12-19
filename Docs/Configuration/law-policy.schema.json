@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Server law policy",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "AnnounceEnactment": { "type": "boolean", "default": true },
+    "MaxActiveLaws": { "type": "integer", "minimum": 1, "maximum": 64, "default": 12 },
+    "MaxTextLength": { "type": "integer", "minimum": 1, "maximum": 512, "default": 256 },
+    "ProposalCooldownSeconds": { "type": "integer", "minimum": 1, "maximum": 86400, "default": 60 }
+  }
+}

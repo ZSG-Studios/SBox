@@ -1,0 +1,17 @@
+{
+  "Enabled": true,
+  "MapId": "example.clinic_test",
+  "Position": [0, 0, 0],
+  "Label": "Main clinic",
+  "FrenchLabel": "Clinique principale",
+  "Radius": 96,
+  "HealPoints": 25,
+  "CooldownSeconds": 60,
+  "Annex": {
+    "Position": [512, 0, 0],
+    "Label": "Clinic annex",
+    "FrenchLabel": "Annexe de la clinique",
+    "Directions": "Ask a local player for directions to the annex.",
+    "FrenchDirections": "Demandez à un joueur du quartier comment rejoindre l’annexe."
+  }
+}

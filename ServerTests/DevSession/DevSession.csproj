@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The editor dev session stays off outside the editor: DrnDevSession.Active truth table (client build)
+       plus source checks over Code/ that every dev hook is compiled out of the dedicated server build. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../../Code/Roleplay/Core/Shared/DrnDevSession.cs" />
+    <AssemblyMetadata Include="DrnCode" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../Code'))" />
+  </ItemGroup>
+</Project>

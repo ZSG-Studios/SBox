@@ -1,0 +1,116 @@
+@import "/Roleplay/Client/Interface/Theme/DrnSurface.scss";
+
+// Ballot sizes not in DrnTokens.
+$ballot-card: 752px;      // card width
+$ballot-button: 140px;    // Vote and Close, at least
+$ballot-button-pad: 20px; // their side padding
+$ballot-number-pad: 4px; // choice number badge, top and bottom
+
+CivicBallotPanel {
+	position: absolute;
+	left: 0; right: 0; top: 0; bottom: 0;
+	align-items: center;
+	justify-content: center;
+	pointer-events: all;
+	background-color: $drn-dim;
+	font-family: $drn-font;
+	font-size: $drn-type-body;
+	color: $drn-text;
+
+	label { min-width: 0; white-space: normal; word-break: break-word; }
+	.title { @include drn-heading; }
+	.hint { color: $drn-muted; }
+	button {
+		@include drn-button;
+		min-width: 0;
+		max-width: 100%;
+		white-space: normal;
+		word-break: break-word;
+	}
+	.sheet {
+		min-height: 0;
+		flex-grow: 0;
+		flex-shrink: 1;
+		flex-direction: column;
+		overflow-y: scroll;
+		gap: $drn-space-xs;
+		padding: $drn-space-xs $drn-space-sm $drn-space-xs $drn-space-xs;
+	}
+	.sheet > * { flex-shrink: 0; }
+	.card {
+		@include drn-surface;
+		width: $ballot-card;
+		max-width: 95%;
+		max-height: 92%;
+		flex-direction: column;
+		border: $drn-hairline solid $drn-line;
+		padding: $drn-space-sm;
+		gap: $drn-space-xs;
+	}
+	.header {
+		flex-shrink: 0;
+		justify-content: space-between;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: $drn-space-xs;
+	}
+	.header { min-height: $drn-button; padding-bottom: $drn-space-xs; border-bottom: $drn-hairline solid $drn-line; }
+	.clock { max-width: 100%; padding: $drn-grid; background-color: $drn-raised; border-radius: $drn-radius; color: $drn-muted; font-weight: 600; }
+	.question { @include drn-heading; max-width: 100%; line-height: 1.3; }
+	.option {
+		width: 100%;
+		padding: $drn-space-xs $drn-space-sm;
+		gap: $drn-space-xs;
+		justify-content: flex-start;
+		align-items: center;
+		border: $drn-hairline solid $drn-line;
+		label { pointer-events: none; }
+		&.selected { border-color: $drn-accent; background-color: $drn-panel; }
+		&.selected:hover { background-color: $drn-raised; }
+		&.selected .number { background-color: $drn-accent; color: $drn-base; }
+		&:focus { box-shadow: 0 0 0 $drn-nudge $drn-warning inset; }
+		&:focus .number { background-color: $drn-warning; color: $drn-base; }
+	}
+	.number { padding: $ballot-number-pad $drn-grid; border-radius: $drn-radius; font-weight: $drn-weight-bold; }
+	.number { flex-shrink: 0; background-color: $drn-base; color: $drn-accent; }
+	// Always present, so choosing a row never changes its size: radio when idle, accent check when chosen.
+	.option .mark { flex-shrink: 0; align-self: center; font-size: $drn-icon; color: $drn-muted; pointer-events: none; }
+	.option.selected .mark { color: $drn-accent; }
+	.option-copy {
+		flex-direction: column;
+		min-width: 0;
+		flex-basis: 0;
+		flex-grow: 1;
+		gap: $drn-space-xs;
+		pointer-events: none;
+	}
+	.text {
+		width: 100%;
+		line-height: 1.35;
+		white-space: normal;
+		word-break: break-word;
+	}
+	// One row, right-aligned: Close (secondary) then Vote (primary, disabled until a choice is made).
+	.footer {
+		flex-shrink: 0;
+		justify-content: flex-end;
+		align-items: center;
+		gap: $drn-space-sm;
+		padding-top: $drn-space-sm;
+		border-top: $drn-hairline solid $drn-line;
+	}
+	.footer button { flex-shrink: 0; min-width: $ballot-button; min-height: $drn-button; padding: $drn-space-xs $ballot-button-pad; justify-content: center; }
+	.footer .submit { @include drn-primary; }
+	.option:disabled, .option.disabled, .footer .submit:disabled, .footer .submit.disabled {
+		background-color: $drn-base;
+		border-color: $drn-line;
+		color: $drn-muted;
+		cursor: default;
+	}
+	// High contrast (player setting): full-strength secondary text and outlined card, rows, clock and buttons.
+	&.hc {
+		.clock { color: $drn-text; }
+		.card, .option, .clock, .footer button { border: $drn-row-border solid currentColor; }
+		.option.selected { border-color: $drn-accent; }
+	}
+}

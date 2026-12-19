@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Vehicle budget listing order",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "AffordableFirst": { "type": "boolean", "default": false, "description": "Sort budget results by ascending price and then exact vehicle ID. Ordinary browsing keeps catalog order." }
+  }
+}

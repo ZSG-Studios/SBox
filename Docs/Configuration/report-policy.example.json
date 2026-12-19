@@ -1,0 +1,17 @@
+{
+  "Enabled": true,
+  "ShowMyReports": true,
+  "ShowReportWait": true,
+  "AllowHelpUpdates": true,
+  "AllowWithdrawal": true,
+  "AllowClarifications": true,
+  "AllowStaffQueueAlerts": true,
+  "AllowStaffGuidance": true,
+  "ClaimLifetimeSeconds": 0,
+  "AllowClaimRenewal": false,
+  "MaxClaimsPerStaff": 0,
+  "CooldownSeconds": 30,
+  "PerReporter": 3,
+  "OneOpenPerTarget": false,
+  "Capacity": 128
+}

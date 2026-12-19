@@ -1,0 +1,90 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* "In custody · 1:30" for the detained player, top centre, with the arrest reason below. Built only from the
+   host's GovernmentStatusReply (CustodySecondsLeft, CustodyReason, Government cf203bb); between replies it counts
+   down locally. Shown only while the player is in custody. *@
+<root class="@(Showing ? "shown" : "hidden")">
+    @if ( Showing )
+    {
+        var colors = DrnTheme.Current;
+        <div class="card" style=@($"background-color:{colors.Panel};color:{colors.Text};border-color:{colors.Warning};")>
+            <IconPanel class="glyph" Text="lock" style=@($"color:{colors.Warning};") />
+            <div class="copy">
+                <Label class="title" Tokenize=@false Text=@($"In custody · {Clock( Remaining )}") />
+                @if ( !string.IsNullOrWhiteSpace( reason ) )
+                {
+                    <Label class="reason" Tokenize=@false Text=@reason style=@($"color:{colors.Muted};") />
+                }
+            </div>
+        </div>
+    }
+</root>
+
+@code {
+    // The host pushes status (any request id) at arrest, early release and expiry (Government 26adc9f). The card reads
+    // once on mount, since a player who reconnects in custody gets no push, retrying until a reply arrives; then once
+    // more if its own count runs out without the expiry push (which can be up to 0.5 s late).
+    internal const double RetryUnanswered = 10, ConfirmAfterExpiry = 3;
+
+    private int seconds;
+    private string reason;
+    private double receivedAt = double.NegativeInfinity;
+    private double nextAsk;
+    public DrnCustodyCard()
+    {
+        Style.PointerEvents = PointerEvents.None;
+        StyleSheet.Load( "/Roleplay/Client/Interface/HUD/DrnCustodyCard.razor.scss" );
+        Listen( true );
+    }
+
+    public override void OnDeleted()
+    {
+        Listen( false );
+        base.OnDeleted();
+    }
+
+    // DrnCustodyCard.Status.cs: the client-only reply subscription and request.
+    partial void Listen( bool on );
+    partial void Ask();
+
+    internal void Accept( int secondsLeft, string why, double now )
+    {
+        seconds = Math.Max( 0, secondsLeft );
+        reason = seconds > 0 ? (why ?? "").Trim() : null;
+        receivedAt = now;
+        nextAsk = seconds > 0 ? now + seconds + ConfirmAfterExpiry : double.PositiveInfinity;
+    }
+
+    /// <summary>Whole seconds left, counted down locally since the last reply.</summary>
+    internal static int Left( int seconds, double receivedAt, double now ) =>
+        seconds <= 0 || !double.IsFinite( receivedAt ) || now < receivedAt ? Math.Max( 0, seconds )
+            : Math.Max( 0, (int)Math.Ceiling( seconds - (now - receivedAt) ) );
+
+    /// <summary>"m:ss", or "h:mm:ss" from an hour.</summary>
+    internal static string Clock( int seconds )
+    {
+        seconds = Math.Max( 0, seconds );
+        var span = TimeSpan.FromSeconds( seconds );
+        return seconds >= 3600 ? $"{(int)span.TotalHours}:{span.Minutes:00}:{span.Seconds:00}" : $"{(int)span.TotalMinutes}:{span.Seconds:00}";
+    }
+
+    private int Remaining => Left( seconds, receivedAt, RealTime.NowDouble );
+    private bool Showing => Remaining > 0 && GamePreferences.DrawHud;
+
+    public override void Tick()
+    {
+        base.Tick();
+        var now = RealTime.NowDouble;
+        if ( now < nextAsk ) return;
+        // First read on mount, or a confirmation after the count ran out; repeat only while unanswered.
+        nextAsk = now + RetryUnanswered;
+        Ask();
+    }
+
+    protected override int BuildHash() =>
+        HashCode.Combine( Remaining, reason, GamePreferences.DrawHud, DrnTheme.Revision, DrnThemeSheet.HighContrast );
+}

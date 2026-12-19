@@ -1,0 +1,42 @@
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits CityOverlay
+
+<root class=@(DrnThemeSheet.HighContrast ? "hc" : "")>
+	@if ( ballot != null && SecondsLeft > 0 )
+	{
+		var colors = DrnTheme.Current;
+		var surfaceStyle = $"background-color: {colors.Background}; color: {colors.Text};";
+		var sheetInk = $"color: {colors.Text};";
+		var displayed = selected;
+		var hasSelection = displayed >= 0 && displayed < ballot.Choices.Count;
+		var rendered = RenderControls();
+		var choiceButtons = rendered.Choices;
+		<div class="card" @key=@rendered style="background-color: @colors.Panel; color: @colors.Text;">
+			<div class="header">
+				<label class="title" style="color: @colors.Text;">@BallotText( "title", "Civic ballot" )</label>
+				<label class="clock">@ClockText()</label>
+			</div>
+			<div class="sheet" style=@surfaceStyle @ref="Sheet">
+				<Label class="question" style=@sheetInk Tokenize=@false Text=@ballot.Question />
+				@for ( var i = 0; i < ballot.Choices.Count; i++ )
+				{
+					var index = i;
+					var chosen = hasSelection && displayed == index;
+					<button @key=@(ballot.Choices[index].Id) @ref="choiceButtons[index]" class="option @(chosen ? "selected" : "")" @onclick=@(BallotClick( rendered, () => choiceButtons[index], () => SelectChoice( index, choiceButtons[index] ) ))>
+						<label class="number">@(index + 1)</label>
+						<div class="option-copy">
+							<Label class="text" Tokenize=@false Text=@ballot.Choices[index].Label />
+						</div>
+						<IconPanel class="mark" Tooltip=@(chosen ? BallotText( "selected", "Selected" ) : null) Text=@(chosen ? "check_circle" : "radio_button_unchecked") />
+					</button>
+				}
+			</div>
+			<div class="footer">
+				<button class="cancel" @ref="rendered.Cancel" @onclick=@(BallotClick( rendered, () => rendered.Cancel, CancelClicked ))>@CancelText()</button>
+				<button class="submit @(hasSelection ? "" : "disabled")" @ref="rendered.Submit" @onclick=@(BallotClick( rendered, () => rendered.Submit, () => SubmitChoice( displayed ) ))>@BallotText( "submit", "Vote" ).Replace( "{0}", (displayed + 1).ToString() )</button>
+			</div>
+		</div>
+	}
+</root>

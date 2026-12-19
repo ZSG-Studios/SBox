@@ -1,0 +1,32 @@
+Server persistence cost, commit 4c48a3c, 2026-12-19 04:53:52Z, machine: this dev PC (Release, .NET, local disk)
+Operation                                  Max ms Median ms    Reads  Result
+Payment (append) at 1,024 transfers             4     0.717        1  PASS
+Repeat payment at 1,024 transfers               4      0.65        1  PASS
+Login (warm) at 1,024 transfers                 4     0.576        0  PASS
+Receipt retry at 1,024 transfers                4     0.246        0  PASS
+Payment (append) at 256 transfers               4     0.196        1  PASS
+Cold restart open at 1,024 transfers         1000   116.695     3074  PASS
+0 over budget
+
+Raw benchmark table (transfers, operation, median ms, median KiB, reads, decoded):
+N operation median_ms median_KiB reads decoded
+0 restart 0.015 4.7 1 1
+0 login 0.006 3.2 1 1
+0 append 0.052 11.6 1 1
+0 repeat 0.050 10.4 1 1
+0 retry 0.004 1.4 0 0
+32 restart 1.313 243.1 98 98
+32 login 0.024 6.2 0 0
+32 append 0.081 15.3 1 1
+32 repeat 0.073 14.2 1 1
+32 retry 0.010 3.6 0 0
+256 restart 10.189 1964.4 770 770
+256 login 0.130 35.2 0 0
+256 append 0.196 51.3 1 1
+256 repeat 0.184 43.2 1 1
+256 retry 0.056 19.1 0 0
+1024 restart 116.695 7968.9 3074 3074
+1024 login 0.576 130.6 0 0
+1024 append 0.717 170.8 1 1
+1024 repeat 0.650 138.7 1 1
+1024 retry 0.246 70.9 0 0

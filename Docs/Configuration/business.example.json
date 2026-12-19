@@ -1,0 +1,25 @@
+{
+  "CityMarkupPercent": 30,
+  "MaxFoundedPerPlayer": 2,
+  "Types": [
+    {
+      "Id": "store.gun",
+      "Name": "Gun dealer",
+      "Group": "Store",
+      "Foundable": true,
+      "NpcFallback": true,
+      "NpcOutfit": "clerk",
+      "Roles": [
+        { "Id": "owner", "Name": "Owner", "Rank": 0 },
+        { "Id": "clerk", "Name": "Clerk", "Rank": 1, "Permissions": [ "Sell" ], "CutPercent": 15, "Seats": 4 }
+      ],
+      "Offers": [ "weapons" ],
+      "Services": [
+        { "Id": "repair", "Name": "Repair", "Fee": 200, "MinFee": 50, "MaxFee": 1000 }
+      ]
+    }
+  ],
+  "Seeds": [
+    { "Id": "drn.pizza", "Name": "Corner Pizza", "Type": "store.general" }
+  ]
+}

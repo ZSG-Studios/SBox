@@ -1,0 +1,11 @@
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits CityOverlay
+
+@* The processing station's overlay host: CityOverlay gives it the menu's lifetime, scale, Escape and input rules; the screen is DrnProcessScreen. *@
+<root>
+	@if ( DrnProcessing.Station != System.Guid.Empty )
+	{
+		<DrnProcessScreen Closed=@Dismiss />
+	}
+</root>

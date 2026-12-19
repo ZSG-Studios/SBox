@@ -1,0 +1,49 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// In the HUD's top-centre column (DrnTopStack), under the emergency banner: one small card while in custody.
+DrnCustodyCard {
+    flex-shrink: 0;
+    justify-content: center;
+    pointer-events: none;
+    font-family: $drn-font;
+    font-size: $drn-hud-text;
+
+    &.hidden { display: none; }
+
+    .card {
+        flex-direction: row;
+        align-items: center;
+        gap: $drn-hud-pad;
+        padding: $drn-hud-pad;
+        max-width: $drn-hud-card-wide; // one-off card width, like the notices' 340
+        border-left: $drn-stripe solid transparent;
+        border-radius: $drn-hud-radius;
+        pointer-events: none;
+    }
+
+    .glyph {
+        flex-shrink: 0;
+        font-size: $drn-hud-icon;
+        pointer-events: none;
+    }
+
+    .copy {
+        flex-direction: column;
+        min-width: 0;
+        pointer-events: none;
+    }
+
+    .title {
+        font-weight: 700;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+
+    .reason {
+        font-size: $drn-hud-caption;
+        font-weight: 600;
+        white-space: normal;
+        word-break: break-word;
+        pointer-events: none;
+    }
+}

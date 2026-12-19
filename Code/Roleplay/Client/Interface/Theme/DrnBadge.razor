@@ -1,0 +1,28 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+<root>
+	<Label Tokenize=@false Text=@Text />
+</root>
+
+@code {
+	public enum Tone { Neutral, Accent, Success, Warning, Danger }
+
+	[Parameter] public string Text { get; set; }
+	[Parameter] public Tone Kind { get; set; }
+
+	public DrnBadge() => AddClass( "drn-badge" );
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "accent", Kind == Tone.Accent );
+		SetClass( "success", Kind == Tone.Success );
+		SetClass( "warning", Kind == Tone.Warning );
+		SetClass( "danger", Kind == Tone.Danger );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Text );
+}

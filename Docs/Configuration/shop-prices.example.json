@@ -1,0 +1,10 @@
+{
+  "papermill.postcard": {
+    "Cost": 5,
+    "StockLimit": 50
+  },
+  "papermill.notebook": {
+    "Cost": 25,
+    "StockLimit": 8
+  }
+}

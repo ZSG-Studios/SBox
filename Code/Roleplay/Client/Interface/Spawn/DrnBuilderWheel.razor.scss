@@ -1,0 +1,75 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// The builder shape wheel, a HUD surface: HUD gap and type scale, slots are Theme item boxes. Layout only:
+// colours come from the runtime theme sheet.
+DrnBuilderWheel {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    display: flex;
+
+    .wheel {
+        position: relative;
+        width: calc( $drn-tile-large * 4 + $drn-space-lg );
+        height: calc( $drn-tile-large * 4 + $drn-space-lg );
+        flex-shrink: 0;
+        border-radius: 50%;
+        opacity: 0.95;
+    }
+    .slot {
+        position: absolute;
+        width: $drn-tile-size;
+        height: $drn-tile-size;
+        margin-left: calc( $drn-tile-size * -0.5 );
+        margin-top: calc( $drn-tile-size * -0.5 );
+        align-items: center;
+        justify-content: center;
+        .drn-item-box { width: $drn-tile-size; height: $drn-tile-size; border-radius: 50%; }
+    }
+    .glyph {
+        width: calc( $drn-hud-icon * 2 );
+        height: calc( $drn-hud-icon * 2 );
+        mask-size: contain;
+        mask-position: center;
+        mask-repeat: no-repeat;
+    }
+    .glyph.large { width: $drn-item-glyph; height: $drn-item-glyph; }
+    .middle {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: calc( $drn-tile-large + $drn-tile-size );
+        margin-left: calc( ( $drn-tile-large + $drn-tile-size ) * -0.5 );
+        margin-top: calc( $drn-tile-large * -0.5 );
+        height: $drn-tile-large;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: $drn-hud-gap;
+    }
+    .name { font-size: $drn-hud-text; font-weight: $drn-weight-bold; text-align: center; white-space: nowrap; }
+}
+
+// The middle-mouse tool picker: the same wheel, slots carry the tool's icon, disabled tools dim. It takes the mouse only
+// while open (pointer-events set from code), so the cursor shows and the view stops turning.
+DrnBuilderWheelTools {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    display: none;
+    &.open { display: flex; }
+
+    .slot { cursor: pointer; }
+    .glyph { font-size: calc( $drn-hud-icon * 2 ); width: auto; height: auto; }
+    .glyph.large { font-size: $drn-item-glyph; width: auto; height: auto; }
+    .note { text-align: center; white-space: nowrap; }
+}

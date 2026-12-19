@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional roleplay character display names",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "Enabled": { "type": "boolean", "default": false },
+    "AllowClear": { "type": "boolean", "default": true },
+    "AllowOperatorReset": {
+      "type": "boolean",
+      "default": false,
+      "description": "Allow the dedicated operator to reset an active session's exact current RP name only while naming is enabled. Independent of player clearing."
+    },
+    "RequireMultipleWords": {
+      "type": "boolean",
+      "default": false,
+      "description": "When naming is enabled, require at least two space-separated words in new names. Existing names are unchanged."
+    },
+    "ReservedNames": {
+      "type": "array",
+      "default": [],
+      "maxItems": 128,
+      "uniqueItems": true,
+      "description": "The server also requires NFC normalization and rejects duplicates using ordinal case-insensitive comparison.",
+      "items": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 32,
+        "pattern": "^[A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ]+(?:[ '-][A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ]+)*(?![\\s\\S])"
+      }
+    },
+    "ReservedTitles": {
+      "type": "array",
+      "default": [],
+      "maxItems": 128,
+      "uniqueItems": true,
+      "description": "Match the complete first word. The server requires NFC and compares titles using ordinal ignore case, including duplicate checks.",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32,
+        "pattern": "^[A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ]+(?:['-][A-Za-zÀ-ÖØ-öø-ɏḀ-ỿ]+)*(?![\\s\\S])"
+      }
+    },
+    "HideFromIdentifyByDefault": { "type": "boolean", "default": false },
+    "CooldownSeconds": { "type": "integer", "minimum": 0, "maximum": 3600, "default": 60 },
+    "IdentifyRange": { "type": "integer", "minimum": 0, "maximum": 320, "default": 160 }
+  }
+}

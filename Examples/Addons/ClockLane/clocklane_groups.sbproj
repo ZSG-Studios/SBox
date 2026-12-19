@@ -1,0 +1,14 @@
+{
+  "Title": "Clock Lane Properties",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "clocklane_groups",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "clocklane/groups/loft.drnprop\nclocklane/groups/studio.drnprop",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

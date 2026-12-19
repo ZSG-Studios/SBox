@@ -1,0 +1,106 @@
+@using System
+@using System.Linq
+@using System.Collections.Generic
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* DarkRP Next's notice stack. Sandbox.UI.Notices stays in the scene only as the message source (its
+   AddNotice/SendNotice API is used by Sandbox tools and our own roles); its panel is kept invisible and
+   every live notice is drawn here as a HUD card instead. *@
+<root>
+    @if ( rows.Count > 0 )
+    {
+        var colors = DrnTheme.Current;
+        var line = DrnThemeSheet.HighContrast ? $"border:{DrnHudSizes.CardBorder}px solid {DrnTheme.Mix( colors.Raised, colors.Text, 55 )};" : "";
+        <div class="stack">
+            @foreach ( var row in rows )
+            {
+                var tint = row.Danger ? colors.Danger : row.Warning ? colors.Warning : colors.Accent;
+                <div class="notice" @key=@row.Key style=@($"background-color:{colors.Panel};color:{colors.Text};{line}")>
+                    <div class="body">
+                        @if ( !string.IsNullOrEmpty( row.Icon ) )
+                        {
+                            <IconPanel class="glyph" Text=@row.Icon style=@($"color:{tint};") />
+                        }
+                        <Label class="copy" Tokenize=@false Text=@row.Text />
+                        @if ( row.Count > 1 )
+                        {
+                            <Label class="count" Tokenize=@false Text=@($"×{row.Count}") style=@($"background-color:{colors.Raised};color:{colors.Text};") />
+                        }
+                    </div>
+                    @if ( row.Remaining is float left )
+                    {
+                        <div class="track" style=@($"background-color:{colors.Raised};")>
+                            <div class="remaining" style=@(FormattableString.Invariant( $"width:{left * 100:0.#}%;background-color:{tint};" ))></div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</root>
+
+@code {
+    private const int Visible = 4;
+
+    private readonly record struct Row( int Key, string Icon, string Text, float? Remaining, bool Warning, bool Danger, int Count = 1 );
+    private readonly List<Row> rows = new();
+
+    public DrnNotices()
+    {
+        Style.PointerEvents = PointerEvents.None;
+        StyleSheet.Load( "/Roleplay/Client/Interface/HUD/DrnNotices.razor.scss" );
+    }
+
+    private static ulong presentedFrame;
+
+    /// <summary>True while a DrnNotices is mounted and ticking. Otherwise DrnHudVeto hides the stock notices.</summary>
+    internal static bool Presenting => Application.FrameCount - presentedFrame <= 1;
+
+    // Read the stock stack each frame: newest last, at most four, skipping notices that are dying. Identical notices
+    // (same icon and text) merge into one card with a count, kept at the newest one's place and timer.
+    public override void Tick()
+    {
+        base.Tick();
+        presentedFrame = Application.FrameCount;
+        rows.Clear();
+        var source = Notices.Current?.Panel;
+        if ( source.IsValid() && GamePreferences.DrawHud && Hud.IsVisible( HudElement.Notices ) )
+        {
+            var live = source.Children.OfType<NoticePanel>().Where( n => n.IsValid() && !n.IsDeleting && !n.IsDead ).ToList();
+            foreach ( var notice in live )
+            {
+                var labels = notice.Descendants.OfType<Label>().ToList();
+                var text = labels.FirstOrDefault( l => l.HasClass( "text" ) )?.Text;
+                if ( string.IsNullOrWhiteSpace( text ) ) continue;
+                var icon = labels.FirstOrDefault( l => l.HasClass( "icon" ) );
+                var color = icon?.Style.FontColor;
+                float? remaining = notice.Manual || !(notice.Duration > 0) ? null
+                    : Math.Clamp( (float)(notice.TimeUntilDie.Relative / notice.Duration), 0f, 1f );
+                var count = 1;
+                var same = rows.FindIndex( r => r.Text == text && r.Icon == icon?.Text );
+                if ( same >= 0 )
+                {
+                    count += rows[same].Count;
+                    rows.RemoveAt( same );
+                }
+                rows.Add( new Row( notice.GetHashCode(), icon?.Text, text, remaining,
+                    color is { } c && c.r > .8f && c.g > .8f && c.b < .3f,
+                    color is { } d && d.r > .8f && d.g < .3f && d.b < .3f, count ) );
+            }
+            if ( rows.Count > Visible ) rows.RemoveRange( 0, rows.Count - Visible );
+        }
+        // The stock panel never shows; it stays only as the message source and keeps its own layout.
+        if ( source.IsValid() && source.Style.Opacity != 0f ) source.Style.Opacity = 0f;
+    }
+
+    protected override int BuildHash()
+    {
+        var hash = HashCode.Combine( DrnTheme.Revision, DrnThemeSheet.HighContrast, rows.Count );
+        foreach ( var row in rows )
+            hash = HashCode.Combine( hash, row.Key, row.Text, row.Icon, row.Remaining is float r ? (int)(r * 100) : -1, row.Count );
+        return hash;
+    }
+}

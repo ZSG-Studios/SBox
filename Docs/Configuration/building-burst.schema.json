@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Building roots per account",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "MaxRoots": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 50 },
+    "WindowSeconds": { "type": "integer", "minimum": 1, "maximum": 60, "default": 5 }
+  }
+}

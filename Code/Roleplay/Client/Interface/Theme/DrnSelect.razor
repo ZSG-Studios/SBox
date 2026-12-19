@@ -1,0 +1,68 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Drop-down: a field-height box showing the chosen option and a chevron; click opens a DrnMenuPopup below it with every
+   option, the chosen one checked. For two or three options prefer DrnToggle or DrnTabs, which show every choice. *@
+<root>
+	@{ var chosen = Chosen(); }
+	@if ( chosen != null && !string.IsNullOrEmpty( chosen.Icon ) )
+	{
+		<IconPanel class="drn-icon drn-select-icon" Text=@chosen.Icon />
+	}
+	<Label class=@(chosen == null ? "drn-select-text drn-muted" : "drn-select-text") Tokenize=@false Text=@(chosen?.Label ?? Placeholder ?? "Choose…") />
+	<IconPanel class="drn-icon drn-select-chevron" Text=@(open ? "expand_less" : "expand_more") />
+</root>
+
+@code {
+	/// <summary>One choice: <paramref name="Id"/> is what <see cref="Changed"/> receives.</summary>
+	public record Option( string Id, string Label, string Icon = null, bool Disabled = false );
+
+	[Parameter] public IReadOnlyList<Option> Options { get; set; }
+	/// <summary>Id of the chosen option; null shows <see cref="Placeholder"/>.</summary>
+	[Parameter] public string Selected { get; set; }
+	[Parameter] public Action<string> Changed { get; set; }
+	[Parameter] public string Placeholder { get; set; }
+	[Parameter] public bool Disabled { get; set; }
+	/// <summary>Compact height ($drn-button-compact) for toolbars.</summary>
+	[Parameter] public bool Compact { get; set; }
+
+	private bool open;
+
+	public DrnSelect() => AddClass( "drn-select" );
+
+	private Option Chosen() => Options?.FirstOrDefault( o => o.Id == Selected );
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "disabled", Disabled );
+		SetClass( "compact", Compact );
+		SetClass( "open", open );
+		AcceptsFocus = !Disabled;
+	}
+
+	protected override void OnClick( MousePanelEvent e )
+	{
+		base.OnClick( e );
+		e.StopPropagation();
+		if ( Disabled || open || Options == null || Options.Count == 0 ) return;
+		var menu = DrnMenuPopup.Open( this );
+		if ( menu == null ) return;
+		foreach ( var option in Options )
+		{
+			var id = option.Id;
+			menu.AddItem( option.Label, option.Icon, () => { if ( id != Selected ) Changed?.Invoke( id ); },
+				selected: id == Selected, disabled: option.Disabled );
+		}
+		open = true;
+		menu.Closed = () => { open = false; StateHasChanged(); };
+		StateHasChanged();
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Selected, Placeholder, open, Options?.Count ?? 0,
+		Options == null ? 0 : Options.Aggregate( 17, ( h, o ) => HashCode.Combine( h, o.Id, o.Label, o.Icon ) ) );
+}

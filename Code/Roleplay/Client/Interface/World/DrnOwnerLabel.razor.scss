@@ -1,0 +1,57 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+@import "/Roleplay/Client/Interface/Theme/DrnSurface.scss";
+
+DrnOwnerLabel
+{
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 37;
+	pointer-events: none;
+	font-family: $drn-font;
+
+	&.hidden
+	{
+		display: none;
+	}
+
+	> .owner-card
+	{
+		@include drn-card;
+		position: absolute;
+		left: $drn-hud-pad;
+		// Stays clear of the right-hand column ($drn-hud-owner-clear, or 70vw).
+		right: calc(min($drn-hud-owner-clear, 70vw) + #{$drn-hud-pad});
+		top: 38%;
+		display: flex;
+		width: auto;
+		min-width: 0;
+		max-width: $drn-hud-card-wide;
+		min-height: $drn-button-compact;
+		padding: $drn-hud-label-pad-y $drn-hud-label-pad-x;
+		align-items: center;
+		justify-content: center;
+		border: $drn-hairline solid $drn-line;
+		box-shadow: 0 $drn-hud-shadow-y $drn-hud-shadow-blur $drn-dim;
+		pointer-events: none;
+	}
+
+	.owner
+	{
+		width: 100%;
+		min-width: 0;
+		max-width: 100%;
+		max-height: min($drn-hud-owner-lines, 16vh);
+		color: $drn-text;
+		font-size: $drn-hud-text;
+		font-weight: 700;
+		line-height: $drn-hud-line;
+		text-align: center;
+		white-space: normal;
+		word-break: break-word;
+		overflow: hidden;
+		pointer-events: none;
+	}
+}

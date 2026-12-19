@@ -1,0 +1,26 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// One addon HUD element's box: one card at most, clipped, no input (DrnAddonSlot.cs).
+DrnAddonSlot {
+    flex-shrink: 0;
+    flex-direction: column;
+    max-width: $drn-hud-card-wide;
+    max-height: $drn-hud-addon-height;
+    overflow: hidden;
+    pointer-events: none;
+    font-family: $drn-font;
+
+    &.left { max-width: $drn-hud-notice; }
+
+    // rp_dev_hud_addon's stand-in addon card (dev session only).
+    .dev-sample {
+        flex-direction: row;
+        align-items: center;
+        padding: $drn-hud-gap $drn-hud-pad;
+        border-left: $drn-stripe solid transparent;
+        border-radius: $drn-hud-radius;
+        font-size: $drn-hud-caption;
+        font-weight: 700;
+        pointer-events: none;
+    }
+}

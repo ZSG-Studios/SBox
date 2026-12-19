@@ -1,0 +1,41 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* Communication's unread mark (53e50a7) in the HUD left column (DrnLeftStack), under the objective: a mail icon with
+   "N unread" and "N letters waiting" (collect at a mailbox). Hidden when both are 0 or Communication is off. Reads
+   DrnComms, which the host keeps current; redraws on DrnComms.Revision. Messages themselves open from the M menu. *@
+<root class="@(Showing ? "shown" : "hidden")">
+    @if ( Showing )
+    {
+        var colors = DrnTheme.Current;
+        <div class="mark" style=@($"background-color:{colors.Panel};color:{colors.Text};border-color:{colors.Accent};")>
+            <IconPanel class="glyph" Text=@(DrnComms.LettersWaiting > 0 ? "markunread_mailbox" : "mail") style=@($"color:{colors.Accent};") />
+            <Label class="text" Tokenize=@false Text=@Line( DrnComms.Unread, DrnComms.LettersWaiting ) />
+        </div>
+    }
+</root>
+
+@code {
+    public DrnMailMark()
+    {
+        Style.PointerEvents = PointerEvents.None;
+        StyleSheet.Load( "/Roleplay/Client/Interface/HUD/DrnMailMark.razor.scss" );
+    }
+
+    /// <summary>"2 unread · 1 letter waiting"; either part alone; "" when both are 0.</summary>
+    internal static string Line( int unread, int letters )
+    {
+        var parts = new System.Collections.Generic.List<string>( 2 );
+        if ( unread > 0 ) parts.Add( $"{unread:N0} unread" );
+        if ( letters > 0 ) parts.Add( letters == 1 ? "1 letter waiting" : $"{letters:N0} letters waiting" );
+        return string.Join( " · ", parts );
+    }
+
+    private static bool Showing => DrnComms.Available && (DrnComms.Unread > 0 || DrnComms.LettersWaiting > 0) && GamePreferences.DrawHud;
+
+    protected override int BuildHash() =>
+        HashCode.Combine( DrnComms.Revision, DrnComms.Unread, DrnComms.LettersWaiting, Showing, DrnTheme.Revision, DrnThemeSheet.HighContrast );
+}

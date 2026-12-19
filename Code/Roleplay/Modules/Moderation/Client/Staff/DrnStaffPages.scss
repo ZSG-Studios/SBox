@@ -1,0 +1,46 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Layout, gaps and the centred column come from DrnPage, drn-stat-row and the Theme cards.
+.drn-staff-page {
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+
+	.reviews-row { align-items: center; gap: $drn-inline-gap; }
+	// On/off buttons keep one width whatever their label, so rows line up.
+
+	// The list and the chosen case share the row equally; both start at the top.
+	.queue {
+		flex-direction: row;
+		gap: $drn-section-gap;
+		align-items: flex-start;
+		min-width: 0;
+	}
+	.queue-list { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; gap: $drn-inline-gap; }
+	.queue-case { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+
+	.case { gap: $drn-inline-gap; min-height: $drn-detail-tall; }
+	.people { gap: $drn-inline-gap; }
+	.reason { white-space: normal; }
+	.history { gap: $drn-list-gap; }
+	.actions { align-items: center; gap: $drn-inline-gap; flex-wrap: wrap; }
+	.status { white-space: normal; }
+}
+
+// Player actions: the list and the chosen player share the row equally.
+.drn-staff-page {
+	.players { flex-direction: row; gap: $drn-section-gap; align-items: flex-start; min-width: 0; }
+	.players-list { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; gap: $drn-inline-gap; }
+	.players-detail { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+	// About eight rows, then the list scrolls inside its card.
+	.rows { max-height: calc( $drn-button * 8 ); overflow-y: scroll; }
+	.detail { gap: $drn-inline-gap; min-height: $drn-detail-tall; }
+	.staff > .drn-btn { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+}
+
+// Private updates: message box full width, one status line with Send.
+.drn-staff-page {
+	.note { width: 100%; }
+	.send-row { align-items: center; gap: $drn-inline-gap; }
+}

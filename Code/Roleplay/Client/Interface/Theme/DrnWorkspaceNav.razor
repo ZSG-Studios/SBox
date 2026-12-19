@@ -1,0 +1,294 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+<root class="@(compact ? "compact" : "wide")">
+	@if ( Active() )
+	{
+		var visit = Model;
+		var stamp = epoch;
+		var colors = DrnTheme.Current;
+		var normal = Paint( colors.Raised, colors.Text );
+		var current = Paint( colors.Accent, colors.AccentInk );
+		var choices = visit.Rows.Where( r => r.Area == visit.Current ? !r.Selected : r.Selected ).ToArray();
+		var caption = visit.Current == Area.City ? visit.Words.City : visit.Words.Build;
+		<div class="workspace" style=@Paint( colors.Panel, colors.Text )>
+			<div class="workspace-bar">
+				<label class="workspace-brand" style="color: @colors.Text; border-left-color: @colors.Accent;">DarkRP Next</label>
+				<div class="workspace-selected" style=@current>
+					<IconPanel Text=@(visit.Current == Area.City ? "location_city" : "build") style=@($"color: {colors.AccentInk};") />
+					<Label Text=@caption Tokenize=@false style=@($"color: {colors.AccentInk};") />
+				</div>
+				@if ( visit.Destination.Title != caption )
+				{
+					<Label class="workspace-title" Tokenize=@false Text=@visit.Destination.Title style=@($"color: {colors.Text};") />
+				}
+				@if ( visit.AllowBack )
+				{
+					<button class="workspace-command" AcceptsFocus="true" TabIndex=@(0) style=@normal
+						@onclick=@(() => Send( visit, stamp, Intent.Back, null ))>
+						<div class="workspace-ring" style="border-color: @colors.Text;"></div>
+						<label style="color: @colors.Text;">@visit.Words.Back</label>
+					</button>
+				}
+				@if ( visit.AllowClose )
+				{
+					<button class="workspace-command" AcceptsFocus="true" TabIndex=@(0) style=@normal
+						@onclick=@(() => Send( visit, stamp, Intent.Close, null ))>
+						<div class="workspace-ring" style="border-color: @colors.Text;"></div>
+						<label style="color: @colors.Text;">@visit.Words.Close</label>
+					</button>
+				}
+				@if ( compact && choices.Length > 0 )
+				{
+					<button class="workspace-toggle" @ref="trigger" AcceptsFocus="true" TabIndex=@(0) style=@normal
+						@onclick=@(() => Toggle( visit, stamp ))>
+						<div class="workspace-ring" style="border-color: @colors.Text;"></div>
+						<IconPanel Text=@(expanded ? "expand_less" : "expand_more") style=@($"color: {colors.Text};") />
+						<Label Tokenize=@false Text=@(expanded ? visit.Words.Hide : visit.Words.Show) style=@($"color: {colors.Text};") />
+					</button>
+				}
+				@if ( choices.Length > 0 && (!compact || expanded) )
+				{
+					<div @key=@visit class="workspace-list" @ref="list">
+						@foreach ( var row in choices )
+						{
+							var area = row.Area == Area.City ? visit.Words.City : visit.Words.Build;
+							var title = row.Area == visit.Current || area == row.Title ? row.Title : $"{area} · {row.Title}";
+							<button @key=@row class="workspace-route" AcceptsFocus="true" TabIndex=@(0) style=@normal
+								@onclick=@(() => Send( visit, stamp, Intent.Open, row ))>
+								<div class="workspace-ring" style="border-color: @colors.Text;"></div>
+								<IconPanel Text=@(row.Area == visit.Current ? "arrow_forward" : row.Area == Area.City ? "location_city" : "build") style=@($"color: {colors.Text};") />
+								<Label Tokenize=@false Text=@title style=@($"color: {colors.Text};") />
+							</button>
+						}
+					</div>
+				}
+			</div>
+		</div>
+	}
+</root>
+
+@code {
+	public enum Area { City, Build }
+	public enum Intent { Open, Back, Close }
+	public sealed record Row( Area Area, string Id, string Title, bool Selected = false );
+	public sealed record Labels( string City, string Build, string Show, string Hide, string Back, string Close );
+	public sealed record Request( Intent Operation, Row Target );
+
+	// A visit is issued for one exact parent and one authorization snapshot.
+	public sealed class Visit
+	{
+		public Panel Owner { get; }
+		public IReadOnlyList<Row> Rows { get; }
+		public Area Current { get; }
+		public Row Destination { get; }
+		public Labels Words { get; }
+		public bool AllowBack { get; }
+		public bool AllowClose { get; }
+		internal readonly Func<Visit, bool> Owns;
+		internal readonly Action<Visit, Request> Notify;
+		internal bool Retired;
+		internal DrnWorkspaceNav Bound;
+
+		public Visit( Panel owner, Area current, IEnumerable<Row> authorized, Labels words,
+			bool allowBack, bool allowClose, Func<Visit, bool> owns, Action<Visit, Request> notify )
+		{
+			Owner = owner ?? throw new ArgumentNullException( nameof( owner ) );
+			Owns = owns ?? throw new ArgumentNullException( nameof( owns ) );
+			Notify = notify ?? throw new ArgumentNullException( nameof( notify ) );
+			Words = words ?? throw new ArgumentNullException( nameof( words ) );
+			if ( new[] { words.City, words.Build, words.Show, words.Hide, words.Back, words.Close }.Any( string.IsNullOrWhiteSpace ) )
+				throw new ArgumentException( nameof( words ) );
+			var rows = authorized?.ToArray() ?? throw new ArgumentNullException( nameof( authorized ) );
+			if ( rows.Any( r => r == null || r.Area is not (Area.City or Area.Build) ||
+				string.IsNullOrWhiteSpace( r.Id ) || string.IsNullOrWhiteSpace( r.Title ) ) ||
+				rows.GroupBy( r => r.Area ).Any( group => group.Count( r => r.Selected ) != 1 ||
+					group.Select( r => r.Id ).Distinct( StringComparer.Ordinal ).Count() != group.Count() ) )
+				throw new ArgumentException( nameof( authorized ) );
+			Rows = Array.AsReadOnly( rows.OrderBy( r => r.Area ).ToArray() );
+			Current = current;
+			Destination = Rows.FirstOrDefault( r => r.Area == current && r.Selected )
+				?? throw new ArgumentException( nameof( current ) );
+			AllowBack = allowBack;
+			AllowClose = allowClose;
+		}
+	}
+
+	public DrnWorkspaceNav()
+	{
+		StyleSheet.Load( "/Roleplay/Client/Interface/Theme/DrnWorkspaceNav.razor.scss" );
+	}
+
+	private Visit model;
+	public Visit Model
+	{
+		get => model;
+		set
+		{
+			if ( ReferenceEquals( model, value ) ) return;
+			Retire();
+			model = value;
+			if ( value != null && !value.Retired && ReferenceEquals( value.Bound, null ) ) value.Bound = this;
+		}
+	}
+
+	private Panel trigger, list, revealed, opener, wideningFrom;
+	private int wideningFrames;
+	private ulong? drawerFrame;
+	internal Func<bool> CanRestoreDrawerFocus { get; set; }
+	private bool compact = true, expanded;
+	private int epoch;
+
+	// Keep the interruption observable even if the drawer closes before the next child tick.
+	internal object DrawerCycle { get; private set; } = new object();
+
+	// Coverage changes with Toggle and Collapse, before the route list repaints.
+	internal bool CoversPage => compact && expanded && model is { } visit && CurrentVisit( visit, epoch );
+	private static string Paint( string fill, string ink ) => $"background-color: {fill}; color: {ink};";
+
+	private void Retire()
+	{
+		if ( model != null && ReferenceEquals( model.Bound, this ) )
+		{
+			model.Retired = true;
+			model.Bound = null;
+		}
+		expanded = false;
+		trigger = list = revealed = opener = wideningFrom = null;
+		drawerFrame = null;
+		CanRestoreDrawerFocus = null;
+		epoch++;
+	}
+
+	private bool Active()
+	{
+		var v = model;
+		if ( v == null || v.Retired || !ReferenceEquals( v.Bound, this ) ) return false;
+		if ( !IsDeleting && v.Owner.IsValid() && !v.Owner.IsDeleting && ReferenceEquals( Parent, v.Owner )
+			&& v.Owns( v ) && ReferenceEquals( model, v ) ) return true;
+		if ( ReferenceEquals( model, v ) ) Retire();
+		return false;
+	}
+
+	private bool CurrentVisit( Visit v, int stamp ) =>
+		ReferenceEquals( model, v ) && stamp == epoch && this.IsValid() && IsVisible && Active() && v.Owner.IsVisible;
+
+	private void Send( Visit v, int stamp, Intent intent, Row row )
+	{
+		if ( !CurrentVisit( v, stamp ) ) return;
+		if ( intent == Intent.Open )
+		{
+			if ( (compact && !expanded) || row == null || !v.Rows.Any( r => ReferenceEquals( row, r ) ) ) return;
+			if ( row.Area == v.Current ? row.Selected : !row.Selected ) return;
+		}
+		else if ( row != null || !(intent == Intent.Back && v.AllowBack || intent == Intent.Close && v.AllowClose) ) return;
+		Retire();
+		v.Notify( v, new Request( intent, row ) );
+	}
+
+	private bool Here( Panel node ) => node.IsValid() && !node.IsDeleting && node.IsVisible &&
+		node.AncestorsAndSelf.Contains( this );
+
+	private bool InList( Panel node ) => Here( list ) && Here( node ) && node.AncestorsAndSelf.Contains( list );
+
+	private void Toggle( Visit v, int stamp )
+	{
+		if ( !CurrentVisit( v, stamp ) || !compact || !Here( trigger ) ) return;
+		if ( expanded )
+		{
+			Collapse();
+			return;
+		}
+		opener = trigger;
+		expanded = true;
+		DrawerCycle = new object();
+		epoch++;
+	}
+
+	private void Collapse()
+	{
+		var target = opener;
+		opener = null;
+		expanded = false;
+		epoch++;
+		if ( ReferenceEquals( target, trigger ) && Here( target ) && InputFocus.Next == null &&
+			InList( InputFocus.Current ) && (CanRestoreDrawerFocus?.Invoke() ?? true) &&
+			InputFocus.Next == null && Here( target ) ) target.Focus();
+	}
+
+	// The scene stage and the focused button can receive one Escape in either order.
+	internal bool DismissDrawer( Visit visit, bool typed = false )
+	{
+		if ( visit == null || !DarkRPNext.DrnFocus.Has || !CurrentVisit( visit, epoch ) ) return false;
+		if ( typed && !InList( InputFocus.Current ) && !(Here( trigger ) && ReferenceEquals( InputFocus.Current, trigger )) )
+			return false;
+		if ( drawerFrame == Application.FrameCount ) return true;
+		if ( !compact || !expanded ) return false;
+		drawerFrame = Application.FrameCount;
+		Collapse();
+		return true;
+	}
+
+	public override void OnButtonTyped( ButtonEvent e )
+	{
+		if ( e.Button == "escape" && DismissDrawer( model, typed: true ) )
+		{
+			e.StopPropagation = true;
+			Input.EscapePressed = false;
+			return;
+		}
+		base.OnButtonTyped( e );
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		var width = Box.Rect.Width * ScaleFromScreen;
+		if ( width > 0 && double.IsFinite( width ) && compact != (width < 900) )
+		{
+			compact = width < 900;
+			expanded = compact && (InList( InputFocus.Current ) || InList( InputFocus.Next ));
+			if ( expanded ) DrawerCycle = new object();
+			wideningFrames = 3;
+			wideningFrom = !compact && Here( trigger ) && ReferenceEquals( InputFocus.Next ?? InputFocus.Current, trigger )
+				? trigger : null;
+			opener = null;
+			epoch++;
+			revealed = null;
+		}
+		if ( !Active() || !IsVisible || !DarkRPNext.DrnFocus.Has ) { wideningFrom = null; return; }
+		if ( compact && expanded && opener == null && Here( trigger ) ) opener = trigger;
+		if ( wideningFrom != null && (InputFocus.Next != null && !ReferenceEquals( InputFocus.Next, wideningFrom ) ||
+			InputFocus.Current != null && !ReferenceEquals( InputFocus.Current, wideningFrom ) ||
+			--wideningFrames < 0) ) wideningFrom = null;
+		if ( !compact && wideningFrom != null && Here( list ) && InputFocus.Next == null )
+		{
+			wideningFrom = null;
+			if ( CanRestoreDrawerFocus?.Invoke() ?? true )
+				list.Descendants.OfType<Button>().FirstOrDefault( Here )?.Focus();
+		}
+		var focus = InputFocus.Current;
+		if ( !InList( focus ) || InputFocus.Next != null )
+		{
+			revealed = null;
+			return;
+		}
+		if ( focus == revealed || list.IsDragScrolling || focus.Box.Rect.Height <= 0 ) return;
+		revealed = focus;
+		if ( focus.Box.Rect.Top < list.Box.Rect.Top || focus.Box.Rect.Bottom > list.Box.Rect.Bottom )
+			list.ScrollIntoView( focus.Box.Rect );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( model, Active(), epoch, compact, expanded, DrnTheme.Revision );
+
+	public override void OnDeleted()
+	{
+		Retire();
+		base.OnDeleted();
+	}
+}

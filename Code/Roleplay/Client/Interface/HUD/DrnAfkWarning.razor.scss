@@ -1,0 +1,52 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// Upper centre, a little above the middle: one card while an inactivity action is pending.
+DrnAfkWarning {
+    position: absolute;
+    top: 30%;
+    left: 0;
+    right: 0;
+    justify-content: center;
+    pointer-events: none;
+    font-family: $drn-font;
+    font-size: $drn-hud-text;
+
+    &.hidden { display: none; }
+
+    .card {
+        flex-direction: row;
+        align-items: center;
+        gap: $drn-hud-pad;
+        padding: $drn-hud-pad;
+        max-width: $drn-hud-card-wide; // one-off card width, like the notices' 340
+        border-left: $drn-stripe solid transparent;
+        border-radius: $drn-hud-radius;
+        pointer-events: none;
+    }
+
+    .glyph {
+        flex-shrink: 0;
+        font-size: $drn-hud-icon;
+        pointer-events: none;
+    }
+
+    .copy {
+        flex-direction: column;
+        min-width: 0;
+        pointer-events: none;
+    }
+
+    .title {
+        font-weight: 700;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+
+    .detail {
+        font-size: $drn-hud-caption;
+        font-weight: 600;
+        white-space: normal;
+        word-break: break-word;
+        pointer-events: none;
+    }
+}

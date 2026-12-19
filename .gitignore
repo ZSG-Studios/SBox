@@ -1,0 +1,40 @@
+# Editor files
+.vs/*
+.vscode/*
+*.csproj
+obj
+bin
+Properties/*
+code/Properties/*
+*launchSettings.json
+*.sln
+*.slnx
+*idea
+
+# Asset files
+.sbox/*
+*.generated.*
+*.*_c
+!*.shader_c
+*.los
+*.vpk
+
+# Exported / standalone games
+Exports/
+
+# Local research checkouts and disposable development output
+/.reference/
+/.drn-data/
+
+# Sandbox weapon animation clips and skeletons: their FBX sources are not
+# distributed, so the Steam s&box Sandbox (addons/sandbox) ships them only
+# compiled. We track those compiled files in place of uncompilable sources.
+!Assets/weapons/*/animations/*.anim_c
+!Assets/weapons/*/animations/*.skel_c
+
+# Sandbox buggy (Assets/vehicles/buggy): the Steam Sandbox ships its model, materials and textures only compiled
+# (no .vmdl/.vmat/texture sources), and the garage needs it. Tracked unedited, listed in the upstream manifest.
+!Assets/vehicles/buggy/buggy_rigged.vmdl_c
+!Assets/vehicles/buggy/buggy*.vmat_c
+!Assets/vehicles/buggy/*.generated.vtex_c
+!Assets/vehicles/buggy/textures/*.generated.vtex_c

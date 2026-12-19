@@ -1,0 +1,30 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// In the HUD's left column (DrnLeftStack), after the party card: who is speaking near you.
+DrnVoiceCard {
+    flex-shrink: 0;
+    pointer-events: none;
+    font-family: $drn-font;
+
+    &.hidden { display: none; }
+
+    .card {
+        flex-direction: column;
+        gap: $drn-nudge;
+        padding: $drn-hud-gap $drn-hud-pad;
+        border-left: $drn-stripe solid transparent;
+        border-radius: $drn-hud-radius;
+        pointer-events: none;
+    }
+
+    .glyph { flex-shrink: 0; font-size: $drn-hud-icon; pointer-events: none; }
+
+    .row { flex-direction: row; align-items: center; gap: $drn-hud-gap; pointer-events: none; }
+
+    .name, .more {
+        font-size: $drn-hud-caption;
+        font-weight: 700;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+}

@@ -1,0 +1,286 @@
+{
+  "format": "drn-ops-load/1",
+  "lane": "economy",
+  "capturedUtc": "2026-12-19 04:58:07Z",
+  "machine": {
+    "ProcessorCount": 16,
+    "os": "Microsoft Windows NT 10.0.26300.0",
+    "runtime": "11.0.1"
+  },
+  "workload": {
+    "Players": 64,
+    "Minutes": 20,
+    "TickRate": 50,
+    "Seed": 1,
+    "StartingBalance": 500,
+    "Rates": {
+      "pay": 0.33,
+      "purchase": 0.2,
+      "pickup": 0.1,
+      "delivery": 0.25,
+      "reconnect": 0.03333333333333333,
+      "withdraw": 0.1,
+      "givecash": 0.1
+    },
+    "FeeShare": 0.3,
+    "DeliveryPay": 75,
+    "SalarySeconds": 300,
+    "SalaryAmount": 150,
+    "RestartAtFraction": 0.5,
+    "GrowthSegments": 10
+  },
+  "simulatedTicks": 60000,
+  "ticksWithWork": 1605,
+  "tickMs": {
+    "averageOverAllTicks": 0.8612,
+    "p50": 13.553,
+    "p99": 214.086,
+    "max": 465.145,
+    "over20ms": 537,
+    "budgetTickMs": 20,
+    "note": "percentiles are over ticks that had DarkRP Next work; idle ticks cost 0"
+  },
+  "operations": {
+    "open-new": {
+      "count": 64,
+      "ok": 64,
+      "refused": 0,
+      "medianMs": 6.246,
+      "p95Ms": 54.642,
+      "p99Ms": 211.231,
+      "maxMs": 211.231,
+      "readsPerOp": 1,
+      "allocKiBPerOp": 17.3,
+      "writeSpanMaxMs": 48.922,
+      "listingsPerOp": 4
+    },
+    "pay": {
+      "count": 411,
+      "ok": 411,
+      "refused": 0,
+      "medianMs": 14.325,
+      "p95Ms": 132.232,
+      "p99Ms": 193.458,
+      "maxMs": 305.41,
+      "readsPerOp": 1,
+      "allocKiBPerOp": 363.7,
+      "writeSpanMaxMs": 83.212,
+      "listingsPerOp": 56.6
+    },
+    "purchase": {
+      "count": 264,
+      "ok": 264,
+      "refused": 0,
+      "medianMs": 13.65,
+      "p95Ms": 127.418,
+      "p99Ms": 214.08,
+      "maxMs": 465.125,
+      "readsPerOp": 1,
+      "allocKiBPerOp": 351.4,
+      "writeSpanMaxMs": 146.339,
+      "listingsPerOp": 54.2
+    },
+    "delivery": {
+      "count": 335,
+      "ok": 335,
+      "refused": 0,
+      "medianMs": 13.678,
+      "p95Ms": 135.327,
+      "p99Ms": 264.574,
+      "maxMs": 393.017,
+      "readsPerOp": 1,
+      "allocKiBPerOp": 331.8,
+      "writeSpanMaxMs": 198.634,
+      "listingsPerOp": 52.7
+    },
+    "pickup": {
+      "count": 142,
+      "ok": 142,
+      "refused": 0,
+      "medianMs": 13.19,
+      "p95Ms": 141.938,
+      "p99Ms": 208.462,
+      "maxMs": 238.109,
+      "readsPerOp": 1,
+      "allocKiBPerOp": 306.5,
+      "writeSpanMaxMs": 168.182,
+      "listingsPerOp": 50.2
+    },
+    "withdraw": {
+      "count": 118,
+      "ok": 118,
+      "refused": 0,
+      "medianMs": 13.46,
+      "p95Ms": 104.44,
+      "p99Ms": 184.423,
+      "maxMs": 190.236,
+      "readsPerOp": 1,
+      "allocKiBPerOp": 365.2,
+      "writeSpanMaxMs": 34.193,
+      "listingsPerOp": 54.5
+    },
+    "givecash": {
+      "count": 52,
+      "ok": 52,
+      "refused": 0,
+      "medianMs": 13.649,
+      "p95Ms": 72.539,
+      "p99Ms": 167.79,
+      "maxMs": 167.79,
+      "readsPerOp": 1,
+      "allocKiBPerOp": 408.7,
+      "writeSpanMaxMs": 0.858,
+      "listingsPerOp": 58.9
+    },
+    "givecash-skipped-no-cash": {
+      "count": 64,
+      "ok": 64,
+      "refused": 0,
+      "medianMs": 0,
+      "p95Ms": 0,
+      "p99Ms": 0,
+      "maxMs": 0,
+      "readsPerOp": 0,
+      "allocKiBPerOp": 0,
+      "writeSpanMaxMs": 0,
+      "listingsPerOp": 0
+    },
+    "reconnect": {
+      "count": 35,
+      "ok": 35,
+      "refused": 0,
+      "medianMs": 7.055,
+      "p95Ms": 56.898,
+      "p99Ms": 153.293,
+      "maxMs": 153.293,
+      "readsPerOp": 0,
+      "allocKiBPerOp": 337.5,
+      "writeSpanMaxMs": 0,
+      "listingsPerOp": 59.4
+    },
+    "salary": {
+      "count": 192,
+      "ok": 192,
+      "refused": 0,
+      "medianMs": 14.804,
+      "p95Ms": 154.532,
+      "p99Ms": 256.991,
+      "maxMs": 263.122,
+      "readsPerOp": 1,
+      "allocKiBPerOp": 360.9,
+      "writeSpanMaxMs": 109.748,
+      "listingsPerOp": 63.1
+    },
+    "open-after-restart": {
+      "count": 64,
+      "ok": 64,
+      "refused": 0,
+      "medianMs": 7.449,
+      "p95Ms": 106.707,
+      "p99Ms": 323.124,
+      "maxMs": 323.124,
+      "readsPerOp": 12.5,
+      "allocKiBPerOp": 395.1,
+      "writeSpanMaxMs": 0,
+      "listingsPerOp": 63
+    }
+  },
+  "growth": [
+    {
+      "minute": 2,
+      "transfers": 46,
+      "payments": 41,
+      "paymentMedianMs": 6.804,
+      "paymentP95Ms": 49.346
+    },
+    {
+      "minute": 4,
+      "transfers": 81,
+      "payments": 34,
+      "paymentMedianMs": 18.845,
+      "paymentP95Ms": 191.16
+    },
+    {
+      "minute": 6,
+      "transfers": 141,
+      "payments": 57,
+      "paymentMedianMs": 12.508,
+      "paymentP95Ms": 117.461
+    },
+    {
+      "minute": 8,
+      "transfers": 182,
+      "payments": 33,
+      "paymentMedianMs": 40.651,
+      "paymentP95Ms": 214.832
+    },
+    {
+      "minute": 10,
+      "transfers": 226,
+      "payments": 41,
+      "paymentMedianMs": 26.676,
+      "paymentP95Ms": 141.667
+    },
+    {
+      "minute": 12,
+      "transfers": 281,
+      "payments": 48,
+      "paymentMedianMs": 16.403,
+      "paymentP95Ms": 154.527
+    },
+    {
+      "minute": 14,
+      "transfers": 336,
+      "payments": 45,
+      "paymentMedianMs": 13.679,
+      "paymentP95Ms": 70.796
+    },
+    {
+      "minute": 16,
+      "transfers": 384,
+      "payments": 45,
+      "paymentMedianMs": 14.03,
+      "paymentP95Ms": 85.264
+    },
+    {
+      "minute": 18,
+      "transfers": 424,
+      "payments": 37,
+      "paymentMedianMs": 13.364,
+      "paymentP95Ms": 41.612
+    },
+    {
+      "minute": 20,
+      "transfers": 463,
+      "payments": 30,
+      "paymentMedianMs": 14.764,
+      "paymentP95Ms": 69.405
+    }
+  ],
+  "setupOpenMs": 919.6,
+  "restartMs": 1716.9,
+  "rollingVerifier": {
+    "rowsPerTick": 32,
+    "ticks": 3000,
+    "intact": true,
+    "readsPerTick": 31.9,
+    "averageMs": 6.4408,
+    "p50Ms": 3.1863,
+    "p99Ms": 101.2895,
+    "maxMs": 332.11
+  },
+  "maxWriteSpanMs": 198.634,
+  "transfers": 463,
+  "storage": {
+    "Reads": 98166,
+    "Writes": 1578,
+    "Listings": 90301,
+    "BytesWritten": 468587,
+    "files": 1578,
+    "dataRoot": "%TEMP%\\drn-ops\\load-economy-4c48a3c-64x20-20261219-045651"
+  },
+  "wallSeconds": 73.7,
+  "errors": [],
+  "errorCount": 0,
+  "limits": "Not a substitute for the real 64-client run. Engine-free: no scene, physics, networking or RPC layer; one thread stands in for the main thread; local disk, not s\u0026box FileSystem.Data."
+}

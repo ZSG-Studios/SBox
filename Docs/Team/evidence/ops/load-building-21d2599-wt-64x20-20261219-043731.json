@@ -1,0 +1,520 @@
+{
+  "format": "drn-ops-load/1",
+  "lane": "building",
+  "capturedUtc": "2026-12-19 04:37:39Z",
+  "machine": {
+    "ProcessorCount": 16,
+    "os": "Microsoft Windows NT 10.0.26300.0",
+    "runtime": "11.0.1"
+  },
+  "workload": {
+    "players": 64,
+    "minutes": 20,
+    "tickRate": 50,
+    "seed": 1,
+    "ratesPerPlayerMinute": {
+      "spawn": 4,
+      "paste": 0.3,
+      "move": 20,
+      "undo": 1.5,
+      "reconnect": 0.03333333333333333
+    },
+    "propCap": 50,
+    "pasteMin": 2,
+    "pasteMax": 20,
+    "burstRoots": 50,
+    "burstWindow": 5
+  },
+  "simulatedTicks": 60000,
+  "tickMs": {
+    "average": 0.0645,
+    "p50": 0.001,
+    "p99": 0.55,
+    "p999": 3.438,
+    "max": 181.208,
+    "over20ms": 30,
+    "budgetTickMs": 20,
+    "warmUpTicks": 7,
+    "warmUpMaxMs": 453.725,
+    "note": "every tick runs Protection\u0027s sweep listener, so every tick counts; the ticks holding the first call of each operation (JIT compilation) are left out of p50/p99/max and reported as warmUp"
+  },
+  "operations": {
+    "sweep": {
+      "count": 60000,
+      "ok": 60000,
+      "refused": 0,
+      "medianMs": 0.0009,
+      "p95Ms": 0.0014,
+      "p99Ms": 0.4361,
+      "maxMs": 90.6146,
+      "firstMs": 6.231,
+      "allocKiBPerOp": 0.13
+    },
+    "spawn": {
+      "count": 3845,
+      "ok": 3845,
+      "refused": 0,
+      "medianMs": 0.081,
+      "p95Ms": 0.1549,
+      "p99Ms": 0.3541,
+      "maxMs": 181.2032,
+      "firstMs": 453.522,
+      "allocKiBPerOp": 14.2
+    },
+    "move": {
+      "count": 25068,
+      "ok": 22617,
+      "refused": 2451,
+      "medianMs": 0.0036,
+      "p95Ms": 0.0074,
+      "p99Ms": 0.0114,
+      "maxMs": 112.0392,
+      "firstMs": 0.908,
+      "allocKiBPerOp": 0.84
+    },
+    "leave": {
+      "count": 45,
+      "ok": 45,
+      "refused": 0,
+      "medianMs": 2.0134,
+      "p95Ms": 19.7345,
+      "p99Ms": 61.8262,
+      "maxMs": 61.8262,
+      "firstMs": 5.037,
+      "allocKiBPerOp": 810.64
+    },
+    "undo": {
+      "count": 1933,
+      "ok": 1933,
+      "refused": 0,
+      "medianMs": 0.073,
+      "p95Ms": 0.1376,
+      "p99Ms": 0.1667,
+      "maxMs": 20.1239,
+      "firstMs": 2.509,
+      "allocKiBPerOp": 11.47
+    },
+    "paste": {
+      "count": 282,
+      "ok": 282,
+      "refused": 0,
+      "medianMs": 0.4241,
+      "p95Ms": 1.5631,
+      "p99Ms": 5.8656,
+      "maxMs": 166.7964,
+      "firstMs": 6.206,
+      "allocKiBPerOp": 102.37
+    },
+    "rejoin": {
+      "count": 45,
+      "ok": 45,
+      "refused": 0,
+      "medianMs": 0.0769,
+      "p95Ms": 0.1837,
+      "p99Ms": 1.7458,
+      "maxMs": 1.7458,
+      "firstMs": 0.078,
+      "allocKiBPerOp": 0.71
+    }
+  },
+  "growth": [
+    {
+      "minute": 2,
+      "liveProps": 613,
+      "tracked": 613,
+      "tickP99Ms": 0.163,
+      "tickMaxMs": 453.725
+    },
+    {
+      "minute": 4,
+      "liveProps": 1150,
+      "tracked": 1150,
+      "tickP99Ms": 0.258,
+      "tickMaxMs": 181.208
+    },
+    {
+      "minute": 6,
+      "liveProps": 1652,
+      "tracked": 1652,
+      "tickP99Ms": 0.524,
+      "tickMaxMs": 112.051
+    },
+    {
+      "minute": 8,
+      "liveProps": 2027,
+      "tracked": 2027,
+      "tickP99Ms": 0.495,
+      "tickMaxMs": 90.616
+    },
+    {
+      "minute": 10,
+      "liveProps": 2498,
+      "tracked": 2498,
+      "tickP99Ms": 0.56,
+      "tickMaxMs": 43.177
+    },
+    {
+      "minute": 12,
+      "liveProps": 2710,
+      "tracked": 2710,
+      "tickP99Ms": 0.658,
+      "tickMaxMs": 54.811
+    },
+    {
+      "minute": 14,
+      "liveProps": 2903,
+      "tracked": 2903,
+      "tickP99Ms": 0.679,
+      "tickMaxMs": 31.226
+    },
+    {
+      "minute": 16,
+      "liveProps": 3071,
+      "tracked": 3071,
+      "tickP99Ms": 0.56,
+      "tickMaxMs": 7.788
+    },
+    {
+      "minute": 18,
+      "liveProps": 3118,
+      "tracked": 3118,
+      "tickP99Ms": 0.448,
+      "tickMaxMs": 61.829
+    },
+    {
+      "minute": 20,
+      "liveProps": 3121,
+      "tracked": 3121,
+      "tickP99Ms": 0.399,
+      "tickMaxMs": 32.723
+    }
+  ],
+  "slowTicks": [
+    {
+      "tick": 4090,
+      "ms": 25.669,
+      "gen0": 0,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "move 0.0"
+      ]
+    },
+    {
+      "tick": 7598,
+      "ms": 166.873,
+      "gen0": 0,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "spawn 0.0",
+        "paste 166.8",
+        "move 0.0"
+      ]
+    },
+    {
+      "tick": 9282,
+      "ms": 181.208,
+      "gen0": 0,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "spawn 181.2"
+      ]
+    },
+    {
+      "tick": 10924,
+      "ms": 143.857,
+      "gen0": 0,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "spawn 0.1",
+        "move 0.0",
+        "paste 143.8"
+      ]
+    },
+    {
+      "tick": 12481,
+      "ms": 112.051,
+      "gen0": 0,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "move 112.0"
+      ]
+    },
+    {
+      "tick": 13967,
+      "ms": 72.446,
+      "gen0": 0,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "spawn 72.4"
+      ]
+    },
+    {
+      "tick": 16750,
+      "ms": 59.366,
+      "gen0": 0,
+      "gen2": 0,
+      "ops": [
+        "sweep 59.4"
+      ]
+    },
+    {
+      "tick": 16828,
+      "ms": 31.816,
+      "gen0": 0,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "spawn 31.8"
+      ]
+    },
+    {
+      "tick": 16850,
+      "ms": 39.626,
+      "gen0": 0,
+      "gen2": 0,
+      "ops": [
+        "sweep 39.6"
+      ]
+    },
+    {
+      "tick": 17355,
+      "ms": 20.709,
+      "gen0": 0,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "move 0.0",
+        "spawn 5.0"
+      ]
+    },
+    {
+      "tick": 17714,
+      "ms": 93.678,
+      "gen0": 0,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "spawn 93.6",
+        "move 0.0"
+      ]
+    },
+    {
+      "tick": 18800,
+      "ms": 65.419,
+      "gen0": 0,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.4",
+        "move 0.1",
+        "move 0.0",
+        "move 0.0",
+        "undo 0.2"
+      ]
+    },
+    {
+      "tick": 20000,
+      "ms": 90.616,
+      "gen0": 1,
+      "gen2": 0,
+      "ops": [
+        "sweep 90.6"
+      ]
+    },
+    {
+      "tick": 20660,
+      "ms": 53.489,
+      "gen0": 1,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "move 0.0",
+        "leave 53.5"
+      ]
+    },
+    {
+      "tick": 23237,
+      "ms": 41.13,
+      "gen0": 1,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "spawn 0.2",
+        "move 0.0"
+      ]
+    },
+    {
+      "tick": 24351,
+      "ms": 27.822,
+      "gen0": 1,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "spawn 27.8"
+      ]
+    },
+    {
+      "tick": 25400,
+      "ms": 43.177,
+      "gen0": 1,
+      "gen2": 0,
+      "ops": [
+        "sweep 43.2"
+      ]
+    },
+    {
+      "tick": 26447,
+      "ms": 30.34,
+      "gen0": 1,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "spawn 30.3",
+        "move 0.0"
+      ]
+    },
+    {
+      "tick": 33258,
+      "ms": 33.258,
+      "gen0": 1,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "move 0.0",
+        "undo 0.1",
+        "move 0.0",
+        "spawn 32.5"
+      ]
+    },
+    {
+      "tick": 33800,
+      "ms": 54.811,
+      "gen0": 1,
+      "gen2": 0,
+      "ops": [
+        "sweep 54.8"
+      ]
+    },
+    {
+      "tick": 34600,
+      "ms": 42.357,
+      "gen0": 2,
+      "gen2": 0,
+      "ops": [
+        "sweep 42.3",
+        "move 0.0"
+      ]
+    },
+    {
+      "tick": 38150,
+      "ms": 25.949,
+      "gen0": 2,
+      "gen2": 0,
+      "ops": [
+        "sweep 25.9"
+      ]
+    },
+    {
+      "tick": 38550,
+      "ms": 31.226,
+      "gen0": 2,
+      "gen2": 0,
+      "ops": [
+        "sweep 31.2"
+      ]
+    },
+    {
+      "tick": 39329,
+      "ms": 30.568,
+      "gen0": 2,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "undo 0.1",
+        "spawn 30.5"
+      ]
+    },
+    {
+      "tick": 40069,
+      "ms": 30.654,
+      "gen0": 2,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "spawn 30.6"
+      ]
+    },
+    {
+      "tick": 40983,
+      "ms": 20.128,
+      "gen0": 2,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "undo 20.1"
+      ]
+    },
+    {
+      "tick": 51278,
+      "ms": 61.829,
+      "gen0": 3,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "leave 61.8"
+      ]
+    },
+    {
+      "tick": 52627,
+      "ms": 26.83,
+      "gen0": 3,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "spawn 26.8",
+        "move 0.0"
+      ]
+    },
+    {
+      "tick": 54271,
+      "ms": 32.723,
+      "gen0": 3,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "move 32.7"
+      ]
+    },
+    {
+      "tick": 56347,
+      "ms": 20.204,
+      "gen0": 3,
+      "gen2": 0,
+      "ops": [
+        "sweep 0.0",
+        "spawn 20.2",
+        "move 0.0",
+        "move 0.0"
+      ]
+    }
+  ],
+  "refusedSpawns": 0,
+  "refusedMoves": 2451,
+  "refusalReasons": {},
+  "finalProps": 3121,
+  "gc": {
+    "gen0": 5,
+    "gen1": 3,
+    "gen2": 2,
+    "pauseMs": 56.9
+  },
+  "wallSeconds": 4.6,
+  "errors": [],
+  "errorCount": 0,
+  "limits": "Not a substitute for the real 64-client run. Engine-free: QA\u0027s Protection doubles stand in for the scene and objects; no physics, so Physics Safety\u0027s guards (ghosting, throw limits, unfrozen caps, lag guard) are not run; Sandbox\u0027s own spawn path, LimitsSystem and networking are not run; one thread."
+}

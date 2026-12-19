@@ -1,0 +1,55 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Staff messages. Colours come from the drn-* classes on the markup; sizes from tokens.
+StaffComposer {
+	position: absolute;
+	left: 0; right: 0; top: 0; bottom: 0;
+	align-items: center;
+	justify-content: center;
+	pointer-events: all;
+	font-family: $drn-font;
+	font-size: $drn-type-body;
+
+	label, Label { min-width: 0; white-space: normal; word-break: break-word; }
+
+	.desk {
+		width: calc( $drn-tile-size * 11 );
+		max-width: 94%;
+		height: 80%;
+		flex-direction: column;
+		padding: $drn-space-md $drn-page-pad $drn-page-pad $drn-page-pad;
+		gap: $drn-section-gap;
+		border-radius: $drn-radius-md;
+	}
+	.task-tabs { flex-shrink: 0; }
+
+	.sheet {
+		min-height: 0;
+		flex-grow: 1;
+		flex-shrink: 1;
+		flex-direction: column;
+		overflow-y: scroll;
+		gap: $drn-inline-gap;
+	}
+	.task { flex-direction: column; gap: $drn-inline-gap; }
+	.sheet > *, .task > *, .draft-editor > * { flex-shrink: 0; }
+
+	TextEntry.drn-search {
+		width: 100%;
+		min-height: $drn-button;
+		padding: $drn-space-xs $drn-space-sm;
+		align-items: center;
+	}
+	.counter { flex-direction: row; justify-content: space-between; gap: $drn-inline-gap; }
+
+	.message {
+		white-space: pre-wrap;
+		word-break: break-word;
+		padding: $drn-card-pad;
+		border-radius: $drn-radius-md;
+	}
+	.drn-btn.limits { align-self: flex-start; }
+
+	.send-row { flex-shrink: 0; }
+	.hidden-task { display: none; }
+}

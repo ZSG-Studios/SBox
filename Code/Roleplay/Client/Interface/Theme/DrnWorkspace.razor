@@ -1,0 +1,8 @@
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+<root style="background-color: @DrnTheme.Current.Background; color: @DrnTheme.Current.Text;">
+	<DrnWorkspaceNav @ref="Header" />
+	<div class="workspace-outlet" @ref="Outlet"></div>
+</root>

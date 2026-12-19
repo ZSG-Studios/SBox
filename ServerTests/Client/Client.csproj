@@ -1,0 +1,236 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants>$(DefineConstants);SANDBOX</DefineConstants>
+    <!-- d202721: CityNotices is an entry-point stub until DrnMenuShell and Api.CityGuide repoint; compile it while it exists, else Doubles.cs stands in. -->
+    <CityNoticesStub>$(MSBuildProjectDirectory)/../../Code/Roleplay/Modules/Communication/Client/CityNotices.razor.cs</CityNoticesStub>
+    <DefineConstants Condition="Exists('$(CityNoticesStub)')">$(DefineConstants);DRN_CITYNOTICES_STUB</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Code/Roleplay/Client/Interface/Theme/DrnTheme.cs" />
+    <Compile Include="../../Code/Roleplay/Client/Interface/Theme/DrnFormat.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Vehicles/Client/DrnGaragePage.Open.cs" />
+    <Compile Include="../../Code/Roleplay/Client/Interface/Pages/Character/DrnAppearanceCard.Open.cs" />
+    <Compile Include="../../Code/Roleplay/Client/Interface/Pages/Payments/DrnPaymentsPage.razor.cs" />
+    <!-- UI Commerce ATM screen: amounts, fees, limits, the "Most" chip and the local refusals (AtmScreenChecks.cs). -->
+    <Compile Include="../../Code/Roleplay/Client/Interface/Pages/Payments/DrnAtmScreen.razor.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Banking/Shared/DrnBanking.cs" />
+    <!-- Client UI bf9e62d: the one Settings · Controls key capture; shortcuts stay quiet while it runs. -->
+    <Compile Include="../../Code/Roleplay/Client/Interface/Settings/DrnKeyCapture.cs" />
+    <!-- Client UI 779edc2: the Business rail entry reads Business's DrnMyBusiness rows (BusinessDouble.cs). -->
+    <Compile Include="../../Code/Roleplay/Modules/Business/Shared/DrnBusiness.cs" />
+    <Compile Include="../../Code/Roleplay/Client/Interface/Pages/Shop/DrnShopPage.razor.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Needs/Shared/DrnConsumables.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Commerce/Shared/GameManager.ShopListing.cs" />
+    <Compile Include="../../Code/Roleplay/Client/Interface/Pages/Shop/DrnCommerceText.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Commerce/Shared/GameManager.CommerceResults.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Jobs/Shared/PlayerData.PublicJob.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../../Code/UI/Notices/NoticePanel.cs" />
+    <Compile Include="../../Code/UI/Notices/Hints.cs" />
+    <None Include="../../Code/Roleplay/Client/DrnMenuShell.Callbacks.cs" Link="DrnMenuShell.Callbacks.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Code/Roleplay/Client/DrnMenuShell.InventoryShortcut.cs" Link="DrnMenuShell.InventoryShortcut.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Code/Roleplay/Client/Interface/Pages/Home/DrnHomePage.razor" Link="DrnHomePage.razor" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Code/Roleplay/Client/Interface/Pages/Home/DrnHomePage.razor.cs" Link="DrnHomePage.razor.cs" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../Code/Player/PlayerObserver.cs" />
+    <Compile Include="../../Code/Utility/LocalizedText.cs" />
+    <None Include="../../Localization/en/gameplay.json" Link="Localization/en/gameplay.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Localization/fr/gameplay.json" Link="Localization/fr/gameplay.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Localization/en/drn*.json" Link="Localization/en/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Localization/fr/drn*.json" Link="Localization/fr/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../Code/Roleplay/Extensions/AddonMetadata.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Moderation/Shared/GameManager.StaffMessages.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Moderation/Client/GameManager.StaffMessages.Client.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Moderation/Client/StaffText.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Moderation/Client/StaffInbox.razor.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Moderation/Client/StaffComposer.razor.cs" />
+    <None Include="../../Code/Roleplay/Modules/Moderation/Client/StaffComposer.razor" Link="StaffComposer.razor" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Code/Roleplay/Modules/Moderation/Client/StaffComposer.Theme.cs" Link="StaffComposer.Theme.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Code/Roleplay/Modules/Moderation/Client/StaffInbox.razor" Link="StaffInbox.razor" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../Code/Roleplay/Modules/Vehicles/Shared/GameManager.Garage.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Vehicles/Shared/GameManager.GarageGuest.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Vehicles/Shared/GameManager.Vehicles.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Commerce/Shared/GameManager.InventoryDiscard.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Commerce/Shared/GameManager.Purchases.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Commerce/Shared/GameManager.Inventory.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Law/Shared/GameManager.LawIndex.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Moderation/Shared/GameManager.Reports.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Moderation/Client/ReportPanel.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Moderation/Client/Staff/DrnStaffReplies.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Moderation/Client/DrnReportFormText.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Moderation/Client/Staff/DrnStaffCaseText.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Characters/Shared/Appearance.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Characters/Shared/GameManager.AppearanceStatus.cs" />
+    <Compile Include="../../Code/Roleplay/Client/AppearanceCommand.cs" />
+    <!-- Favourite tints retire every frame and on disable (Client UI 89bb852). -->
+    <Compile Include="../../Code/Roleplay/Modules/Characters/Client/PlayerData.FavoriteLifecycle.cs" />
+    <Compile Include="../../Code/Roleplay/Api/AppearancePresets.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Voting/Client/CivicBallotView.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Voting/Client/CivicBallotPanel.razor.cs" />
+    <None Include="../../Code/Roleplay/Modules/Voting/Client/CivicBallotPanel.razor" Link="CivicBallotPanel.razor" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../Code/Roleplay/Modules/Voting/Shared/GameManager.Ballot.cs" />
+    <None Include="../../Code/Roleplay/Client/DrnMenuShell.razor" Link="DrnMenuShell.razor" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Code/Roleplay/Client/DrnMenuShell.razor.scss" Link="DrnMenuShell.razor.scss" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Code/Roleplay/Modules/Moderation/Client/StaffComposer.razor.scss;../../Code/Roleplay/Modules/Moderation/Client/StaffInbox.razor.scss" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Code/Roleplay/Client/PrivateReplies.razor.scss" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Code/Roleplay/Client/Interface/Theme/DrnSurface.scss" Link="DrnSurface.scss" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Code/Roleplay/Client/Interface/World/DrnUsePrompt.razor" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../Code/Roleplay/Api/Jobs.cs" />
+    <Compile Include="../../Code/Roleplay/Api/CharacterNames.cs" />
+    <Compile Include="../../Code/Roleplay/Core/Shared/GameManager.CharacterNameRules.cs" />
+    <Compile Include="../../Code/Roleplay/Api/CivilianGestures.cs" />
+    <Compile Include="../../Code/Roleplay/Api/SocialActions.cs" />
+    <Compile Include="../../Code/Roleplay/Api/SocialActions.Chat.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Communication/Shared/GameManager.Chat.cs" />
+    <Compile Include="../../Code/Roleplay/Api/SocialActions.ChatTimeout.cs" />
+    <Compile Include="../../Code/Roleplay/Api/SocialActions.Asides.cs" />
+    <Compile Include="../../Code/Roleplay/Api/SocialActions.CharacterNames.cs" />
+    <Compile Include="../../Code/Roleplay/Api/PropertyActions.cs" />
+    <Compile Include="../../Code/Roleplay/Api/PropertyActions.Inspection.cs" />
+    <Compile Include="../../Code/Roleplay/Api/PropertyActions.Directory.cs" />
+    <Compile Include="../../Code/Roleplay/Api/PropertyActions.Budget.cs" />
+    <Compile Include="../../Code/Roleplay/Api/PropertyActions.Pages.cs" />
+    <Compile Include="../../Code/Roleplay/Api/PropertyActions.Rights.cs" />
+    <Compile Include="../../Code/Roleplay/Api/GarageActions.cs" />
+    <Compile Include="../../Code/Roleplay/Api/ReportActions.cs" />
+    <Compile Include="../../Code/Roleplay/Api/ReportActions.Choices.cs" />
+    <Compile Include="../../Code/Roleplay/Api/VehicleActions.cs" />
+    <Compile Include="../../Code/Roleplay/Api/VehicleActions.Localized.cs" />
+    <Compile Include="../../Code/Roleplay/Api/VehicleActions.Search.cs" />
+    <Compile Include="../../Code/Roleplay/Api/VehicleActions.SearchBudget.cs" />
+    <Compile Include="../../Code/Roleplay/Api/VehicleActions.Borrowed.cs" />
+    <Compile Include="../../Code/Roleplay/Api/JobActions.cs" />
+    <Compile Include="../../Code/Roleplay/Api/JobActions.Choices.cs" />
+    <Compile Include="../../Code/Roleplay/Api/JobActions.Apply.cs" />
+    <Compile Include="../../Code/Roleplay/Api/JobActions.Watch.cs" />
+    <Compile Include="../../Code/Roleplay/Api/JobActions.Wait.cs" />
+    <Compile Include="../../Code/Roleplay/Api/JobActions.Rejoins.cs" />
+    <Compile Include="../../Code/Roleplay/Api/JobActions.Brief.cs" />
+    <Compile Include="../../Code/Roleplay/Api/CivicActions.cs" />
+    <Compile Include="../../Code/Roleplay/Api/CivicActions.Proposals.cs" />
+    <Compile Include="../../Code/Roleplay/Api/CivicActions.Petitions.cs" />
+    <Compile Include="../../Code/Roleplay/Api/CivicActions.Reminders.cs" />
+    <Compile Include="../../Code/Roleplay/Api/CivicActions.Turnout.cs" />
+    <Compile Include="../../Code/Roleplay/Api/CivicActions.Recent.cs" />
+    <Compile Include="../../Code/Roleplay/Api/CityGuide.cs" />
+    <Compile Include="../../Code/Roleplay/Api/NeedsActions.cs" />
+    <Compile Include="../../Code/Roleplay/Api/InventoryActions.cs" />
+    <Compile Include="../../Code/Roleplay/Api/InventoryActions.Discard.cs" />
+    <Compile Include="../../Code/Roleplay/Api/InventoryActions.HeldStack.cs" />
+    <Compile Include="../../Code/Roleplay/Api/ShopActions.cs" />
+    <Compile Include="../../Code/Roleplay/Api/ShopActions.Choices.cs" />
+    <Compile Include="../../Code/Roleplay/Api/ShopActions.VendorChoices.cs" />
+    <Compile Include="../../Code/Roleplay/Api/ShopActions.SellerChoices.cs" />
+    <Compile Include="../../Code/Roleplay/Api/ShopActions.Search.cs" />
+    <Compile Include="../../Code/Roleplay/Api/ShopActions.SearchBudget.cs" />
+    <Compile Include="../../Code/Roleplay/Api/ShopActions.Featured.cs" />
+    <Compile Include="../../Code/Roleplay/Api/ShopActions.Directory.cs" />
+    <Compile Include="../../Code/Roleplay/Api/ShopActions.Sellers.cs" />
+    <Compile Include="../../Code/Roleplay/Api/InventorySearch.cs" />
+    <Compile Include="../../Code/Roleplay/Api/ActivityActions.cs" />
+    <Compile Include="../../Code/Roleplay/Api/CourierActions.cs" />
+    <Compile Include="../../Code/Roleplay/Api/CourierActions.Seats.cs" />
+    <Compile Include="../../Code/Roleplay/Api/CourierActions.Bearing.cs" />
+    <Compile Include="../../Code/Roleplay/Api/CourierActions.Distance.cs" />
+    <Compile Include="../../Code/Roleplay/Core/Shared/GameManager.CourierGuide.cs" />
+    <!-- CourierIndicator is unmounted (HUD aec6c8c3, D-29); its checks are retired. -->
+    <Compile Include="../../Code/Roleplay/Core/Shared/GameManager.Gestures.cs" />
+    <Compile Include="../../Code/Roleplay/Core/Shared/GameManager.DieRoll.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Jobs/Shared/GameManager.JobBrief.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Jobs/Shared/GameManager.JobTitle.cs" />
+    <None Include="../../Code/Roleplay/Client/Interface/HUD/DrnPlayerHud.razor;../../Code/Roleplay/Client/Interface/HUD/DrnPlayerHud.razor.cs;../../Code/Roleplay/Client/Interface/HUD/DrnPlayerHud.Meters.cs" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../Code/Roleplay/Client/DrnMenuShell.razor.cs" />
+    <Compile Include="../../Code/Roleplay/Client/DrnMenu.cs" /><!-- the M menu front door (Client UI 82e2d24, 078c0a0) -->
+    <Compile Include="../../Code/Roleplay/Client/Interface/Build/DrnBuild.cs" />
+    <Compile Include="../../Code/Roleplay/Client/DrnMenuShell.InventoryShortcut.cs" />
+    <Compile Include="../../Code/Roleplay/Client/DrnMenuShell.Shortcuts.cs" />
+    <Compile Include="../../Code/Roleplay/Client/DrnMenuShell.Onboarding.cs" />
+    <Compile Include="../../Code/Roleplay/Client/DrnMenuShell.BuildGuide.cs" />
+    <Compile Include="../../Code/Roleplay/Client/DrnMenuShell.Controls.cs" />
+    <!-- The old key-guide screen's bar hints: compiled only while Client UI still has them (approved for deletion). -->
+    <Compile Include="../../Code/Roleplay/Modules/Loadouts/Shared/DrnLayout.cs" />
+    <Compile Include="../../Code/Roleplay/Client/DrnMenuShell.Workspace.cs" />
+    <Compile Include="../../Code/Roleplay/Client/DrnMenuShell.Shell.cs" />
+    <!-- GameManager.Food.Client.cs is deleted (Server 4938763b): its SetFoodOffer and SetHeldItems forwarders had no callers. -->
+    <Compile Include="../../Code/Roleplay/Core/Shared/GameManager.Food.cs" />
+    <Compile Include="../../Code/Roleplay/Core/Shared/GameManager.HeldItems.cs" />
+    <Compile Include="$(CityNoticesStub)" Condition="Exists('$(CityNoticesStub)')" />
+    <Compile Include="../../Code/Roleplay/Extensions/NoticeboardCatalog.cs" />
+    <Compile Include="../../Code/Roleplay/Extensions/AddonReplacements.cs" />
+    <Compile Include="../../Code/Roleplay/Extensions/NoticeboardResource.cs" />
+    <Compile Include="../../Code/Roleplay/Client/CityOverlay.cs" />
+    <Compile Include="../../Code/Roleplay/Core/Shared/DrnDevSession.cs" />
+    <!-- DowntownServices (the last wayfinding point, Shop) is deleted: the Shop is store clerk NPCs (Stores a38529c5, D-29). -->
+    <Compile Include="../../Code/UI/Components/InputHint.cs" />
+    <Compile Include="../../Code/Roleplay/Client/GuideShortcut.cs" />
+    <!-- Controls model for the rebindable shortcuts; the runtime DrnControls is doubled in ControlsDouble.cs. -->
+    <Compile Include="../../Code/Roleplay/Configuration/Preferences/DrnControls.Model.cs" />
+    <Compile Include="../../Code/Roleplay/Configuration/Preferences/DrnCrosshairPreference.cs" />
+    <Compile Include="../../Code/Roleplay/Client/PrivateReplies.razor.cs" />
+    <None Include="../../Code/Roleplay/Client/PrivateReplies.razor" Link="PrivateReplies.razor" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../Code/Roleplay/Core/Shared/GameManager.Reader.cs" />
+    <Compile Include="../../Code/Roleplay/Core/Shared/GameManager.Commands.cs" />
+    <Compile Include="../../Code/Roleplay/Core/Shared/GameManager.Payments.cs" />
+  </ItemGroup>
+  <!-- Compile the real guide and reply callbacks alongside the linked code-behind without rendering Razor. -->
+  <Target Name="IncludeRazorCallbacks" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <PreferencesSource>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Client/Interface/Theme/DrnPreferences.razor'))</PreferencesSource>
+      <PreferencesBody>$([System.Text.RegularExpressions.Regex]::Match($(PreferencesSource), '(?s)public Func&lt;bool&gt; CanApply .*?(?=protected override int BuildHash)').Value)</PreferencesBody>
+      <PreferencesPick>$([System.Text.RegularExpressions.Regex]::Match($(PreferencesSource), '(?&lt;=@onclick=@\()\(\) =&gt; Pick\( epoch, version, slot, option, language \)(?=\))').Value)</PreferencesPick>
+      <PreferencesFocus>$([System.Text.RegularExpressions.Regex]::Match($(PreferencesSource), '(?s)private readonly TextEntry\[\] hexEntries = new TextEntry\[8\];\s*private void RecoverHex\( int epoch, int version, string language \)\s*\{.*?\n\t\}\s*protected override void OnAfterTreeRender\( bool firstTime \)\s*\{.*?\n\t\}\s*private void FocusHex\( int slot \)\s*\{.*?\n\t\}').Value)</PreferencesFocus>
+      <PreferencesClick>$([System.Text.RegularExpressions.Regex]::Match($(PreferencesSource), '(?&lt;=@onclick=@\()\(\) =&gt; Apply\( epoch, version \)(?=\))').Value)</PreferencesClick>
+      <HintSource>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Client/Interface/World/DrnUsePrompt.razor'))</HintSource>
+      <HintOwnership>$([System.Text.RegularExpressions.Regex]::Match($(HintSource), '(?s)internal static bool OtherUiOwnsHint\( Scene scene \)\s*\{.*?\n\t\}').Value)</HintOwnership>
+      <GuideSource>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Client/DrnMenuShell.Callbacks.cs'))</GuideSource>
+      <HomeStatsMethod>$([System.Text.RegularExpressions.Regex]::Match($(GuideSource), '(?s)private \([^\r\n]+\) HomeStats\(\)\s*\{.*?\n\t\}').Value)</HomeStatsMethod>
+      <GuideTitles>$([System.Text.RegularExpressions.Regex]::Match($(GuideSource), '(?s)private static string GuideTitle\([^{}]*\)\s*\{[^{}]*\}(?:\s*private static string TopicTitle\([^{}]*\{[^{}]*\};)?').Value)</GuideTitles>
+      <GuidePersonalRoutes>$([System.Text.RegularExpressions.Regex]::Match($(GuideSource), '(?s)private void OpenPersonalDestination\( TopicVisit source, bool garage, bool fromHome \)\s*\{\s*#if !SERVER\b.*?#endif\s*\}').Value)</GuidePersonalRoutes>
+      <!-- After R-11 step 7 only OpenBallot is reached (Nominate, ReadSmallestStacks and the feedback, browse, proposal, vendor, job and access reads are test-only, retired). -->
+      <CivicActions>$([System.Text.RegularExpressions.Regex]::Match($(GuideSource), '(?s)private void OpenBallot\(.*?\n\t\}').Value)</CivicActions>
+      <!-- 20edc55: OpenDesk is gone; the build fails if DrnMenuShell calls ReportDesk.Open again. -->
+      <DeskOpenCall>$(GuideSource.Contains('ReportDesk.Open('))</DeskOpenCall>
+      <!-- The hotbar lane beside the vitals card (HUD e33d48a): constants and BarLane copied unchanged into a probe class. -->
+      <!-- Roster title (Scoreboard 615a53c): ServerTitle copied unchanged into a probe with settable server and lobby names. -->
+      <ServerTitleSource>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Client/Interface/Scoreboard/DrnScoreboard.razor.cs')), '(?s)private static string ServerTitle =&gt; .*?"DarkRP Next";').Value)</ServerTitleSource>
+      <BarLaneSource>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Client/Interface/HUD/DrnHudMount.BarOptions.cs')), '(?s)internal const float NaturalBarWidth .*?internal static \(float Left, float Right\) BarLane\(.*?\n    \}.*?internal static float FitLane\([^;]*;').Value)</BarLaneSource>
+      <!-- HUD 0b81aab: the ammo card lifts above a bar that reaches under its column (AmmoColumn, AmmoRest, AmmoBottom unchanged). -->
+      <AmmoLiftSource>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Client/Interface/HUD/DrnHudMount.BarOptions.cs')), '(?s)internal const float AmmoColumn .*?internal static float AmmoBottom\(.*?\n    \}').Value)</AmmoLiftSource>
+      <ReplySource>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Client/PrivateReplies.razor'))</ReplySource>
+      <!-- Reader and inbox use the linked layout expressions unchanged. -->
+      <ReplyMethods>$([System.Text.RegularExpressions.Regex]::Match($(ReplySource), '(?s)private bool copying;.*?private void CopyCommand\(.*?partial void ScrollPage\(.*?\n\t\}').Value)</ReplyMethods>
+    </PropertyGroup>
+    <Error Condition="'$(CivicActions)' == ''" Text="Review DrnMenuShell.OpenBallot (the Voting ballot click)." />
+    <Error Condition="'$(DeskOpenCall)' == 'True'" Text="DrnMenuShell calls the retired ReportDesk.Open again (20edc55); the Reports page and staff pages replace it." />
+    <Error Condition="'$(HintOwnership)' == ''" Text="Review DrnUsePrompt.OtherUiOwnsHint (the Use prompt yields to other UI)." />
+    <Error Condition="'$(GuidePersonalRoutes)' == ''" Text="Review DrnMenuShell.OpenPersonalDestination signature and client guards (R-11 step 3: OpenPersonal is deleted)." />
+    <Error Condition="'$(HomeStatsMethod)' == ''" Text="Review DrnMenuShell.HomeStats callback boundaries." />
+    <Error Condition="'$(ServerTitleSource)' == ''" Text="Review DrnScoreboard.ServerTitle (the roster title, DrnScoreboard.razor.cs)." />
+    <Error Condition="'$(BarLaneSource)' == ''" Text="Review DrnHudMount.BarLane and its constants (DrnHudMount.BarOptions.cs)." />
+    <Error Condition="'$(AmmoLiftSource)' == ''" Text="Review DrnHudMount.AmmoBottom and its constants (DrnHudMount.BarOptions.cs)." />
+    <Error Condition="'$(ReplyMethods)' == ''" Text="Review PrivateReplies callback boundaries." />
+    <Error Condition="'$(PreferencesBody)' == '' Or '$(PreferencesClick)' == '' Or '$(PreferencesPick)' == '' Or '$(PreferencesFocus)' == ''" Text="Review DrnPreferences save gate and rendered Apply callback." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Preferences.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
+      Lines="using Sandbox.UI%3B namespace DarkRPNext.Client { public sealed partial class DrnPreferences : Sandbox.UI.Panel { $([MSBuild]::Escape($(PreferencesBody))) $([MSBuild]::Escape($(PreferencesFocus))) internal Action CapturePick(int slot, string option) { var epoch = generation%3B var version = edits%3B var language = Game.Language?.SelectedCode%3B return $([MSBuild]::Escape($(PreferencesPick)))%3B } internal Action CaptureApply() { var epoch = generation%3B var version = edits%3B return $([MSBuild]::Escape($(PreferencesClick)))%3B } } }" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Preferences.g.cs" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)ServerTitle.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
+      Lines="namespace DarkRPNext.Client { internal static class DrnServerTitleProbe { internal static class GameManager { public static string ServerName%3B } internal static class Networking { public static string ServerName%3B } $([MSBuild]::Escape($(ServerTitleSource))) internal static string Title( string configured, string lobby ) { GameManager.ServerName = configured%3B Networking.ServerName = lobby%3B return ServerTitle%3B } } }" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)ServerTitle.g.cs" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)BarLane.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
+      Lines="namespace DarkRPNext.Client { internal static class DrnBarLaneProbe { $([MSBuild]::Escape($(BarLaneSource))) $([MSBuild]::Escape($(AmmoLiftSource))) } }" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)BarLane.g.cs" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)RazorCallbacks.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
+      Lines="using Sandbox.UI%3B namespace DarkRPNext.Client { internal sealed partial class GuideShortcut { $([MSBuild]::Escape($(HintOwnership))) internal bool OtherUiOwnsHint() =&gt; OtherUiOwnsHint( Scene )%3B } public partial class DrnMenuShell { $([MSBuild]::Escape($(HomeStatsMethod))) $([MSBuild]::Escape($(GuideTitles))) $([MSBuild]::Escape($(GuidePersonalRoutes))) $([MSBuild]::Escape($(CivicActions))) } public sealed partial class PrivateReplies { $([MSBuild]::Escape($(ReplyMethods))) } }" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)RazorCallbacks.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

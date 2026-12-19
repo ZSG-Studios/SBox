@@ -1,0 +1,7 @@
+{
+  "StartingBalance": 250,
+  "DeliveryPay": 100,
+  "Modules": {
+    "Building": false
+  }
+}

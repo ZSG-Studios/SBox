@@ -1,0 +1,75 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+@import "/Roleplay/Client/Interface/Theme/DrnSurface.scss";
+
+DrnDoorLabel
+{
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 37;
+	pointer-events: none;
+	font-family: $drn-font;
+
+	&.hidden
+	{
+		display: none;
+	}
+
+	// Sits just above the use prompt (DrnUsePrompt, top 58%) and stays when a locked door has no prompt.
+	> .door-card
+	{
+		@include drn-card;
+		position: absolute;
+		left: 50%;
+		bottom: 44%;
+		transform: translateX(-50%);
+		display: flex;
+		flex-direction: column;
+		width: auto;
+		min-width: 0;
+		max-width: $drn-hud-card-wide;
+		padding: $drn-hud-gap $drn-hud-pad;
+		gap: $drn-nudge;
+		align-items: center;
+		border: $drn-hairline solid $drn-line;
+		box-shadow: 0 $drn-hud-shadow-y $drn-hud-shadow-blur $drn-dim;
+		pointer-events: none;
+	}
+
+	.door-title, .door-status
+	{
+		max-width: 100%;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		overflow: hidden;
+		pointer-events: none;
+	}
+
+	.door-title
+	{
+		color: $drn-text;
+		font-size: $drn-hud-text;
+		font-weight: 700;
+		line-height: $drn-hud-line;
+	}
+
+	.door-status
+	{
+		color: $drn-muted;
+		font-size: $drn-hud-caption;
+		font-weight: 600;
+		line-height: $drn-hud-line-tight;
+	}
+
+	.door-status.for-sale
+	{
+		color: $drn-success;
+	}
+
+	.door-status.city
+	{
+		color: $drn-accent;
+	}
+}

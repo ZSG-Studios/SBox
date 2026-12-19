@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Server salary policy",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "IntervalSeconds": { "type": "integer", "minimum": 60, "maximum": 86400, "default": 300 },
+    "PayAutomatically": { "type": "boolean", "default": false },
+    "Amounts": {
+      "type": "object",
+      "default": {},
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])"
+      },
+      "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 1000000 }
+    }
+  }
+}

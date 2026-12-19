@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Public descriptions for approved addon jobs",
+  "type": "object",
+  "propertyNames": {
+    "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])",
+    "not": { "enum": ["drn.citizen", "drn.courier"] }
+  },
+  "additionalProperties": {
+    "oneOf": [
+      { "$ref": "#/$defs/text" },
+      {
+        "type": "object",
+        "required": ["English"],
+        "dependentRequired": { "FrenchPickerLabel": ["PickerLabel"] },
+        "additionalProperties": false,
+        "properties": {
+          "English": { "$ref": "#/$defs/text" },
+          "French": { "$ref": "#/$defs/text", "description": "Omit to reuse the English brief." },
+          "PickerLabel": { "$ref": "#/$defs/label" },
+          "FrenchPickerLabel": { "$ref": "#/$defs/label", "description": "Omit to reuse PickerLabel in French." },
+          "SuggestedTint": {
+            "type": "integer",
+            "enum": [1, 2, 3, 5, 6, 7, 8, 9, 10, 12, 13, 14],
+            "description": "Optional clothing suggestion only. Omit for none. Use a plain integer with no decimal or exponent."
+          },
+          "UniformRequired": {
+            "type": "boolean",
+            "default": false,
+            "description": "True: holders must wear SuggestedTint. The server applies it on job change and spawn and refuses other outfits. Needs SuggestedTint."
+          }
+        },
+        "if": { "properties": { "UniformRequired": { "const": true } }, "required": ["UniformRequired"] },
+        "then": { "required": ["SuggestedTint"] }
+      }
+    ]
+  },
+  "$defs": {
+    "label": {
+      "$ref": "#/$defs/text",
+      "description": "Optional short display label. The server limits labels to 32 UTF-16 units.",
+      "maxLength": 32
+    },
+    "text": {
+      "type": "string",
+      "description": "Public single-line text. The server also checks current approval, duplicate IDs, NFC normalization and the 160 UTF-16 unit limit.",
+      "minLength": 1,
+      "maxLength": 160,
+      "not": { "pattern": "^ | $|[^\\S ]|[<>\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]" }
+    }
+  }
+}

@@ -1,0 +1,177 @@
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits CityOverlay
+
+<root>
+<CityKeyRelay Typed=@((string key) => { return ArrowTyped( key ); })>
+<ChildContent>
+	@if ( atHome && workspaceVisit is { } work )
+	{
+		<div class="guide-frame construction-guide drn-surface" @key=@work @ref="work.Host"></div>
+	}
+	else if ( atHome && buildHelp != null )
+	{
+		var activeGuide = buildHelp;
+		<div class="guide-frame construction-guide drn-surface">
+			<DrnBuildGuide @key=@activeGuide @ref="guidePanel" ReadContext=@activeGuide.Read CanAct=@activeGuide.Current Dismissed=@activeGuide.Close />
+		</div>
+	}
+	else if ( atHome )
+	{
+		var shownColors = editingColors;
+		var homeVisit = visit;
+		var homeStamp = controlsRevision;
+		System.Func<bool> canApply = null;
+		canApply = () => CanApplyColors( homeVisit, shownColors, canApply );
+		System.Action<bool> finishColors = _ => FinishColors( homeVisit, shownColors, canApply );
+		<div class="guide-frame home-frame drn-surface">
+			@{
+				var homeLanguage = Game.Language?.SelectedCode;
+				var dashboard = HomeStats();
+				dashboard.Economy = HomeAmounts( dashboard.Economy );
+				var homeFrench = FrenchSelected();
+				var englishHome = EnglishNavigation( homeLanguage );
+				var openPage = ShellPage;
+				System.Action<string> navigate = ( string id ) => { if ( homeStamp == controlsRevision ) Navigate( homeVisit, id ); };
+				var profileName = ProfileName( dashboard.Name );
+			}
+			<div class="@(ShowProfileName ? "profile-rail show-name drn-card" : "profile-rail drn-card")">
+				<div class="home-profile drn-surface">
+					@if ( dashboard.Avatar != null )
+					{
+						<img class="home-avatar drn-raised" src=@dashboard.Avatar />
+					}
+					else
+					{
+						@* An initial, not an icon-font name: a missing ligature would spill the glyph name down the rail. *@
+						<div class="home-avatar avatar-initial drn-raised"><Label Tokenize=@false Text=@ProfileInitial( profileName ) /></div>
+					}
+					<div class="profile-space">
+						<Label class="profile-name" Tokenize=@false Text=@profileName />
+						@if ( !string.IsNullOrWhiteSpace( dashboard.JobTitle ) )
+						{
+							<Label class="home-job drn-muted" Tokenize=@false Text=@dashboard.JobTitle />
+						}
+					</div>
+				</div>
+				<div class="home-nav" @ref="homeRail">
+					@if ( openPage == null && shownColors == null )
+					{
+						<div class="home-current drn-btn primary">
+							<IconPanel Text="dashboard" />
+							<label>@(homeFrench ? "Accueil" : "Home")</label>
+						</div>
+					}
+					else
+					{
+						<button class="home-current drn-btn ghost" @onclick=@(() => { if ( homeStamp == controlsRevision ) Navigate( homeVisit, "home" ); })>
+							<IconPanel Text="dashboard" />
+							<label>@(homeFrench ? "Accueil" : "Home")</label>
+						</button>
+					}
+					@foreach ( var route in RailOrder )
+					{
+						<button @key=@route class="@(ShellActive( ShellId( route ) ) ? "drn-btn primary" : englishHome && homeTrail == route ? "drn-btn ghost home-origin" : "drn-btn ghost")" @ref="homeTiles[route]" @onclick=@(() => { if ( homeStamp == controlsRevision ) HomeAction( homeVisit, route, homeLanguage ); })>
+							<IconPanel Text=@RailIcon( route ) />
+							<label>@RailLabel( route, englishHome )</label>
+						</button>
+					}
+					@if ( MessagesRailShown )
+					{
+						var unread = DrnComms.Unread;
+						<button class="@(ShellActive( "messages" ) ? "drn-btn primary" : "drn-btn ghost")" @onclick=@(() => { if ( homeStamp == controlsRevision ) navigate( "messages" ); })>
+							<IconPanel Text="mail" />
+							<label>Messages</label>
+							@if ( unread > 0 )
+							{
+								<DrnBadge class="rail-badge" Kind=@DrnBadge.Tone.Accent Text=@(unread > 99 ? "99+" : unread.ToString()) />
+							}
+						</button>
+					}
+					@if ( PartyRailShown )
+					{
+						<button class="@(ShellActive( "party" ) ? "drn-btn primary" : "drn-btn ghost")" @onclick=@(() => { if ( homeStamp == controlsRevision ) navigate( "party" ); })>
+							<IconPanel Text="group" />
+							<label>Party</label>
+						</button>
+					}
+					@if ( BusinessRail( homeVisit ) )
+					{
+						<button class="@(ShellActive( "business" ) ? "drn-btn primary" : "drn-btn ghost")" @onclick=@(() => { if ( homeStamp == controlsRevision ) navigate( "business" ); })>
+							<IconPanel Text="business_center" />
+							<label>Business</label>
+						</button>
+					}
+					@if ( ServicesRailShown )
+					{
+						<button class="@(ShellActive( "services" ) ? "drn-btn primary" : "drn-btn ghost")" @onclick=@(() => { if ( homeStamp == controlsRevision ) navigate( "services" ); })>
+							<IconPanel Text="local_taxi" />
+							<label>Services</label>
+						</button>
+					}
+					@foreach ( var addonTab in AddonRail() )
+					{
+						var addonKey = addonTab.Key;
+						<button @key=@addonKey class="@(ShellActive( addonKey ) ? "drn-btn primary" : "drn-btn ghost")" @onclick=@(() => { if ( homeStamp == controlsRevision ) navigate( addonKey ); })>
+							<IconPanel Text=@addonTab.Icon />
+							<label>@addonTab.Title</label>
+						</button>
+					}
+					<div class="drn-divider rail-divider"></div>
+					<button class="@(ShellActive( "help" ) ? "drn-btn primary all-topics" : englishHome && homeTrail == 9 ? "drn-btn ghost all-topics home-origin" : "drn-btn ghost all-topics")" @ref="homeTiles[9]" @onclick=@(() => { if ( homeStamp == controlsRevision ) HomeAction( homeVisit, 9, homeLanguage ); })>
+						<IconPanel Text=@RailIcon( 9 ) />
+						<label>@RailLabel( 9, englishHome )</label>
+					</button>
+					<button class="@(shownColors != null ? "drn-btn primary rail-settings active" : "drn-btn ghost rail-settings")" @ref="colorButton" @onclick=@(() => { if ( homeStamp == controlsRevision ) ToggleColors( homeVisit, shownColors, homeLanguage ); })>
+						<IconPanel Text="settings" />
+						<label>@(homeFrench ? "Couleurs de l’interface" : englishHome ? "Settings" : "Interface colors")</label>
+					</button>
+				</div>
+				<div class="drn-divider reply-rule"></div>
+				<button class="home-close drn-btn ghost" @ref="homeCloseButton" @onclick=@(() => { if ( homeStamp == controlsRevision && !HomeInputMoving( homeCloseButton ) ) HeaderClick( homeVisit, CloseButton, Dismiss ); })>
+					<IconPanel class="drn-danger-text" Text="close" />
+					<label>@(englishHome && Input.UsingController ? "Close" : GuideTitle( "close", "Close [Esc]" ))</label>
+				</button>
+			</div>
+			<div class="@(openPage != null || shownColors != null || DrnMenuPageHost.Exists( "home" ) ? "dashboard shell-content" : "dashboard")">
+				@* M-menu shell: one rail destination at a time, next to the rail. No old topic bodies. *@
+				@if ( shownColors != null )
+				{
+					System.Func<bool> settingsShown = () => atHome && ReferenceEquals( editingColors, shownColors ) && visit == homeVisit && homeVisit != null && homeVisit.IsCurrent( Scene );
+					<DrnSettings @key=@shownColors Attached=@settingsShown>
+						<Extra>
+							<div class="shell-sheet" @ref="homeSheet">
+								<DrnPreferences @key=@shownColors @ref="shownColors.Editor" Embedded=@true CanApply=@canApply Finished=@finishColors Hotbar=@BarPreferencesFor(homeVisit,shownColors) />
+							</div>
+						</Extra>
+					</DrnSettings>
+				}
+				else if ( openPage == "inventory" )
+				{
+					<DrnInventoryPage @key=@homeVisit CanAct=@ShellGate( homeVisit, "inventory" ) Navigate=@navigate />
+				}
+				else if ( openPage != null && AddonShown( openPage ) )
+				{
+					<DrnMenuAddonPage @key=@openPage TabKey=@openPage />
+				}
+				else if ( openPage != null )
+				{
+					<DrnMenuPageHost @key=@openPage PageId=@openPage Navigate=@navigate Fallback=@ShellFallback( homeVisit, openPage ) />
+				}
+				else
+				{
+					@* Home is UI Home's DrnHomePage. The old fallback Home body is gone (Release Audit, 581635f). *@
+					<DrnMenuPageHost @key=@("home") PageId="home" Navigate=@navigate />
+				}
+			</div>
+		</div>
+	}
+	else
+	{
+	@* Every old topic is now a rail page: RouteRailTopic moves it to Home's shell on the next interactive frame. No old topic body is drawn meanwhile. *@
+	<div class="guide-frame drn-surface"></div>
+	}
+</ChildContent>
+</CityKeyRelay>
+</root>

@@ -1,0 +1,14 @@
+{
+  "Title": "Canal Stationery Stall",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "papermill_vendor",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "papermillvendor/stalls/canal.drnvend",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

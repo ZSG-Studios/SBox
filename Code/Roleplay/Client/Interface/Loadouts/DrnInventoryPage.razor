@@ -1,0 +1,299 @@
+@using System
+@using System.Linq
+@using System.Collections.Generic
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* M menu · Inventory: equipment, items, the selected item's details and the three hotbars on one page, with drag and drop. *@
+<root>
+	@{
+		var rows = DrnInventoryBrowser.Available ? DrnInventoryBrowser.Rows : Array.Empty<DarkRPNext.DrnInventoryRow>();
+		var weapons = DrnInventoryBrowser.Available ? CarriedWeapons().ToArray() : Array.Empty<BaseCombatWeapon>();
+		var filtered = DrnInventoryBrowser.Query != "" || DrnInventoryBrowser.Category != "";
+		var layout = DrnLoadout.Layout;
+	}
+	<DrnPage Title="Inventory" Subtitle="Drag an item onto a slot to equip it, or onto a hotbar key" State=@PageState
+		StateTitle=@(PageState == DrnPage.Status.Loading ? "Loading your items…" : "Items unavailable")
+		StateDetail=@(PageState == DrnPage.Status.Error ? (string.IsNullOrEmpty( DrnInventoryBrowser.Status ) ? "The server didn't answer." : DrnInventoryBrowser.Status) : null)
+		Retry=@(() => { Reload(); })>
+		<Actions>
+			<DrnButton Icon="refresh" Tooltip="Reload" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { Reload(); }) />
+		</Actions>
+		<Toolbar>
+			<DrnTabs Items=@CategoryTabs() Selected=@category Changed=@((string id) => { SetCategory( id ); }) />
+			<div class="drn-row-layout inv-toolbar">
+				<DrnSearch class="inv-search" Placeholder="Search items" Value=@query Changed=@((string value) => { EditSearch( value ); }) />
+				<DrnButton Text=@SortLabel( sort ) Icon="sort" Compact=@true Tooltip="Change the sort order" Pressed=@(() => { CycleSort(); }) />
+			</div>
+		</Toolbar>
+		<ChildContent>
+			<div class="inv-top">
+				<DrnCard Title="Equipment">
+					<ChildContent>
+						@if ( equipRevision < 0 )
+						{
+							<DrnEmptyState Loading=@(equipPending != Guid.Empty) Icon="cloud_off"
+								Title=@(equipPending != Guid.Empty ? "Loading your equipment…" : "Equipment unavailable") Detail=@equipNotice />
+						}
+						else
+						{
+							<div class="inv-equip" @ref="equipZone">
+								<div class="drn-item-grid inv-equip-row">
+								@foreach ( var view in VisibleSlots )
+								{
+									var slot = view;
+									var cell = new Cell( Zone.Equip, slot.Slot );
+									var occupied = slot.Instance != Guid.Empty;
+									var look = occupied ? DrnItemLook.Product( slot.Product ) : default;
+									var name = occupied ? ProductName( slot.Product, slot.Name ) : SlotLabel( slot.Slot );
+									<DrnDragCell @key=@slot.Slot Fit=@tileSize Target=@cell Draggable=@occupied Started=@begin Moved=@moved Ended=@ended>
+										<ChildContent>
+											<DrnItemTile Name=@name Image=@look.Image Icon=@look.Icon Tint=@look.Tint
+												Compact=@(equipCell < CompactBelow) Mini=@(equipCell < MiniBelow)
+												Empty=@(!occupied) EmptyIcon=@DrnItemLook.SlotIcon( slot.Slot ) Status=@SlotStatus( slot )
+												Selected=@IsSelected( cell ) Dragging=@(dragging == cell) DropState=@DropFor( cell )
+												Tooltip=@(occupied ? $"{SlotLabel( slot.Slot )} · {name}" : $"{SlotLabel( slot.Slot )} · Empty")
+												Pressed=@(() => { Select( cell ); }) />
+										</ChildContent>
+									</DrnDragCell>
+								}
+								</div>
+							</div>
+						}
+						@if ( equipNotice.Length > 0 && equipRevision >= 0 )
+						{
+							<Label class="drn-caption drn-warning-text" Tokenize=@false Text=@equipNotice />
+						}
+					</ChildContent>
+				</DrnCard>
+				@{ var detail = Details(); }
+				<DrnDetailSlot Chosen=@(detail != null) Placeholder="Pick an item">
+					<ChildContent>
+						@if ( detail != null )
+						{
+							<div class="drn-row-layout inv-detail-head">
+								<DrnItemTile Image=@detail.Look.Image Icon=@detail.Look.Icon Tint=@detail.Look.Tint Texture=@detail.Texture Amount=@detail.Amount />
+								<div class="drn-stack drn-grow">
+									<Label class="drn-title" Tokenize=@false Text=@detail.Name />
+									<Label class="drn-caption drn-muted" Tokenize=@false Text=@detail.Line />
+									@if ( detail.Badges.Count > 0 )
+									{
+										<div class="drn-row-layout">
+											@foreach ( var badge in detail.Badges )
+											{
+												<DrnBadge @key=@badge.Text Text=@badge.Text Kind=@badge.Tone />
+											}
+										</div>
+									}
+								</div>
+							</div>
+							@foreach ( var effect in detail.Effects )
+							{
+								<div class="drn-row-layout" @key=@effect>
+									<IconPanel class="drn-icon drn-accent-text" Text="bolt" />
+									<Label class="drn-caption drn-grow" Tokenize=@false Text=@effect />
+								</div>
+							}
+							<div class="drn-row-layout">
+								@if ( detail.CanUse )
+								{
+									<DrnButton Text="Use" Icon="play_arrow" Compact=@true Pressed=@(() => { Use( detail ); }) />
+								}
+								@if ( detail.EquipSlot != null )
+								{
+									<DrnButton Text="Equip" Icon="add_moderator" Compact=@true Disabled=@(equipPending != Guid.Empty) Pressed=@(() => { Equip( detail.EquipSlot, detail.Product ); }) />
+								}
+								@if ( detail.UnequipSlot != null )
+								{
+									<DrnButton Text="Unequip" Icon="remove_moderator" Compact=@true Disabled=@(equipPending != Guid.Empty) Pressed=@(() => { Unequip( detail.UnequipSlot ); }) />
+								}
+								@{
+									var hotKey = DetailKey();
+									var onBar = detail.HotbarSlot >= 0 ? detail.HotbarSlot : OnActiveBar( hotKey );
+									var free = FirstFree();
+								}
+								@if ( onBar >= 0 )
+								{
+									<DrnButton Text="Remove from hotbar" Icon="backspace" Compact=@true Tooltip=@($"Clear {KeyLabel( onBar )}")
+										Pressed=@(() => { SendLayout( "clear", onBar ); if ( detail.HotbarSlot >= 0 ) selected = null; }) />
+								}
+								else if ( hotKey != null )
+								{
+									<DrnButton Text="Add to hotbar" Icon="keyboard" Compact=@true Disabled=@(free < 0 || !DrnLoadout.Ready)
+										Tooltip=@(free < 0 ? $"Bar {DrnLoadout.Layout.Active + 1} is full" : $"Put it on {KeyLabel( free )}")
+										Pressed=@(() => { SendLayout( "assign", free, 0, hotKey ); }) />
+								}
+							</div>
+							@if ( useNotice.Length > 0 )
+							{
+								<Label class="drn-caption drn-muted" Tokenize=@false Text=@useNotice />
+							}
+							@if ( detail.Row != null )
+							{
+								<DrnItemManage @key=@detail.Row.Id Row=@detail.Row CanAct=@allowed />
+							}
+						}
+					</ChildContent>
+				</DrnDetailSlot>
+			</div>
+
+			<DrnCard Title="Hotbars">
+				<Actions>
+					@if ( confirmClear == "bar" )
+					{
+						<DrnButton Text="Cancel" Compact=@true Pressed=@(() => { confirmClear = ""; }) />
+						<DrnButton Text=@($"Clear bar {layout.Active + 1}") Compact=@true Variant=@DrnButton.Kind.Danger Pressed=@(() => { confirmClear = ""; SendLayout( "reset", DrnLoadout.Layout.Active ); }) />
+					}
+					else if ( confirmClear == "all" )
+					{
+						<DrnButton Text="Cancel" Compact=@true Pressed=@(() => { confirmClear = ""; }) />
+						<DrnButton Text="Reset all hotbars" Compact=@true Variant=@DrnButton.Kind.Danger Pressed=@(() => { confirmClear = ""; SendLayout( "reset-all", 0 ); }) />
+					}
+					else
+					{
+						<DrnButton Text=@($"Clear bar {layout.Active + 1}") Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@(!DrnLoadout.Ready) Pressed=@(() => { confirmClear = "bar"; }) />
+						<DrnButton Text="Reset all" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@(!DrnLoadout.Ready) Tooltip="Empty all three bars and go back to bar 1" Pressed=@(() => { confirmClear = "all"; }) />
+					}
+				</Actions>
+				<ChildContent>
+					<div class="inv-hotbars" @ref="hotbarZone">
+						@for ( var bar = 0; bar < DrnLayout.Bars; bar++ )
+						{
+							var current = bar;
+							<div class="drn-row-layout inv-bar" @key=@current>
+								<DrnButton Text=@((current + 1).ToString()) Compact=@true Tooltip=@($"Use bar {current + 1}")
+									Variant=@(current == layout.Active ? DrnButton.Kind.Primary : DrnButton.Kind.Secondary)
+									Pressed=@(() => { SendLayout( "select", current ); }) />
+								<div class="drn-item-grid inv-bar-cells">
+									@for ( var col = 0; col < DrnLayout.Width; col++ )
+									{
+										var column = col;
+										var index = current * DrnLayout.Width + column;
+										var key = layout[index];
+										var cell = new Cell( Zone.Hotbar, null, index );
+										Sandbox.Texture texture = null;
+										var look = key == "" ? default : SlotLook( key, out texture );
+										var stock = DrnLoadout.Stock( index );
+										<DrnDragCell @key=@index Target=@cell Draggable=@(key != "") Started=@begin Moved=@moved Ended=@ended>
+											<ChildContent>
+												<DrnItemTile Compact=@(hotbarCell < CompactBelow) Mini=@(hotbarCell < MiniBelow) Empty=@(key == "") EmptyText=@(key == "" ? ((column + 1) % DrnLayout.Width).ToString() : null) Marker=@(((column + 1) % DrnLayout.Width).ToString())
+													Texture=@(key == "" ? null : texture) Image=@look.Image Icon=@look.Icon Tint=@look.Tint
+													Amount=@(stock?.Count ?? 0) Disabled=@IsPending( index ) Status=@HotbarStatus( index, key ) Equipped=@HotbarEquipped( key )
+													Selected=@IsSelected( cell ) Dragging=@(dragging == cell || carry == index) DropState=@HotbarDrop( cell )
+													Tooltip=@HotbarTooltip( index, key ) Pressed=@(() => { Select( cell ); }) />
+											</ChildContent>
+										</DrnDragCell>
+									}
+								</div>
+							</div>
+						}
+					</div>
+					@if ( hotbarNotice.Length > 0 )
+					{
+						<Label class="drn-caption drn-warning-text" Tokenize=@false Text=@hotbarNotice />
+					}
+					@* Always one line (not only while a cell is selected), so selecting never moves the page. *@
+					@if ( KeyHint() is { Length: > 0 } keyHint )
+					{
+						<Label class="drn-caption drn-muted" Tokenize=@false Text=@keyHint />
+					}
+				</ChildContent>
+			</DrnCard>
+
+			<DrnCard Title="Items" Subtitle=@ItemsSubtitle( rows.Count, weapons.Length )>
+				<ChildContent>
+					<div class="inv-items-zone" @ref="itemsZone">
+						@if ( rows.Count == 0 && weapons.Length == 0 && category == DrnInventoryFilters.Favorites && query.Trim() == "" )
+						{
+							<DrnEmptyState Icon="star" Title="No favorites yet" Detail="Select an item and press Favorite to keep it here." />
+						}
+						else if ( rows.Count == 0 && weapons.Length == 0 )
+						{
+							<DrnEmptyState Icon=@(filtered ? "search_off" : "inventory_2")
+								Title=@(filtered ? "No matching items" : "Your inventory is empty")
+								Detail=@(filtered ? "Try another search or choose All." : "Items you buy in the Shop appear here.") />
+						}
+						<div class="drn-item-grid">
+							@foreach ( var held in weapons )
+							{
+								var key = DrnShortcuts.Weapon( held );
+								var cell = new Cell( Zone.Weapon, key );
+								var look = DrnItemLook.Shortcut( key );
+								<DrnDragCell @key=@held Fit=@tileSize Target=@cell Draggable=@true Started=@begin Moved=@moved Ended=@ended>
+									<ChildContent>
+										<DrnItemTile Name=@DrnLoadout.Label( key ) Texture=@DrnItemLook.WeaponTexture( look, held.DisplayIcon ) Image=@look.Image Icon=@look.Icon Tint=@look.Tint
+											Marker=@HotbarMark( key ) Equipped=@ReferenceEquals( held, DrnLoadout.Inventory?.ActiveWeapon )
+											Selected=@IsSelected( cell ) Dragging=@(dragging == cell) DropState=@DropFor( cell )
+											Tooltip=@DrnLoadout.Label( key ) Pressed=@(() => { Select( cell ); }) />
+									</ChildContent>
+								</DrnDragCell>
+							}
+							@foreach ( var item in rows )
+							{
+								var row = item;
+								var cell = new Cell( Zone.Item, row.Id );
+								var look = DrnItemLook.Row( row );
+								var name = ItemName( row );
+								<DrnDragCell @key=@row.Id Fit=@tileSize Target=@cell Draggable=@true Started=@begin Moved=@moved Ended=@ended>
+									<ChildContent>
+										<DrnItemTile Name=@name Image=@look.Image Icon=@look.Icon Tint=@look.Tint Amount=@row.Quantity
+											Marker=@HotbarMark( ShortcutKey( row ) ) Status=@RowStatus( row )
+											Selected=@IsSelected( cell ) Dragging=@(dragging == cell) DropState=@DropFor( cell )
+											Tooltip=@name Pressed=@(() => { Select( cell ); }) />
+									</ChildContent>
+								</DrnDragCell>
+							}
+						</div>
+						@if ( dropNotice.Length > 0 )
+						{
+							<Label class=@(dropFailed ? "drn-caption drn-warning-text" : "drn-caption drn-muted") Tokenize=@false Text=@dropNotice />
+						}
+						<DrnPager Offset=@DrnInventoryBrowser.Offset PageSize=@DrnInventoryBrowser.PageSize Total=@DrnInventoryBrowser.Total
+							Busy=@DrnInventoryBrowser.Busy Changed=@((int offset) => { GoToPage( offset ); }) />
+					</div>
+				</ChildContent>
+			</DrnCard>
+		</ChildContent>
+	</DrnPage>
+	<div class="inv-ghost-layer" @ref="ghostLayer">
+		@if ( dragging != null && CanDropToGround( dragging ) )
+		{
+			@* Drop zone: shown only while a droppable item is dragged, highlighted as a valid target. Releasing off the page drops too. *@
+			var ground = new Cell( Zone.Ground, null );
+			<div class="inv-ground">
+				<DrnDragCell @ref="groundCell" Fit=@tileSize Target=@ground>
+					<ChildContent>
+						<DrnItemTile Name="Drop on the ground" Empty=@true EmptyIcon="file_download" DropState=@DrnItemTile.Drop.Valid Selected=@(hover == ground) />
+					</ChildContent>
+				</DrnDragCell>
+			</div>
+		}
+		@if ( dragging != null )
+		{
+			<DrnItemTile @ref="ghost" Ghost=@true Texture=@dragTexture Image=@dragLook.Image Icon=@dragLook.Icon Tint=@dragLook.Tint />
+		}
+	</div>
+</root>
+
+@code {
+	/// <summary>The shell's check that this page is still the open destination.</summary>
+	[Parameter] public Func<bool> CanAct { get; set; }
+	/// <summary>Optional: review eating or using an item (product id). Without it Use is not offered.</summary>
+	[Parameter] public Action<string> Preview { get; set; }
+	/// <summary>Switch the M menu to another rail id (see DrnMenu.PageIds).</summary>
+	[Parameter] public Action<string> Navigate { get; set; }
+
+	private Func<bool> allowedGate;
+	private Func<bool> allowed => allowedGate ??= Allowed;
+	private Action<DrnDragCell> beginGate, movedGate, endedGate;
+	private Action<DrnDragCell> begin => beginGate ??= BeginDrag;
+	private Action<DrnDragCell> moved => movedGate ??= DragMoved;
+	private Action<DrnDragCell> ended => endedGate ??= DragEnded;
+
+	protected override int BuildHash() => HashCode.Combine(
+		HashCode.Combine( DrnInventoryBrowser.Generation, DrnLoadout.Generation, DrnTheme.Revision, equipRevision, slots, equipPending ),
+		selected, dragging, hover, HashCode.Combine( equipNotice, hotbarNotice, useNotice, dropNotice, dropFailed, capacityUsed, capacityLimit ), confirmClear,
+		HashCode.Combine( DrnLoadout.Inventory?.ActiveWeapon, tileSize, SizeClass( hotbarCell ), SizeClass( equipCell ), carry, DrnLoadout.Busy ) );
+}

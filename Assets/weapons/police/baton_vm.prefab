@@ -1,0 +1,124 @@
+{
+  "RootObject": {
+    "__guid": "3e0ae6f2-097d-e545-9829-adf8b9b79811",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "baton_vm",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 0,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "ViewModel",
+        "__guid": "fad326e5-84ee-404d-aca5-6f1064785e25",
+        "__enabled": true,
+        "Flags": 0,
+        "EjectBrass": null,
+        "ShellEjectGameObject": null,
+        "IsIncremental": false,
+        "MuzzleEffect": null,
+        "MuzzleGameObject": null,
+        "Renderer": {
+          "_type": "component",
+          "component_id": "90b48014-e01d-014d-aa44-cb67004d1a88",
+          "go": "730e6f1d-6dbb-ae40-8d12-9e2350928b1f",
+          "component_type": "SkinnedModelRenderer"
+        },
+        "TracerEffect": null,
+        "LookInertia": true,
+        "LookInertiaAmount": 1,
+        "MovementBob": true
+      }
+    ],
+    "Children": [
+      {
+        "__guid": "730e6f1d-6dbb-ae40-8d12-9e2350928b1f",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Viewmodel",
+        "Position": "10,-7,-9",
+        "Rotation": "0,-0.3007058,0,0.9537170",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.SkinnedModelRenderer",
+            "__guid": "90b48014-e01d-014d-aa44-cb67004d1a88",
+            "__enabled": true,
+            "Flags": 0,
+            "AnimationGraph": null,
+            "BodyGroups": 18446744073709551615,
+            "BoneMergeTarget": null,
+            "CreateAttachments": false,
+            "CreateBoneObjects": false,
+            "LodOverride": null,
+            "MaterialGroup": null,
+            "MaterialOverride": null,
+            "Materials": null,
+            "Model": "models/drn/police/baton.vmdl",
+            "Morphs": {},
+            "Parameters": {},
+            "PlaybackRate": 1,
+            "RenderOptions": {
+              "GameLayer": true,
+              "OverlayLayer": false,
+              "BloomLayer": false,
+              "AfterUILayer": false
+            },
+            "RenderType": "On",
+            "Sequence": {
+              "Name": null,
+              "Looping": true,
+              "Blending": false
+            },
+            "Tint": "1,1,1,1",
+            "UseAnimGraph": false
+          }
+        ],
+        "Children": []
+      }
+    ],
+    "__properties": {
+      "NetworkInterpolation": true,
+      "PhysicsMode": "Physics3D",
+      "TimeScale": 1,
+      "WantsSystemScene": true,
+      "Metadata": {},
+      "NavMesh": {
+        "Enabled": false,
+        "IncludeStaticBodies": true,
+        "IncludeKeyframedBodies": true,
+        "EditorAutoUpdate": false,
+        "AgentHeight": 64,
+        "AgentRadius": 16,
+        "AgentStepSize": 18,
+        "AgentMaxSlope": 40,
+        "ExcludedBodies": "",
+        "IncludedBodies": "",
+        "DeferGeneration": false,
+        "CustomBounds": false
+      }
+    },
+    "__variables": []
+  },
+  "ResourceVersion": 2,
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": true,
+  "__references": [],
+  "__version": 2
+}

@@ -1,0 +1,297 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+<root class="@(compact ? "compact" : "wide")">
+	@{
+		Sync();
+		var stamp = epoch;
+		var version = revision;
+		var field = input;
+		Action<string> edit = value =>
+		{
+			if ( !Owns( stamp ) || field != input || !advanced || !Inside( field.Entry ) ||
+				(InputFocus.Next ?? InputFocus.Current) != field.Entry ) return;
+			SetBudget( value ?? "" );
+		};
+	}
+	<DrnPage Title="Build planner" Subtitle="Estimate the roots a build will use."
+		State=@(active ? DrnPage.Status.Ready : DrnPage.Status.Empty) StateTitle="Planner unavailable" StateIcon="calculate">
+		<Actions>
+			<DrnButton @ref="ReturnButton" Text="Back to help" Compact=@true Variant=@DrnButton.Kind.Ghost
+				Pressed=@(() => { Return( stamp, version ); }) />
+		</Actions>
+		<ChildContent>
+			<div class="drn-list" @ref="Sheet">
+				<DrnCard Title=@($"{DrnFormat.Count( plan.Total, "root", "roots" )}") Subtitle=@Balance( plan )>
+					<ChildContent>
+						<label class="drn-caption">@Formula( plan )</label>
+					</ChildContent>
+				</DrnCard>
+				<DrnCard>
+					<ChildContent>
+						<div class="drn-list">
+							@for ( int i = 0; i < 4; i++ )
+							{
+								var index = i;
+								var count = plan.At( index );
+								<DrnListRow Title=@Names[index] Detail=@count.ToString()>
+<ChildContent>
+									<DrnButton Text="−" Compact=@true Pressed=@(() => { Adjust( stamp, version, index, -1 ); }) />
+									<DrnButton Text="+" Compact=@true Pressed=@(() => { Adjust( stamp, version, index, 1 ); }) />
+</ChildContent>
+								</DrnListRow>
+							}
+						</div>
+						@if ( plan.Copies > 0 && plan.Per == 0 )
+						{
+							<label class="drn-caption drn-warning-text">Set roots per paste to count the pastes.</label>
+						}
+						<div class="drn-row-layout">
+							<DrnButton Text=@(advanced ? "Hide budget" : "Budget") Compact=@true Pressed=@(() => { Toggle( stamp, version ); }) />
+							@if ( plan != Empty )
+							{
+								<DrnButton Text="Reset" Compact=@true Pressed=@(() => { ResetCounts( stamp, version ); }) />
+							}
+							@if ( undo != null )
+							{
+								<DrnButton Text=@(resetUndo ? "Undo reset" : "Undo fit") Compact=@true Pressed=@(() => { Undo( stamp, version ); }) />
+							}
+						</div>
+					</ChildContent>
+				</DrnCard>
+				@if ( advanced )
+				{
+					<DrnCard Title="Budget" Subtitle=@FitMessage>
+						<ChildContent>
+							<div class="drn-row-layout">
+								<div class="drn-field-box">
+									<TextEntry @key=@field @ref="field.Entry" TabIndex=@(0) Text=@budgetText MaxLength=@(10)
+										Placeholder="Roots" OnTextEdited=@edit />
+								</div>
+								@if ( budgetText.Length != 0 )
+								{
+									<DrnButton Text="Clear" Compact=@true Pressed=@(() => { Clear( stamp, version ); }) />
+								}
+								@if ( CanFit )
+								{
+									<DrnButton Text=@($"Fit to {DrnFormat.Count( Target, "paste", "pastes" )}") Compact=@true Variant=@DrnButton.Kind.Primary Pressed=@(() => { Fit( stamp, version ); }) />
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+					<DrnCard Title="Comparison" Subtitle=@(previous == null ? null : $"Previous: {DrnFormat.Count( previous.Total, "root", "roots" )} · {Balance( previous )}")>
+						<ChildContent>
+							@if ( previous != null )
+							{
+								<label class="drn-caption">@($"Difference: {(plan.Total >= previous.Total ? "+" : "−")}{DrnFormat.Count( Math.Abs( plan.Total - previous.Total ), "root", "roots" )}")</label>
+							}
+							<div class="drn-row-layout">
+								@if ( previous == null )
+								{
+									<DrnButton Text="Keep for comparison" Compact=@true Pressed=@(() => { Compare( stamp, version ); }) />
+								}
+								else
+								{
+									@if ( previous != plan )
+									{
+										<DrnButton Text="Restore previous" Compact=@true Pressed=@(() => { Restore( stamp, version ); }) />
+									}
+									<DrnButton Text="Forget previous" Compact=@true Pressed=@(() => { Compare( stamp, version ); }) />
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+				}
+			</div>
+		</ChildContent>
+	</DrnPage>
+</root>
+
+@code {
+	public Guid Visit
+	{
+		get => visit;
+		set { if ( value != visit ) { visit = value; Retire(); } }
+	}
+	public Func<bool> CanAct { get; set; }
+	public Action<Guid> Back { get; set; }
+
+	public DrnBuildEstimate() => StyleSheet.Load( "/Roleplay/Client/Interface/Build/DrnBuildEstimate.razor.scss" );
+
+	private sealed record Counts( int One, int Two, int Copies, int Per )
+	{
+		public int Fixed => One + 2 * Two;
+		public int Total => Fixed + Copies * Per;
+		public int At( int i ) => i switch { 0 => One, 1 => Two, 2 => Copies, _ => Per };
+	}
+	private sealed class Field { public TextEntry Entry { get; set; } }
+	private Panel Sheet { get; set; }
+	private Panel ReturnButton { get; set; }
+	private static readonly Counts Empty = new( 0, 0, 0, 0 );
+	private static readonly string[] Names = { "One-root actions", "Two-root actions", "Pastes", "Roots per paste" };
+	private Counts plan = Empty, previous, undo;
+	private Field input = new();
+	private string budgetText = "";
+	private int? budget;
+	private int revision;
+	private bool active, advanced, resetUndo, compact = true;
+	private Guid visit, closed;
+	private object epoch = new();
+	private Panel[] path = [];
+	private Panel lastFocus;
+	private Func<bool> gate;
+	private Action<Guid> exit;
+
+	private static string Formula( Counts p ) => $"{p.One} × 1 + {p.Two} × 2 + {p.Copies} × {p.Per} = {DrnFormat.Count( p.Total, "root", "roots" )}";
+	private int Complete => budget is int b && plan.Per > 0 ? Math.Max( 0, b - plan.Fixed ) / plan.Per : 0;
+	private int Target => Math.Min( 20, Complete );
+	private bool CanFit => advanced && budget is int b && plan.Per > 0 && plan.Fixed <= b && plan.Copies != Target;
+	private string Balance( Counts p )
+	{
+		if ( budget is not int b ) return string.IsNullOrWhiteSpace( budgetText ) ? "No budget set" : "Budget must be a whole number";
+		return b < p.Total ? $"{p.Total - b} over budget" : $"{b - p.Total} left in budget";
+	}
+	private string FitMessage => budget is not int b
+		? "Enter a whole number of roots."
+		: plan.Per == 0 ? "Set roots per paste first."
+		: plan.Fixed > b ? "Fixed actions already exceed the budget."
+		: $"Fits {DrnFormat.Count( Target, "paste", "pastes" )}, {DrnFormat.Count( b - plan.Fixed - Target * plan.Per, "root", "roots" )} left";
+
+	private void Retire()
+	{
+		active = advanced = false;
+		plan = Empty;
+		previous = undo = null;
+		budget = null;
+		budgetText = "";
+		input = new();
+		epoch = new();
+		lastFocus = null;
+	}
+	private void Sync()
+	{
+		var id = Visit;
+		var check = CanAct;
+		var callback = Back;
+		var live = id != Guid.Empty && id != closed && callback != null && Parent.IsValid() &&
+			check?.Invoke() == true && id == Visit && check == CanAct && callback == Back;
+		if ( active == live && gate == check && exit == callback && path.SequenceEqual( AncestorsAndSelf ) ) return;
+		Retire();
+		path = AncestorsAndSelf.ToArray();
+		gate = check;
+		exit = callback;
+		active = live;
+	}
+	private bool Inside( Panel p ) => p.IsValid() && !p.IsDeleting && p.IsVisible && p.AncestorsAndSelf.Contains( this );
+	private bool Owns( object stamp )
+	{
+		if ( stamp != epoch || !this.IsValid() || IsDeleting || !DrnFocus.Has || Input.EscapePressed ) return false;
+		Sync();
+		return stamp == epoch && active && path.All( p => p.IsValid() && !p.IsDeleting && p.IsVisible ) &&
+			(InputFocus.Current == null || Inside( InputFocus.Current )) && (InputFocus.Next == null || Inside( InputFocus.Next ));
+	}
+	private bool Current( object stamp, int version ) => Owns( stamp ) && revision == version;
+	private void Adjust( object stamp, int version, int i, int delta )
+	{
+		if ( !Current( stamp, version ) ) return;
+		var count = Math.Clamp( plan.At( i ) + delta, 0, 20 );
+		if ( count == plan.At( i ) ) return;
+		undo = null;
+		plan = i switch {
+			0 => plan with { One = count }, 1 => plan with { Two = count },
+			2 => plan with { Copies = count }, _ => plan with { Per = count }
+		};
+		revision++;
+	}
+	private void Toggle( object stamp, int version )
+	{
+		if ( !Current( stamp, version ) ) return;
+		advanced = !advanced;
+		input = new();
+		revision++;
+	}
+	private void SetBudget( string text )
+	{
+		if ( text == budgetText ) return;
+		budgetText = text;
+		budget = text.Length <= 10 && int.TryParse( text.Trim(), out var b ) && b >= 0 ? b : null;
+		undo = null;
+		revision++;
+	}
+	private void Clear( object stamp, int version )
+	{
+		if ( !Current( stamp, version ) || !advanced ) return;
+		input = new();
+		SetBudget( "" );
+	}
+	private void ResetCounts( object stamp, int version )
+	{
+		if ( !Current( stamp, version ) || plan == Empty ) return;
+		undo = plan;
+		resetUndo = true;
+		plan = Empty;
+		revision++;
+	}
+	private void Fit( object stamp, int version )
+	{
+		if ( !Current( stamp, version ) || !CanFit ) return;
+		undo = plan;
+		resetUndo = false;
+		plan = plan with { Copies = Target };
+		revision++;
+	}
+	private void Undo( object stamp, int version )
+	{
+		if ( !Current( stamp, version ) || undo == null ) return;
+		plan = undo;
+		undo = null;
+		revision++;
+	}
+	private void Compare( object stamp, int version )
+	{
+		if ( !Current( stamp, version ) || !advanced ) return;
+		previous = previous == null ? plan : null;
+		revision++;
+	}
+	private void Restore( object stamp, int version )
+	{
+		if ( !Current( stamp, version ) || !advanced || previous == null ) return;
+		plan = previous;
+		undo = null;
+		revision++;
+	}
+	private void Return( object stamp, int version )
+	{
+		if ( !Current( stamp, version ) || !Inside( ReturnButton ) ||
+			(InputFocus.Next ?? InputFocus.Current) is { } focus && focus != ReturnButton ) return;
+		closed = visit;
+		Retire();
+		exit( closed );
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( Box.Rect.Width > 0 && ScaleFromScreen > 0 )
+		{
+			var next = Box.Rect.Width * ScaleFromScreen < 760;
+			if ( next != compact ) { compact = next; lastFocus = null; }
+		}
+		var focus = InputFocus.Current;
+		if ( !active || !Inside( focus ) || InputFocus.Next != null || !Inside( Sheet ) ||
+			!focus.AncestorsAndSelf.Contains( Sheet ) ) { lastFocus = null; return; }
+		if ( lastFocus == focus || Sheet.IsDragScrolling || focus.Box.Rect.Height <= 0 ) return;
+		lastFocus = focus;
+		if ( focus.Box.Rect.Top < Sheet.Box.Rect.Top || focus.Box.Rect.Bottom > Sheet.Box.Rect.Bottom )
+			Sheet.ScrollIntoView( focus.Box.Rect );
+	}
+	protected override int BuildHash()
+	{
+		Sync();
+		return HashCode.Combine( epoch, revision, compact, DrnTheme.Revision );
+	}
+}
