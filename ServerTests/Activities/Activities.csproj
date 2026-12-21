@@ -14,9 +14,9 @@
   <ItemGroup>
     <Compile Include="../GuardedRunner.cs" />
     <Compile Include="$(Act)/Shared/DrnActivitiesRules.cs;$(Act)/Shared/DrnEmotes.cs;$(Act)/Shared/DrnActivitiesSnapshot.cs;$(Act)/Shared/DrnActivities.cs" />
-    <Compile Include="$(Act)/Shared/DrnActivitiesHost.cs;$(Act)/Shared/DrnActivitiesHost.Schedule.cs;$(Act)/Shared/DrnActivitiesHost.Challenges.cs;$(Act)/Shared/DrnActivitiesHost.Emotes.cs;$(Act)/Shared/DrnActivitiesHost.Status.cs" />
+    <Compile Include="$(Act)/Shared/DrnActivitiesHost.cs;$(Act)/Shared/DrnActivitiesHost.Schedule.cs;$(Act)/Shared/DrnActivitiesHost.Challenges.cs;$(Act)/Shared/DrnActivitiesHost.Emotes.cs;$(Act)/Shared/DrnActivitiesHost.Status.cs;$(Act)/Shared/DrnActivitiesHost.Requests.Dev.cs" />
     <Compile Include="$(Act)/Server/ActivitiesPolicy.Server.cs" />
     <None Include="$(Act)/Client/DrnEmotePresenter.cs;$(Act)/Client/DrnEmoteWheel.razor" Link="client/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(Act)/Server/DrnActivitiesHost.Server.cs;$(Act)/Server/GameManager.Activities.Server.cs;$(Act)/Shared/DrnActivitiesHost.Dev.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Act)/Server/DrnActivitiesHost.Server.cs;$(Act)/Server/GameManager.Activities.Server.cs;$(Act)/Shared/DrnActivitiesHost.Dev.cs;$(Act)/Shared/DrnActivitiesHost.cs;$(Act)/Shared/DrnActivitiesHost.Requests.Dev.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

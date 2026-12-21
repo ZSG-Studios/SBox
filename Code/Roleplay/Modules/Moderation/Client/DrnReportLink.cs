@@ -57,7 +57,8 @@ internal static class DrnReportLink
 			if ( !item.Owner.IsValid() || item.Owner.IsDeleting ) continue;
 			var local = Dev;
 			next = now + (local ? StandInPause : Gap);
-			if ( !local ) { last = item; lastSent = now; }
+			// Own progress handles busy replies by request GUID. An untagged reply cannot replay it.
+			if ( !local ) { last = item.Key == "own-progress" ? null : item; lastSent = now; }
 			try
 			{
 				if ( local ) item.StandIn( DrnReportsDev.Store );

@@ -73,6 +73,9 @@
         foreach ( var type in Game.TypeLibrary.GetTypes<UtilityPage>() )
         {
             if ( type.IsAbstract ) continue;
+            if ( type.TargetType != typeof( CleanupPage ) && type.TargetType != typeof( UndoHistoryPage ) &&
+                type.TargetType != typeof( DarkRPNext.Client.DrnBuildingUtility ) && type.TargetType.Name != "SafeguardUtilityPage" ) continue;
+            if ( !DarkRPNext.DrnSpawnHooks.Allows( "utility", type.TargetType.Name ) ) continue;
             var instance = type.Create<UtilityPage>();
             if ( instance is null ) continue;
 
@@ -80,17 +83,6 @@
             instance.Delete();
 
             if ( visible ) pages.Add( new PageEntry( type.Group, type.Title, type.Order, type.FullName, type.TargetType, () => type.Create<UtilityPage>() ) );
-        }
-
-        // one page per server settings group
-        if ( ServerSettings.CanEdit )
-        {
-            var order = 10;
-            foreach ( var group in ServerSettings.Groups )
-            {
-                var settingsGroup = group;
-                pages.Add( new PageEntry( "#spawnmenu.utility.group.server", ServerSettings.GroupTitle( group ), order++, group, $"server-settings:{group}", () => new ServerSettingsPage { Group = settingsGroup } ) );
-            }
         }
 
         return pages;

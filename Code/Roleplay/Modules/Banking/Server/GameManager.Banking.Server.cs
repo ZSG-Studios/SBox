@@ -81,7 +81,7 @@ public sealed partial class GameManager
 		var distance = eye.Distance( target );
 		var hit = Scene.Trace.Ray( eye, target ).IgnoreGameObjectHierarchy( pawn.GameObject )
 			.IgnoreGameObjectHierarchy( atm.GameObject.Root )
-			.WithoutTags( "player", DrnPhysicsSafety.PickupTag, DrnPhysicsSafety.GhostTag ).Run();
+			.WithoutTags( "player", DrnWorldPickups.PickupTag, DrnWorldPickups.GhostTag ).Run();
 		return !hit.Hit || hit.Distance >= distance - BankRules.AtmSightSlack;
 	}
 
@@ -529,8 +529,7 @@ public sealed partial class GameManager
 			var go = Scene.CreateObject( false );
 			go.Name = "drn_atm";
 			go.Flags |= GameObjectFlags.NotSaved;
-			go.WorldPosition = site.Position;
-			go.WorldRotation = Rotation.FromYaw( site.Yaw );
+			DrnAtm.Mount( go, site.Position, site.Yaw );
 			var model = Model.Load( DrnAtm.DefaultModel );
 			go.Components.Create<ModelRenderer>().Model = model;
 			go.Components.Create<ModelCollider>().Model = model;

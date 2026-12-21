@@ -8,7 +8,7 @@ using DarkRPNext;
 public sealed partial class GameManager
 {
 	private const string StoreLotBollardModel = "models/drn/store/lot_bollard.vmdl";
-	// Physics Safety's city-fixture opt-in (DrnPhysicsSafety.FixtureTag): no damage, no physgun, props ghost against it.
+	// Fixture tag for Safeguard when mounted.
 	private const string StoreLotFixtureTag = "drn_fixture";
 
 	/// <summary>A pose in lot space (x toward the street, y to the left) placed at the lot anchor; facing the street.</summary>

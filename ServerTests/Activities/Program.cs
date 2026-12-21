@@ -595,6 +595,40 @@ static partial class Checks
 		Check( outside.Contains( "BusinessLegKind.Outside, 0, -amount" ) && outside.Contains( "BusinessLegKind.PlayerBank, account, amount" ) && !outside.Contains( "Treasury" ),
 			"pay: server rewards are new money to the bank, never the treasury" );
 
+		var requests = Read( "DrnActivitiesHost.cs" );
+		var devRequests = Read( "DrnActivitiesHost.Requests.Dev.cs" ).Trim();
+		Check( devRequests.StartsWith( "#if !SERVER\n", StringComparison.Ordinal ) && devRequests.EndsWith( "\n#endif", StringComparison.Ordinal )
+			&& devRequests.Split( '\n' ).Count( line => line.TrimStart().StartsWith( "#", StringComparison.Ordinal ) ) == 2,
+			"requests: all editor handlers are excluded from the dedicated build" );
+		Check( InOrder( Body( requests, "private Visitor Caller(" ), "!ReferenceEquals( visitor.Owner, caller )", "!Ready( caller )",
+			"if ( now < visitor.NextRequest ) return null;", "visitor.NextRequest = now + spacing;" ),
+			"requests: host checks the exact admitted caller and applies its request spacing" );
+		foreach ( var (name, arguments, caller, action) in new[] {
+			("RequestEmote", ", id", "caller", "host.StartEmote( visitor, id );"),
+			("StopEmote", "", "caller, 0.05", "host.ClearEmotes( visitor );"),
+			("EnterDraw", ", id", "caller, 0.5", "host.Enter( visitor, id );"),
+			("RegisterEvent", ", id, start", "caller, 0.5", "host.Register( visitor, id, start );"),
+			("CancelEvent", ", id, start", "caller, 0.5", "host.Cancel( visitor, id, start );"),
+			("RequestSnapshot", "", "caller, 1", "visitor.LastSnapshot = null;")
+		} )
+		{
+			var rpc = Body( requests, $"internal static void {name}(" );
+			var route = $"#if SERVER\n\t\t{name}OnHost( Rpc.Caller{arguments} );\n#else\n\t\tDev{name}( Rpc.Caller{arguments} );\n#endif";
+			Check( requests.Contains( $"[Rpc.Host]\n\tinternal static void {name}(", StringComparison.Ordinal ) &&
+				rpc[(rpc.IndexOf( '\n' ) + 1)..].Trim() == "{\n" + route,
+				$"requests: {name} passes the RPC caller to exactly one build-specific branch" );
+
+			var host = Body( requests, $"private static void {name}OnHost(" );
+			Check( host[(host.IndexOf( '\n' ) + 1)..].Trim() ==
+				$"{{\n\t\tif ( Current is {{ }} host && host.Caller( {caller} ) is {{ }} visitor ) {action}",
+				$"requests: {name} uses the real admitted-host path and current spacing" );
+
+			var editor = Body( devRequests, $"private static void Dev{name}(" );
+			Check( editor[(editor.IndexOf( '\n' ) + 1)..].Trim() ==
+				$"{{\n\t\tif ( DrnDevSession.Active ) {name}OnHost( caller{arguments} );",
+				$"requests: {name} outside the editor dev session cannot reach the host handler" );
+		}
+
 		var dev = Read( "DrnActivitiesHost.Dev.cs" );
 		Check( dev.StartsWith( "#if !SERVER" ) && Body( dev, "static partial void BackendReturnToCitizen(" ).Contains( "if ( !DrnDevSession.Active ) return;" )
 			&& Body( dev, "static partial void BackendPay(" ).Contains( "if ( !DrnDevSession.Active ) return;" ), "dev: the stand-ins are client-build only and inert outside the dev session" );

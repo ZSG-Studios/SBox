@@ -15,7 +15,10 @@ namespace DarkRPNext.Client;
 public partial class DrnShopPage
 {
 	public sealed record Product( string Id, string Name, int Cost, int Limit, int Owned, string Category );
-	private sealed record Review( Guid Request, Guid Code, string Product, int Cost, double Expires );
+	private sealed record Review( Guid Request, Guid Code, string Product, int Cost, double Expires, int Units = 1 )
+	{
+		public long Total => (long)Cost * Units;
+	}
 
 	private const string All = "all";
 	private const int MaxPages = 25;
@@ -23,13 +26,16 @@ public partial class DrnShopPage
 
 	// Quantity hooks (DrnShopPage.Quantity.cs, U4-05); they compile away where that file is absent.
 	partial void SendReview( Product product, Guid request, ref bool sent );
-	partial void NoteConfirm( string product );
+	partial void ReadUnits( Guid code, int cost, ref int units );
+	partial void ResetQuantity();
+	partial void NoteConfirm( int units );
 	partial void DescribeBought( string name, string message, ref string text );
 	partial void HashQuantity( ref HashCode hash );
 	partial void UnsubscribeQuantity();
 	private const double ReplySeconds = 6;
 
 	private readonly List<Product> products = new();
+	private int catalogueRevision;
 	private Guid token;
 	private int page;
 	private bool loading;
@@ -47,12 +53,16 @@ public partial class DrnShopPage
 	private string selectedId;
 	private bool waiting;
 	private Guid pendingRequest;
+	private Guid retiredRequest;
 	private double pendingSince;
 	private Review review;
 	private string status;
 	private bool statusGood;
 	private (Guid Code, string Product, double Sent)? bought;
 	private bool started;
+	private CityOverlay.Audience audience;
+	private long account;
+	private bool Bound => audience is { IsBound: true } && audience.Local.SteamId.Value == account;
 
 	public DrnShopPage() => AddClass( "drn-shop-page" );
 
@@ -136,7 +146,7 @@ public partial class DrnShopPage
 		}
 	}
 
-	private Product Selected => selectedId == null ? null : products.FirstOrDefault( p => p.Id == selectedId );
+	private Product SelectedProduct => selectedId == null ? null : products.FirstOrDefault( p => p.Id == selectedId );
 
 	private static bool Affordable( Product product ) => Wallet is not { } wallet || wallet >= product.Cost;
 
@@ -157,13 +167,13 @@ public partial class DrnShopPage
 		return string.Join( " · ", parts );
 	}
 
-	private bool CanReview( Product product ) => !waiting && review == null && Affordable( product ) && !AtLimit( product );
+	private bool CanReview( Product product ) => Bound && !waiting && review == null && bought == null && Affordable( product ) && !AtLimit( product );
 
 	// How a price is paid on a banking server: cash first, the rest from the bank (the host's Purchase.CashShare rule;
-	// it decides again at confirm). Empty while the whole price comes from one balance or banking is off.
-	private static string SplitLine( int cost )
+	// it decides again at confirm). Use the full quoted total, including every unit.
+	private static string SplitLine( long cost )
 	{
-		if ( Balances.Cash is not { } cash || cost <= 0 ) return "";
+		if ( Balances is not { Cash: { } cash, Bank: not null } || cost <= 0 ) return "";
 		var fromCash = Math.Min( cash, cost );
 		return fromCash == cost ? " · From cash"
 			: fromCash == 0 ? " · From bank"
@@ -173,7 +183,7 @@ public partial class DrnShopPage
 	private string StatusLine( Product product )
 	{
 		if ( review is { } quote && quote.Product == product.Id )
-			return $"Quote held for {DrnFormat.Duration( Math.Max( 0, (int)Math.Ceiling( quote.Expires - RealTime.NowDouble ) ) )}{SplitLine( quote.Cost )}";
+			return $"Quote held for {DrnFormat.Duration( Math.Max( 0, (int)Math.Ceiling( quote.Expires - RealTime.NowDouble ) ) )}{SplitLine( quote.Total )}";
 		if ( !string.IsNullOrEmpty( status ) ) return status;
 		if ( AtLimit( product ) ) return "You already have the most you can hold.";
 		if ( !Affordable( product ) ) return (Balances.Cash is null ? "Not enough money in your wallet." : "Not enough cash and bank money.");
@@ -185,10 +195,18 @@ public partial class DrnShopPage
 
 	private void Select( Product product )
 	{
-		if ( selectedId == product.Id ) return;
-		if ( review is { } quote ) { GameManager.CancelShopReview( quote.Code ); review = null; }
+		if ( !Bound || selectedId == product.Id || !products.Contains( product ) ) return;
+		RetireReview();
 		selectedId = product.Id;
 		status = null;
+	}
+
+	private void RetireReview()
+	{
+		if ( waiting ) retiredRequest = pendingRequest;
+		waiting = false;
+		CancelReview();
+		ResetQuantity();
 	}
 
 	// The player's Reload or Retry: drop the last status (a stale refusal or result) along with the old catalogue.
@@ -229,7 +247,7 @@ public partial class DrnShopPage
 
 	private void ReceivePage( Guid reply, int number, bool hasNext, string payload )
 	{
-		if ( reply != token || number != page ) return;
+		if ( !Bound || reply != token || number != page ) return;
 		retries = 0;
 		if ( number == 1 ) incoming.Clear();
 		foreach ( var product in Parse( payload ) )
@@ -240,8 +258,10 @@ public partial class DrnShopPage
 			return;
 		}
 		// Swap in the full catalogue at once so the grid never shows half a refresh.
+		if ( SelectedProduct is { } current && !incoming.Contains( current ) ) RetireReview();
 		products.Clear();
 		products.AddRange( incoming );
+		catalogueRevision++;
 		loading = false;
 		if ( selectedId != null && products.All( p => p.Id != selectedId ) ) selectedId = null;
 		if ( category != All && products.All( p => !string.Equals( p.Category, category, StringComparison.OrdinalIgnoreCase ) ) )
@@ -265,7 +285,8 @@ public partial class DrnShopPage
 
 	private void RequestReview( Product product )
 	{
-		if ( !CanReview( product ) ) return;
+		if ( SelectedProduct is not { } current || product.Id != current.Id || !CanReview( current ) ) return;
+		product = current;
 		status = null;
 		waiting = true;
 		pendingRequest = Guid.NewGuid();
@@ -278,20 +299,39 @@ public partial class DrnShopPage
 
 	private void ReceiveReview( Guid request, string productId, int cost, Guid code )
 	{
-		if ( !waiting || request != pendingRequest ) return;
-		waiting = false;
-		if ( productId != selectedId )
+		if ( !Bound ) return;
+		if ( request != Guid.Empty && request == retiredRequest )
 		{
+			retiredRequest = Guid.Empty;
 			GameManager.CancelShopReview( code );
 			return;
 		}
-		review = new( request, code, productId, cost, RealTime.NowDouble + QuoteSeconds );
+		if ( !waiting || request != pendingRequest ) return;
+		waiting = false;
+		if ( SelectedProduct is not { } current || productId != current.Id || current.Cost != cost || AtLimit( current ) )
+		{
+			GameManager.CancelShopReview( code );
+			ResetQuantity();
+			Status( "The listing changed. Review the item again.", false );
+			Reload();
+			return;
+		}
+		var units = 1;
+		ReadUnits( code, cost, ref units );
+		if ( units < 1 )
+		{
+			GameManager.CancelShopReview( code );
+			ResetQuantity();
+			Status( "The quantity couldn't be verified. Review the item again.", false );
+			return;
+		}
+		review = new( request, code, productId, cost, RealTime.NowDouble + QuoteSeconds, units );
 	}
 
 	// The host refused to quote (balance, limit, profile). Show its reason now and refresh owned counts.
 	private void ReceiveRefusal( Guid request, string message )
 	{
-		if ( !waiting || request != pendingRequest ) return;
+		if ( !Bound || !waiting || request != pendingRequest ) return;
 		waiting = false;
 		Status( DrnCommerceText.Reason( message, "The server didn't quote this item." ), false );
 		Reload();
@@ -300,15 +340,20 @@ public partial class DrnShopPage
 	private void ConfirmReview()
 	{
 		if ( review is not { } quote ) return;
+		if ( !Bound || SelectedProduct is not { } item || item.Id != quote.Product || item.Cost != quote.Cost || AtLimit( item ) )
+		{
+			CancelReview();
+			return;
+		}
 		review = null;
-		if ( RealTime.NowDouble > quote.Expires )
+		if ( RealTime.NowDouble >= quote.Expires )
 		{
 			Status( "That quote expired. Buy again for a new one.", false );
 			return;
 		}
 		// Record and listen first: the editor dev host answers inside the send call.
 		bought = (quote.Code, quote.Product, RealTime.NowDouble);
-		NoteConfirm( quote.Product );
+		NoteConfirm( quote.Units );
 		SubscribeResult();
 		Status( "Buying…", false );
 		GameManager.ConfirmPurchase( quote.Code.ToString( "N" ) );
@@ -316,7 +361,7 @@ public partial class DrnShopPage
 
 	private void ReceivePurchaseResult( Guid code, bool completed, string message )
 	{
-		if ( bought is not { } done || code != done.Code ) return;
+		if ( !Bound || bought is not { } done || code != done.Code ) return;
 		bought = null;
 		if ( completed )
 		{
@@ -334,7 +379,7 @@ public partial class DrnShopPage
 	{
 		if ( review is not { } quote ) return;
 		review = null;
-		GameManager.CancelShopReview( quote.Code );
+		if ( Bound ) GameManager.CancelShopReview( quote.Code );
 		status = null;
 	}
 
@@ -348,8 +393,27 @@ public partial class DrnShopPage
 	{
 		base.Tick();
 		TickForced();
-		if ( !started && GameManager.Current is not null && Connection.Local is not null )
+		if ( started && !Bound )
 		{
+			// Never withdraw a previous session's quote through a replacement manager.
+			Unsubscribe();
+			UnsubscribeQuantity();
+			ResetQuantity();
+			audience = null;
+			started = waiting = loading = failed = false;
+			queuedPage = page = retries = 0;
+			token = pendingRequest = retiredRequest = Guid.Empty;
+			review = null;
+			bought = null;
+			selectedId = status = null;
+			products.Clear();
+			incoming.Clear();
+		}
+		if ( !started )
+		{
+			if ( Connection.Local is not { } local || !CityOverlay.HasSession( GameManager.Current, local.Id ) ) return;
+			audience = new( GameManager.Current, local, local.Id );
+			account = local.SteamId.Value;
 			started = true;
 			Reload();
 		}
@@ -382,7 +446,7 @@ public partial class DrnShopPage
 			waiting = false;
 			Status( "The server didn't quote this item. Check your balance and limit.", false );
 		}
-		if ( review is { } quote && now > quote.Expires )
+		if ( review is { } quote && now >= quote.Expires )
 		{
 			review = null;
 			Status( "That quote expired. Buy again for a new one.", false );
@@ -404,7 +468,10 @@ public partial class DrnShopPage
 		hash.Add( filter );
 		hash.Add( category );
 		hash.Add( selectedId );
+		// A refresh can replace a row with an equal value. Rebind the stepper to the new instance.
+		hash.Add( catalogueRevision );
 		hash.Add( waiting );
+		hash.Add( bought );
 		hash.Add( review );
 		if ( review is { } quote ) hash.Add( (int)Math.Ceiling( quote.Expires - RealTime.NowDouble ) );
 		hash.Add( status );
@@ -417,8 +484,8 @@ public partial class DrnShopPage
 	{
 		Unsubscribe();
 		UnsubscribeQuantity();
-		if ( review is { } quote ) GameManager.CancelShopReview( quote.Code );
-		review = null;
+		CancelReview();
+		audience = null;
 		base.OnDeleted();
 	}
 

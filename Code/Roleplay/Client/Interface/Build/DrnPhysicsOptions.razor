@@ -24,7 +24,7 @@
 			else if ( editable && Dirty )
 			{
 				<DrnButton Text="Revert" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => Revert( token, version ))/>
-				<DrnButton Text="Apply" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@(!ValidColors)
+				<DrnButton Text="Apply" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@(!HasChange)
 					PressedFrom=@((Panel from) => Submit( token, version, from ))/>
 			}
 		</Actions>
@@ -150,9 +150,19 @@
 	private bool Dirty => draft != original.Drawing || fields.Any( f => f.Text.Length != 0 );
 	private static bool Valid( string text ) => text.Length == 0 || DrnTheme.IsHex( text );
 	private bool ValidColors => fields.All( f => Valid( f.Text ) );
+	// The one-shot writer rejects a no-op. Compare its exact encoding, since the
+	// displayed hex alone cannot distinguish defaults, transparency or HDR.
+	private bool HasChange => ValidColors && (draft != original.Drawing ||
+		ChangesColor( fields[0].Text, GamePreferences.PhysgunColor ) ||
+		ChangesColor( fields[1].Text, GamePreferences.PhysgunPullColor ));
+
+	private static bool ChangesColor( string text, string saved ) =>
+		text.Length != 0 && GamePreferences.ParseColor( text ) is { } color &&
+		GamePreferences.ColorText( color.WithAlpha( 1 ) ) != saved;
+
 	private string Status => stale ? "Preferences changed. Reload to discard this draft." :
 		submitted ? "Change requested. Reload to check." : !allowed ? "Read only" :
-		!ValidColors ? "Check the color fields." : Dirty ? "Unsaved preview" : null;
+		!ValidColors ? "Check the color fields." : !Dirty ? null : HasChange ? "Unsaved preview" : "Already saved";
 	private string BaseColor( int i ) => i == 0 ? original.BeamHex : original.PullHex;
 	private string Swatch( int i ) => DrnTheme.IsHex( fields[i].Text ) ? fields[i].Text : BaseColor( i );
 	private bool Flag( int i ) => i switch { 0 => draft.Beams, 1 => draft.Outline, 2 => draft.Freeze, _ => draft.Unfreeze };
@@ -228,7 +238,7 @@
 	// Apply only from the live header button, never while a color field holds focus (Enter there must not submit).
 	private void Submit( object token, int version, Panel from )
 	{
-		if ( !Owns( token, version ) || !CanEdit || !Dirty || !ValidColors || from is not DrnButton || !Inside( from ) ||
+		if ( !Owns( token, version ) || !CanEdit || !Dirty || !HasChange || from is not DrnButton || !Inside( from ) ||
 			InputFocus.Current is TextEntry || InputFocus.Next is TextEntry ) return;
 		string Override( int i ) => fields[i].Text.Length == 0 ? null : fields[i].Text;
 		submitted = true;

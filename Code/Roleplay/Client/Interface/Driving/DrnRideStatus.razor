@@ -25,7 +25,7 @@
 		</div>
 		@if ( status.Limp != null )
 		{
-			<div class="limp" style=@($"left:{status.Left}px;top:{status.Top + (status.Compact ? 36 : 44)}px;width:{status.Width}px;")>
+			<div class="limp" style=@($"left:{status.Left}px;top:{status.Top + (status.Compact ? 36 : 44)}px;width:{status.Width}px;height:{WarningHeight}px;align-items:center;")>
 				<DrnBadge Text=@status.Limp Kind=@DrnBadge.Tone.Danger />
 			</div>
 		}
@@ -34,10 +34,11 @@
 
 @code {
 	public DrnRideStatus() => StyleSheet.Load( "/Roleplay/Client/Interface/Driving/DrnRideStatus.razor.scss" );
+	internal const int WarningHeight = 26;
 	public enum LocalRole { None, Driver, Passenger }
 	private sealed record Visit( Panel Canvas, HudLayer Layer, Scene World, CameraComponent Camera,
 		Connection Local, GameManager Manager, Player Pawn, BaseChair Seat, FourWheelVehicle Vehicle,
-		BaseChair DriverSeat, GameObject Root, LocalRole Role, VehicleLights Lights );
+		BaseChair DriverSeat, GameObject Root, LocalRole Role, VehicleLights Lights, Func<bool> PassengerCurrent );
 	private readonly record struct Reading( string Role, string Lights, int Left, int Top, bool Compact, bool HighBeam,
 		int Width, bool Gauges, int Fuel, int Condition, string Limp );
 
@@ -49,14 +50,18 @@
 
 	// One panel per uninterrupted visit. No deferred events or mutable seat bindings.
 	public static DrnRideStatus Mount( Panel canvas, Player pawn, BaseChair seat,
-		FourWheelVehicle vehicle, LocalRole role, VehicleLights lights = null )
+		FourWheelVehicle vehicle, LocalRole role, VehicleLights lights = null ) =>
+		Mount( canvas, pawn, seat, vehicle, role, lights, null );
+
+	internal static DrnRideStatus Mount( Panel canvas, Player pawn, BaseChair seat,
+		FourWheelVehicle vehicle, LocalRole role, VehicleLights lights, Func<bool> passengerCurrent )
 	{
 		var world = Game.ActiveScene;
 		if ( !world.IsValid() || world.IsDestroyed || !canvas.IsValid() || canvas.IsDeleting ||
 			!vehicle.IsValid() || vehicle.GameObject.IsDestroyed ||
 			canvas.Children.Any( child => child is DrnRideStatus && child.IsValid() && !child.IsDeleting ) ) return null;
 		var next = new Visit( canvas, world.Get<HudLayer>(), world, world.Camera, Connection.Local,
-			GameManager.Current, pawn, seat, vehicle, vehicle.Seat, vehicle.GameObject.Root, role, lights );
+			GameManager.Current, pawn, seat, vehicle, vehicle.Seat, vehicle.GameObject.Root, role, lights, passengerCurrent );
 		if ( !Current( next ) ) return null;
 		return new DrnRideStatus { visit = next, Parent = canvas };
 	}
@@ -92,7 +97,7 @@
 		return v.Role switch
 		{
 			LocalRole.Driver => ReferenceEquals( seat, v.DriverSeat ),
-			LocalRole.Passenger => !ReferenceEquals( seat, v.DriverSeat ),
+			LocalRole.Passenger => !ReferenceEquals( seat, v.DriverSeat ) && v.PassengerCurrent?.Invoke() == true,
 			_ => false
 		};
 	}
@@ -132,6 +137,7 @@
 		var fuel = gauges ? (int)MathF.Round( Math.Clamp( wear.Fuel, 0f, 100f ) ) : 0;
 		var condition = gauges ? (int)MathF.Round( Math.Clamp( wear.Condition, 0f, 100f ) ) : 0;
 		string limp = null;
+		if ( gauges && wear.Limping && MathF.Ceiling( top ) + (compact ? 36 : 44) + WarningHeight > height * 0.35f ) return null;
 		if ( gauges && wear.Limping ) limp = wear.Fuel <= 0.01f ? "Out of fuel" : "Needs a mechanic";
 		// Twin of the .ride widths in DrnRideStatus.razor.scss.
 		var cardWidth = gauges ? (compact ? 330 : 400) : (compact ? 180 : 212);

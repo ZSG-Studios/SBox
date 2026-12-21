@@ -8,12 +8,13 @@ using Sandbox.UI;
 namespace DarkRPNext.Client;
 
 /// <summary>The City page's Map tab: a drawn top-down map beside the Places list (PauseReports ruling "City map").
-/// It shows the same places (same group filter), the player's own position and facing, emergency calls for on-duty
-/// paramedics and the other members of the player's party. Pins sit on the menu, never in the world. The map fits
+/// It shows filtered places, the player's position and facing, their current parcel drop, emergency calls for
+/// on-duty paramedics and party members. Pins sit on the menu, never in the world. The map fits
 /// whatever is shown, north (world +X) up; until Assets ships an overview picture the backdrop is a plain surface.</summary>
 public partial class DrnCityPage
 {
 	private const string MapTab = "map";
+	private const string CourierPinId = "courier:destination";
 	/// <summary>Width over height before the map has been laid out once.</summary>
 	private const float MapAspectDefault = 1.6f;
 	/// <summary>The map never zooms in closer than this many metres top to bottom, so two pins side by side stay apart.</summary>
@@ -21,13 +22,14 @@ public partial class DrnCityPage
 	/// <summary>Margin around the outermost pins, as a share of the span.</summary>
 	private const float MapMargin = 1.2f;
 
-	private enum PinKind { Place, Call, Party, You }
+	private enum PinKind { Place, Call, Party, Courier, You }
 
 	private readonly record struct MapPin( string Id, PinKind Kind, string Icon, string Title, string Detail, float Left, float Top, float Turn );
 
 	private Panel mapArea;
 	private string mapChosen;
 	private int mapShape;
+	private Vector3? renderedCourier;
 	private RealTimeSince sinceMap;
 	// The last fit: map centre (world), world units top to bottom, width over height. The overview picture follows it.
 	private (float X, float Y, float Tall, float Aspect) mapFit;
@@ -39,8 +41,11 @@ public partial class DrnCityPage
 	}
 
 	/// <summary>Every pin, placed in percent of the map box. The player's own pin is last so it draws on top.</summary>
-	private List<MapPin> MapPins()
+	private List<MapPin> MapPins( Vector3? courierDrop )
 	{
+		// A click or tab change can render a destination between two map polls.
+		renderedCourier = courierDrop;
+		if ( !courierDrop.HasValue && mapChosen == CourierPinId ) mapChosen = null;
 		var points = new List<(string Id, PinKind Kind, string Icon, string Title, string Detail, Vector3 At, float Yaw)>();
 		foreach ( var view in ShownPlaces() )
 		{
@@ -62,6 +67,11 @@ public partial class DrnCityPage
 				player.IsValid(), player.IsValid() ? player.WorldPosition : Vector3.Zero, player.IsValid() ? player.EyeTransform.Rotation.Yaw() : 0f );
 			points.Add( ("party:" + mate.Account, PinKind.Party, mate.Leader ? "star" : "person", mate.Name,
 				$"{(mate.Leader ? "Party leader" : "Party member")} · {PlaceDistance( where )}", mate.Position, 0f) );
+		}
+		if ( courierDrop is { } destination )
+		{
+			var title = Game.Language?.GetPhrase( "drn.courier.drop" ) ?? "Parcel drop";
+			points.Add( (CourierPinId, PinKind.Courier, "local_shipping", title, null, destination, 0f) );
 		}
 		if ( player.IsValid() )
 			points.Add( ("you", PinKind.You, "navigation", "You", "Where you are and which way you face", player.WorldPosition, player.EyeTransform.Rotation.Yaw()) );
@@ -85,12 +95,69 @@ public partial class DrnCityPage
 			.ToList();
 	}
 
+#if !SERVER
+	// LocalServices is cached on the manager. A replacement connection can inherit
+	// that cache, so require a fresh owner-only snapshot before showing a pre-existing parcel.
+	private CityOverlay.Audience mapAudience;
+	private DrnServicesState unverifiedServices;
+	private const int ParcelRequestLimit = 4;
+	private int parcelRequests;
+	private double nextParcelRequest;
+
+	private void BindMapServices()
+	{
+		if ( mapAudience?.IsBound != true )
+		{
+			mapAudience = null;
+			unverifiedServices = null;
+			parcelRequests = 0;
+			nextParcelRequest = 0;
+			if ( Connection.Local is not { } local || !CityOverlay.HasSession( GameManager.Current, local.Id ) ) return;
+			mapAudience = new( GameManager.Current, local, local.Id );
+			var cached = GameManager.LocalServices;
+			if ( cached.Parcel is null ) return;
+			unverifiedServices = cached;
+		}
+
+		if ( unverifiedServices is null ) return;
+		if ( !ReferenceEquals( unverifiedServices, GameManager.LocalServices ) )
+		{
+			unverifiedServices = null;
+			return;
+		}
+
+		// Service actions share a host throttle of up to five seconds. Allow three
+		// retries after 6, 12 and 24 seconds, then wait for a push or another visit.
+		var now = RealTime.NowDouble;
+		if ( parcelRequests >= ParcelRequestLimit || now < nextParcelRequest ) return;
+		parcelRequests++;
+		nextParcelRequest = now + (parcelRequests switch { 2 => 12, 3 => 24, _ => 6 });
+		GameManager.RequestServices();
+	}
+
+#endif
+
+	private Vector3? CourierMapDestination()
+	{
+#if !SERVER
+		if ( Connection.Local is not { } local || !CityOverlay.HasSession( GameManager.Current, local.Id ) ) return null;
+		var services = GameManager.LocalServices;
+		if ( mapAudience?.IsBound == true && !ReferenceEquals( services, unverifiedServices )
+			&& services.Parcel is { } parcel && parcel.Id != Guid.Empty && parcel.Drop.IsFinite )
+			return parcel.Drop;
+		if ( DarkRPNext.Api.CourierActions.TryGetDestination( out var destination ) && destination.IsFinite )
+			return destination;
+#endif
+		return null;
+	}
+
 	private static string PinClass( MapPin pin, bool chosen ) =>
 		"drn-row drn-city-pin " + (pin.Kind switch
 		{
 			PinKind.You => "you",
 			PinKind.Call => "call",
 			PinKind.Party => "party",
+			PinKind.Courier => "courier",
 			_ => "place",
 		}) + (chosen ? " selected" : "");
 
@@ -99,6 +166,7 @@ public partial class DrnCityPage
 		PinKind.You => "drn-icon drn-accent-text",
 		PinKind.Call => "drn-icon drn-danger-text",
 		PinKind.Party => "drn-icon drn-success-text",
+		PinKind.Courier => "drn-icon drn-warning-text",
 		_ => "drn-icon",
 	};
 
@@ -114,17 +182,26 @@ public partial class DrnCityPage
 		Changed();
 	}
 
-	/// <summary>While the Map tab is open: redraw when a pin moves (party members walk, the map box is laid out).</summary>
+	/// <summary>While the Map tab is open, refresh moving pins and route changes.</summary>
 	private void TickMap()
 	{
-		if ( tab != MapTab || sinceMap < 0.5f ) return;
+		if ( tab != MapTab || !IsVisible )
+		{
+#if !SERVER
+			// Keep the stale snapshot hidden and retain the cooldown across quick tab switches.
+			if ( parcelRequests >= ParcelRequestLimit ) parcelRequests = 0;
+#endif
+			return;
+		}
+		if ( sinceMap < 0.5f ) return;
 		sinceMap = 0;
 		var shape = HashCode.Combine( (int)MathF.Round( MapAspect() * 10f ), EmsCalls().Count );
 #if !SERVER
+		BindMapServices();
 		foreach ( var mate in GameManager.LocalPartyPins() )
 			shape = HashCode.Combine( shape, mate.Account, (int)(mate.Position.x * 0.0254f), (int)(mate.Position.y * 0.0254f) );
 #endif
-		if ( shape == mapShape ) return;
+		if ( shape == mapShape && Nullable.Equals( renderedCourier, CourierMapDestination() ) ) return;
 		mapShape = shape;
 		Changed();
 	}

@@ -142,7 +142,11 @@ public sealed partial class GameManager
 	internal static void SetAxisLocks( GameObject go, bool pitch, bool yaw, bool roll )
 	{
 		if ( !go.IsValid() || go.IsProxy ) return;
+#if SERVER
+		if ( !DrnSafeguardBridge.Inspector( go, Rpc.Caller, "axis" ) ) return;
+#else
 		if ( !go.HasAccess( Rpc.Caller ) ) return;
+#endif
 
 		PhysicsLock Change( PhysicsLock locking )
 		{
@@ -226,7 +230,11 @@ public sealed partial class GameManager
 	internal static void SetCollisions( GameObject go, bool props, bool world )
 	{
 		if ( !go.IsValid() || go.IsProxy ) return;
+#if SERVER
+		if ( !DrnSafeguardBridge.Inspector( go, Rpc.Caller, "collisions" ) ) return;
+#else
 		if ( !go.HasAccess( Rpc.Caller ) ) return;
+#endif
 
 		go.Tags.Set( NoPropCollisionsTag, !props );
 		go.Tags.Set( NoWorldCollisionsTag, !world );

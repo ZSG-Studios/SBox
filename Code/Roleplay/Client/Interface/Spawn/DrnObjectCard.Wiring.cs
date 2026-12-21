@@ -27,12 +27,8 @@ internal static class DrnWireLinks
 	/// <summary>Bumps whenever pending or the message changes, for render hashes.</summary>
 	internal static int Revision { get; private set; }
 
-	/// <summary>
-	/// Advice only, from Protection's wiring status (Building on and the city's wire limit above zero); false until the
-	/// host answers. The host still checks every request and sends the refusal reason.
-	/// </summary>
-	internal static bool Allowed => DrnWiring.Allowed;
-
+	// Hide Q and C wiring controls even before the first host reply.
+	internal static bool Allowed => false;
 	internal static int Limit => DrnWiring.Limit;
 	internal static int Used => DrnWiring.Used;
 
@@ -42,6 +38,7 @@ internal static class DrnWireLinks
 	/// <summary>Asks the host for the wiring status, at most every few seconds unless forced (after a link or unlink).</summary>
 	internal static void Refresh( bool force = false )
 	{
+		if ( !Allowed ) return;
 		if ( !listening )
 		{
 			DrnWiring.StatusChanged += () => Revision++;
@@ -88,6 +85,7 @@ internal static class DrnWireLinks
 
 	internal static void Start( SignalOutputDescription output )
 	{
+		if ( !Allowed ) { Cancel(); return; }
 		Pending = output;
 		Say( output is null ? null : "Pick the object to link to" );
 	}
@@ -96,6 +94,7 @@ internal static class DrnWireLinks
 
 	internal static void Link( SignalInputDescription input )
 	{
+		if ( !Allowed ) { Cancel(); return; }
 		var output = Pending;
 		if ( output is null || input is null ) return;
 		if ( Refusal( output.Component?.GameObject, input.Component?.GameObject ) is { } reason ) { Say( reason ); return; }
@@ -109,6 +108,7 @@ internal static class DrnWireLinks
 
 	internal static void Unlink( Wire wire )
 	{
+		if ( !Allowed ) { Cancel(); return; }
 		var info = wire.Info;
 		if ( Refusal( info.Source?.GameObject, info.Target?.GameObject ) is { } reason ) { Say( reason ); return; }
 		var output = SignalSystem.GetOutputs( info.Source ).FirstOrDefault( p => string.Equals( p.Id, info.OutputId, StringComparison.OrdinalIgnoreCase ) );

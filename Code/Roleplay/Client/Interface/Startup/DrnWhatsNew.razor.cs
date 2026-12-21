@@ -23,7 +23,14 @@ public sealed partial class DrnWhatsNew
 	internal static Notice Pending { get; private set; }
 
 	/// <summary>Set when the introduction opened this join: the next notice is marked seen instead of shown.</summary>
-	internal static bool SkipNext { get; set; }
+	internal static bool SkipNext { get; private set; }
+
+	// A previous join may have ended before the host replied or before a pending card opened.
+	internal static void BeginJoin( bool skipNext )
+	{
+		Pending = null;
+		SkipNext = skipNext;
+	}
 
 	private static string SeenKey => Connection.Local is { } local ? SeenPrefix + local.SteamId : null;
 
@@ -42,14 +49,15 @@ public sealed partial class DrnWhatsNew
 	/// <summary>The host's answer. An empty id means the server has no notice.</summary>
 	internal static void Receive( string id, string date, string lines, string help )
 	{
+		var skip = SkipNext;
+		SkipNext = false;
 		if ( string.IsNullOrEmpty( id ) ) return;
 		var notice = new Notice( id, date ?? "",
 			(lines ?? "").Split( '\n' ).Select( x => x.Trim() ).Where( x => x.Length > 0 ).Take( 3 ).ToArray(),
 			string.IsNullOrEmpty( help ) ? "help" : help );
 		if ( notice.Lines.Length == 0 ) return;
-		if ( SkipNext )
+		if ( skip )
 		{
-			SkipNext = false;
 			MarkSeen( id );
 			return;
 		}

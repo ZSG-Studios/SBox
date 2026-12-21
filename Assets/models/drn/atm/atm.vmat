@@ -1,4 +1,4 @@
-// DarkRP Next ATM: one material, flat colours from a palette texture (build-atm.ps1).
+// DarkRP Next ATM: brushed metal, enamel and glass atlas (build-atm.ps1).
 Layer0
 {
     shader "shaders/standard.shader"

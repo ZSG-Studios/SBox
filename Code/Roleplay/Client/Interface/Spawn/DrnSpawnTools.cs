@@ -18,11 +18,9 @@ internal static class DrnSpawnTools
 	// (DrnSpawnHide.scss). C selection comes from DrnPickLayer instead.
 	internal static readonly Group[] Groups =
 	{
-		new( "Construction", ["BuilderTool"] ),
-		new( "Structural", ["WeldTool", "RopeTool", "BallSocketTool", "SliderTool", "ElasticTool", "NoCollideTool"] ),
-		new( "Editing", ["RemoverTool", "ColourTool", "MaterialTool", "InflatorTool"] ),
-		new( "Utilities", ["LightTool", "ButtonTool", "CameraTool"] ),
-		new( "Duplication", ["DuplicatorTool"] ),
+		new( "Construction", ["BuilderTool", "AlignTool", "StackTool", "BlueprintTool"] ),
+		new( "Structural", ["NoCollideTool"] ),
+		new( "Editing", ["RemoverTool", "ColourTool", "MaterialTool"] ),
 	};
 
 	internal static TypeDescription Find( string mode )

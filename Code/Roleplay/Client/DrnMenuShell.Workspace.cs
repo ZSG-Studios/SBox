@@ -21,6 +21,10 @@ public partial class DrnMenuShell
         internal JobsCardOwner Viewer;
         internal Audience Actor;
         internal Vector2 SheetScroll, RailScroll;
+        internal bool RestoreSheet, RestoreRail;
+        internal string SourcePage;
+        internal Panel Origin;
+        internal int? OriginCard;
         internal Shell Shell;
         internal Shell.Pages Pages;
         internal Guid BuildVisit;
@@ -42,8 +46,8 @@ public partial class DrnMenuShell
     private WorkspaceVisit workspaceReturn;
 
     private bool SameWorkspaceHome(WorkspaceVisit work) =>
-        work!=null && work.Home==visit && atHome && editingColors==null &&
-        buildHelp==null && EnglishNavigation(Game.Language?.SelectedCode) &&
+        work!=null && work.Home==visit && atHome && editingColors==null && ShellPage==work.SourcePage &&
+        EnglishNavigation(Game.Language?.SelectedCode) &&
         work.Root.IsValid() && !work.Root.IsDeleting && ReferenceEquals(Panel,work.Root) &&
         ReferenceEquals(work.Home.WorkspaceAudience,work.Actor) && work.Actor?.IsCurrent==true &&
         work.Viewer.Matches(this) && ReferenceEquals(ActiveOverlay(Scene),this);
@@ -63,15 +67,22 @@ public partial class DrnMenuShell
         if(requested ? !CanInteract() :
             PadControl(PadWorkspace)==null || LeavingFocus(buildHelpButton) || HomeInputMoving(buildHelpButton) ||
             !CanInteract())return;
+        var origin=requested ? InputFocus.Next ?? InputFocus.Current : buildHelpButton;
+        if(HomeInputMoving(null) || !ReturnPanel(homeRail) ||
+            (origin.IsValid() && !origin.AncestorsAndSelf.Contains(Panel)))return;
+        var sheet=ReturnPanel(homeSheet);
         var work=new WorkspaceVisit { Home=home, Viewer=viewer, Actor=home.WorkspaceAudience, Root=Panel,
-            SheetScroll=homeSheet.IsValid() ? homeSheet.ScrollOffset : default, RailScroll=homeRail.ScrollOffset };
+            SourcePage=ShellPage, Origin=origin, RestoreSheet=sheet, RestoreRail=true,
+            SheetScroll=sheet ? homeSheet.ScrollOffset : default, RailScroll=homeRail.ScrollOffset };
+        if(origin!=null)
+            foreach(var card in HomePadOrder)
+                if(PadControl(card)==origin){work.OriginCard=card;break;}
         if(!SameWorkspaceHome(work))return;
 
         work.Guide=new(new History.Route(Nav.Area.Build,Guid.NewGuid(),"Building guide"),true,false,
             (outlet,page)=>MountWorkspaceBuild(work,outlet,page));
         PublishWorkspace(work,null);
         workspaceReturn=null;
-        buildReturn=null;
         padSelection=null;
         padReturn=null;
         reopenJobs=null;
@@ -275,26 +286,59 @@ public partial class DrnMenuShell
         return true;
     }
 
+    private bool ReturnPanel(Panel panel) =>
+        panel.IsValid() && !panel.IsDeleting && panel.IsVisible && panel.Box.Rect.Height>0 &&
+        panel.AncestorsAndSelf.Contains(Panel);
+
+    private bool RestoreWorkspaceHome(WorkspaceVisit back)
+    {
+        if(!SameWorkspaceHome(back) || !CanInteract() || HomeReturnInterrupted() ||
+            Input.MouseWheel.y!=0 || Input.Pressed("Use") || Input.Keyboard.Pressed("ENTER") ||
+            Input.Pressed("SlotPrev") || Input.Pressed("SlotNext") ||
+            (homeRail.IsValid() && homeRail.IsDragScrolling) || (homeSheet.IsValid() && homeSheet.IsDragScrolling))
+        {
+            workspaceReturn=null;
+            return false;
+        }
+
+        // Most rail pages have no homeSheet. Restore each surface once, independently of focus.
+        if(back.RestoreRail && ReturnPanel(homeRail))
+        {
+            back.RestoreRail=false;
+            homeRail.ScrollTo(back.RailScroll);
+        }
+        if(back.RestoreSheet && ReturnPanel(homeSheet))
+        {
+            back.RestoreSheet=false;
+            homeSheet.ScrollTo(back.SheetScroll);
+        }
+
+        // Razor may replace the originating rail button. Resolve that same card on the new tree.
+        var card=back.OriginCard;
+        var target=card is int index ? PadControl(index) : back.Origin;
+        if(!ReturnPanel(target) || target is Button { Disabled:true })
+        {
+            target=null;
+            if(back.SourcePage=="help")
+            {
+                card=9;
+                target=PadControl(9);
+            }
+        }
+        var waitForTarget=card.HasValue && !ReturnPanel(target);
+        if(--back.Frames>0 && (back.RestoreRail || back.RestoreSheet || waitForTarget))return true;
+        workspaceReturn=null;
+        if(!ReturnPanel(target) || target is Button { Disabled:true } || HomeReturnInterrupted() ||
+            !SameWorkspaceHome(back) || !CanInteract())return true;
+        if(target.Focus() && Input.UsingController && card is int selected)
+            padSelection=(visit,selected,target);
+        return true;
+    }
+
     private bool HandleWorkspace()
     {
         if(workspaceVisit is not { } work)
-        {
-            if(workspaceReturn is not { } back)return false;
-            if(!SameWorkspaceHome(back) || --back.Frames<0 || HomeInputMoving(null) || InputFocus.Next!=null ||
-                (InputFocus.Current.IsValid() && !InputFocus.Current.IsDeleting) || Input.MouseWheel.y!=0 ||
-                Input.Pressed("Use") || Input.Keyboard.Pressed("ENTER") || Input.Pressed("SlotPrev") || Input.Pressed("SlotNext"))
-            {
-                workspaceReturn=null;
-                return false;
-            }
-            if(PadControl(PadWorkspace)==null || !homeRail.IsValid() || homeSheet.Box.Rect.Height<=0)return true;
-            workspaceReturn=null;
-            if(homeSheet.IsDragScrolling || homeRail.IsDragScrolling)return true;
-            homeSheet.ScrollTo(back.SheetScroll);
-            homeRail.ScrollTo(back.RailScroll);
-            if(buildHelpButton.Focus() && Input.UsingController)padSelection=(visit,PadWorkspace,buildHelpButton);
-            return true;
-        }
+            return workspaceReturn is { } back && RestoreWorkspaceHome(back);
         if(!SameWorkspaceHome(work)){LeaveWorkspace(work,false);return true;}
         if(Input.UsingController && Input.Pressed("Reload") && InputFocus.Current is not TextEntry &&
             InputFocus.Next==null && !HomeInputMoving(null))

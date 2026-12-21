@@ -28,7 +28,12 @@ $expected = @{}
 foreach ($relative in $files) {
     $expected.Add($relative, (Get-FileHash -LiteralPath (Join-Path $root $relative) -Algorithm SHA256).Hash)
 }
-$metadata = Get-Content -LiteralPath (Join-Path $root $project) -Raw | ConvertFrom-Json
+$projectJson = [IO.File]::ReadAllText((Join-Path $root $project))
+# ConvertFrom-Json may unwrap a single-element array on the pipeline.
+if ($projectJson -notmatch '\A\s*\{') {
+    throw 'Check dedicated launch mode and source settings before staging. Expected a project object.'
+}
+$metadata = $projectJson | ConvertFrom-Json
 # Opt in when comparing the private project against a reviewed parent package.
 if ($PSBoundParameters.ContainsKey('ExpectedPackage')) {
     $identity = "$($metadata.Org).$($metadata.Ident)"

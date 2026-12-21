@@ -1,3 +1,6 @@
+using System;
+using System.Linq;
+using Sandbox;
 using Sandbox.UI;
 
 namespace DarkRPNext.Client;
@@ -11,6 +14,32 @@ namespace DarkRPNext.Client;
 /// </summary>
 public sealed class DrnLeftStack : Panel
 {
+#if !SERVER
+	private const float GuideGap = 10f; // Matches $drn-hud-pad.
+	// GuideShortcut.scss top + minimum chip height - stack edge, before the first layout.
+	private const float MinimumGuidePadding = 16f + 30f - 24f + GuideGap;
+	private float guidePadding;
+
+	internal void ReserveGuideSpace( Panel canvas )
+	{
+		var shortcut = canvas.Children.FirstOrDefault( panel =>
+			panel.IsValid() && !panel.IsDeleting && panel.IsVisible && GuideShortcut.IsShortcutHint( panel ) );
+		var nextPadding = 0f;
+		if ( shortcut != null )
+		{
+			// Both rectangles use screen pixels. The padding uses logical panel units.
+			var clearance = (shortcut.Box.Rect.Bottom - Box.Rect.Top) * canvas.ScaleFromScreen + GuideGap;
+			nextPadding = shortcut.Box.Rect.Height > 0 && canvas.ScaleFromScreen > 0 && float.IsFinite( clearance )
+				? MathF.Max( MinimumGuidePadding, MathF.Ceiling( clearance ) )
+				: MathF.Max( MinimumGuidePadding, guidePadding );
+		}
+
+		if ( guidePadding == nextPadding ) return;
+		guidePadding = nextPadding;
+		Style.PaddingTop = nextPadding;
+	}
+#endif
+
 	public DrnLeftStack()
 	{
 		Style.PointerEvents = PointerEvents.None;

@@ -359,12 +359,12 @@ internal sealed partial class GarageBindings : GameObjectSystem<GarageBindings>,
 
 		var manager = GameManager.Current;
 		var listings = VehicleListings.Get( Scene );
-		var ledger = PropProtection.Get( Scene );
+		var ledger = BuildLedger.Get( Scene );
 		var root = car.GameObject;
 		bool CurrentAuthority() => HostConsole( caller ) && initialized && bindingBusy && Game.ActiveScene == Scene
 			&& ReferenceEquals( Get( Scene ), this ) && ReferenceEquals( GameManager.Current, manager )
 			&& ReferenceEquals( settings, RpConfig.Current ) && ReferenceEquals( listings, VehicleListings.Get( Scene ) )
-			&& ReferenceEquals( ledger, PropProtection.Get( Scene ) ) && ReferenceEquals( authored.GetValueOrDefault( id ), car )
+			&& ReferenceEquals( ledger, BuildLedger.Get( Scene ) ) && ReferenceEquals( authored.GetValueOrDefault( id ), car )
 			&& ReferenceEquals( assigned.GetValueOrDefault( car ), entry );
 		bool CurrentBinding() => CurrentAuthority() && Available( car, id )
 			&& ReferenceEquals( root, car.GameObject ) && ReferenceEquals( Scene.Directory.FindByGuid( id ), root )
@@ -477,7 +477,7 @@ internal sealed partial class GarageBindings : GameObjectSystem<GarageBindings>,
 		&& car.IsValid() && car.Active && car.Scene == Scene && car.GameObject.IsValid() && car.GameObject.Id == id
 		&& Scene.Directory.FindByGuid( id ) == car.GameObject && car.GameObject.Enabled && Unowned( car.GameObject )
 		&& car.Seat.IsValid() && car.Seat.GameObject.Root == car.GameObject && !car.Seat.IsOccupied
-		&& PropProtection.Get( Scene ) is { } ledger && ledger.AutomationOwner( car.GameObject ) is null;
+		&& BuildLedger.Get( Scene ) is { } ledger && ledger.AutomationOwner( car.GameObject ) is null;
 
 	[ConCmd( "rp_garage_inspect", ConVarFlags.Server | ConVarFlags.Admin,
 		Help = "Inspect one scene vehicle, guest lock and pass. Use rp_garage_inspect <lowercase root GUID without dashes>." )]
@@ -930,7 +930,7 @@ internal sealed partial class GarageBindings : GameObjectSystem<GarageBindings>,
 	{
 		if ( slots < 0 ) return " Active slots after assignment remain unlimited.";
 		// An attributed vehicle already consumes one active slot before the binding changes.
-		var remaining = PropProtection.Get( car.Scene ).AttributedTo( car.GameObject, account ) ? slots : slots - 1;
+		var remaining = BuildLedger.Get( car.Scene ).AttributedTo( car.GameObject, account ) ? slots : slots - 1;
 		return $" Active slots remaining after assignment · {remaining}.";
 	}
 
@@ -944,7 +944,7 @@ internal sealed partial class GarageBindings : GameObjectSystem<GarageBindings>,
 
 		var manager = GameManager.Current;
 		var listings = VehicleListings.Get( Scene );
-		var ledger = PropProtection.Get( Scene );
+		var ledger = BuildLedger.Get( Scene );
 		var root = car.GameObject;
 		var seat = car.Seat;
 		if ( manager is null || listings is null || ledger is null || !root.IsValid() || root.IsDestroyed
@@ -956,7 +956,7 @@ internal sealed partial class GarageBindings : GameObjectSystem<GarageBindings>,
 		bool CurrentAuthority() => HostConsole( caller ) && initialized && bindingBusy && Game.ActiveScene == Scene
 			&& ReferenceEquals( Get( Scene ), this ) && ReferenceEquals( GameManager.Current, manager )
 			&& ReferenceEquals( settings, RpConfig.Current ) && ReferenceEquals( listings, VehicleListings.Get( Scene ) )
-			&& ReferenceEquals( ledger, PropProtection.Get( Scene ) ) && ReferenceEquals( authored.GetValueOrDefault( id ), car )
+			&& ReferenceEquals( ledger, BuildLedger.Get( Scene ) ) && ReferenceEquals( authored.GetValueOrDefault( id ), car )
 			&& !assigned.ContainsKey( car );
 		bool Eligible() => CurrentAuthority() && Available( car, id ) && ReferenceEquals( car.GameObject, root )
 			&& ReferenceEquals( root.GetComponent<FourWheelVehicle>( true ), car )

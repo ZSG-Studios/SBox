@@ -12,6 +12,38 @@ public sealed class DrnAtm : Component, Component.IPressable
 	/// <summary>Model used until a site names another. Assets owns the file.</summary>
 	public const string DefaultModel = "models/drn/atm/atm.vmdl";
 
+	// Preserve configured site keys. The original Downtown anchors were floor points,
+	// including a window, a doorway and a pier narrower than the full cabinet.
+	internal static void Mount( GameObject go, Vector3 site, float yaw )
+	{
+		go.WorldRotation = Rotation.FromYaw( yaw );
+		var scale = 1f;
+		if ( yaw == 90 && site == new Vector3( -1832, 461, 0 ) )
+			site = new Vector3( -1832, 464, 0 );
+		else if ( yaw == -90 && site == new Vector3( -3320, 2557, 0 ) )
+			site = new Vector3( -3412, 2560, 0 );
+		else if ( yaw == 90 && site == new Vector3( -784, 461, -1 ) )
+		{
+			site = new Vector3( -736, 464, -5 );
+			scale = 0.94f;
+		}
+		else if ( yaw == 90 && site == new Vector3( 672, 1885, 0 ) )
+		{
+			// The back wall is behind a hedge. Mount on the street-facing brick column.
+			site = new Vector3( 620, 1944, 0 );
+		}
+
+		// Uniform scale keeps the child touchscreen aligned. Pivot about the cabinet centre.
+		go.WorldScale = Vector3.One * scale;
+		var normal = go.WorldRotation.Forward;
+		var chest = site + Vector3.Up * 48f;
+		var wall = go.Scene.Trace.Ray( chest + normal * 2f, chest - normal * 32f )
+			.IgnoreDynamic().IgnoreKeyframed().WithoutTags( "player", "trigger" ).Run();
+		if ( wall.Hit && !wall.StartedSolid && Vector3.Dot( wall.Normal, normal ) > 0.995f )
+			site += normal * (2.04f - wall.Distance);
+		go.WorldPosition = site + Vector3.Up * (48f * (1f - scale));
+	}
+
 	/// <summary>Optional short label from the site config, shown on the ATM screen.</summary>
 	[Sync( SyncFlags.FromHost )] public string Label { get; set; }
 
@@ -29,9 +61,17 @@ public sealed class DrnAtm : Component, Component.IPressable
 	public static DrnAtm Find( Scene scene, Guid id ) =>
 		id == Guid.Empty ? null : In( scene ).FirstOrDefault( x => x.GameObject.Id == id );
 
-	Component.IPressable.Tooltip? Component.IPressable.GetTooltip( Component.IPressable.Event e ) =>
-		new Component.IPressable.Tooltip( string.IsNullOrWhiteSpace( Label ) ? "ATM" : Label, "local_atm",
-			"Deposit, withdraw or transfer" );
+	Component.IPressable.Tooltip? Component.IPressable.GetTooltip( Component.IPressable.Event e )
+	{
+		const string services = "Deposit, withdraw or transfer";
+		var location = Label?.Trim();
+		if ( GameObject.Name == "drn_teller_desk" )
+			return new Component.IPressable.Tooltip( string.IsNullOrEmpty( location ) ? "Bank teller" : location, "local_atm", services );
+
+		var subtitle = string.IsNullOrEmpty( location ) || string.Equals( location, "ATM", StringComparison.OrdinalIgnoreCase )
+			? services : location;
+		return new Component.IPressable.Tooltip( "ATM", "local_atm", subtitle );
+	}
 
 	bool Component.IPressable.CanPress( Component.IPressable.Event e ) => Active && LocalPresser( e );
 

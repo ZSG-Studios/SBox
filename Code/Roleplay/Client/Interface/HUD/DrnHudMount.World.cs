@@ -59,6 +59,7 @@ internal sealed partial class DrnHudMount
         ReconcileHint(ref careOffer, canvas, true);
         // The left column holds the objective (with Activities' chips) and the party card in flow (R-38).
         ReconcileHint(ref leftStack, canvas, true);
+        leftStack?.ReserveGuideSpace(canvas);
         ReconcileHint(ref objective, leftStack, true);
         ReconcileHint(ref mailMark, leftStack, true);
         ReconcileHint(ref party, leftStack, true);

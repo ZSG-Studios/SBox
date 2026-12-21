@@ -123,7 +123,7 @@ public sealed partial class GameManager
 	}
 
 	private string GarageUsagePage( Connection caller, long account, int page, bool french, GarageBindings bindings,
-		PropProtection ledger, VehicleListings listings, IReadOnlyDictionary<string, string> models, IReadOnlyList<VehicleModel> catalog,
+		BuildLedger ledger, VehicleListings listings, IReadOnlyDictionary<string, string> models, IReadOnlyList<VehicleModel> catalog,
 		KeyValuePair<Guid, ParkedVehicle>[] parkedRecords, out Func<bool> currentUsage )
 	{
 		currentUsage = null;
@@ -218,7 +218,7 @@ public sealed partial class GameManager
 	}
 
 	private List<Guid> OccupiedModelIds( Connection caller, long account, string modelId, GarageBindings bindings,
-		PropProtection ledger, VehicleListings listings, Func<bool> currentRead, out Func<bool> currentMembership )
+		BuildLedger ledger, VehicleListings listings, Func<bool> currentRead, out Func<bool> currentMembership )
 	{
 		currentMembership = null;
 		var before = new Dictionary<Guid, (FourWheelVehicle Car, bool Bound, Func<IReadOnlyDictionary<string, string>, bool> Check)>();
@@ -256,7 +256,7 @@ public sealed partial class GameManager
 		string.IsNullOrEmpty( path ) ? null : new Dictionary<string, string>( StringComparer.Ordinal ) { [path] = modelId };
 
 	private (int ActiveUsed, int Selectable, int Occupied, int ParkedUsed, int Parked) CountOwnedModel(
-		Connection caller, long account, string modelId, GarageBindings bindings, PropProtection ledger,
+		Connection caller, long account, string modelId, GarageBindings bindings, BuildLedger ledger,
 		IReadOnlyDictionary<string, string> models, bool includeRetained, out bool complete,
 		List<Func<bool>> membership = null )
 	{
@@ -344,7 +344,7 @@ public sealed partial class GameManager
 	}
 
 	private (int Owned, int Parked, bool Complete) RetainedModelCount( Connection caller, long account, string modelId,
-		GarageBindings bindings, PropProtection ledger, IReadOnlyDictionary<string, string> models,
+		GarageBindings bindings, BuildLedger ledger, IReadOnlyDictionary<string, string> models,
 		IReadOnlyList<VehicleModel> catalog, List<Func<bool>> membership = null )
 	{
 		// Ledger-only cars have no recorded ID. A unique mounted path can still identify
@@ -358,7 +358,7 @@ public sealed partial class GameManager
 	}
 
 	private string OwnedModelSummary( Connection caller, long account, string modelId, bool french,
-		GarageBindings bindings, PropProtection ledger, IReadOnlyDictionary<string, string> models,
+		GarageBindings bindings, BuildLedger ledger, IReadOnlyDictionary<string, string> models,
 		IReadOnlyList<VehicleModel> catalog, int limit, RpSettings settings, List<Func<bool>> membership )
 	{
 		var (activeUsed, selectable, occupied, parkedUsed, parked) = models.Values.Contains( modelId )
@@ -413,11 +413,11 @@ public sealed partial class GameManager
 		var settings = RpConfig.Current;
 		var listings = VehicleListings.Get( scene );
 		var bindings = GarageBindings.Get( scene );
-		var ledger = PropProtection.Get( scene );
+		var ledger = BuildLedger.Get( scene );
 		bool CurrentRead() => Scene == scene && Game.ActiveScene == scene && scene.IsValid() && !scene.IsDestroyed
 			&& ReferenceEquals( GarageSession( caller ), session ) && (long)caller.SteamId == account
 			&& ReferenceEquals( settings, RpConfig.Current ) && ReferenceEquals( VehicleListings.Get( scene ), listings )
-			&& ReferenceEquals( GarageBindings.Get( scene ), bindings ) && ReferenceEquals( PropProtection.Get( scene ), ledger );
+			&& ReferenceEquals( GarageBindings.Get( scene ), bindings ) && ReferenceEquals( BuildLedger.Get( scene ), ledger );
 
 		var roomOnly = roomRequest != Guid.Empty;
 		if ( !CurrentRead() || ((roomOnly || countOnly) && bindings?.CanReadGarageRoom != true) ) return;
@@ -1310,9 +1310,9 @@ public sealed partial class GameManager
 	internal Func<IReadOnlyDictionary<string, string>, bool> CaptureIssuedVehicle( Connection caller,
 		FourWheelVehicle car, Guid id, string modelId )
 	{
-		var ledger = PropProtection.Get( Scene );
+		var ledger = BuildLedger.Get( Scene );
 		var saved = parkedVehicles.GetValueOrDefault( id );
-		return models => ledger is not null && ReferenceEquals( ledger, PropProtection.Get( Scene ) )
+		return models => ledger is not null && ReferenceEquals( ledger, BuildLedger.Get( Scene ) )
 			&& ReferenceEquals( saved, parkedVehicles.GetValueOrDefault( id ) )
 			&& (saved is null
 				? ListedActive( caller, car, models, out var model, out var bound ) && bound && model == modelId

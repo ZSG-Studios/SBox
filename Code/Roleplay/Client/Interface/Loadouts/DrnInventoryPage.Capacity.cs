@@ -11,20 +11,49 @@ public partial class DrnInventoryPage
 	private int capacityUsed = -1, capacityLimit = -1;
 	private Guid capacityRequest;
 	private int capacityGeneration = -1;
-	private double capacityDeadline;
+	private double capacityDeadline, nextCapacityRequest;
+
+	private double capacityRetryAt;
+	private bool capacityRetried;
+
+	private void CapacityFailed( double now )
+	{
+		capacityRequest = Guid.Empty;
+		capacityUsed = capacityLimit = -1;
+		capacityRetryAt = capacityRetried ? 0 : now + 1;
+		StateHasChanged();
+	}
 
 	private void TickCapacity()
 	{
-		if ( capacityRequest != Guid.Empty && RealTime.NowDouble > capacityDeadline ) capacityRequest = Guid.Empty;
-		// One read per finished item page: the browser's generation moves on every request and reply.
-		if ( capacityRequest != Guid.Empty || !DrnInventoryBrowser.Available || capacityGeneration == DrnInventoryBrowser.Generation ) return;
+		var now = RealTime.NowDouble;
+		var generation = DrnInventoryBrowser.Generation;
+		if ( capacityGeneration != generation )
+		{
+			// A new page or session drops the old retry, but keeps host pacing across pages.
+			capacityRequest = Guid.Empty;
+			capacityRetryAt = 0;
+			capacityRetried = false;
+		}
+		else if ( capacityRequest != Guid.Empty )
+		{
+			if ( now >= capacityDeadline ) CapacityFailed( now );
+			return;
+		}
+		else if ( capacityRetryAt == 0 || now < capacityRetryAt ) return;
+
+		if ( now < nextCapacityRequest || !DrnInventoryBrowser.Available ) return;
 		SubscribeCapacity();
-		capacityGeneration = DrnInventoryBrowser.Generation;
+		capacityRetried = capacityGeneration == generation;
+		capacityRetryAt = 0;
+		capacityGeneration = generation;
 		var request = Guid.NewGuid();
 		// Record before sending: a local host answers inside the call.
 		capacityRequest = request;
-		capacityDeadline = RealTime.NowDouble + 6;
-		if ( !GameManager.RequestInventoryCapacity( request ) ) capacityRequest = Guid.Empty;
+		capacityDeadline = now + 6;
+		nextCapacityRequest = now + 0.25;
+		if ( !GameManager.RequestInventoryCapacity( request ) && capacityRequest == request )
+			CapacityFailed( RealTime.NowDouble );
 	}
 
 	/// <summary>"N items · M of 4096 kinds" once the host has answered (" · nearly full" from 90%, " · full" at the limit); just the item count before.</summary>
@@ -57,8 +86,15 @@ public partial class DrnInventoryPage
 
 	private void ReceiveCapacity( Guid request, int used, int limit, int units )
 	{
-		if ( request != capacityRequest ) return;
+		if ( request == Guid.Empty || !SyncSession() || request != capacityRequest ) return;
 		capacityRequest = Guid.Empty;
+		if ( !DrnInventoryBrowser.Available || capacityGeneration != DrnInventoryBrowser.Generation ) return;
+		var now = RealTime.NowDouble;
+		if ( now >= capacityDeadline )
+		{
+			CapacityFailed( now );
+			return;
+		}
 		if ( DrnDevSession.Active && DrnInventoryBrowser.DevCapacityUsed >= 0 ) used = DrnInventoryBrowser.DevCapacityUsed;
 		(capacityUsed, capacityLimit) = (Math.Max( 0, used ), limit);
 		StateHasChanged();

@@ -1,0 +1,21 @@
+// Original dark iron for the nine generated Downtown custody-cell leaves.
+Layer0
+{
+	shader "shaders/standard.shader"
+
+	F_METALNESS_TEXTURE 1
+	F_SPECULAR 1
+	g_flModelTintAmount "1.000"
+	g_vColorTint "[1.000000 1.000000 1.000000 0.000000]"
+	TextureColor "[0.115000 0.130000 0.140000 0.000000]"
+	g_bFogEnabled "1"
+	TextureMetalness "[0.520000 0.520000 0.520000 0.000000]"
+	TextureNormal "[0.500000 0.500000 1.000000 0.000000]"
+	TextureRoughness "[0.720000 0.720000 0.720000 0.000000]"
+	TextureAmbientOcclusion "[1.000000 1.000000 1.000000 0.000000]"
+
+	SystemAttributes
+	{
+		PhysicsSurfaceProperties "metal"
+	}
+}

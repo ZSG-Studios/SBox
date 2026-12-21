@@ -142,8 +142,8 @@ public sealed partial class GameManager
                 "private name action " + expected);
         }
         const string ready = "Character names: enabled | Clearing allowed: yes | Rename wait remaining: 0 s";
-        const string hidden = "Your RP name is hidden from rp who this session.";
-        const string visible = "Your RP name is visible to rp who this session.";
+        const string hidden = "Your RP name is hidden from the player list this session.";
+        const string visible = "Your RP name is visible in the player list this session.";
         const string unavailable = "Character name visibility unavailable.";
         const string missing = "Aim at a nearby player with a character name.";
         GameObject Body(Connection player)
@@ -400,8 +400,8 @@ public sealed partial class GameManager
             Request(peer, "who", missing);
             Scene.Trace.GameObject = currentBody;
             Request(peer, "who", "RP name: Ana");
-            const string followVisible = "Following the server default. Your RP name is visible to rp who.";
-            const string followHidden = "Following the server default. Your RP name is hidden from rp who.";
+            const string followVisible = "Following the server default. Your RP name is visible in the player list.";
+            const string followHidden = "Following the server default. Your RP name is hidden from the player list.";
             void ReloadVisibility(bool hide)
             {
                 FileSystem.Data[CharacterNameConfig.Path] = hide

@@ -145,13 +145,6 @@ GameManager.Current = new();
 Game.ActiveScene = scene = new();
 GameManager.Current = new();
 // Retired 2026-12-18 (a80a20d): J/N links, rapid overlay switching and controller paging from the old topic pages.
-void ControllerTick( string action )
-{
-	Input.ControllerAction = action;
-	Tick();
-	Input.ControllerAction = null;
-}
-
 scene = Game.ActiveScene;
 GameManager.Current = new();
 // Retired 93261a9: the PaymentForm quote flow; payments are the Payments rail page (DrnPaymentsPage).
@@ -205,5 +198,12 @@ BarLaneChecks.Run( Check );
 ServerTitleChecks.Run( Check );
 ReportFormTextChecks.Run( Check );
 StaffCaseTextChecks.Run( Check );
+AddonUiChecks.Run( Check );
+ReturningChecks.Run( Check );
+InventoryBrowserChecks.Run( Check );
+InventoryRefreshRaceChecks.Run( Check );
+MoneySnapshotChecks.Run( Check );
+CategoryChecks.Run( Check );
+CapacityChecks.Run( Check );
 Console.WriteLine( $"Client passed {checks} checks including 16 Razor source checks" );
 }

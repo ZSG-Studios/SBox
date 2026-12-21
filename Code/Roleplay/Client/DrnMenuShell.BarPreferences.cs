@@ -55,7 +55,7 @@ public partial class DrnMenuShell
 
         bool Current() => ReferenceEquals(reader,barPreferencesReader) && ReferenceEquals(home,visit) &&
             ReferenceEquals(shown,editingColors) && atHome &&
-            workspaceVisit == null && buildHelp == null && EnglishNavigation(Game.Language?.SelectedCode) &&
+            workspaceVisit == null && EnglishNavigation(Game.Language?.SelectedCode) &&
             world.IsValid() && !world.IsDestroyed && !world.IsLoading && ReferenceEquals(world,Scene) &&
             ReferenceEquals(world,Game.ActiveScene) && manager != null && ReferenceEquals(manager.Scene,world) &&
             ReferenceEquals(manager,GameManager.Current) && ReferenceEquals(manager,actor.Owner) &&

@@ -43,6 +43,41 @@ internal sealed class DrnStaffSanctionDialog : DrnOverlayHost
 	private DrnButton send;
 	private Label error;
 	private bool waiting;
+	private bool sample;
+	private int accessRevision;
+	private Connection viewer;
+	private Guid viewerId;
+	private long viewerAccount;
+	private GameManager manager;
+
+	private bool CurrentReview()
+	{
+		if ( !Source.IsValid() || Source.IsDeleting || !Source.IsVisible || sample != DrnDevSession.Active ||
+			!DrnStaffSanctions.Can( kind ) || accessRevision != DrnStaffAdminAccess.Revision ) return false;
+		return sample || (viewer is { IsActive: true } && ReferenceEquals( viewer, Connection.Local ) &&
+			viewer.Id == viewerId && viewer.SteamId.Value == viewerAccount &&
+			ReferenceEquals( manager, GameManager.Current ) && CityOverlay.HasLiveRecipient( manager, viewerId ));
+	}
+
+	private Guid targetId;
+	private Connection targetPeer;
+	private long targetAccount;
+
+	private bool BindTarget()
+	{
+		sample = DrnDevSession.Active;
+		if ( sample ) return true;
+		// Lookup may supply a stable account even for an offline mute or ban.
+		if ( !Guid.TryParse( target, out targetId ) ) return long.TryParse( target, out var account ) && account > 0;
+		if ( targetId == Guid.Empty || Connection.Find( targetId ) is not { IsActive: true } peer ) return false;
+		targetPeer = peer;
+		targetAccount = peer.SteamId.Value;
+		return true;
+	}
+
+	private bool CurrentTarget() => sample == DrnDevSession.Active && (targetId == Guid.Empty ||
+		(targetPeer is { IsActive: true } && ReferenceEquals( targetPeer, Connection.Find( targetId ) ) &&
+		 targetPeer.SteamId.Value == targetAccount));
 	private Action<bool, string> done;
 
 	private DrnStaffSanctionDialog() => AddClass( "drn-scrim" );
@@ -55,8 +90,16 @@ internal sealed class DrnStaffSanctionDialog : DrnOverlayHost
 
 	internal static DrnStaffSanctionDialog Open( Panel source, string target, string name, DrnSanctionKind kind, Action<bool, string> done )
 	{
-		var dialog = new DrnStaffSanctionDialog { target = target ?? "", kind = kind, done = done };
-		if ( !dialog.Attach( source ) ) { dialog.Delete(); return null; }
+		if ( !DrnStaffSanctions.Can( kind ) ) return null;
+		var local = Connection.Local;
+		var dialog = new DrnStaffSanctionDialog
+		{
+			target = target ?? "", kind = kind, done = done,
+			accessRevision = DrnStaffAdminAccess.Revision, viewer = local,
+			viewerId = local?.Id ?? Guid.Empty, viewerAccount = local?.SteamId.Value ?? 0,
+			manager = GameManager.Current
+		};
+		if ( !dialog.BindTarget() || !dialog.Attach( source ) ) { dialog.Delete(); return null; }
 		var who = string.IsNullOrEmpty( name ) ? target : name;
 
 		var card = dialog.Add.Panel( "drn-card drn-dialog drn-staff-sanction" );
@@ -104,7 +147,7 @@ internal sealed class DrnStaffSanctionDialog : DrnOverlayHost
 		var cancel = actions.AddChild<DrnButton>();
 		cancel.Text = "Cancel";
 		cancel.Variant = DrnButton.Kind.Ghost;
-		cancel.Pressed = dialog.Close;
+		cancel.Pressed = dialog.Cancel;
 		dialog.send = actions.AddChild<DrnButton>();
 		dialog.send.Text = kind switch { DrnSanctionKind.Warn => "Warn", DrnSanctionKind.Mute => "Mute", DrnSanctionKind.Kick => "Kick", _ => "Ban" };
 		dialog.send.Icon = Icon( kind );
@@ -136,7 +179,8 @@ internal sealed class DrnStaffSanctionDialog : DrnOverlayHost
 
 	private void Send()
 	{
-		if ( waiting || reason.Trim().Length < 3 ) return;
+		if ( waiting || reason.Trim().Length < 3 || !this.IsValid() || IsDeleting ) return;
+		if ( !CurrentReview() || !CurrentTarget() ) { Close(); return; }
 		waiting = true;
 		Sync();
 		var minutes = int.TryParse( length, out var m ) ? m : 0;
@@ -144,7 +188,8 @@ internal sealed class DrnStaffSanctionDialog : DrnOverlayHost
 		DrnStaffAdminLink.Send( DrnStaffOp.Sanction, r =>
 		{
 			waiting = false;
-			if ( !this.IsValid() || IsDeleting ) { done?.Invoke( r.Ok, r.Message ); return; }
+			if ( !this.IsValid() || IsDeleting ) return;
+			if ( !CurrentReview() || (!r.Ok && !CurrentTarget()) ) { Close(); return; }
 			if ( r.Ok )
 			{
 				var callback = done;
@@ -164,6 +209,8 @@ internal sealed class DrnStaffSanctionDialog : DrnOverlayHost
 		base.Tick();
 		DrnStaffAdminLink.Pump();
 		if ( !this.IsValid() || IsDeleting ) return;
+		// A successful kick can disconnect the target before its acknowledgement arrives.
+		if ( !CurrentReview() || (!waiting && !CurrentTarget()) ) { Close(); return; }
 		// Only buttons take pad/keyboard navigation; typing in the reason field keeps Enter for the field.
 		if ( InputFocus.Current is not TextEntry ) highlighted = Navigate( buttons, highlighted, b => { if ( b is DrnButton button && !button.Disabled ) button.Pressed?.Invoke(); } );
 	}

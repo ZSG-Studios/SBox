@@ -107,7 +107,7 @@ public sealed partial class GameManager
     internal void DeliverWornCard(Guid nonce,int worn,string job = "drn.citizen") =>
         ReceiveCharacterSnapshot(Connection.Local.Id,nonce,"",job,worn);
     internal readonly List<(string Job,int Choice,int Worn,bool French,Guid Request)> UniformResultsRequested = [];
-    internal Action<Guid> DuringUniformSend;
+    internal Action<Guid> DuringUniformSend { get; set; }
     [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
     private void RequestReviewedUniformResult(string job,int tint,int worn,bool french,Guid request,bool capture = true)
     {
@@ -136,6 +136,8 @@ internal static class AppearanceChecks
 {
     internal static void Run(Action<bool,string> check)
     {
+        // Begin a new simulated input frame after the report fixture consumed Escape.
+        Input.Suppressed = false;
         var scene = Game.ActiveScene = new();
         var manager = GameManager.Current = new();
         var palette = AppearancePresets.GetAll();

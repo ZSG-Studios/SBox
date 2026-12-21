@@ -73,15 +73,36 @@ internal sealed partial class DrnHudMount
                     _ => new DrnElimination( 0, "Test Mate", 0, me, Connection.Local?.SteamId.Value ?? 0, false, false,
                         "M4A1", "", "bullet head" ),
                 };
-                // Straight into the queue: the serial guard is for host repeats and must not drop later real rows.
-                if ( pendingKills.Count >= 20 ) pendingKills.Dequeue();
-                pendingKills.Enqueue( row );
+                var scene = Game.ActiveScene;
+                if ( InSession( scene, Connection.Local ) )
+                    scene.GetSystem<DrnHudMount>()?.QueueDevKill( row );
                 return;
 
             default:
                 Log.Info( "[drn.hud] dev: rp_dev_hud hit <front|back|left|right> | armour <n> | weapon <m4a1|mp5|revolver|colt1911> | notice <info|warning|danger> | kill <player|npc|world>" );
                 return;
         }
+    }
+
+    // Samples have no host serial. They share the live queue and its expiry, never the serial counter.
+    private void QueueDevKill( DrnElimination row )
+    {
+        if ( !DrnDevSession.Active || !InSession( Scene, recipient ) ||
+            !ReferenceEquals( manager, GameManager.Current ) || !ReferenceEquals( recipient, Connection.Local ) ||
+            recipient.Id != recipientId || recipient.SteamId.Value != account ||
+            !CityOverlay.HasLiveRecipient( manager, recipientId ) ||
+            !pawn.IsValid() || !pawn.Active || !pawn.IsLocalPlayer || pawn.GameObject.IsDestroyed || pawn.Scene != Scene ||
+            !ReferenceEquals( pawn, Player.FindLocalPlayer() ) || !ReferenceEquals( pawn.Network.Owner, recipient ) ||
+            !view.IsValid() || !view.Active || !panel.IsValid() || !panel.Active || !KeepsSlot() ||
+            view.GameObject != screen || panel.GameObject != screen ||
+            !GamePreferences.DrawHud || !GamePreferences.DrawKillFeed || !Hud.IsVisible( HudElement.KillFeed ) ) return;
+
+        var layer = Scene.Get<HudLayer>();
+        if ( !layer.IsValid() || !layer.Active || !ReferenceEquals( layer.Canvas, killCanvas ) ||
+            !killCanvas.IsValid() || killCanvas.IsDeleting || !killCanvas.IsVisible ) return;
+
+        if ( pendingKills.Count >= 20 ) pendingKills.Dequeue();
+        pendingKills.Enqueue( (row, RealTime.NowDouble) );
     }
 }
 #endif

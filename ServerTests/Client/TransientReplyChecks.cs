@@ -132,6 +132,8 @@ namespace DarkRPNext.Client
 				Tick();
 				check( view.unreadChip == Expected( "2 nouvelles réponses" ), "the unread chip follows the French locale" );
 				Game.Language = new( LocaleChecks.Read( "en" ) ) { SelectedCode = "en" };
+				// Start a new input frame before opening the guide.
+				Input.Suppressed = false;
 				DrnMenuShell.ToggleTopics();
 				Tick();
 				check( view.unreadChip == null, "the M menu hides the unread chip" );
@@ -358,6 +360,98 @@ namespace DarkRPNext.Client
 			var shown = revision;
 			return () => Back( shown );
 		}
+		internal void CheckReaderReturnFocus( Action<bool,string> check, Panel menuRoot )
+		{
+			void TryClose( bool hide, bool handoff )
+			{
+				InputFocus.Clear();
+				var opener = new Button { Parent = menuRoot };
+				opener.Focus();
+				CaptureOpen()();
+				check( expanded && returnTarget == opener, "reader captures the live menu opener" );
+				BackButton = new Button { Parent = Panel };
+				BackButton.Focus();
+				if ( hide ) opener.IsVisible = false;
+				var other = new Button();
+				if ( handoff ) InputFocus.Next = other;
+				Collapse( returnFocus: true );
+				check( !expanded && returnTarget == null, "reader releases its return target after close" );
+				if ( handoff )
+					check( InputFocus.Next == other && InputFocus.Current != opener, "queued focus outside the reader wins on close" );
+				else if ( hide )
+					check( InputFocus.Current == null && InputFocus.Next == null, "hidden menu opener cannot reclaim focus" );
+				else
+					check( InputFocus.Current == opener, "live menu opener receives focus after close" );
+				InputFocus.Clear();
+			}
+			TryClose( false, false );
+			TryClose( true, false );
+			TryClose( false, true );
+		}
+
+		internal void CheckReaderRotation( Action<bool,string> check, Action<string> message )
+		{
+			var oldest = Entries.Single();
+			RealTime.NowDouble++;
+			message( "Selected long reply" );
+			var selected = Entries.First();
+			RealTime.NowDouble++;
+			message( "Newest long reply" );
+			var newest = Entries.First();
+			CaptureOpen()();
+			PickFixtureDetail( selected );
+
+			void Mount()
+			{
+				ListFor( revision ).List = new Panel { Parent = Panel, Box = (12,200), ScrollSize = new Vector2( 0, 360 ) };
+				PreviousButton = new Button { Parent = Panel };
+				NextButton = new Button { Parent = Panel };
+				BackButton = new Button { Parent = Panel };
+			}
+			void Tick() => ((Component.ISceneStage)this).Start();
+			Mount();
+			Tick();
+			NextButton.Focus();
+			MovePage( revision, 1, 1 );
+			check( ReaderOffset == 180 && SelectedEntry() == selected, "reader starts on page two of the selected reply" );
+
+			RealTime.NowDouble = oldest.Expires;
+			Prune();
+			InputFocus.Clear();
+			Mount();
+			Tick();
+			Tick();
+			check( SelectedEntry() == selected && ReaderOffset == 180 && InputFocus.Current == NextButton,
+				"expiry of a different reply preserves the selected page and navigation focus" );
+
+			var stale = revision;
+			RealTime.NowDouble = selected.Expires;
+			Prune();
+			InputFocus.Clear();
+			Mount();
+			Tick();
+			Tick();
+			MovePage( stale, 1, 1 );
+			check( SelectedEntry() == newest && ReaderOffset == 0 && InputFocus.Current == BackButton,
+				"expiry of the selected reply starts its replacement at the top and retires the old Next click" );
+
+			message( "Second" );
+			message( "Third" );
+			message( "Fourth" );
+			Mount();
+			NextButton.Focus();
+			MovePage( revision, 1, 1 );
+			check( SelectedEntry() == newest && ReaderOffset == 180, "selected oldest reply remains pageable at capacity" );
+			message( "Fifth" );
+			InputFocus.Clear();
+			Mount();
+			Tick();
+			check( !Entries.Contains( newest ) && SelectedEntry() == Entries.First() && ReaderOffset == 0 && InputFocus.Current == BackButton,
+				"capacity eviction retires the prior page and returns navigation focus to Back" );
+			Close();
+			InputFocus.Clear();
+		}
+
 		internal void CheckReplyIdentity( Action<bool,string> check, Action<string> message )
 		{
 			(ListSlots List, (Entry Item, Entry.RowSlots Slots)[] Rows)? mounted = null;
@@ -690,6 +784,7 @@ public sealed partial class GameManager
 		}
 		manager.ReceiveRoleplay( Guid.NewGuid(), ticket, quote );
 		check( manager.privateReplies == null && manager.localTicket == Guid.Empty, "foreign receipt has no output or ticket" );
+		Input.Suppressed = false;
 		DrnMenuShell.ToggleTopics();
 		var menu = scene.Guide;
 		Reply( "rp help" );
@@ -728,6 +823,7 @@ public sealed partial class GameManager
 		check( panel.Expanded, "unassigned P opens the local receipt list" );
 		Frame( panel, "P" );
 		check( !panel.Expanded, "P returns to the guide" );
+		panel.CheckReaderReturnFocus( check, menu.Panel );
 		Frame( panel, "L" );
 		Input.Keyboard.Keys = ["J"];
 		((Component.ISceneStage)menu).Start();
@@ -952,6 +1048,7 @@ public sealed partial class GameManager
 		// Fill F6 before replacing a purchase. Removing the old quote must precede capacity eviction.
 		scene = Game.ActiveScene = new();
 		manager = Current = new();
+		Input.Suppressed = false;
 		DrnMenuShell.ToggleTopics();
 		scene.Guide.SelectTopic( 4 );
 		var issued = RealTime.NowDouble;
@@ -972,6 +1069,7 @@ public sealed partial class GameManager
 		var shopMenu = scene.Guide;
 		DrnMenuShell.Toggle();
 		Reply( "stock update" );
+		Input.Suppressed = false;
 		DrnMenuShell.ToggleTopics();
 		scene.Guide.SelectTopic( 4 );
 		check( !panel.Expanded && panel.ShownCapacity == null && manager.receiptCapacityReads.Count == 0,
@@ -1045,6 +1143,7 @@ public sealed partial class GameManager
 		late.Copy();
 		Frame( panel );
 		check( PrivateReplies.Copies.Count == 2 && panel.Entries.Count == 0, "purchase expires before delayed click" );
+		Input.Suppressed = false;
 		DrnMenuShell.ToggleTopics();
 		Reply( quote );
 		Frame( manager.privateReplies, "L" );
@@ -1053,6 +1152,8 @@ public sealed partial class GameManager
 		Reply( quote );
 		manager.privateReplies.CheckInbox( check, Reply );
 		void Message( string text ) => manager.privateReplies = PrivateReplies.Deliver( manager.privateReplies, manager, local.Id, text, false );
+		Message( "Oldest long reply" );
+		manager.privateReplies.CheckReaderRotation( check, Message );
 		Message( "Same private update" );
 		manager.privateReplies.CheckReplyIdentity( check, Message );
 		check( untouched == (Requests.Count, Quotes.Count, ShopConfirmations.Count, PaymentConfirmations.Count, PrivateReplies.Copies.Count),

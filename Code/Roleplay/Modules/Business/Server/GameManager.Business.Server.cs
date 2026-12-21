@@ -107,7 +107,6 @@ public sealed partial class GameManager
 		Log.Info( $"[drn.business] {businessBook.All.Count()} businesses loaded" );
 		StartupStep( "store binding", BusinessesLoaded );
 		StartupStep( "city office appointments", () => cityAppointments ??= DarkRPNext.Api.Rp.CityOffice.SetAppointments( new CityAppointments( this ) ) );
-		StartupStep( "business interior rule", () => businessInteriorRule ??= DarkRPNext.Api.Rp.Props.SetBusinessRule( BusinessInteriorAllows ) );
 		return true;
 	}
 

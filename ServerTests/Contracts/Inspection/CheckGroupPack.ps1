@@ -1,3 +1,4 @@
+#Requires -Version 7.4
 # Offline metadata and policy only. No scene bindings or titles are created.
 param([string]$Root)
 $ErrorActionPreference = 'Stop'
@@ -35,8 +36,15 @@ try {
         $rows = @(& $compare -MapId $map -Before $before -Candidate $next -Definitions $paths)
         @{ Mode = $mode; Rows = $rows; Policy = Get-Content -LiteralPath $next -Raw }
     }
-    [GameManager]::CheckGeneratedGroups((Get-Content -LiteralPath $files[0] -Raw),
-        (Get-Content -LiteralPath $files[1] -Raw),(Get-Content -LiteralPath $before -Raw),($reports | ConvertTo-Json -Depth 5))
+    # Return only ASCII so a Windows PowerShell parent can collect the data without an encoding dependency.
+    $payload = [ordered]@{
+        Local = Get-Content -LiteralPath $files[0] -Raw
+        Foreign = Get-Content -LiteralPath $files[1] -Raw
+        Before = Get-Content -LiteralPath $before -Raw
+        Reports = $reports | ConvertTo-Json -Depth 5
+    }
+    $json = ConvertTo-Json -InputObject $payload -Compress
+    [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
 } finally {
     # Only this run's direct temp child and the two fixed generator layouts.
     # Validate parents before children. Never enumerate ancestors or follow links.

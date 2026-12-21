@@ -198,7 +198,7 @@ public sealed partial class GameManager
         Check(Send(b, ReadElectionStatus) == "Election voting closed." && Send(c, WithdrawFromElection) == "Nominations are closed."
             && poll == frozen && poll.Turnout == 2 && officeHolder == 0, "closed ballot reads reveal no winner or votes");
         Advance(close);
-        Check(Send(b, ReadElectionStatus) == "Representative term active for 60s.", "term status omits identity");
+        Check(Send(b, ReadElectionStatus) == "Mayor term active for 60s.", "term status omits identity");
         Check(advisory.StartsWith("Poll closed") && Send(b, ReadPollResult) == advisory,
             "election winner and votes never replace the advisory poll result");
         Check(Send(b, () => ReadRecentPoll(1, false)) == advisory, "recent advisory history excludes elections");

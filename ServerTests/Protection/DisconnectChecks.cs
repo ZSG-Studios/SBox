@@ -1,12 +1,11 @@
 using DarkRPNext;
-using DarkRPNext.Api;
 
 static class DisconnectChecks
 {
 	internal static void Run( Action<bool,string> check )
 	{
 		var scene = Game.ActiveScene = new Scene();
-		var system = new PropProtection( scene );
+		var system = new BuildLedger( scene );
 		Global.IConnectionEvents events = system;
 		Connection Join( long account )
 		{
@@ -55,7 +54,7 @@ static class DisconnectChecks
 		changed.MotionEnabled = true;
 		system.Tick();
 		changed.MotionEnabled = false;
-		check( Rp.Props.MarkPaid( paid.GameObject ), "paid conversion while away" );
+		check( system.MarkPaid( paid.GameObject ), "paid conversion while away" );
 		replaced.Active = false;
 		replaced.GameObject.Components.Remove( replaced );
 		var replacement = Attach( replaced.GameObject, new Rigidbody { MotionEnabled = false } );

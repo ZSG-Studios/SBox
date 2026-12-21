@@ -85,10 +85,6 @@
     /// </summary>
     public void OpenSpawnlist( Storage.Entry entry )
     {
-        var tab = SpawnTabs?.TabBar.Tabs.FirstOrDefault( tab => tab.UserData is PropsPage );
-        if ( tab?.UserData is not PropsPage page ) return;
-
-        SpawnTabs.TabBar.SelectTab( tab );
-        page.SelectSpawnlist( entry );
+        // This game only exposes built-in building sets.
     }
 }

@@ -33,6 +33,7 @@ public sealed partial class GameManager
 		if ( !marketVerified || !marketRepaired || marketMismatch || startingProperty || PropertyMarketDisabled() is not null ) return;
 		var journal = lookup.RecoveryJournal;
 		if ( journal is null || !ReferenceEquals( journal, marketJournal ) ) return;
+		var written = 0;
 		foreach ( var (key, target, price) in groups )
 		{
 			if ( price is not > 0 || journal.Find( key ) is not null ) continue;
@@ -44,7 +45,11 @@ public sealed partial class GameManager
 			try
 			{
 				if ( provision.Commit( lookup, target ) )
+				{
 					Log.Info( $"Property {key.GroupId} on {key.MapId} is for sale (new vacant title)." );
+					// A large fitted map must not append every new title in one host update.
+					if ( ++written >= 8 ) return;
+				}
 			}
 			catch ( Exception error )
 			{

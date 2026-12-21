@@ -127,6 +127,46 @@ static class PermitChecks
 		var empty = new PermitBook( () => "", _ => { } );
 		empty.Load();
 		check( !empty.Has( A, "gun", Now ), "an empty file holds nothing" );
+		StorageMigration( check );
+	}
+
+	private static void StorageMigration( Action<bool, string> check )
+	{
+		const string legacy = "darkrp/government/permits.json", current = "drn_government/permits.json";
+		const long A = 76561198000000001, B = 76561198000000002, Now = 1_700_000_000;
+		const string legacyJson = """[{"Account":76561198000000001,"Permit":"gun","Expires":0,"Issuer":76561198000000002,"Issued":1700000000}]""";
+		var previous = FileSystem.Data;
+		var data = new DataFiles();
+		data.Files.Add( legacy, legacyJson );
+		FileSystem.Data = data;
+		try
+		{
+			var book = PermitStorage.Open();
+			check( book.ExpiresAt( A, "gun", Now ) == 0 && data.Reads.SequenceEqual( new[] { legacy } )
+				&& !data.FileExists( current ) && !data.DirectoryExists( "drn_government" ),
+				"legacy-only permits load without creating the new file or directory" );
+
+			check( book.Grant( B, "event", 60, A, Now ) && data.DirectoryExists( "drn_government" )
+				&& data.Files.Count == 2 && data.FileExists( current ) && data.Files[legacy] == legacyJson,
+				"first permit grant writes the new file and preserves the legacy bytes" );
+
+			data.Reads.Clear();
+			var reloaded = PermitStorage.Open();
+			check( data.Reads.SequenceEqual( new[] { current } ) && reloaded.ExpiresAt( A, "gun", Now ) == 0
+				&& reloaded.ExpiresAt( B, "event", Now ) == Now + 3600 && data.Files[legacy] == legacyJson,
+				"restart reads only the new file and restores the migrated and newly granted permits" );
+
+			data.Files[current] = "";
+			data.Reads.Clear();
+			var empty = PermitStorage.Open();
+			check( data.Reads.SequenceEqual( new[] { current } ) && !empty.Has( A, "gun", Now ) && !empty.Has( B, "event", Now )
+				&& data.Files[current] == "" && data.Files[legacy] == legacyJson,
+				"an empty new file takes precedence over the legacy permits on restart" );
+		}
+		finally
+		{
+			FileSystem.Data = previous;
+		}
 	}
 }
 

@@ -12,7 +12,7 @@
     <UIGroupedList Groups=@GetGroups() Selected=@(CurrentMode?.GetType()) OnSelect=@OnSelectTool>
         <Header>
             <div class="tool-shortcuts">
-                @foreach ( var type in ToolbarTools )
+                @foreach ( var type in ToolbarTools.Where( Allowed ) )
                 {
                     var tool = Game.TypeLibrary.GetType( type );
                     <Button class="tool-shortcut" Icon=@tool.Icon Tooltip=@tool.Title Active=@(CurrentMode?.GetType() == type) @onclick=@(() => SwitchMode( tool )) />
@@ -71,7 +71,16 @@
     [SkipHotload]
     static readonly Type[] ToolbarTools = [typeof( SelectTool ), typeof( DuplicatorTool ), typeof( RemoverTool )];
 
-    ToolMode CurrentMode => Player.FindLocalPlayer()?.GetWeapon<Toolgun>()?.GetCurrentMode();
+    static bool Allowed( Type type )
+    {
+#if SERVER
+        return DarkRPNext.DrnToolPolicy.Allows( type.Name );
+#else
+        return DarkRPNext.Client.DrnSpawnTools.Approved( type.Name );
+#endif
+    }
+
+    ToolMode CurrentMode => Player.FindLocalPlayer()?.GetWeapon<Toolgun>()?.GetCurrentMode() is { } mode && Allowed( mode.GetType() ) ? mode : null;
 
     bool ShowInspector => CurrentMode is SelectTool || (InspectCursor.IsOpen && this.Scene.Get<SpawnMenuHost>()?.InspectingSelection == true);
 
@@ -94,7 +103,12 @@
     protected override int BuildHash()
     {
         var mode = CurrentMode;
-        return HashCode.Combine( mode, CanSaveDupe( mode ), ShowInspector, SelectionCount, SelectedMidPip?.MidPip, Game.Language.SelectedCode );
+        var hash = HashCode.Combine( mode, CanSaveDupe( mode ), ShowInspector, SelectionCount, SelectedMidPip?.MidPip, Game.Language.SelectedCode );
+#if SERVER
+        return hash;
+#else
+        return HashCode.Combine( hash, DarkRPNext.Client.DrnSpawnTools.PolicyRevision );
+#endif
     }
 
     /// <summary>
@@ -108,7 +122,7 @@
     List<UIGroupedList.ListGroup> GetGroups()
     {
         return Game.TypeLibrary.GetTypes<ToolMode>()
-            .Where( x => !x.IsAbstract && !x.HasAttribute<HiddenToolMode>() && !ToolbarTools.Contains( x.TargetType ) )
+            .Where( x => !x.IsAbstract && Allowed( x.TargetType ) && !x.HasAttribute<HiddenToolMode>() && !ToolbarTools.Contains( x.TargetType ) )
             .GroupBy( x => x.Group )
             .OrderBy( x => LocalizedText.Resolve( x.Key ), StringComparer.CurrentCultureIgnoreCase )
             .Select( group => new UIGroupedList.ListGroup( group.Key, group
@@ -137,6 +151,7 @@
 
     void SwitchMode(TypeDescription t)
     {
+        if ( !Allowed( t.TargetType ) ) return;
         var localPlayer = Player.FindLocalPlayer();
         if ( localPlayer == null ) return;
 

@@ -11,7 +11,7 @@ public sealed partial class GameManager
 	private string DoorRefusalText( Connection caller, GameObject door, DrnDoorRefusal reason )
 	{
 		if ( reason != DrnDoorRefusal.JobOnly || !door.IsValid() ) return DoorRefusalDefault( reason );
-		var doorKey = door.GetComponent<PropertyDoorMarker>()?.DoorKey;
+		var doorKey = door.GetComponent<PropertyDoorMarker>()?.DoorKey ?? door.GetComponent<DowntownDoor>()?.JobDoorKey;
 		string groupId = null;
 		if ( PropertyTitleLookup.Get( Scene ) is { } lookup && lookup.Lookup( door, out var title ) == PropertyLookupStatus.Found )
 			groupId = title.Door.Group.GroupId;

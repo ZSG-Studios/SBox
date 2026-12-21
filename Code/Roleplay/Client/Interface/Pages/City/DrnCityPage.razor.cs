@@ -24,6 +24,15 @@ public partial class DrnCityPage
 	private readonly List<LawRow> lawRows = new();
 	private readonly Dictionary<string, string> notes = new();
 	private Guid summaryToken, lawToken;
+	private sealed record CivicViewer( CityOverlay.Audience Session, long Account )
+	{
+		internal bool Current => Session.IsBound && Session.Local.SteamId.Value == Account;
+	}
+
+	private static CivicViewer Viewer() => Connection.Local is { } local && GameManager.Current is { } manager
+		? new( new CityOverlay.Audience( manager, local, local.Id ), local.SteamId.Value ) : null;
+
+	private CivicViewer summaryViewer, requestedViewer;
 	private int lawPage;
 	private RealTimeSince sinceSummary, sinceLaws, sinceClock, sinceReply;
 	private bool refreshAsked;
@@ -53,6 +62,13 @@ public partial class DrnCityPage
 	{
 		base.Tick();
 		TakePendingTab();
+		if ( standReview is { } pendingStand && !CanStand( pendingStand.Viewer, pendingStand.NominationId ) )
+		{
+			standReview = null;
+			Changed();
+		}
+		if ( confirmVolunteer && !VolunteerCurrent( volunteerViewer ) ) CancelVolunteer();
+		if ( !confirmVolunteer ) volunteerViewer = null;
 		TickPlaces();
 		TickMap();
 		TickBudget();
@@ -77,9 +93,7 @@ public partial class DrnCityPage
 			if ( !refreshAsked && summaryToken == Guid.Empty && CountdownEnded() && Connected() )
 			{
 				refreshAsked = true;
-				summaryToken = Guid.NewGuid();
-				sinceSummary = 0;
-				RequestCitySummary( summaryToken );
+				RequestSummary();
 			}
 			Changed();
 		}
@@ -87,6 +101,7 @@ public partial class DrnCityPage
 
 	private void Reload()
 	{
+		standReview = null;
 		notes.Clear();
 		state = LoadState.Loading;
 		laws = LawState.Loading;
@@ -99,6 +114,7 @@ public partial class DrnCityPage
 	private void RequestSummary()
 	{
 		if ( !Connected() ) { state = LoadState.Error; return; }
+		requestedViewer = Viewer();
 		summaryToken = Guid.NewGuid();
 		sinceSummary = 0;
 		RequestCitySummary( summaryToken );
@@ -109,11 +125,13 @@ public partial class DrnCityPage
 #if !SERVER
 		if ( DevHeld ) return;
 #endif
-		if ( token != summaryToken ) return;
+		if ( token == Guid.Empty || token != summaryToken ) return;
 		summaryToken = Guid.Empty;
 #if !SERVER
 		if ( DevSummaryOn ) reply = devSummary.Value;
 #endif
+		standReview = null;
+		summaryViewer = requestedViewer;
 		summary = reply;
 		state = LoadState.Ready;
 		sinceClock = 0;
@@ -178,11 +196,54 @@ public partial class DrnCityPage
 		GameManager.OpenBallot();
 	}
 
-	private void Stand()
+	private sealed record StandReview( CivicViewer Viewer, Guid NominationId );
+	private StandReview standReview;
+
+	private bool NominationsOpen => state == LoadState.Ready && summary.NominationId != Guid.Empty &&
+		summary.VotingEnabled && summary.Phase == CityElectionPhase.Nominations && PhaseLeft > 0 &&
+		summaryViewer?.Current == true;
+
+	private bool CanStand( CivicViewer viewer, Guid reviewed ) =>
+		this.IsValid() && !IsDeleting && IsVisible && tab == Overview && Connected() &&
+		ReferenceEquals( viewer, summaryViewer ) && NominationsOpen && reviewed == summary.NominationId;
+
+	private void ReviewStand( CivicViewer viewer, Guid displayed )
 	{
-		var connected = Connected();
-		if ( connected ) GameManager.StandForElection();
-		Note( Civic, connected );
+		if ( standReview != null || !CanStand( viewer, displayed ) ) return;
+		standReview = new( viewer, displayed );
+		notes.Remove( Civic );
+		Changed();
+	}
+
+	private void FinishStand( StandReview shown, bool accept )
+	{
+		if ( shown == null || !ReferenceEquals( shown, standReview ) ) return;
+		standReview = null;
+		var reviewed = shown.NominationId;
+		if ( !accept || !CanStand( shown.Viewer, reviewed ) ) { Changed(); return; }
+		GameManager.StandForReviewedElection( reviewed );
+		Note( Civic, true );
+	}
+
+	// Bind each inline prompt to one visit and audience, including callbacks retained after Cancel.
+	private CivicViewer volunteerViewer;
+
+	private bool VolunteerCurrent( CivicViewer viewer ) =>
+		this.IsValid() && !IsDeleting && IsVisible && tab == NoticesTab && Connected() && viewer?.Current == true;
+
+	private void ReviewVolunteer( CivicViewer viewer )
+	{
+		if ( confirmVolunteer || !VolunteerCurrent( viewer ) ) return;
+		volunteerViewer = Viewer();
+		AskVolunteer();
+	}
+
+	private void FinishVolunteer( CivicViewer shown, bool accept )
+	{
+		if ( !confirmVolunteer || !ReferenceEquals( shown, volunteerViewer ) ) return;
+		volunteerViewer = null;
+		if ( accept && VolunteerCurrent( shown ) ) ConfirmVolunteer();
+		else CancelVolunteer();
 	}
 
 	private static bool Connected() =>

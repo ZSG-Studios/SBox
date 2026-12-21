@@ -29,12 +29,22 @@ namespace DarkRPNext
     }
 }
 
+sealed partial class Actor
+{
+    internal static Actor FindForConnection(Connection owner) => GameManager.Current?.FindNeedsActor(owner);
+}
+
 public sealed partial class GameManager
 {
-    private readonly List<(Connection Filter, Guid Recipient, string Product, Guid Receipt, int Gain, Guid Request)> offers = new();
-    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
-    private void ReceiveFoodOffer(Guid recipient, string productId, Guid receipt, int gain, Guid requestId, bool capture = true) =>
-        offers.Add((Rpc.Recipient, recipient, productId, receipt, gain, requestId));
+    internal Actor FindNeedsActor(Connection owner) => FindLivePlayer(owner);
+    private readonly ConsumableValues consumables = new();
+    private sealed partial class Session
+    {
+        internal object Survival;
+    }
+
+    private void PushSurvivalState(Connection owner, NeedsController handle, object liveState, double now,
+        bool sprinting, bool alive, bool force) => throw new InvalidOperationException("The Needs fixture has no HUD observer.");
 
     // Civic links the actual label reader without the separate Commerce inventory command surface.
     private readonly List<(Connection,Guid,Guid,string,int)> mealChoices = [];
@@ -54,7 +64,7 @@ public sealed partial class GameManager
         var locks = visit.ProtectedDiscards;
         var saved = locks?.ToArray();
         var profile = Accounts.Get(player.Id);
-        var before = (journal.Data.Count,heldPages.Count,offers.Count,inventoryDiscards.Count);
+        var before = (journal.Data.Count,heldPages.Count,visit.Needs?.LastFoodReceipt,inventoryDiscards.Count);
         var texts = replies.Count;
         tagPages.Clear();
         Time.NowDouble += 0.5;
@@ -62,7 +72,7 @@ public sealed partial class GameManager
         Check((first == null ? tagPages.Count == 0 : tagPages.Single() == (player,player.Id,request,first,second,third))
             && Rpc.Recipient == null && (unavailable ? replies.Count == texts + 1 && recipients.Last() == (player,player.Id)
                 && replies.Last() == ReplyStatus(player) + "Inventory tags unavailable." : replies.Count == texts)
-            && before == (journal.Data.Count,heldPages.Count,offers.Count,inventoryDiscards.Count)
+            && before == (journal.Data.Count,heldPages.Count,visit.Needs?.LastFoodReceipt,inventoryDiscards.Count)
             && ReferenceEquals(profile,Accounts.Get(player.Id)) && ReferenceEquals(locks,visit.ProtectedDiscards)
             && (locks == null || locks.SetEquals(saved)),"private tag choices preserve inventory and protection state");
     }
@@ -72,13 +82,13 @@ public sealed partial class GameManager
 
     private void CheckHeldPage(Connection player, int page, string expected, TestJournal journal, string action = "items", bool? byQuantity = null, string protectedFilter = null,
         string label = null, bool french = false, string delisted = null, int? maximum = null, string nonce = null, bool unprotectedOnly = false, string exact = null,
-        HeldDiscardView discardView = HeldDiscardView.None, string filter = "", string tag = null)
+        HeldDiscardView discardView = HeldDiscardView.None, string filter = "", string tag = null, bool expectTurnover = false)
     {
         var before = Accounts.Get(player.Id);
         var rows = journal.Data.Count;
         var notices = replies.Count;
-        var meal = sessions[player.Id].Meal;
-        var sent = offers.Count;
+        var admission = sessions[player.Id];
+        var receipt = admission.Needs?.LastFoodReceipt;
         var request = Guid.NewGuid();
         heldPages.Clear();
         Time.NowDouble += 0.5;
@@ -95,7 +105,8 @@ public sealed partial class GameManager
         else RunRoleplay(player, $"{action} {page} {request:N}", Guid.Empty);
         Check((expected == null ? heldPages.Count == 0 : heldPages.Single() == (player, player.Id, page, request, expected))
             && replies.Count == notices && Rpc.Recipient == null && ReferenceEquals(before, Accounts.Get(player.Id))
-            && journal.Data.Count == rows && offers.Count == sent && ReferenceEquals(meal, sessions[player.Id].Meal),
+            && journal.Data.Count == rows && receipt == admission.Needs?.LastFoodReceipt
+            && ReferenceEquals(admission, sessions[player.Id]) != expectTurnover,
             $"private read-only held {action} sort={byQuantity} maximum={maximum} for requester and page {page}");
     }
 
@@ -181,7 +192,7 @@ public sealed partial class GameManager
             else if (mode == "fit") FileSystem.Data[NeedsConfig.Path] = """{"Enabled":true,"SecondsPerPoint":10,"ShowFoodSuggestion":true,"AvoidFoodWaste":true,"ShowFoodCapacity":true,"AllowV4FoodDebits":true}""";
             else if (mode == "suggest") FileSystem.Data[NeedsConfig.Path] = """{"Enabled":true,"SecondsPerPoint":10,"ShowFoodSuggestion":true,"AllowV4FoodDebits":true}""";
             else if (mode == "preview") FileSystem.Data[NeedsConfig.Path] = """{"Enabled":true,"SecondsPerPoint":10,"LowFullnessHint":98,"ShowFoodInfo":false}""";
-            else FileSystem.Data.Remove(NeedsConfig.Path);
+            else FileSystem.Data[NeedsConfig.Path] = """{"Enabled":false}""";
             var shop = new ShopStartup(manager.Scene, products);
             manager.ExerciseNeeds(mode, journal);
             shop.Dispose();
@@ -273,8 +284,7 @@ public sealed partial class GameManager
             var session = sessions[player.Id];
             var profile = Accounts.Get(player.Id);
             var inventory = profile.Inventory.ToArray();
-            var meal = session.Meal;
-            var before = (session.Needs?.Fullness,session.Route.Ticket,offers.Count,journal.Data.Count,notices.Count);
+            var before = (session.Needs?.Fullness,session.Route.Ticket,session.Needs?.LastFoodReceipt,journal.Data.Count,notices.Count);
             Time.NowDouble += 0.5;
             replies.Clear();
             recipients.Clear();
@@ -282,27 +292,26 @@ public sealed partial class GameManager
             CompareHeldFood(first,second,french);
             Check(replies.Single() == ReplyStatus(player) + expected && recipients.Single() == (player,player.Id)
                 && Rpc.Recipient == null && ReferenceEquals(profile,Accounts.Get(player.Id))
-                && inventory.SequenceEqual(profile.Inventory) && ReferenceEquals(meal,session.Meal)
-                && before == (session.Needs?.Fullness,session.Route.Ticket,offers.Count,journal.Data.Count,notices.Count),
-                "private comparison preserves both stacks, offer and fullness " + expected);
+                && inventory.SequenceEqual(profile.Inventory) && ReferenceEquals(session,sessions[player.Id])
+                && before == (session.Needs?.Fullness,session.Route.Ticket,session.Needs?.LastFoodReceipt,journal.Data.Count,notices.Count),
+                "private comparison preserves both stacks, receipt and fullness " + expected);
         }
         void Suggested(Connection player,string product,int gain,bool french = false)
         {
             var admission = sessions[player.Id];
-            var meal = admission.Meal;
             var profile = Accounts.Get(player.Id);
             var held = profile.Inventory.ToArray();
-            var before = (offers.Count,journal.Data.Count,replies.Count,recipients.Count,admission.Needs?.Fullness);
+            var before = (admission.Needs?.LastFoodReceipt,journal.Data.Count,replies.Count,recipients.Count,admission.Needs?.Fullness);
             var nonce = Guid.NewGuid();
             mealChoices.Clear();
             Time.NowDouble += 0.25;
             ReadSuggestedMeal(player,french,nonce);
             if (product != null) ReadSuggestedMeal(player,french,Guid.NewGuid());
             Check((product == null ? mealChoices.Count == 0 : mealChoices.Single() == (player,player.Id,nonce,product,gain))
-                && Rpc.Recipient == null && ReferenceEquals(meal,admission.Meal)
+                && Rpc.Recipient == null
                 && ReferenceEquals(profile,Accounts.Get(player.Id)) && held.SequenceEqual(profile.Inventory)
-                && before == (offers.Count,journal.Data.Count,replies.Count,recipients.Count,admission.Needs?.Fullness),
-                "private suggestion preserves pending offer, fullness and held quantities " + product);
+                && before == (admission.Needs?.LastFoodReceipt,journal.Data.Count,replies.Count,recipients.Count,admission.Needs?.Fullness),
+                "private suggestion preserves food receipt, fullness and held quantities " + product);
         }
         void Read(Connection player, string expected, string action = "needs", double elapsed = 0.5)
         {
@@ -310,13 +319,15 @@ public sealed partial class GameManager
             var profile = Accounts.Get(player.Id);
             var ticket = sessions[player.Id].Route.Ticket;
             var writes = journal.Data.Count;
+            var receipt = sessions[player.Id].Needs?.LastFoodReceipt;
             replies.Clear();
             recipients.Clear();
             RunRoleplay(player, action, Guid.Empty);
             Check(replies.Count == 1 && replies[0] == ReplyStatus(player) + expected
                 && recipients.Single() == (player, player.Id) && Rpc.Recipient == null
                 && LastReplyTicket == ticket && sessions[player.Id].Route.Ticket == ticket
-                && ReferenceEquals(profile, Accounts.Get(player.Id)) && journal.Data.Count == writes && offers.Count == 0, "private read-only Needs status " + expected);
+                && ReferenceEquals(profile, Accounts.Get(player.Id)) && journal.Data.Count == writes
+                && sessions[player.Id].Needs?.LastFoodReceipt == receipt, "private read-only Needs status " + expected);
         }
 
         Time.NowDouble = 100;
@@ -432,8 +443,8 @@ public sealed partial class GameManager
                 var tagAdmission = sessions[picker.Id];
                 try
                 {
-                    FileSystem.Data.DuringLabelRead = () => sessions[picker.Id] = new Session { Owner = picker, Meal = tagAdmission.Meal };
-                    CheckHeldPage(picker,1,null,journal,tag:"fresh");
+                    FileSystem.Data.DuringLabelRead = () => sessions[picker.Id] = new Session { Owner = picker };
+                    CheckHeldPage(picker,1,null,journal,tag:"fresh",expectTurnover:true);
                     Check(!ReferenceEquals(tagAdmission,sessions[picker.Id]),"same-owner turnover during label refresh suppresses tag rows");
                     sessions[picker.Id] = tagAdmission;
                     FileSystem.Data.DuringLabelRead = () => sessions[picker.Id] = new Session { Owner = picker };
@@ -580,11 +591,9 @@ public sealed partial class GameManager
         }
         else if (mode == "fit")
         {
-            Time.NowDouble++;
-            RunRoleplay(picker,$"{preview} {Guid.NewGuid():N}",Guid.Empty);
-            Check(sessions[picker.Id].Meal is { Gain: 2 } meal && offers.Single().Receipt == meal.Receipt,
-                "comparison starts with a live capped apple offer");
-            offers.Clear();
+            // The Release Audit retired Session.Meal in db37631a. A legacy nonce is still accepted for a read-only preview.
+            Read(picker, "orchardtray.apple (held: 2) | Fullness: 98 → 100/100. Preview only.",
+                $"{preview} {Guid.NewGuid():N}", elapsed:1);
             Compare(picker,fruitA,fruitB,"orchardtray.apple | Fullness gain +2, excess 13\norchardtray.lime | Fullness gain +2, excess 18");
             Compare(picker,fruitB,fruitA,"orchardtray.lime | Gain de satiété +2, excédent 18\norchardtray.apple | Gain de satiété +2, excédent 13",true);
             foreach (var invalid in new[] { fruitA, "orchardtray.fig", "orchardtray.kiwi" })
@@ -635,7 +644,7 @@ public sealed partial class GameManager
             Rpc.Caller = replacement;
             CompareHeldFood(fruitA,fruitB,true);
             Check(replies.Single().StartsWith(ReplyStatus(successor) + "Welcome!") && recipients.Single() == (successor,successor.Id)
-                && journal.Data.Count == rows && offers.Count == 0,"replaced session receives no retired comparison");
+                && journal.Data.Count == rows,"replaced session receives no retired comparison");
             replacement = successor;
             CloseProfile(replacement);
             Connection.All.Remove(replacement);
@@ -645,13 +654,10 @@ public sealed partial class GameManager
         {
             const string suggest = "foodsuggest";
             Read(picker, "Suggested food: orchardtray.apple (+2 fullness). Preview it in Inventory before use.", suggest);
-            Time.NowDouble = 260;
+            // Cross the sixteenth full drain interval, including the initial held-page read.
+            Time.NowDouble = 261;
             var request = Guid.NewGuid();
-            RunRoleplay(picker, $"{preview} {request:N}", Guid.Empty);
-            var pending = sessions[picker.Id].Meal;
-            Check(pending != null && offers.Single().Receipt == pending.Receipt && pending.Gain == 15,
-                "food suggestion fixture has pending apple confirmation");
-            offers.Clear();
+            Read(picker, "orchardtray.apple (held: 2) | Fullness: 84 → 99/100. Preview only.", $"{preview} {request:N}", elapsed:0);
             Read(picker, "Suggested food: orchardtray.lime (+16 fullness). Preview it in Inventory before use.", suggest);
             Read(picker, "Aliment suggéré : orchardtray.lime (+16 de satiété). Consultez l’aperçu dans votre inventaire avant de le consommer.", "foodsuggest fr");
             Suggested(picker,fruitB,16,true);
@@ -664,7 +670,6 @@ public sealed partial class GameManager
                 Suggested(picker,"",0);
             }
             finally { suggestionShop.PickerCatalog = null; }
-            Check(ReferenceEquals(pending, sessions[picker.Id].Meal), "higher capped gain suggestion preserves apple offer");
             additionalPlayers[b].Health = 100;
             Read(b, "No held food can restore fullness right now.", suggest);
             Suggested(b,"",0);
@@ -697,8 +702,8 @@ public sealed partial class GameManager
             recipients.Clear();
             Time.NowDouble++;
             RunRoleplay(picker, suggest, Guid.Empty);
-            Check(sessions[picker.Id] != old && ProfileReady(successor) && sessions[successor.Id].Meal == null
-                && replies.Count == 0 && recipients.Count == 0 && offers.Count == 0 && journal.Data.Count == rows,
+            Check(sessions[picker.Id] != old && ProfileReady(successor) && sessions[successor.Id].Needs.LastFoodReceipt == Guid.Empty
+                && replies.Count == 0 && recipients.Count == 0 && journal.Data.Count == rows,
                 "food suggestion retires on same-ID rejoin during discovery");
             Read(successor, "No held food can restore fullness right now.", suggest);
             CloseProfile(successor);
@@ -708,23 +713,8 @@ public sealed partial class GameManager
         else if (mode == "debit")
         {
             const string apple = "orchardtray.apple";
-            const string denied = "Food offer no longer available. Check your inventory and preview again.";
+            const string inventoryHint = "Eat and drink from your Inventory.";
             var rows = journal.Data.Count;
-            Guid Offer(int gain)
-            {
-                var request = Guid.NewGuid();
-                var count = journal.Data.Count;
-                var held = Accounts.Get(a.Id).Inventory[apple];
-                Time.NowDouble += 0.5;
-                RunRoleplay(a, $"{preview} {request:N}", Guid.Empty);
-                var item = offers.Single();
-                offers.Clear();
-                Check(item.Filter == a && item.Recipient == a.Id && item.Request == request && item.Product == apple
-                    && item.Gain == gain && item.Receipt != Guid.Empty && Rpc.Recipient == null
-                    && recipients.Last() == (a, a.Id) && journal.Data.Count == count
-                    && Accounts.Get(a.Id).Inventory[apple] == held, "private request-bound apple offer without debit");
-                return item.Receipt;
-            }
             const string on = "Fullness reminders on for this session at 99/100 or below.";
             var original = Accounts.Get(a.Id);
             var other = Accounts.Get(b.Id);
@@ -748,32 +738,29 @@ public sealed partial class GameManager
             const string hint = " Low fullness. Check Inventory for food and preview an item before using it.";
             Read(a, "Fullness: 98/100." + hint);
             Read(a, "orchardtray.apple (held: 2) | Fullness: 98 → 100/100. Preview only.", preview);
-            var expired = Offer(2);
+            var legacyRequest = Guid.NewGuid();
+            Read(a, "orchardtray.apple (held: 2) | Fullness: 98 → 100/100. Preview only.", $"{preview} {legacyRequest:N}");
             Time.NowDouble += 29.5;
-            Read(a, denied, $"eat {expired:N}");
-            var superseded = Offer(5);
-            var accepted = Offer(5);
-            var pending = sessions[a.Id].Meal;
-            // Keep both reads within the original half-second before the next drain boundary.
+            Read(a, inventoryHint, $"eat {legacyRequest:N}");
+            Read(a, inventoryHint, "eat");
+            Read(b, inventoryHint, $"eat {legacyRequest:N}");
             Read(a, value, info, 0.25);
             Read(a, valueFr, infoFr, 0.25);
-            Check(ReferenceEquals(pending, sessions[a.Id].Meal) && pending.Gain == 5 && pending.Receipt == accepted,
-                "base food information keeps capped meal confirmation intact");
             CheckHeldPage(a, 1, "", journal, "foods");
             CheckHeldPage(a, 1, "orchardtray.apple:2", journal);
-            Read(a, denied, $"eat {superseded:N}");
-            Read(b, denied, $"eat {accepted:N}");
-            var eat = $"eat {accepted:N}";
+            var beforeUse = Accounts.Get(a.Id);
             Time.NowDouble += 0.5;
-            RunRoleplay(a, eat, Guid.Empty);
+            Check(TryConsumeItem(a, apple, out var usedApple) && usedApple == "Ate orchardtray.apple",
+                "Inventory Use accepts a held and approved apple");
             var after = Accounts.Get(a.Id);
-            Check(after.Receipt == accepted && after.Inventory[apple] == 1 && after.Balance == 490
-                && journal.Data.Count == rows + 1 && recipients.Last() == (a, a.Id)
-                && replies.Last() == ReplyStatus(a) + "Consumed one orchardtray.apple. Fullness +5 (100/100).",
-                "one confirmed debit grants only bounded fullness");
-            Read(a, denied, eat);
+            Check(after.Receipt != Guid.Empty && after.Receipt != beforeUse.Receipt
+                && after.Receipt == currentHandle.LastFoodReceipt && after.Inventory[apple] == 1 && after.Balance == 490
+                && journal.Data.Count == rows + 1 && currentHandle.Fullness == 100,
+                "Inventory Use debits once and restores only the available fullness");
+            Check(!TryConsumeItem(a, apple, out var full) && full == "Already full"
+                && ReferenceEquals(after, Accounts.Get(a.Id)) && journal.Data.Count == rows + 1,
+                "a second use at the fullness cap is inert");
             Time.NowDouble += 10;
-            var outstanding = Offer(1);
             CloseProfile(a);
             Connection.All.Remove(a);
             var fresh = new Connection { SteamId = a.SteamId, Id = a.Id };
@@ -786,8 +773,8 @@ public sealed partial class GameManager
             RunRoleplay(a, "remindon", Guid.Empty);
             Check(replies.Count == sent && !sessions[fresh.Id].Needs.ReminderEnabled,
                 "stale reminder command cannot opt replacement in");
-            Read(fresh, denied, $"eat {outstanding:N}");
-            Read(fresh, denied, eat);
+            Read(fresh, inventoryHint, $"eat {legacyRequest:N}");
+            Check(!TryConsumeItem(a, apple, out _), "stale owner cannot debit after reconnect");
             Check(Accounts.Get(fresh.Id).Inventory[apple] == 1 && journal.Data.Count == rows + 1,
                 "same-ID reconnect keeps one apple and retires both prior receipts");
             CloseProfile(fresh);
@@ -823,22 +810,23 @@ public sealed partial class GameManager
             Read(b, "Rest complete. Fullness drain paused for 10s.", "reststatus");
             var expires = Time.NowDouble + 10;
             Read(b, "orchardtray.apple (held: 1) | Fullness: 99 → 100/100. Preview only.", preview);
-            Time.NowDouble += 0.5;
-            RunRoleplay(b, $"{preview} {Guid.NewGuid():N}", Guid.Empty);
-            var purchaseOffer = offers.Single();
+            var purchasePreview = Guid.NewGuid();
+            Read(b, "orchardtray.apple (held: 1) | Fullness: 99 → 100/100. Preview only.", $"{preview} {purchasePreview:N}");
             Check(ReferenceEquals(purchased, Accounts.Get(b.Id)) && handle.LastFoodReceipt == Guid.Empty
                 && handle.Fullness == 99 && journal.Data.Count == prior + 1 && Time.NowDouble < expires,
                 "rest completion and held preview preserve purchase and food receipts");
-            offers.Clear();
             Check(handle.TrySetReminder(true) && handle.TakeLowFullnessReminder() && !handle.TakeLowFullnessReminder(),
                 "held apple preview does not reset low reminder");
             Time.NowDouble += 0.5;
-            RunRoleplay(b, $"eat {purchaseOffer.Receipt:N}", Guid.Empty);
-            Check(purchaseOffer.Product == apple && purchaseOffer.Gain == 1 && Accounts.Get(b.Id).Receipt == purchaseOffer.Receipt
+            Check(TryConsumeItem(b, apple, out var usedPurchase) && usedPurchase == "Ate orchardtray.apple",
+                "purchased apple can be used during the rest pause");
+            var consumedReceipt = Accounts.Get(b.Id).Receipt;
+            Check(consumedReceipt != Guid.Empty && consumedReceipt != purchased.Receipt && handle.LastFoodReceipt == consumedReceipt
                 && Accounts.Get(b.Id).Inventory.GetValueOrDefault(apple) == 0 && Accounts.Get(b.Id).Balance == buyer.Balance - 5
                 && journal.Data.Count == prior + 2, "purchased apple consumed once without second charge");
-            Read(b, denied, $"eat {purchaseOffer.Receipt:N}");
-            Check(handle.LastFoodReceipt == purchaseOffer.Receipt && handle.Fullness == 100
+            Read(b, inventoryHint, $"eat {purchasePreview:N}");
+            Check(!TryConsumeItem(b, apple, out var empty) && empty == "Item not owned"
+                && handle.LastFoodReceipt == consumedReceipt && handle.Fullness == 100
                 && sessions[b.Id].Rest.BenefitRemaining(Time.NowDouble) > 0 && journal.Data.Count == prior + 2,
                 "one explicit food debit during rest pause and inert replay");
             var consumed = Accounts.Get(b.Id);
@@ -855,7 +843,7 @@ public sealed partial class GameManager
             Read(b, "Fullness: 99/100." + hint);
             Check(handle.TakeLowFullnessReminder() && !handle.TakeLowFullnessReminder(),
                 "one committed apple rearms exactly one reminder after drain resumes");
-            Check(ReferenceEquals(consumed, Accounts.Get(b.Id)) && handle.LastFoodReceipt == purchaseOffer.Receipt
+            Check(ReferenceEquals(consumed, Accounts.Get(b.Id)) && handle.LastFoodReceipt == consumedReceipt
                 && journal.Data.Count == prior + 2, "overlapping rest never extends first pause or changes either receipt");
             FileSystem.Data.Remove(RestConfig.Path);
             events.Dispose();

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Sandbox;
 
 namespace DarkRPNext;
@@ -18,10 +19,20 @@ internal sealed class PropertyPrices
 	/// </summary>
 	internal static readonly IReadOnlyDictionary<string, string> BuiltIn = new Dictionary<string, string>( StringComparer.Ordinal )
 	{
-		["thieves.rpdowntown3t"] = "{ \"downtown.bldg_001\": { \"Price\": 4000 }, \"downtown.bldg_013\": { \"Price\": 6500 }, "
-			+ "\"downtown.bldg_033\": { \"Price\": 6500 }, \"downtown.bldg_054\": { \"Price\": 6500 }, \"downtown.bldg_021\": { \"Price\": 9000 }, "
-			+ "\"downtown.bldg_p410\": { \"Price\": 12000 }, \"downtown.bldg_p373\": { \"Price\": 12000 } }",
+		["thieves.rpdowntown3t"] = DowntownDefaultPrices()
 	};
+
+	private const string DowntownBuildingPrices = "{ \"downtown.bldg_001\": { \"Price\": 4000 }, \"downtown.bldg_013\": { \"Price\": 6500 }, "
+		+ "\"downtown.bldg_033\": { \"Price\": 6500 }, \"downtown.bldg_054\": { \"Price\": 6500 }, \"downtown.bldg_021\": { \"Price\": 9000 }, "
+		+ "\"downtown.bldg_p410\": { \"Price\": 12000 }, \"downtown.bldg_p373\": { \"Price\": 12000 } }";
+
+#if SANDBOX
+	private static string DowntownDefaultPrices() => DowntownBuildingPrices[..^2] + ", "
+			+ string.Join( ", ", DowntownBuildings.TradeGroups.Select( group =>
+				$"\"{group.GroupId}\": {{ \"Price\": {DowntownBuildings.TradePrice( group.GroupId )} }}" ) ) + " }";
+#else
+	private static string DowntownDefaultPrices() => DowntownBuildingPrices;
+#endif
 
 	/// <summary>
 	/// Resolve a complete map price file against a trusted catalog on the server game thread.

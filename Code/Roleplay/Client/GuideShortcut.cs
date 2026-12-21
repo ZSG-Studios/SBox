@@ -42,18 +42,20 @@ internal sealed partial class GuideShortcut : GameObjectSystem
 
 	private static bool CurrentScene( Scene scene ) =>
 		scene.IsValid() && !scene.IsDestroyed && ReferenceEquals( scene, Game.ActiveScene );
-	private static bool ShortcutFocus( Panel panel ) => panel?.HasClass( "drn-guide-shortcut" ) == true;
+	internal static bool IsShortcutHint( Panel panel ) => panel?.HasClass( "drn-guide-shortcut" ) == true;
 
 	private static bool UiOwnsInput( Scene scene, DrnMenuShell guide )
 	{
+		// The roster runs first and can open before its panel takes focus.
+		if ( scene.GetSystem<RosterShortcut>()?.Mounted == true ) return true;
 		if ( SpawnMenuHost.IsOpen || Inventory.IsOpen || Input.Down( "Score" ) || Input.Down( "ToolMenu" ) ||
 			Input.Down( "SpawnMenu" ) || Input.Down( "InspectMenu" ) ||
 			InputFocus.Current is TextEntry || InputFocus.Next is TextEntry ) return true;
 
 		// The HUD shortcut may itself receive Tab focus. Every unrelated focused
 		// control is an independent UI owner while no guide is already open.
-		if ( guide == null && ((InputFocus.Current != null && !ShortcutFocus( InputFocus.Current ))
-			|| (InputFocus.Next != null && !ShortcutFocus( InputFocus.Next ))) ) return true;
+		if ( guide == null && ((InputFocus.Current != null && !IsShortcutHint( InputFocus.Current ))
+			|| (InputFocus.Next != null && !IsShortcutHint( InputFocus.Next ))) ) return true;
 		if ( scene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput ) ) return true;
 		return !ReferenceEquals( CityOverlay.ActiveOverlay( scene ), guide ) ||
 			CityOverlay.ReportOpen( scene ) || PrivateReplies.CoversQuote( scene );
@@ -226,7 +228,7 @@ internal sealed partial class GuideShortcut : GameObjectSystem
 
 	private static void PaintShortcut( Panel shown, bool pointerActive, bool hovered, DrnTheme.Palette colors )
 	{
-		// A small keycap docked in the top-left corner (GuideShortcut.scss places it), clear of the HUD cards.
+		// The HUD left stack reserves room below this keycap while it is visible.
 		var placement = pointerActive
 			? "pointer-events:all;"
 			: "pointer-events:none; cursor:default;";

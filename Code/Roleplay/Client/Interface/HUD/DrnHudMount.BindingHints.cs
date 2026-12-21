@@ -63,6 +63,7 @@ internal sealed partial class DrnHudMount
                 'w' => sources[i].IsValid() && !ReferenceEquals(sources[i], equipped),
                 't' => ToolHintAvailable(key),
                 'i' => DrnLoadout.Stock(slot) is { Count: > 0, Usable: true },
+                'g' => DrnLoadout.Availability(slot) is '+' or 'e',
                 _ => false
             };
             if (eligible) result |= 1 << i;

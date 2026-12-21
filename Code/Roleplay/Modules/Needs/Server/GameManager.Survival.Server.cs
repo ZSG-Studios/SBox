@@ -219,7 +219,10 @@ public sealed partial class GameManager
 		var jumpGap = state.ObservedJumps - state.ReportedJumps;
 		if ( sprintGap > 5 || jumpGap > 5 )
 		{
-			FlagStamina( owner, state, now, $"under-report ({sprintGap:0.0}s sprint, {jumpGap} jumps fewer than observed)" );
+			var shortfall = sprintGap > 5 && jumpGap > 5
+				? $"{sprintGap:0.0}s sprint and {jumpGap} jumps"
+				: sprintGap > 5 ? $"{sprintGap:0.0}s sprint" : $"{jumpGap} jumps";
+			FlagStamina( owner, state, now, $"under-report ({shortfall} below host observation)" );
 			// Re-baseline so one episode is flagged once. Charges are already at the observed total.
 			state.ReportedSprint = Math.Max( state.ReportedSprint, state.ObservedSprint );
 			state.ReportedJumps = Math.Max( state.ReportedJumps, state.ObservedJumps );

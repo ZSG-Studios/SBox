@@ -17,24 +17,53 @@ public static class DrnTooltip
 {
 	public const string Class = "drn-tooltip";
 
-	/// <summary>Use DarkRP Next styling for <paramref name="panel"/>'s tooltip (keeps its text).</summary>
+	/// <summary>Theme a titled panel without replacing an explicit detail or custom callback.</summary>
 	public static void Adopt( Panel panel )
 	{
 		if ( panel == null ) return;
+		// The engine treats a callback alone as content and stops looking at ancestors.
+		if ( string.IsNullOrWhiteSpace( panel.Tooltip ) )
+		{
+			if ( panel.Tooltip != null ) panel.Tooltip = null;
+			if ( panel.TooltipClass == Class ) Clear( panel );
+			return;
+		}
+
+		if ( panel.OnTooltip != null ) return;
 		panel.TooltipClass = Class;
 		panel.OnTooltip = Style;
 	}
 
-	/// <summary>Set a tooltip: a title line and an optional muted detail line.</summary>
+	private static void Clear( Panel panel )
+	{
+		panel.OnTooltip = null;
+		panel.TooltipClass = null;
+	}
+
+	/// <summary>A blank title clears the hint, including its optional detail.</summary>
 	public static void Set( Panel panel, string title, string detail = null )
 	{
 		if ( panel == null ) return;
+		if ( string.IsNullOrWhiteSpace( title ) )
+		{
+			panel.Tooltip = null;
+			Clear( panel );
+			return;
+		}
+
 		panel.Tooltip = title;
 		panel.TooltipClass = Class;
+		if ( string.IsNullOrWhiteSpace( detail ) )
+		{
+			panel.OnTooltip = Style;
+			return;
+		}
+
 		panel.OnTooltip = tip =>
 		{
+			if ( tip == null || string.IsNullOrWhiteSpace( panel.Tooltip ) ) return;
 			Style( tip );
-			if ( !string.IsNullOrEmpty( detail ) ) DrnOverlayHost.AddText( tip, detail, "drn-caption drn-tooltip-detail" );
+			if ( panel.Tooltip == title ) DrnOverlayHost.AddText( tip, detail, "drn-caption drn-tooltip-detail" );
 		};
 	}
 

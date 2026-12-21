@@ -32,6 +32,11 @@ $sources = @(
     "$PSScriptRoot/Delivery/Doubles.cs"
     "$PSScriptRoot/Commerce/Engine.cs"
     "$PSScriptRoot/Civic/Polls.cs"
+    "$PSScriptRoot/Civic/EquipmentBindings.cs"
+    "$PSScriptRoot/Civic/CommunicationBindings.cs"
+    "$PSScriptRoot/Civic/JobBindings.cs"
+    "$PSScriptRoot/Civic/VehicleBindings.cs"
+    "$rp/Modules/Parties/Shared/DrnParty.cs"
     "$PSScriptRoot/Civic/Elections.cs"
     "$rp/Configuration/ElectionPolicy.Server.cs"
     "$rp/Modules/Voting/Server/GameManager.Election.Server.cs"
@@ -134,16 +139,20 @@ $sources = @(
     "$rp/Extensions/VehicleModelCatalog.cs"
     "$rp/Extensions/VehicleModelResource.cs"
     "$rp/Extensions/AddonMetadata.cs"
+    "$rp/Extensions/AddonReplacements.cs"
+    "$rp/Extensions/AddonReplacements.Server.cs"
     "$rp/Configuration/VehiclePrices.Server.cs"
     "$rp/Configuration/VehicleLabels.Server.cs"
     "$rp/Configuration/InventoryLabels.Server.cs"
     "$rp/Configuration/PurchasePriceRules.Server.cs"
     "$rp/Modules/Moderation/Server/SessionReports.Server.cs"
     "$rp/Modules/Moderation/Server/GameManager.Reports.Server.cs"
+    "$rp/Core/Server/GameManager.ReadPace.Server.cs"
     "$rp/Configuration/PolicyValidation.Server.cs"
     "$rp/Configuration/ReportPolicy.Server.cs"
     "$rp/Configuration/RoleplayChatPolicy.Server.cs"
     "$rp/Modules/Communication/Server/GameManager.Chat.Server.cs"
+    "$rp/Core/Server/DrnChatChannels.Server.cs"
     "$rp/Configuration/ModerationRoles.Server.cs"
     "$rp/Modules/Moderation/Server/StaffAccess.Server.cs"
     "$rp/Api/CityEvents.Server.cs"
@@ -169,6 +178,7 @@ $sources = @(
     "$rp/Extensions/JobAdmission.Server.cs"
     "$rp/Extensions/DenyRuleRegistry.cs"
     "$rp/Core/Server/JobCatalogStartup.Server.cs"
+    "$rp/Core/Server/CityJobs.Server.cs"
     "$rp/Configuration/JobApprovals.Server.cs"
     "$root/Examples/Addons/Compiled/PressJobs.Server.cs"
     "$root/Examples/Addons/Compiled/ArchiveJobs.Server.cs"
@@ -266,14 +276,19 @@ $sources = @(
     "$rp/Modules/Economy/Server/Salary/SalaryReconciliation.Server.cs"
     "$rp/Modules/Economy/Server/Salary/SalaryRecoveryEvidence.Server.cs"
     "$rp/Modules/Characters/Server/Profiles.Server.cs"
+    "$rp/Modules/Characters/Server/Profiles.Equipment.Server.cs"
     "$rp/Core/Server/Accounts/Rewards.Server.cs"
     "$rp/Core/Server/Accounts/Transfer.Server.cs"
     # Split out of the files above since the Codex port
     "$rp/Core/Server/Accounts/ProfileJournal.Processing.Server.cs"
     "$rp/Core/Server/Accounts/ProfileJournal.Cash.Server.cs"
+    "$rp/Core/Server/Accounts/ProfileJournal.Items.Server.cs"
+    "$rp/Core/Server/Accounts/ProfileJournal.Rolling.Server.cs"
     "$rp/Modules/Needs/Shared/StaminaMeter.cs"
     "$rp/Modules/Needs/Shared/DrnConsumables.cs"
+    "$rp/Configuration/NeedsPolicy.Consumables.Server.cs"
     "$rp/Modules/Moderation/Server/StaffGroups.Server.cs"
+    "$rp/Modules/Moderation/Shared/DrnStaffAdmin.Types.cs"
     "$rp/Configuration/RpConfig.Bank.Server.cs"
     "$rp/Configuration/RpConfig.Live.Server.cs"
     "$rp/Configuration/RpSettings.Addons.Server.cs"
@@ -321,6 +336,17 @@ $tintSource = Join-Path $work 'Civic.tint.cs'
 $chatSource = Join-Path $work 'Civic.chat.cs'
 [IO.File]::WriteAllText($chatSource, $chat)
 [IO.File]::WriteAllText($tintSource, $appearance)
+# Use the production inventory debit in the Needs contract without starting the movement or HUD tick.
+$survival = Get-Content -Raw "$rp/Modules/Needs/Server/GameManager.Survival.Server.cs"
+$consumeSignature = 'internal bool TryConsumeItem( Connection owner, string productId, out string status )'
+$consume = $survival.IndexOf($consumeSignature)
+if ($consume -lt 0 -or $consume -ne $survival.LastIndexOf($consumeSignature)) {
+    throw 'Review the inventory consume contract boundary'
+}
+$consumeEnd = $survival.IndexOf("`n}", $consume)
+if ($consumeEnd -lt 0) { throw 'Review the inventory consume contract boundary' }
+$consumeSource = Join-Path $work 'Civic.consume.cs'
+[IO.File]::WriteAllText($consumeSource, "public sealed partial class GameManager {`n" + $survival.Substring($consume,$consumeEnd-$consume) + "`n}")
 $docs = "$root/Docs/Configuration"
 $clerk = "$root/Examples/Addons/Harbor/Assets/harbor/jobs/dock_clerk.drnjob"
 $approved = "$docs/job-approvals.example.json"
@@ -357,7 +383,7 @@ try {
 $fleet = "$root/Examples/Addons/Millhaven/Assets/millhaven/fleet"
 $charter = "$root/Examples/Addons/Reedport/Assets/reedport/charter"
 if (!$modern) { Write-Host 'SKIP job approval comparison: Compare-JobApprovals.ps1 requires PowerShell 7 (Settings owns it)' }
-Invoke-DrnContract -Name Civic -Sources ($sources + $tintSource + $chatSource) -Defines SERVER, HOST_DATA, JOB_SPAWNS `
+Invoke-DrnContract -Name Civic -Sources ($sources + $tintSource + $chatSource + $consumeSource) -Defines SERVER, HOST_DATA, JOB_SPAWNS `
     -References $spawnAssembly -Usings System -Main @"
 // Bridge the isolated lifecycle and job fixtures without sharing their engine doubles.
 GameManager.ReplaceCourier = SpawnFixture.Runner.ReplaceCourier;
@@ -397,6 +423,9 @@ GameManager.CheckLaws( $(Get-FileLiteral "$charter/arcade.drnlaw"), $(Get-FileLi
 "@
 # The pack scripts use PowerShell 7 (ConvertFrom-Json -AsHashtable); as before ($IsWindows), they are skipped on 5.1.
 if ($modern) {
+    # Invoke-DrnContract runs out of process. The pack checks call the compiled readers in this shell.
+    Add-Type -Path $spawnAssembly
+    Add-Type -Path (Join-Path $work 'Civic/bin/Debug/net11.0/Civic.dll')
     & "$PSScriptRoot/Civic/CheckAgendaPack.ps1" -Root $root
     & "$PSScriptRoot/Civic/CheckVehiclePack.ps1" -Root $root
     & "$PSScriptRoot/Civic/CheckLawPack.ps1" -Root $root -Charter $charter

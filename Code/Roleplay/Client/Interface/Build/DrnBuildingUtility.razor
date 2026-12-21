@@ -1,0 +1,18 @@
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits UtilityPage
+@attribute [Icon( "construction" )]
+@attribute [Title( "DarkRP building" )]
+@attribute [Group( "#spawnmenu.utility.group.utilities" )]
+@attribute [Order( 2 )]
+
+<root class="page" style="width: 100%; flex-direction: column; gap: 8px; overflow: scroll;">
+	@if ( Current() )
+	{
+		<DrnBuilderAccess CanAct=@Gate />
+		<UIButton Icon="menu_book" Text="Guide and costs" @onclick=@(() => Open( 0 )) />
+		<UIButton Icon="pan_tool" Text="Physics gun" @onclick=@(() => Open( 2 )) />
+		<UIButton Icon="keyboard" Text="Tool shortcuts" @onclick=@(() => Open( 3 )) />
+	}
+</root>

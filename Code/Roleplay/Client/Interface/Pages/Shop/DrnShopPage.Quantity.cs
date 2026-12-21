@@ -17,6 +17,7 @@ public partial class DrnShopPage
 	private int quantity = 1;
 	private int quantityMax = 1;
 	private long quantityTotal;
+	private Guid quantityCode;
 	private int boughtQuantity = 1;
 #if !SERVER
 	private bool quantitySubscribed;
@@ -30,25 +31,29 @@ public partial class DrnShopPage
 	private int QuantityFor( Product item ) => quantityProduct == item.Id ? quantity : 1;
 
 	private string ConfirmText( Review quote ) =>
-		quantityProduct == quote.Product && quantity > 1
-			? $"Confirm {quantity} for {DrnFormat.Money( quantityTotal )}"
+		quote.Units > 1
+			? $"Confirm {quote.Units} for {DrnFormat.Money( quote.Total )}"
 			: $"Confirm {DrnFormat.Money( quote.Cost )}";
 
 	private string QuantityLabel => $"{quantity} of {quantityMax}";
 
 	private void StepQuantity( Product item, int delta )
 	{
-		if ( quantityProduct != item.Id || waiting ) return;
+		if ( !Bound || !ReferenceEquals( SelectedProduct, item ) || quantityProduct != item.Id || waiting || bought != null ) return;
 		var next = Math.Clamp( quantity + delta, 1, quantityMax );
 		if ( next == quantity ) return;
 		quantity = next;
 		// The open quote was for the old quantity: drop it and ask again.
-		if ( review is { } quote )
-		{
-			review = null;
-			GameManager.CancelShopReview( quote.Code );
-		}
+		CancelReview();
 		RequestReview( item );
+	}
+
+	partial void ResetQuantity()
+	{
+		quantityProduct = null;
+		quantity = quantityMax = 1;
+		quantityTotal = 0;
+		quantityCode = Guid.Empty;
 	}
 
 	partial void SendReview( Product product, Guid request, ref bool sent )
@@ -61,7 +66,8 @@ public partial class DrnShopPage
 			quantityMax = 1;
 			quantityTotal = product.Cost;
 		}
-		if ( quantity <= 1 ) return;
+		// The editor's single-item endpoint does not send capacity. Ask for it even for one unit.
+		quantityCode = Guid.Empty;
 #if !SERVER
 		GameManager.RequestShopReviewQuantity( product.Id, quantity, request );
 		sent = true;
@@ -70,13 +76,20 @@ public partial class DrnShopPage
 
 	private void ReceiveQuantity( Guid request, Guid code, int amount, int max, long total )
 	{
-		if ( !waiting || request != pendingRequest || quantityProduct != selectedId ) return;
+		if ( !Bound || !waiting || request != pendingRequest || quantityProduct != selectedId ) return;
+		quantityCode = code;
 		quantityMax = Math.Max( 1, max );
 		quantity = Math.Clamp( amount, 1, quantityMax );
 		quantityTotal = Math.Max( 0, total );
 	}
 
-	partial void NoteConfirm( string product ) => boughtQuantity = quantityProduct == product ? quantity : 1;
+	partial void ReadUnits( Guid code, int cost, ref int units )
+	{
+		units = quantityCode != Guid.Empty && quantityCode == code && quantityTotal == (long)cost * quantity
+			? quantity : 0;
+	}
+
+	partial void NoteConfirm( int units ) => boughtQuantity = units;
 
 	partial void DescribeBought( string name, string message, ref string text )
 	{
@@ -85,8 +98,7 @@ public partial class DrnShopPage
 			&& int.TryParse( match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var asked ) )
 			text = $"Bought {got} of {asked} × {name}. The rest was refused.";
 		else if ( boughtQuantity > 1 ) text = $"Bought {boughtQuantity} × {name}.";
-		quantity = 1;
-		quantityProduct = null;
+		ResetQuantity();
 	}
 
 	partial void HashQuantity( ref HashCode hash )

@@ -20,12 +20,72 @@ public partial class DrnReportsPage
 	private IDisposable countsRequest, roomRequest;
 	private RealTimeUntil deadline;
 	private bool started;
+	private sealed record ReportViewer( CityOverlay.Audience Audience, long Account )
+	{
+		internal bool Current => Audience.IsBound && Audience.Local.SteamId.Value == Account;
+	}
+	private static ReportViewer Viewer() => Connection.Local is { } local && GameManager.Current is { } manager
+		? new( new CityOverlay.Audience( manager, local, local.Id ), local.SteamId.Value ) : null;
+	private ReportViewer reportViewer;
+	private static ReportViewer caseViewer, formViewer;
+	private bool ReportCurrent => IsValid && !IsDeleting && reportViewer?.Current == true;
+	private int summaryVersion;
+
+#if !SERVER
+	// Other pages can pump the shared queue before this page gets its next tick.
+	private void QueueReport( string key, Action live, Action<DrnReportsDev> dev )
+	{
+		var viewer = reportViewer;
+		bool Current() => ReportCurrent && ReferenceEquals( reportViewer, viewer );
+		DrnReportLink.Send( this, key, () => { if ( Current() ) live(); }, store => { if ( Current() ) dev( store ); } );
+	}
+#endif
+
+	private void RetireReports()
+	{
+		reportViewer = null;
+		started = false;
+		DrnReportLink.Forget( this );
+		if ( caseViewer?.Current != true ) { caseViewer = null; caseRequest = null; }
+		if ( formViewer?.Current != true )
+		{
+			formViewer = null;
+			formRequested = false;
+			requestedAccount = 0;
+			requestedName = null;
+		}
+		Cancel();
+		StopMine();
+		staffRequest?.Dispose();
+		staffRequest = null;
+		StopListening();
+		if ( ReferenceEquals( openForm, this ) ) openForm = null;
+		ClearMine();
+		mineIds = Array.Empty<string>();
+		mineFilter = Mine.Open;
+		minePage = 1;
+		mineError = null;
+		mineLoading = false;
+		detailsRequest = Guid.Empty;
+		if ( noteEntry is { IsValid: true } ) noteEntry.Text = "";
+		composing = staff = enabled = false;
+		targetAccount = 0;
+		targetName = statusText = focusCase = null;
+		reasonIndex = -1;
+		playerQuery = "";
+		sending = DrnReportFormText.Sending.Idle;
+		section = "mine";
+		state = DrnPage.Status.Loading;
+		unclaimed = claimed = slots = 0;
+		wait = -1;
+	}
+
 	private bool staff = false;
 	private string section = "mine";
 	private string focusCase;
 	private IDisposable staffRequest = null;
 
-	private bool CanReport => enabled && slots > 0 && wait <= 0;
+	private bool CanReport => ReportCurrent && enabled && slots > 0 && wait <= 0;
 
 	private string ReportNote => !enabled ? "Reporting is off on this server."
 		: wait > 0 ? $"Next report in {DrnFormat.Duration( wait )}."
@@ -35,10 +95,32 @@ public partial class DrnReportsPage
 	public override void Tick()
 	{
 		base.Tick();
+		if ( started && !ReportCurrent ) RetireReports();
+		if ( !started )
+		{
+			reportViewer = Viewer();
+			if ( !ReportCurrent )
+			{
+				if ( state != DrnPage.Status.Error )
+				{
+#if !SERVER
+					if ( ListenHostOnly ) { Fail( ListenHostDetail ); return; }
+#endif
+					Fail( "Not connected to a server." );
+				}
+				return;
+			}
+		}
 		DrnReportLink.Pump();
 		if ( !started ) { started = true; Read(); CheckStaff(); StartMine(); }
 		TickMine();
-		if ( caseRequest != null ) { var id = caseRequest; caseRequest = null; ShowCase( id ); }
+		if ( caseRequest != null )
+		{
+			var id = caseRequest;
+			caseRequest = null;
+			if ( caseViewer?.Current == true ) ShowCase( id );
+			caseViewer = null;
+		}
 		TickForm();
 		if ( state == DrnPage.Status.Loading && deadline <= 0 ) Fail( "No reply from the server." );
 	}
@@ -46,6 +128,7 @@ public partial class DrnReportsPage
 	private void Read()
 	{
 		Cancel();
+		if ( !ReportCurrent ) return;
 		answers = 0;
 		state = DrnPage.Status.Loading;
 		stateTitle = "Loading reports…";
@@ -55,14 +138,20 @@ public partial class DrnReportsPage
 		if ( ListenHostOnly ) { Fail( ListenHostDetail ); return; }
 		var french = DrnMenu.FrenchSelected();
 		// One at a time: the host drops a second report request inside 0.25 s (DrnReportLink).
-		DrnReportLink.Send( this, "counts", () =>
+		var version = summaryVersion;
+		bool Current() => ReportCurrent && version == summaryVersion && state == DrnPage.Status.Loading;
+		void OnCounts( int waiting, int assigned ) { if ( Current() ) Counts( waiting, assigned ); }
+		void OnRoom( bool on, int left, int seconds ) { if ( Current() ) Room( on, left, seconds ); }
+		QueueReport( "counts", () =>
 		{
-			if ( !DarkRPNext.Api.ReportActions.TryRequestOwnReportCounts( Counts, out countsRequest ) ) Fail( "Not connected to a server." );
-		}, dev => { var c = dev.OwnCounts(); Counts( c.Waiting, c.WithStaff ); } );
-		DrnReportLink.Send( this, "room", () =>
+			if ( !Current() ) return;
+			if ( !DarkRPNext.Api.ReportActions.TryRequestOwnReportCounts( OnCounts, out countsRequest ) ) Fail( "Not connected to a server." );
+		}, dev => { var c = dev.OwnCounts(); OnCounts( c.Waiting, c.WithStaff ); } );
+		QueueReport( "room", () =>
 		{
-			if ( !DarkRPNext.Api.ReportActions.TryRequestOwnReportRoom( french, Room, out roomRequest ) ) Fail( "Not connected to a server." );
-		}, dev => { var r = dev.OwnRoom(); Room( r.Enabled, r.Slots, r.Wait ); } );
+			if ( !Current() ) return;
+			if ( !DarkRPNext.Api.ReportActions.TryRequestOwnReportRoom( french, OnRoom, out roomRequest ) ) Fail( "Not connected to a server." );
+		}, dev => { var r = dev.OwnRoom(); OnRoom( r.Enabled, r.Slots, r.Wait ); } );
 #else
 		Fail( "Not connected to a server." );
 #endif
@@ -101,9 +190,11 @@ public partial class DrnReportsPage
 	internal static bool OpenCase( string id )
 	{
 		if ( string.IsNullOrEmpty( id ) ) return false;
+		caseViewer = Viewer();
 		caseRequest = id;
 		if ( DrnMenu.ShowPage( "reports" ) ) return true;
 		caseRequest = null;
+		caseViewer = null;
 		return false;
 	}
 
@@ -136,10 +227,15 @@ public partial class DrnReportsPage
 #if !SERVER
 		staffRequest?.Dispose();
 		if ( ListenHostOnly ) return;
-		DrnReportLink.Send( this, "access", () =>
+		var viewer = reportViewer;
+		void OnAccess( bool read, bool resolve, bool message, bool audit )
 		{
-			DarkRPNext.Api.ReportActions.TryRequestStaffAccessSnapshot( Access, out staffRequest );
-		}, dev => Access( true, true, true, true ) );
+			if ( ReportCurrent && ReferenceEquals( reportViewer, viewer ) ) Access( read, resolve, message, audit );
+		}
+		QueueReport( "access", () =>
+		{
+			DarkRPNext.Api.ReportActions.TryRequestStaffAccessSnapshot( OnAccess, out staffRequest );
+		}, dev => OnAccess( true, true, true, true ) );
 #endif
 	}
 
@@ -168,6 +264,7 @@ public partial class DrnReportsPage
 
 	private void Cancel()
 	{
+		summaryVersion++;
 		countsRequest?.Dispose();
 		roomRequest?.Dispose();
 		countsRequest = roomRequest = null;
@@ -175,11 +272,7 @@ public partial class DrnReportsPage
 
 	public override void OnDeleted()
 	{
-		Cancel();
-		StopMine();
-		staffRequest?.Dispose();
-		StopListening();
-		if ( ReferenceEquals( openForm, this ) ) openForm = null;
+		RetireReports();
 		base.OnDeleted();
 	}
 

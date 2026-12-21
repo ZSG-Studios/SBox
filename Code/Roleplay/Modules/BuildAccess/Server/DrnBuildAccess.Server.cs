@@ -39,7 +39,7 @@ internal sealed partial class DrnBuildAccess : GameObjectSystem<DrnBuildAccess>,
 	internal static bool BuildingEnabled() => !DrnBuildingSwitch.ForcedOff && RpConfig.EnsureLoaded() && RpConfig.Current.Enabled( "Building" );
 
 	private bool CurrentActor( Connection owner, Player pawn ) =>
-		PropProtection.Active( owner ) && ReferenceEquals( Connection.Find( owner.Id ), owner ) &&
+		BuildLedger.Active( owner ) && ReferenceEquals( Connection.Find( owner.Id ), owner ) &&
 		SpawnContext( owner ) && pawn.Scene == Scene && pawn.Active && pawn.Health > 0 &&
 		ReferenceEquals( pawn.Network.Owner, owner ) && ReferenceEquals( Player.FindForConnection( owner ), pawn );
 
@@ -52,7 +52,7 @@ internal sealed partial class DrnBuildAccess : GameObjectSystem<DrnBuildAccess>,
 		// so the session and module checks belong here, where all paths meet, not only at creation.
 		// OnSpawn fires after any async load. The requester must still be connected, with a live pawn in the scene the
 		// request came from, or a spawn could finish for a player who left or into a changed scene.
-		if ( !PropProtection.Active( e.Player ) || !SpawnContext( e.Player ) )
+		if ( !BuildLedger.Active( e.Player ) || !SpawnContext( e.Player ) )
 		{
 			e.Cancelled = true;
 			return;
@@ -71,6 +71,12 @@ internal sealed partial class DrnBuildAccess : GameObjectSystem<DrnBuildAccess>,
 		}
 
 		var source = e.Spawner;
+		// A saved paste can be requested without selecting a toolgun mode.
+		if ( source is DuplicatorSpawner && !DrnToolPolicy.Allows( "DuplicatorTool" ) )
+		{
+			Refuse( e, DrnBuildRefusal.ToolNotApproved );
+			return;
+		}
 
 		// Model policy is enforced again at creation. Checking a loaded model here gives the player the reason;
 		// PropSpawner and MountSpawner otherwise return an empty result with no message.

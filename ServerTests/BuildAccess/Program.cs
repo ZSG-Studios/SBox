@@ -11,8 +11,17 @@ void RunChecks()
 		checks++;
 	}
 
-	// Without the install, PropProtection's hooks stay empty: permissive and silent (Protection d38aa77).
+	// Without the install, BuildLedger's hooks stay empty: permissive and silent (Protection d38aa77).
 	Check( BuildingTools.Allows( typeof( SpawnerTool ) ) && BuildingTools.DeniesType == null, "before DrnBuildRules.Install the registry has no BuildAccess rules" );
+	DrnSpawnHooks.Rule hideColour = (kind, id) => kind != "tool" || id != "ColourTool";
+	DrnSpawnHooks.Filter += hideColour;
+	try
+	{
+		Check( !DrnToolPolicy.Allows( "ColourTool" ) && DrnToolPolicy.Allows( "BuilderTool" ), "veto only removes the named mode" );
+		Check( !DrnToolPolicy.Allows( "DuplicatorTool" ), "a positive filter cannot grant another mode" );
+	}
+	finally { DrnSpawnHooks.Filter -= hideColour; }
+	Check( DrnToolPolicy.Allows( "ColourTool" ), "removing the veto restores the approved tool" );
 	DrnBuildRules.Install();
 	PrefabInstanceChecks.Run( Check );
 	ToolSettingsChecks.Run( Check );
@@ -21,6 +30,7 @@ void RunChecks()
 	CopyCostChecks.Run( Check );
 	ProtectionRowSourceChecks.Run( Check );
 	WiringGuardChecks.Run( Check );
+	PropCapChecks.Run( Check );
 	Console.WriteLine( $"BuildAccess passed {checks} checks" );
 }
 

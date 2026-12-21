@@ -16,6 +16,12 @@ namespace DarkRPNext
 // Two requests a second per player; replies go only to the caller.
 public sealed partial class GameManager
 {
+	private sealed partial class Session
+	{
+		internal Guid PropertyAccessRead;
+		internal Dictionary<string, PropertyDoorTitle> ReviewedProperties;
+	}
+
 	private readonly Dictionary<Guid, double> propertyAccessNext = new();
 
 	private bool PropertyAccessPaced( Connection caller )
@@ -61,6 +67,8 @@ public sealed partial class GameManager
 
 		var bindings = PropertyBindings.Get( Scene );
 		var names = new Dictionary<long, (string Name, bool Online)>();
+		var session = sessions[caller.Id];
+		var reviewed = new Dictionary<string, PropertyDoorTitle>( StringComparer.Ordinal );
 		var rows = new List<DrnPropertyAccess>();
 		foreach ( var observed in OwnedPropertyTitles( caller, lookup ).Take( DrnPropertyAccessWire.MaxProperties ) )
 		{
@@ -75,13 +83,16 @@ public sealed partial class GameManager
 					var (name, online) = AccessHolderName( g.Key, names );
 					return new DrnAccessHolder( g.Key, name, online, g.Any( x => x.Action == PropertyAction.Use ), g.Any( x => x.Action == PropertyAction.Lock ) );
 				} ).ToArray();
+			reviewed[observed.Title.Key.GroupId] = observed;
 			rows.Add( new DrnPropertyAccess( observed.Title.Key.GroupId, title, lookup.CanGrant( PropertyAction.Use ), lookup.CanGrant( PropertyAction.Lock ), holders ) );
 		}
-		if ( !PropertyAccessActor( caller ) ) return;
+		if ( !PropertyAccessActor( caller ) || !ReferenceEquals( sessions[caller.Id], session ) ) return;
+		session.PropertyAccessRead = request;
+		session.ReviewedProperties = reviewed;
 		Send( DrnPropertyAccessStatus.Ok, DrnPropertyAccessWire.Pack( rows ) );
 	}
 
-	private void PropertyAccessChangeOnHost( Connection caller, string property, long account, byte right, bool allow, Guid request )
+	private void PropertyAccessChangeOnHost( Connection caller, string property, long account, byte right, bool allow, Guid request, Guid review )
 	{
 		if ( request == Guid.Empty || caller is null ) return;
 		void Send( DrnPropertyAccessResult result )
@@ -107,13 +118,33 @@ public sealed partial class GameManager
 			Send( DrnPropertyAccessResult.NotOwner );
 			return;
 		}
+		// The current owner may have sold and reacquired this group since opening the list.
+		var session = sessions[caller.Id];
+		if ( review == Guid.Empty || session.PropertyAccessRead != review
+			|| session.ReviewedProperties is not { } reviewed || !reviewed.TryGetValue( property, out var listed )
+			|| !ReferenceEquals( listed.Title, owned.Title ) )
+		{
+			Send( DrnPropertyAccessResult.Unconfirmed );
+			return;
+		}
 		if ( allow && !lookup.CanGrant( action ) ) { Send( DrnPropertyAccessResult.GrantsDisabled ); return; }
 		if ( allow && !Connection.All.Any( c => c.SteamId.Value == account && ProfileReady( c ) ) )
 		{
 			Send( DrnPropertyAccessResult.RecipientOffline );
 			return;
 		}
-		var done = lookup.SetCoOwner( caller, owned.Target, owned, account, action, allow );
+		// Use the reviewed binding as well as the snapshot. SetCoOwner revalidates both at append.
+		var done = lookup.SetCoOwner( caller, owned.Target, listed, account, action, allow );
+		// Use and Lock arrive separately. Advance only over this write's single revision,
+		// never across another edit or a transfer. Idempotent writes keep the old snapshot.
+		if ( done && listed.Title.Grants.Any( g => g.Account == account && g.Action == action ) != allow )
+		{
+			reviewed.Remove( property );
+			if ( lookup.Lookup( owned.Target, out var next ) == PropertyLookupStatus.Found
+				&& next.Title.Key == listed.Title.Key && next.Title.Owner == listed.Title.Owner
+				&& next.Title.Revision == listed.Title.Revision + 1 )
+				reviewed[property] = listed with { Title = next.Title };
+		}
 		if ( done ) Log.Info( $"[drn.property] {(long)caller.SteamId} {(allow ? "granted" : "revoked")} {action} on {property} for {account} (M menu)" );
 		Send( done ? DrnPropertyAccessResult.Done : DrnPropertyAccessResult.Unconfirmed );
 	}

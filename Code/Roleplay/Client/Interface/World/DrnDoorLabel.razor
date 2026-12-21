@@ -24,7 +24,7 @@
 
 	/// <summary>
 	/// Passive look-at label for property doors: title, who holds it, price and lock state, read from the
-	/// host-synced summary on <see cref="PropertyDoorInteraction"/>. Shows nothing while the status is Unknown.
+	/// host-synced summary on <see cref="PropertyDoorInteraction"/>. Unknown ownership requires a published title.
 	/// Grants nothing and routes no input; use and lock stay host-checked.
 	/// </summary>
 	public DrnDoorLabel()
@@ -37,7 +37,7 @@
 	{
 		base.Tick();
 		var door = AimedDoor();
-		if ( door is null || door.Ownership == PropertyDoorOwnership.Unknown )
+		if ( door is null || (door.Ownership == PropertyDoorOwnership.Unknown && string.IsNullOrWhiteSpace( door.PropertyTitle )) )
 		{
 			Hide();
 			return;
@@ -45,6 +45,8 @@
 
 		var nextTitle = string.IsNullOrWhiteSpace( door.PropertyTitle ) ? "Property" : door.PropertyTitle.Trim();
 		var (nextStatus, nextClass) = Describe( door.Ownership, door.OwnerName, door.Price, door.Locked );
+		if ( door.Ownership == PropertyDoorOwnership.Unknown && Game.Language?.SelectedCode?.StartsWith( "fr", StringComparison.OrdinalIgnoreCase ) == true )
+			nextStatus = door.Locked ? "Propriétaire indisponible · Verrouillée" : "Propriétaire indisponible";
 		if ( visible && ReferenceEquals( shownDoor, door ) && title == nextTitle && status == nextStatus ) return;
 
 		shownDoor = door;
@@ -63,14 +65,15 @@
 			PropertyDoorOwnership.ForSale => price > 0 ? $"For sale · {DrnFormat.Money( price )}" : "For sale",
 			PropertyDoorOwnership.Owned => string.IsNullOrEmpty( owner ) ? "Owned" : $"Owned by {owner}",
 			PropertyDoorOwnership.City => "City property",
-			_ => "",
+			_ => "Ownership unavailable",
 		};
 		if ( locked ) text += " · Locked";
 		var css = ownership switch
 		{
 			PropertyDoorOwnership.ForSale => "for-sale",
 			PropertyDoorOwnership.City => "city",
-			_ => "owned",
+			PropertyDoorOwnership.Owned => "owned",
+			_ => "unknown",
 		};
 		return (text, css);
 	}

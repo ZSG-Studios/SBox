@@ -2,7 +2,7 @@ namespace DarkRPNext;
 
 /// <summary>
 /// Carried cash dropped where a player was killed. Anyone presses Use on it to collect it; the host checks range and
-/// life, claims the drop before it writes, and credits it once. Prop safety (<see cref="DrnPhysicsSafety"/>) keeps it
+/// life, claims the drop before it writes, and credits it once. The pickup system (<see cref="DrnWorldPickups"/>) keeps it
 /// non-solid to players, merges drops that land close together and despawns old ones (its pickup rules). Cash in a
 /// despawned drop is gone, as in classic city roleplay. The amount is public: it is shown on the pickup.
 /// </summary>
@@ -75,7 +75,7 @@ public sealed class DrnCashDrop : Component, Component.IPressable, IDrnSafePicku
 	{
 		if ( !Networking.IsHost || scene is null || amount <= 0 ) return null;
 		var ground = scene.Trace.Ray( at + Vector3.Up * 16f, at + Vector3.Down * 256f )
-			.WithoutTags( "player", DrnPhysicsSafety.PickupTag ).Run();
+			.WithoutTags( "player", DrnWorldPickups.PickupTag ).Run();
 		var position = (ground.Hit ? ground.HitPosition : at) + Vector3.Up * 1.5f;
 
 		var go = scene.CreateObject( false );
@@ -124,6 +124,6 @@ public sealed class DrnCashDrop : Component, Component.IPressable, IDrnSafePicku
 		published = true;
 		GameObject.Enabled = true;
 		GameObject.NetworkSpawn();
-		DrnPhysicsSafety.RegisterPickup( this );
+		DrnWorldPickups.RegisterPickup( this );
 	}
 }

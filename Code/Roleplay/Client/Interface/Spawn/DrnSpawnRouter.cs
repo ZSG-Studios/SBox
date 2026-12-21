@@ -6,9 +6,7 @@ using Sandbox.UI;
 namespace DarkRPNext.Client;
 
 /// <summary>
-/// Installs the DarkRP Next Q and C presentation on the Sandbox <see cref="SpawnMenuHost"/> without editing it.
-/// Q always opens <see cref="DrnSpawnCatalogue"/>: any other spawn mode (the inherited <see cref="SpawnMenu"/> and its pages
-/// included) is hidden and switched away in the frame it becomes active, so no key reaches the Sandbox menu.
+/// Sandbox owns Q.
 /// C keeps <see cref="ContextMenuHost"/> for world selection and drag, shows a <see cref="DrnObjectCard"/>,
 /// and hides the inherited tools panel, settings menu bar and right-click popup.
 /// </summary>
@@ -27,13 +25,17 @@ public sealed class DrnSpawnRouter : GameObjectSystem<DrnSpawnRouter>
 	public DrnSpawnRouter( Scene scene ) : base( scene )
 	{
 		Listen( Stage.FinishUpdate, 20, Update, "DarkRP Next spawn menu" );
-		// From scene start, so Utilities · Undo knows when each entry was made and which Q item made it.
-		if ( !Application.IsDedicatedServer && !scene.IsEditor ) DrnSpawnUndo.Subscribe();
 	}
 
 	private void Update()
 	{
-		if ( Application.IsDedicatedServer || Scene.IsEditor || !ReferenceEquals( Scene, Game.ActiveScene ) ) return;
+		if ( Application.IsDedicatedServer || Scene.IsEditor ) return;
+		if ( !ReferenceEquals( Scene, Game.ActiveScene ) )
+		{
+			Release();
+			return;
+		}
+
 		var host = Scene.Get<SpawnMenuHost>();
 		if ( host is null || !host.Panel.IsValid() ) { Release(); return; }
 
@@ -42,16 +44,6 @@ public sealed class DrnSpawnRouter : GameObjectSystem<DrnSpawnRouter>
 		ApplyMenuScale( host );
 
 		var mode = SpawnMenuHost.GetActiveMode();
-		// Any mode other than ours and C (Sandbox's SpawnMenu with its props, NPC, weapon, save, dupe, limits,
-		// cloud, mount and workshop pages) is replaced in the same frame, open or closed, before the UI draws.
-		// Switching with remember also makes Q reopen the catalogue. C itself is left alone, so a held C never jumps to Q.
-		if ( mode is not null && mode is not DrnSpawnCatalogue && mode is not ContextMenuHost )
-		{
-			mode.Style.Display = DisplayMode.None;
-			SpawnMenuHost.SwitchMode( nameof( DrnSpawnCatalogue ) );
-			mode = SpawnMenuHost.GetActiveMode();
-		}
-
 		if ( mode is not ContextMenuHost context || !context.IsValid() ) { Release(); return; }
 		Attach( context );
 	}
@@ -68,7 +60,7 @@ public sealed class DrnSpawnRouter : GameObjectSystem<DrnSpawnRouter>
 		catch ( Exception ) { Log.Warning( "DarkRP Next builder wheel could not load its stylesheet." ); }
 	}
 
-	// One sheet on the host panel hides the stock Q, pips, C tools panel and settings bar from the frame each is created.
+	// One sheet on the host panel hides pips, C tools panel and settings bar from the frame each is created.
 	private void LoadHideSheet( Panel hostPanel )
 	{
 		if ( ReferenceEquals( hostPanel, sheetHost ) ) return;

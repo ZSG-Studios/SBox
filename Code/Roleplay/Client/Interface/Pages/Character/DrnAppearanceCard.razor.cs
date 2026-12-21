@@ -56,13 +56,59 @@ public partial class DrnAppearanceCard
 	// The current job's uniform tint (0 when the job has none) and the job it was read for.
 	private int uniform { get; set; }
 	private string job { get; set; } = "";
+#if !SERVER
+	private object visit;
+#else
+	// Shared Razor reads this value, but the dedicated server has no local viewer.
+	private static object visit => null;
+#endif
+
+	private bool CurrentVisit( object shown )
+	{
+#if !SERVER
+		return shown != null && ReferenceEquals( shown, visit ) && ReferenceEquals( jobRevision, GameManager.LocalJobRevision ) &&
+			job == (GameManager.LocalJobTitle ?? "") && ViewerBound && this.IsValid() && !IsDeleting;
+#else
+		return false;
+#endif
+	}
 
 	// Required uniform for the job held when it was set, so the lock lifts when the job changes: set up front by
 	// CurrentUniformRequiredReply, or by a UniformRequired refusal. Static like Undo, so reopening the page keeps it.
 #if !SERVER
+	private CityOverlay.Audience audience;
+	private Player viewerPawn;
+	private long viewerAccount;
+	private object paletteToken;
+	private static CityOverlay.Audience session;
+	private static long sessionAccount;
+
+	private bool ViewerBound => audience?.IsBound == true && audience.Local.SteamId.Value == viewerAccount &&
+		viewerPawn.IsValid() && ReferenceEquals( viewerPawn, Player.FindLocalPlayer() ) &&
+		ReferenceEquals( viewerPawn.Network.Owner, audience.Local ) && viewerPawn.PlayerData.IsValid();
+
+	private void DropViewer()
+	{
+		Retire();
+		audience = null;
+		viewerPawn = null;
+		jobRevision = visit = applyVisit = null;
+		job = status = "";
+		refusal = refusalReason = null;
+		wantedTint = null;
+		choice = -1;
+		uniform = 0;
+		allowed = Array.Empty<Api.AppearancePreset>();
+		State = View.Error;
+		status = "Not connected to a server.";
+		StateHasChanged();
+	}
+
+	private object jobRevision, applyVisit;
+	private static object lockedRevision;
 	private static string lockedJob;
 
-	private static bool Locked => lockedJob != null && lockedJob == (GameManager.LocalJobTitle ?? "");
+	private static bool Locked => session?.IsBound == true && session.Local.SteamId.Value == sessionAccount && ReferenceEquals( lockedRevision, GameManager.LocalJobRevision ) && lockedJob != null && lockedJob == (GameManager.LocalJobTitle ?? "");
 #else
 	private static bool Locked => false;
 #endif
@@ -82,7 +128,7 @@ public partial class DrnAppearanceCard
 		get
 		{
 #if !SERVER
-			return Connection.Local is { } local && local.Id == undoOwner ? undoTintStored : -1;
+			return session?.IsBound == true && session.Local.SteamId.Value == sessionAccount && session.Id == undoOwner ? undoTintStored : -1;
 #else
 			return -1;
 #endif
@@ -91,7 +137,8 @@ public partial class DrnAppearanceCard
 
 #if !SERVER
 	private IDisposable paletteRequest;
-	private double paletteDeadline;
+	private double paletteDeadline, paletteRetryAt;
+	private Func<bool> paletteRetryCurrent;
 	private Guid applyRequest;
 	private double applyDeadline;
 	private int applyWorn;
@@ -208,8 +255,8 @@ public partial class DrnAppearanceCard
 	{
 #if !SERVER
 		if ( !this.IsValid() || IsDeleting ) return;
-		paletteRequest?.Dispose();
-		paletteRequest = null;
+		if ( audience != null && !ViewerBound ) { DropViewer(); return; }
+		CancelPalette();
 		status = "";
 		// Editor dev session (R-24): rp_dev_page_state character loading|error. A forced load sends nothing; a forced error
 		// fails at once, and Retry fails again until the force is lifted. Always None outside the dev session.
@@ -219,12 +266,29 @@ public partial class DrnAppearanceCard
 			case DrnDevPageState.Forced.Error: State = View.Error; status = "No reply from the server."; StateHasChanged(); return;
 		}
 		var pawn = Player.FindLocalPlayer();
-		if ( !pawn.IsValid() || !pawn.PlayerData.IsValid() )
+		if ( !pawn.IsValid() || !pawn.PlayerData.IsValid() || Connection.Local is not { } local ||
+			!ReferenceEquals( pawn.Network.Owner, local ) || !CityOverlay.HasSession( GameManager.Current, local.Id ) )
 		{
+			wantedTint = null;
 			State = View.Error;
 			status = "Not connected to a server.";
 			StateHasChanged();
 			return;
+		}
+		if ( audience == null )
+		{
+			audience = new CityOverlay.Audience( GameManager.Current, local, local.Id );
+			viewerPawn = pawn;
+			viewerAccount = local.SteamId.Value;
+			if ( session?.IsBound != true || sessionAccount != viewerAccount )
+			{
+				lockedJob = null;
+				lockedRevision = null;
+				undoOwner = Guid.Empty;
+				undoTintStored = undoAfterStored = -1;
+			}
+			session = audience;
+			sessionAccount = viewerAccount;
 		}
 		if ( !pawn.HasTintableClothing() )
 		{
@@ -235,21 +299,50 @@ public partial class DrnAppearanceCard
 		Subscribe();
 		ReadUniform();
 		State = allowed.Count > 0 ? View.Ready : View.Loading;
-		paletteDeadline = RealTime.NowDouble + ReplySeconds;
-		if ( !Api.AppearancePresets.TryRequestPaletteStatus( ReceivePalette, out var request ) )
-		{
-			State = View.Error;
-			status = "The colour list can't be read right now.";
-		}
-		// A local host can reply inside the call; keep the handle only while it is still waiting.
-		else if ( paletteDeadline > 0 ) paletteRequest = request;
-		StateHasChanged();
+		// A rapid reopen or post-Apply read can fall inside the host's 250 ms read limit.
+		var now = RealTime.NowDouble;
+		paletteDeadline = now + ReplySeconds;
+		paletteRetryAt = now + 0.5;
+		var reading = visit;
+		var data = pawn.PlayerData;
+		var sameWardrobe = pawn.CaptureTintWardrobe();
+		paletteRetryCurrent = () => CurrentVisit( reading ) && ReferenceEquals( pawn.PlayerData, data ) && sameWardrobe();
+		RequestPalette();
 #else
 		State = View.Error;
 #endif
 	}
 
 #if !SERVER
+	private void CancelPalette()
+	{
+		paletteRetryCurrent = null;
+		paletteToken = null;
+		paletteRequest?.Dispose();
+		paletteRequest = null;
+	}
+
+	private void RequestPalette()
+	{
+		var token = paletteToken = new object();
+		if ( !Api.AppearancePresets.TryRequestPaletteStatus( ( rows, wait ) =>
+		{
+			if ( !ReferenceEquals( token, paletteToken ) || !ViewerBound ) return;
+			paletteRetryCurrent = null;
+			paletteToken = null;
+			ReceivePalette( rows, wait );
+		}, out var request ) )
+		{
+			paletteRetryCurrent = null;
+			paletteToken = null;
+			State = View.Error;
+			status = "The colour list can't be read right now.";
+		}
+		// A local host can reply inside the call; keep the handle only while it is still waiting.
+		else if ( ReferenceEquals( token, paletteToken ) && paletteDeadline > 0 ) paletteRequest = request;
+		StateHasChanged();
+	}
+
 	private void Subscribe()
 	{
 		if ( subscribed ) return;
@@ -262,7 +355,21 @@ public partial class DrnAppearanceCard
 
 	private void ReadUniform()
 	{
-		job = GameManager.LocalJobTitle ?? "";
+		var title = GameManager.LocalJobTitle ?? "";
+		if ( !ReferenceEquals( jobRevision, GameManager.LocalJobRevision ) || job != title )
+		{
+			if ( visit != null )
+			{
+				choice = Worn;
+				wantedTint = null;
+				refusal = refusalReason = null;
+				status = "";
+			}
+			uniform = 0;
+			jobRevision = GameManager.LocalJobRevision;
+			job = title;
+			visit = new object();
+		}
 		uniformRequest = Guid.NewGuid();
 		GameManager.ReadCurrentUniformTint( uniformRequest, false );
 		requiredRequest = Guid.NewGuid();
@@ -273,9 +380,10 @@ public partial class DrnAppearanceCard
 	// (host busy or not ready) keeps the last state; the host still refuses other tints with UniformRequired.
 	private void ReceiveRequired( Guid request, bool known, bool required, int preset )
 	{
-		if ( !this.IsValid() || IsDeleting || request != requiredRequest ) return;
+		if ( !CurrentVisit( visit ) || request == Guid.Empty || request != requiredRequest ) return;
 		requiredRequest = Guid.Empty;
 		if ( !known ) return;
+		lockedRevision = jobRevision;
 		lockedJob = required ? GameManager.LocalJobTitle ?? "" : null;
 		if ( required && preset > 0 ) uniform = preset;
 		StateHasChanged();
@@ -283,7 +391,7 @@ public partial class DrnAppearanceCard
 
 	private void ReceiveUniform( Guid request, int preset )
 	{
-		if ( !this.IsValid() || IsDeleting || request != uniformRequest ) return;
+		if ( !CurrentVisit( visit ) || request == Guid.Empty || request != uniformRequest ) return;
 		uniformRequest = Guid.Empty;
 		uniform = preset > 0 && Appearance.Valid( preset ) ? preset : 0;
 		StateHasChanged();
@@ -319,12 +427,14 @@ public partial class DrnAppearanceCard
 	private void Send( int preset, bool undo )
 	{
 #if !SERVER
-		if ( State != View.Ready || Busy || preset < 0 || preset == Worn || !Permitted( preset ) ) return;
+		if ( !CurrentVisit( visit ) || !Allowed( preset ) || State != View.Ready || Busy || preset < 0 || preset == Worn || !Permitted( preset ) ) return;
 		var pawn = Player.FindLocalPlayer();
 		if ( !pawn.IsValid() || !pawn.PlayerData.IsValid() ) return;
 		Subscribe();
 		var request = Guid.NewGuid();
+		applyVisit = visit;
 		applyRequest = request;
+		refusalReason = null;
 		applyWorn = pawn.PlayerData.ClothingPreset;
 		applyIsUndo = undo;
 		applyDeadline = RealTime.NowDouble + ReplySeconds;
@@ -339,9 +449,9 @@ public partial class DrnAppearanceCard
 	// Sent just before the refused ReviewedAppearanceResult for the same request (Server 74ed911).
 	private void ReceiveRefusal( Guid request, DrnAppearanceRefusal code, int waitMs )
 	{
-		if ( !this.IsValid() || IsDeleting || request != applyRequest ) return;
+		if ( !CurrentVisit( applyVisit ) || request == Guid.Empty || request != applyRequest ) return;
 		refusalReason = RefusalText( code, waitMs );
-		if ( code == DrnAppearanceRefusal.UniformRequired ) lockedJob = GameManager.LocalJobTitle ?? "";
+		if ( code == DrnAppearanceRefusal.UniformRequired ) { lockedRevision = jobRevision; lockedJob = job; }
 	}
 
 	internal static string RefusalText( DrnAppearanceRefusal code, int waitMs ) => code switch
@@ -359,8 +469,9 @@ public partial class DrnAppearanceCard
 
 	private void ReceiveApply( Guid request, bool accepted )
 	{
-		if ( !this.IsValid() || IsDeleting || request != applyRequest ) return;
+		if ( !this.IsValid() || IsDeleting || !ViewerBound || request == Guid.Empty || request != applyRequest ) return;
 		applyRequest = Guid.Empty;
+		if ( !CurrentVisit( applyVisit ) ) { refusalReason = null; return; }
 		if ( accepted )
 		{
 			// Undo offers the tint worn before this change; undoing clears it (one step).
@@ -380,14 +491,23 @@ public partial class DrnAppearanceCard
 	private void Expire()
 	{
 #if !SERVER
+		if ( audience != null && !ViewerBound ) { DropViewer(); return; }
 		var now = RealTime.NowDouble;
 		if ( paletteRequest != null && now >= paletteDeadline )
 		{
-			paletteRequest.Dispose();
-			paletteRequest = null;
+			CancelPalette();
 			if ( allowed.Count == 0 ) State = View.Error;
 			status = "No reply from the server.";
 			StateHasChanged();
+		}
+		else if ( paletteRequest != null && paletteRetryCurrent is { } current && now >= paletteRetryAt )
+		{
+			paletteRetryCurrent = null;
+			if ( current() && DrnFocus.Has && devRevision == DrnDevPageState.Revision )
+			{
+				CancelPalette();
+				RequestPalette();
+			}
 		}
 		if ( applyRequest != Guid.Empty && now >= applyDeadline )
 		{
@@ -399,15 +519,14 @@ public partial class DrnAppearanceCard
 		if ( devRevision != DrnDevPageState.Revision ) { devRevision = DrnDevPageState.Revision; Read(); }
 		// A job change while the page is open: read the new job's uniform.
 		var title = GameManager.LocalJobTitle ?? "";
-		if ( subscribed && title != job ) ReadUniform();
+		if ( subscribed && (title != job || !ReferenceEquals( jobRevision, GameManager.LocalJobRevision )) ) ReadUniform();
 #endif
 	}
 
 	private void Retire()
 	{
 #if !SERVER
-		paletteRequest?.Dispose();
-		paletteRequest = null;
+		CancelPalette();
 		applyRequest = Guid.Empty;
 		uniformRequest = Guid.Empty;
 		requiredRequest = Guid.Empty;

@@ -28,10 +28,10 @@ static class CityLockChecks
 	{
 		var locks = Source( "DrnCityLocks.Server.cs" );
 		var marker = Source( "DrnCityLock.cs" );
-		var undo = Source( "PropProtection.RopeUndo.Server.cs" );
+		var undo = Source( "BuildLedger.RopeUndo.Server.cs" );
 
 		// Which roots the city claims.
-		var placed = Member( locks, "internal static bool CityPlaced( GameObject root, PropProtection protection )" );
+		var placed = Member( locks, "internal static bool CityPlaced( GameObject root, BuildLedger protection )" );
 		check( placed.Contains( "root.Tags.Has( \"world\" ) || root.Tags.Has( \"player\" ) || root.Tags.Has( \"debris\" ) ) return false;" )
 			&& placed.Contains( "Components.Get<Terrain>( FindMode.EverythingInSelfAndDescendants ).IsValid() ) return false;" )
 			&& placed.Contains( "Components.Get<Player>( FindMode.EverythingInSelfAndDescendants ).IsValid() ) return false;" ),
@@ -42,7 +42,7 @@ static class CityLockChecks
 		check( Regex.IsMatch( placed, @"return root\.Components\.Get<Collider>\( FindMode\.EverythingInSelfAndDescendants \)\.IsValid\(\)\s*\|\| root\.Components\.Get<ModelRenderer>\( FindMode\.EverythingInSelfAndDescendants \)\.IsValid\(\);" ),
 			"only a root with something to aim at (a collider or a model) is city-placed" );
 		var sweep = Member( locks, "private void Sweep()" );
-		check( InOrder( sweep, "!Networking.IsHost", "sinceSweep < 2", "!PropProtection.Enabled || Connection.Host is not { } city || Connection.Find( city.Id ) != city",
+		check( InOrder( sweep, "!Networking.IsHost", "sinceSweep < 2", "!BuildLedger.Enabled || Connection.Host is not { } city || Connection.Find( city.Id ) != city",
 				"!seen.Add( root )", "if ( CityPlaced( root, protection ) ) Lock( root, city );" )
 			&& sweep.Contains( "!Armed" ),
 			"the host sweeps every two seconds, only while armed with Protection on and the host connection resolvable, each root once" );
@@ -85,7 +85,7 @@ static class CityLockChecks
 			&& notice.Contains( "DrnBuildRefusal.TooLarge => \"That is too big for this city.\"," )
 			&& notice.Contains( "DrnBuildRefusal.NoFunds => \"You can't afford that.\"," )
 			&& notice.Contains( "DrnBuildRefusal.PropLimit => \"You've reached this city's prop limit. Remove something first.\"," )
-			&& notice.Contains( "DrnBuildRefusal.WireLimit => \"You've reached this city's wiring limit.\"," ),
+			&& notice.Contains( "DrnBuildRefusal.WireLimit => \"Wiring is unavailable.\"," ),
 			"the lockdown, size, spawn-cost, prop-limit and wiring-limit refusals read as agreed (4899850, 165b8f9, 5cf2b11f, 59780900)" );
 		var report = Member( Source( "DrnBuildRefusals.Targets.cs" ), "internal static void ReportTarget( GameObject target )" );
 		check( report.Contains( "#if SERVER" ) && InOrder( report, "caller is null || caller.IsHost", "root.Tags.Has( \"world\" ) ) return;",
@@ -104,7 +104,7 @@ static class CityLockChecks
 		check( InOrder( onUndo, "var kept = KeepForeign( e.Client, e.Objects );", "if ( !CanRemoveUndoGroup( e.Client, rest ) ) e.Cancelled = true;",
 				"else if ( kept.Count > 0 && e.Client is { } client ) UndoKeptForeign?.Invoke( client );" ),
 			"an undo removes the rest of the entry and tells the player when something was kept; a rope to someone else's object vetoes it" );
-		check( Regex.IsMatch( undo, @"internal bool CanUndo\( Connection actor, GameObject target \) =>\s*Active\( actor \) && target\.IsValid\(\) && !target\.IsDestroyed && target\.Scene == Scene\s*&& AttributedTo\( target, \(long\)actor\.SteamId \);" ),
-			"CanUndo needs an active actor recorded as the object's creator and owner; shares never grant it" );
+		check( undo.Contains( "Active( client ) && CanRemoveTree( root, go => AttributedTo( go, (long)client.SteamId ) )" ),
+			"rope cleanup requires the active creator for the entire removal tree" );
 	}
 }

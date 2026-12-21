@@ -38,3 +38,12 @@ Exports/
 !Assets/vehicles/buggy/buggy*.vmat_c
 !Assets/vehicles/buggy/*.generated.vtex_c
 !Assets/vehicles/buggy/textures/*.generated.vtex_c
+
+# Local development junctions created by Tools/Link-BuildkitDev.ps1
+/Assets/access
+/Assets/align
+/Assets/blueprint
+/Assets/circuit
+/Assets/entity/circuit
+/Assets/safeguard
+/Assets/stack

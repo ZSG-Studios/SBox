@@ -137,8 +137,7 @@ public partial class DrnMenuShell
 		if ( id == "services" && !ServicesRailShown ) return;
 		if ( id == "party" && !PartyRailShown ) return;
 		if ( id == "messages" && !MessagesRailShown ) return;
-		if ( workspaceVisit != null || buildHelp != null ) return;
-		personalIssue = null;
+		if ( workspaceVisit != null ) return;
 		if ( id == "settings" )
 		{
 			shell = null;

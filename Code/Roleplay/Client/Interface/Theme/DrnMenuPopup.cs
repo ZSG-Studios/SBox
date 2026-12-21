@@ -72,7 +72,7 @@ public sealed class DrnMenuPopup : DrnOverlayHost
 		row.AcceptsFocus = !disabled;
 		if ( !disabled )
 		{
-			void Run() { Close(); pressed?.Invoke(); }
+			void Run() { if ( !CurrentDialog ) return; Close(); pressed?.Invoke(); }
 			rows.Add( row );
 			actions[row] = Run;
 			// A pad opens on the chosen option.

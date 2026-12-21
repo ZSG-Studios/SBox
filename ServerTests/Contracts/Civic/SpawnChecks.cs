@@ -88,7 +88,11 @@ static partial class Global
     internal sealed class IPlayerEvents
     {
         internal static void Post(Action<IPlayerEvents> action) => action(new());
-        internal void OnPlayerRespawning(PlayerRespawnEvent e) => GameObject.Hook("ordinary");
+        internal void OnPlayerRespawning(PlayerRespawnEvent e)
+        {
+            GameObject.Hook("ordinary");
+            Game.ActiveScene.Manager.ApplyJobPlacement(e);
+        }
         internal void OnPlayerSpawned(Player player) => GameObject.Hook("global");
     }
 }
@@ -106,14 +110,16 @@ internal partial class SpawnChecks
     private readonly Scene Scene = Game.ActiveScene;
     private static SpawnChecks Current => Game.ActiveScene?.Manager;
     private SpawnChecks() => Scene.Manager = this;
-    private int _lastSpawnPosition { get; set; }
-    private bool ProfileReady(Connection owner) => Connection.All.Contains(owner);
     private Func<int> placement;
     private Transform FindSpawnLocation() => new(900);
-    private bool TryJobSpawnLocation(Connection owner, out Transform preferred)
+
+    // Model the job branch of the Roleplay respawn listener. The delegate runs
+    // the real job selection in the Civic assembly.
+    internal void ApplyJobPlacement(PlayerRespawnEvent e)
     {
-        preferred = new(placement?.Invoke() ?? 0);
-        return preferred != default;
+        if (e.Cancelled || placement == null) return;
+        var preferred = new Transform(placement());
+        if (preferred != default) e.SpawnLocation = preferred;
     }
 
     internal static int RunPlacement(bool force, Func<int> select)
@@ -141,17 +147,19 @@ internal partial class SpawnChecks
         GameObject.Hook = _ => { };
         var first = host.SpawnPlayer(owner,true);
         Assert.NotNull(first,"courier before forced replacement");
+        var localSpawns = 0;
         GameObject.Hook = point =>
         {
             if (point == "destroy") retire();
             if (point != "local") return;
-            Assert.True(host.Respawn(owner) == null,"nested courier respawn denied");
+            // Upstream has no reentry guard. Observe this replacement without starting another from its callback.
+            Assert.True(++localSpawns == 1,"one local courier spawn callback");
             spawned();
         };
         try
         {
             var next = host.Respawn(owner);
-            Assert.True(first.GameObject.IsDestroyed && next != null && host.FindLivePlayer(owner) == next
+            Assert.True(localSpawns == 1 && first.GameObject.IsDestroyed && next != null && host.FindLivePlayer(owner) == next
                 && scene.GetAll<Player>().Count(p => !p.GameObject.IsDestroyed) == 1,"one replacement courier");
         }
         finally { GameObject.Hook = _ => { }; }

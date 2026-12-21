@@ -1,5 +1,4 @@
 using DarkRPNext;
-using DarkRPNext.Api;
 
 public sealed partial class GameManager
 {
@@ -10,19 +9,37 @@ public sealed partial class GameManager
 	{
 		internal readonly object BuilderIdentity = new();
 		internal BuilderOffer Builder;
+		internal double NextWithdrawal;
+		internal int Withdrawals;
 	}
 
 	private bool BuilderReady( Connection actor ) => Application.IsDedicatedServer && Networking.IsHost
 		&& !Game.IsOnMenu && Scene == Game.ActiveScene && Scene.IsValid() && !Scene.IsDestroyed
-		&& ProfileReady( actor ) && Connection.Find( actor.Id ) == actor && Connection.All.Contains( actor );
+		&& actor is not null && ProfileReady( actor ) && Connection.Find( actor.Id ) == actor && Connection.All.Contains( actor );
 
-	private bool BeginBuilderRequest( Connection actor )
+	private bool BeginBuilderRequest( Connection actor, out bool admitted )
 	{
+		admitted = false;
 		if ( !BuilderReady( actor ) ) return false;
 		var session = sessions[actor.Id];
 		var now = Time.NowDouble;
-		if ( !double.IsFinite( now ) || now < session.NextRequest ) return false;
-		session.NextRequest = now + 0.25;
+		if ( !double.IsFinite( now ) ) return false;
+		admitted = now >= session.NextRequest;
+		if ( admitted ) session.NextRequest = now + 0.25;
+		return true;
+	}
+
+	// Owner withdrawals bypass ordinary request pacing within a bounded burst.
+	private bool WithdrawalAllowed( Connection actor )
+	{
+		var session = sessions[actor.Id];
+		if ( Time.NowDouble >= session.NextWithdrawal )
+		{
+			session.NextWithdrawal = Time.NowDouble + 1;
+			session.Withdrawals = 0;
+		}
+		if ( session.Withdrawals >= 8 ) return false;
+		session.Withdrawals++;
 		return true;
 	}
 
@@ -32,29 +49,43 @@ public sealed partial class GameManager
 
 	private void ManageBuilderAccess( Connection actor, string account, string action, string change )
 	{
-		if ( !BeginBuilderRequest( actor ) ) return;
+		if ( !BeginBuilderRequest( actor, out var admitted ) ) return;
 		var session = sessions[actor.Id];
-		session.Builder = null;
-		if ( account == "clear" && action == "" && change == "" )
+		var clear = account == "clear" && action == "" && change == "";
+		if ( !admitted && (!(clear || change == "revoke") || !WithdrawalAllowed( actor )) ) return;
+
+		// Withdrawals cannot wait behind a grant. During cooldown only real state
+		// changes earn a reply, so repeating an empty withdrawal produces no traffic.
+		var pending = session.Builder is not null;
+		if ( admitted ) session.Builder = null;
+		if ( clear )
 		{
-			Reply( actor, Rp.Props.RevokeAllTrustedBuilders( actor )
-				? "Builder grants cleared. Individual prop shares unchanged." : "No builder grants to clear." );
+			session.Builder = null;
+			var cleared = DrnSafeguardBridge.Change( actor, null, null, "clear", false );
+			if ( admitted || pending || cleared )
+				Reply( actor, cleared ? "Builder grants cleared. Individual prop shares unchanged."
+					: pending ? "Pending builder offer cancelled." : "No active builder grants cleared." );
 			return;
 		}
 		if ( account?.Length != 17 || account[0] == '0' || account.Any( c => c is < '0' or > '9' )
 			|| !long.TryParse( account, out var id ) || id == actor.SteamId.Value
 			|| action is not ("axis" or "collisions") || change is not ("grant" or "revoke") )
 		{
-			Reply( actor, "Use rp_builder <another SteamID64> <axis|collisions> <grant|revoke> or rp_builder clear." );
+			if ( admitted ) Reply( actor, "Use rp_builder <another SteamID64> <axis|collisions> <grant|revoke> or rp_builder clear." );
 			return;
 		}
 		var right = action == "axis" ? PropAction.AxisLocks : PropAction.Collisions;
 		if ( change == "revoke" )
 		{
-			Reply( actor, Rp.Props.RevokeTrustedBuilder( actor, id, right )
-				? "Builder right revoked. Individual shares unchanged." : "No matching builder grant." );
+			session.Builder = null;
+			var peer = Connection.All.FirstOrDefault( c => c.SteamId.Value == id );
+			var revoked = peer != null && DrnSafeguardBridge.Change( actor, null, peer, action, false );
+			if ( admitted || pending || revoked )
+				Reply( actor, revoked ? "Builder right revoked. Individual shares unchanged."
+					: pending ? "Pending builder offer cancelled. No matching builder grant." : "No matching builder grant." );
 			return;
 		}
+		if ( !DrnSafeguardBridge.Ready( Scene ) ) { Reply( actor, "Safeguard is not ready." ); return; }
 		var settings = RpConfig.Current;
 		var recipient = Connection.All.FirstOrDefault( c => c.SteamId.Value == id );
 		var now = RealTime.NowDouble;
@@ -72,7 +103,7 @@ public sealed partial class GameManager
 
 	private void ApplyBuilderAccess( Connection actor, string code )
 	{
-		if ( !BeginBuilderRequest( actor ) ) return;
+		if ( !BeginBuilderRequest( actor, out var admitted ) || !admitted ) return;
 		var session = sessions[actor.Id];
 		if ( code?.Length != 32 || !Guid.TryParseExact( code, "N", out var token )
 			|| session.Builder is not { } offer || token != offer.Code )
@@ -85,8 +116,25 @@ public sealed partial class GameManager
 			&& ReferenceEquals( RpConfig.Current, offer.Settings ) && BuilderGrantsEnabled( offer.Settings )
 			&& BuilderReady( offer.Recipient ) && offer.Recipient.SteamId.Value == offer.Account
 			&& sessions[offer.Recipient.Id].BuilderIdentity == offer.RecipientSession
-			&& Rp.Props.GrantTrustedBuilder( actor, offer.Recipient, offer.Action );
+			&& DrnSafeguardBridge.Change( actor, null, offer.Recipient, offer.Action == PropAction.AxisLocks ? "axis" : "collisions", true );
 		Reply( actor, granted ? "Builder right granted. Use rp_builder clear to revoke all builder rights."
 			: "Grant not applied. Check the recipient, settings and limits before retrying." );
+	}
+	internal void ChangePropShare( Connection actor, GameObject target, Guid recipient, PropAction action, bool allow, bool clear = false )
+	{
+		if ( !BeginBuilderRequest( actor, out var admitted ) || (!admitted && (allow || !WithdrawalAllowed( actor ))) ) return;
+		if ( !target.IsValid() || target.IsDestroyed || target.Scene != Scene || target.FindPlayer().IsValid()
+			|| target.GetComponent<Ownable>( true )?.Owner != actor || action is not (PropAction.AxisLocks or PropAction.Collisions) ) return;
+		var peer = clear ? null : Connection.Find( recipient );
+		if ( !clear && (peer == null || peer == actor || peer.Id != recipient || peer.IsHost) ) return;
+		if ( allow && (!BuilderGrantsEnabled( RpConfig.Current ) || !BuilderReady( peer )) )
+		{
+			Reply( actor, "Sharing requires enabled building and an online player." );
+			return;
+		}
+		var key = clear ? "clear" : action == PropAction.AxisLocks ? "axis" : "collisions";
+		var changed = DrnSafeguardBridge.Change( actor, target, peer, key, allow );
+		if ( admitted || changed ) Reply( actor, changed ? allow ? "Prop access granted." : "Prop access revoked."
+			: "No prop access changed. Check ownership, sharing limits and Safeguard." );
 	}
 }

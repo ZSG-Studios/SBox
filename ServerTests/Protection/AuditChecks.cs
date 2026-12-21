@@ -132,8 +132,8 @@ internal static class AuditChecks
 		Func<int, List<BuildingModels.Refusal>> since, Func<Model, GameObject> root, Func<GameObject> blocked,
 		Func<List<GameObject>> one, Connection actor, Action<bool, string> check )
 	{
-		var protection = PropProtection.Get( scene );
-		var anchors = (Dictionary<GameObject, GameObject>)typeof( PropProtection )
+		var protection = BuildLedger.Get( scene );
+		var anchors = (Dictionary<GameObject, GameObject>)typeof( BuildLedger )
 			.GetField( "ropeAnchors", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance )
 			.GetValue( protection );
 		var good = Model.Load( "models/chair.vmdl" );
@@ -158,7 +158,7 @@ internal static class AuditChecks
 			"audit rope: the body and its anchor are registered to the actor; the target is untouched" );
 		check( anchors.TryGetValue( body, out var tracked ) && tracked == anchor
 			&& anchors.TryGetValue( anchor, out var self ) && self == anchor,
-			"audit rope: the pair is tracked as a rope (PropProtection.TrackRope), so rope removal guards apply" );
+			"audit rope: the pair is tracked as a rope (BuildLedger.TrackRope), so rope removal guards apply" );
 		var spare = one();
 		check( spare.Count == 0, "audit rope: body plus anchor settle 2 burst roots on a fresh claim" );
 		foreach ( var extra in spare ) extra.Destroy();

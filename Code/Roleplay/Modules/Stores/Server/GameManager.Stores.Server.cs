@@ -4,7 +4,7 @@ using DarkRPNext;
 // (DrnStoreRules.Next with Business's owner and on-duty answers), and the NPC sale path. A sale reuses the shop's
 // approved listing (base price and holding limit), prices it with the site's markup, settles it with the same
 // profile journal call as the Shop (Accounts.TryPurchase, one row, cash first then bank) and then credits the
-// markup by the buyer's receipt: to the city treasury in a city store, to the business account in an owned one.
+// markup with a distinct settlement receipt: to the city treasury in a city store, to the business account in an owned one.
 // The base part is a wholesale sink. The actor is always Rpc.Caller's own ready session and live pawn.
 public sealed partial class GameManager
 {
@@ -33,7 +33,7 @@ public sealed partial class GameManager
 	private readonly Dictionary<Guid, double> storeNextRequest = new();
 	private readonly List<StoreSpawn> storeSpawns = new();
 	private StoreMapConfig storeConfig;
-	// Physics Safety's city-fixture opt-in (DrnPhysicsSafety.FixtureTag): no damage, no physgun, props ghost against it.
+	// Fixture tag for Safeguard when mounted.
 	private const string StoreFixtureTag = "drn_fixture";
 	private string storeMap;
 	private bool storeReload = true;
@@ -360,17 +360,25 @@ public sealed partial class GameManager
 		SendStorePurchase( caller, code, true, DrnStoreRefusal.None, id );
 	}
 
-	// The unit leaves store stock and the sale is credited (tax, the seller's cut, the rest to the business), both by the
-	// buyer's receipt; the buyer already has the item. CreditSale is exactly-once by receipt, so a failed credit is retried
-	// with the same receipt every StoreCreditRetrySeconds while the seller is connected; one that never lands is logged
-	// with the receipt so it can be reconciled.
+	// PurchaseQuotes issues v4 GUIDs. Flip the version nibble to v8 for the separate business
+	// entry. This preserves every random bit and applying the same mask recovers the purchase.
+	private static Guid StoreSettlementReceipt( Guid purchase )
+	{
+		var bytes = purchase.ToByteArray();
+		bytes[7] ^= 0xC0;
+		return new Guid( bytes );
+	}
+
+	// Stock follows the purchase. Assign the business receipt once, before the first attempt,
+	// so retries keep the original credit identity even when the seller leaves.
 	private void PayStaffedSale( StoreSpawn spawn, StoreOffer offer, Connection seller, Guid receipt, string productId )
 	{
 		var stock = spawn.Stock?.Append( StoreStockKind.Sold, productId, -1, offer.Cost, receipt, seller.SteamId.Value )
 			?? StoreStockResult.Failed;
 		if ( stock is not (StoreStockResult.Applied or StoreStockResult.Repeated) )
 			Log.Warning( $"[drn.stores] stock for receipt {receipt:N} ({offer.SiteId} {productId}) not taken: {stock}; reconcile the stock journal" );
-		var credit = new StoreCredit( offer.BusinessId, seller.Id, offer.Cost, receipt, $"{offer.SiteId} {productId}" );
+		var credit = new StoreCredit( offer.BusinessId, seller.Id, offer.Cost, StoreSettlementReceipt( receipt ),
+			$"{offer.SiteId} {productId}, purchase {receipt:N}" );
 		if ( TryStoreCredit( credit, seller ) == StoreCreditResult.Retry )
 			storeCredits.Add( credit with { NextTry = RealTime.NowDouble + StoreCreditRetrySeconds } );
 	}
@@ -421,7 +429,7 @@ public sealed partial class GameManager
 		}
 	}
 
-	// The markup share by the buyer's receipt; a failure is logged with the receipt so it can be reconciled.
+	// Keep both identities available for reconciliation if the markup credit fails.
 	private static void PayStoreMarkup( StoreOffer offer, Guid receipt, string productId )
 	{
 		var share = DrnStoreRules.MarkupShare( offer.Base, offer.Markup );
@@ -430,14 +438,15 @@ public sealed partial class GameManager
 		var reason = $"store {offer.SiteId} {productId}";
 		bool paid;
 		// Business routes it: the business account when owned, the treasury when city-owned (or with no business id).
-		try { paid = business.CreditMarkup( offer.BusinessId, share, receipt ); }
+		var settlement = StoreSettlementReceipt( receipt );
+		try { paid = business.CreditMarkup( offer.BusinessId, share, settlement ); }
 		catch ( Exception error )
 		{
 			Log.Error( error );
 			paid = false;
 		}
 		if ( !paid && !ReferenceEquals( business, StoreBusiness.NoBusiness ) )
-			Log.Warning( $"[drn.stores] markup ${share} for receipt {receipt:N} ({reason}) not credited; reconcile from the buyer's journal" );
+			Log.Warning( $"[drn.stores] markup ${share} for purchase {receipt:N}, settlement {settlement:N} ({reason}) not credited; reconcile from the buyer's journal" );
 	}
 
 	// ---------------------------------------------------------------- sites, clerks and handover

@@ -101,7 +101,7 @@ public sealed partial class GameManager
 						? selected.GetComponent<FourWheelVehicle>( true ) : null;
 					var active = activeLocate && vehicle.IsValid() && vehicle.Active && !GarageBindings.Occupied( selected )
 						&& (GarageBindings.Get( Scene )?.AssignedTo( vehicle, account ) == true
-							|| ReferenceEquals( PropProtection.Get( Scene )?.AutomationOwner( selected ), caller ));
+							|| ReferenceEquals( BuildLedger.Get( Scene )?.AutomationOwner( selected ), caller ));
 					var inspect = locate || preview || paging;
 					IReadOnlyList<VehicleModel> catalog = null;
 					var models = inspect ? listings?.InspectGarage( out catalog ) : listings?.GarageModels();
@@ -261,7 +261,7 @@ public sealed partial class GameManager
 
 		var scene = Scene;
 		var bindings = GarageBindings.Get( scene );
-		var ledger = PropProtection.Get( scene );
+		var ledger = BuildLedger.Get( scene );
 		if ( listings is null || ledger is null ) return ("unavailable", "");
 
 		var root = scene.Directory.FindByGuid( id );
@@ -289,7 +289,7 @@ public sealed partial class GameManager
 		var inspected = listings.InspectGarage( out var catalog, models => before = ListedModel( models ) );
 		if ( inspected is null || !currentCaller() || Scene != scene || !scene.IsValid() || scene.IsDestroyed
 			|| !ReferenceEquals( settings, RpConfig.Current ) || !ReferenceEquals( listings, VehicleListings.Get( scene ) )
-			|| !ReferenceEquals( bindings, GarageBindings.Get( scene ) ) || !ReferenceEquals( ledger, PropProtection.Get( scene ) )
+			|| !ReferenceEquals( bindings, GarageBindings.Get( scene ) ) || !ReferenceEquals( ledger, BuildLedger.Get( scene ) )
 			|| !listings.IsCurrentInspection( catalog ) ) return ("unavailable", "");
 		if ( before is null || !SameOwnerRow() || ListedModel( inspected ) != before ) return ("blocked", "");
 		return MatchedGarageRow( id, before, saved is not null );
@@ -310,11 +310,11 @@ public sealed partial class GameManager
 	{
 		var scene = Scene;
 		var bindings = GarageBindings.Get( scene );
-		var ledger = PropProtection.Get( scene );
+		var ledger = BuildLedger.Get( scene );
 		if ( listings is null || ledger is null ) return null;
 		bool CurrentModelRead() => currentCaller() && Scene == scene && scene.IsValid() && !scene.IsDestroyed
 			&& ReferenceEquals( settings, RpConfig.Current ) && ReferenceEquals( VehicleListings.Get( scene ), listings )
-			&& ReferenceEquals( GarageBindings.Get( scene ), bindings ) && ReferenceEquals( PropProtection.Get( scene ), ledger );
+			&& ReferenceEquals( GarageBindings.Get( scene ), bindings ) && ReferenceEquals( BuildLedger.Get( scene ), ledger );
 
 		// Untitled vehicles participate too. Never prune parked records or stop at a page boundary.
 		bool Matches( string key ) => metadataFrench is bool french
@@ -395,7 +395,7 @@ public sealed partial class GameManager
 		}
 		var scene = Scene;
 		var bindings = GarageBindings.Get( scene );
-		var ledger = PropProtection.Get( scene );
+		var ledger = BuildLedger.Get( scene );
 		if ( bindings is null || listings is null || ledger is null ) return null;
 		var map = bindings.LabelMap( settings );
 		if ( lockedDirectory && !bindings.CanReadGuestTerms ) return null;
@@ -406,7 +406,7 @@ public sealed partial class GameManager
 		bool CurrentLookup() => currentCaller() && ReferenceEquals( GarageSession( caller ), admission )
 			&& Scene == scene && scene.IsValid() && !scene.IsDestroyed
 			&& ReferenceEquals( settings, RpConfig.Current ) && ReferenceEquals( listings, VehicleListings.Get( scene ) )
-			&& ReferenceEquals( bindings, GarageBindings.Get( scene ) ) && ReferenceEquals( ledger, PropProtection.Get( scene ) )
+			&& ReferenceEquals( bindings, GarageBindings.Get( scene ) ) && ReferenceEquals( ledger, BuildLedger.Get( scene ) )
 			&& (!lockedDirectory || bindings.CanReadGuestTerms) && ReferenceEquals( map, bindings.LabelMap( settings ) );
 
 		// Never choose a different car if discovery changes which titles match.
@@ -514,7 +514,7 @@ public sealed partial class GameManager
 		var scene = Scene;
 		var player = FindLivePlayer( caller );
 		var bindings = GarageBindings.Get( scene );
-		var ledger = PropProtection.Get( scene );
+		var ledger = BuildLedger.Get( scene );
 		if ( listings is null || ledger is null || scene.IsEditor ) return ("unavailable", "");
 		if ( !player.IsValid() ) return ("blocked", "");
 		var controller = player.Controller;
@@ -522,7 +522,7 @@ public sealed partial class GameManager
 		var account = (long)caller.SteamId;
 		bool Live() => currentCaller() && scene == Scene && scene.IsValid() && !scene.IsDestroyed
 			&& ReferenceEquals( settings, RpConfig.Current ) && ReferenceEquals( listings, VehicleListings.Get( scene ) )
-			&& ReferenceEquals( ledger, PropProtection.Get( scene ) ) && ReferenceEquals( bindings, GarageBindings.Get( scene ) )
+			&& ReferenceEquals( ledger, BuildLedger.Get( scene ) ) && ReferenceEquals( bindings, GarageBindings.Get( scene ) )
 			&& player.IsValid() && player.Active && player.Scene == scene && player.Health > 0
 			&& ReferenceEquals( player.Network.Owner, caller ) && ReferenceEquals( FindLivePlayer( caller ), player )
 			&& controller.IsValid() && controller.Active && ReferenceEquals( player.Controller, controller )
@@ -582,7 +582,7 @@ public sealed partial class GameManager
 		verifiedBinding = GarageBindings.Get( Scene )?.Matches( vehicle, account, path, modelId ) == true;
 		if ( verifiedBinding ) return true;
 
-		var ledger = PropProtection.Get( Scene );
+		var ledger = BuildLedger.Get( Scene );
 		return ledger is not null && ReferenceEquals( ledger.AutomationOwner( root ), caller )
 			&& root.GetAllObjects( false ).All( go => ledger.AttributedTo( go, account ) );
 	}

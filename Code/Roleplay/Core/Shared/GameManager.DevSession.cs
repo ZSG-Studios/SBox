@@ -305,10 +305,19 @@ public sealed partial class GameManager
 		if ( DevSessionFor( caller ) is not { } dev || request == Guid.Empty ) return;
 		var status = "";
 		if ( operation is not ("read" or "equip" or "unequip") ) return;
+		var changed = false;
+		var alreadyEquipped = operation == "equip" && dev.Equipped.ContainsValue( product );
 		if ( operation != "read" && expected != dev.EquipmentRevision ) status = "Equipment changed · Review and try again";
-		else if ( operation == "equip" ) status = DevEquip( dev, slot, product, out _ );
-		else if ( operation == "unequip" ) status = DevUnequip( dev, slot, out _ );
+		else if ( operation == "equip" ) status = DevEquip( dev, slot, product, out changed );
+		else if ( operation == "unequip" ) status = DevUnequip( dev, slot, out changed );
 		DevSendEquipment( dev, request, status );
+		if ( !changed || alreadyEquipped || dev.Layout is null ) return;
+		var player = Player.FindLocalPlayer();
+		var bag = player.IsValid() ? player.GetComponent<PlayerInventory>() : null;
+		if ( !bag.IsValid() ) return;
+		bool Tool( string key ) => bag.HasWeapon<Toolgun>() && DrnShortcuts.Tool( key ) != null;
+		using ( Rpc.FilterInclude( Connection.Local ) )
+			ReceiveLayoutAvailability( Connection.Local.Id, dev.LayoutRevision, DevAvailability( dev, bag, dev.Layout, Tool ) );
 	}
 
 	private void DevSendEquipment( DevProfile dev, Guid request, string status )

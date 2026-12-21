@@ -56,7 +56,7 @@ internal sealed class DrnPlacementAudit : GameObjectSystem<DrnPlacementAudit>, I
 		var burst = held.Claim;
 		try
 		{
-			var protection = PropProtection.Get( Scene );
+			var protection = BuildLedger.Get( Scene );
 			// Only objects the tool created as scene roots. A tracked object parented under the target would map to the
 			// target's own root, which must never be attributed or destroyed here.
 			var roots = (e.CreatedObjects ?? new())

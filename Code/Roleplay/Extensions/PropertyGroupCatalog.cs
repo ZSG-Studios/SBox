@@ -96,7 +96,16 @@ namespace DarkRPNext
 
 		/// <summary>Discover mounted property resources after mounts finish.</summary>
 		public static bool TryDiscover( out PropertyGroupCatalog catalog, out string error ) =>
+#if SANDBOX
+			TryBuild( ResourceLibrary.GetAll<PropertyGroupResource>().Concat( DowntownBuildings.TradeGroups.Select( group =>
+				new PropertyGroupResource
+				{
+					GroupId = group.GroupId, MapId = DowntownOpenings.MapId, Title = group.Title,
+					DoorKeys = group.Doors.Select( DowntownBuildings.DoorKey ).ToArray()
+				} ) ), out catalog, out error );
+#else
 			TryBuild( ResourceLibrary.GetAll<PropertyGroupResource>(), out catalog, out error );
+#endif
 
 		/// <summary>Reject the whole candidate on invalid input. Empty sets are valid.</summary>
 		public static bool TryBuild( IEnumerable<PropertyGroupResource> resources, out PropertyGroupCatalog catalog, out string error )

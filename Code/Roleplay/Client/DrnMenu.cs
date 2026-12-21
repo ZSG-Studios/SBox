@@ -40,9 +40,6 @@ public static partial class DrnMenu
 
 	/// <summary>Opens the Inventory page for the inventory shortcut (GuideShortcut owns the key edge).</summary>
 	public static bool TryOpenInventoryShortcut() => DrnMenuShell.TryOpenInventoryShortcut();
-
-	/// <summary>Opens the Inventory page after a confirmed hotbar food item.</summary>
-	public static void OpenMealShortcut( string product ) => DrnMenuShell.OpenMealShortcut( product );
 #endif
 
 	/// <summary>Before private replies or a report cover the menu: remember which menu control had focus.</summary>

@@ -38,7 +38,7 @@ function* sources(dir) {
 
 // Match the current C# conventions. This is a source smoke test, not a parser.
 const raw = [...sources('Code')].map(path => [path, read(path)]);
-check(dedicatedLobby(raw), 'single SERVER lobby creation guarded by dedicated runtime and inactive networking, destroy on host exit');
+check(dedicatedLobby(raw), 'single lobby hook honors cancellation, inactive networking and dedicated or private dev policy');
 const maps = mapContracts(raw);
 check(maps.dedicated, 'server-only map startup requires dedicated non-menu host initialization');
 check(maps.source, 'select only the single loaded launch MapInstance.MapName including fallback');
@@ -59,17 +59,24 @@ for (const dispatch of ['SubmitReport(Rpc.Caller,target,reason)', 'ReadReportPag
 check(reportRpc.includes('[Rpc.Broadcast(NetFlags.HostOnly)]privatevoidReceiveReportReply('),
   'private report reply originates on host');
 const misplaced = rp.filter(([path, code]) => !path.endsWith('.Server.cs') &&
-  (/\/Server\//i.test(path) || /FileSystem\.Data|class(RpConfig|RpSettings|Profiles|LocalStore|ProfileJournal|Rewards|Delivery|PropProtection|PropPolicy)\b|recordProfile\(/.test(code)));
+  (/\/Server\//i.test(path) || /FileSystem\.Data|class(RpConfig|RpSettings|Profiles|LocalStore|ProfileJournal|Rewards|Delivery|BuildLedger|BuildRecord)\b|recordProfile\(/.test(code)));
 check(rp.some(([p]) => p.endsWith('.Server.cs')) && !misplaced.length,
   'server implementation suffix ' + misplaced.map(([p]) => p).join(', '));
 
-const server = rp.filter(([path]) => path.endsWith('.Server.cs')).map(([, code]) => code).join('\n');
-const commands = rp.find(([path]) => path.endsWith('/Shared/GameManager.Commands.cs'))?.[1] ?? '';
-check(commands.includes('[Rpc.Host]privatevoidRequestRoleplay(stringaction,Guidticket){#ifSERVERRunRoleplay(Rpc.Caller,action,ticket);#endif}'),
+const roleplaySources = new Map(rp);
+const commandsPath = 'Code/Roleplay/Core/Shared/GameManager.Commands.cs';
+const serverPath = 'Code/Roleplay/Core/Server/GameManager.Roleplay.Server.cs';
+const devJobsPath = 'Code/Roleplay/Core/Shared/GameManager.DevSession.Jobs.cs';
+const commands = roleplaySources.get(commandsPath) ?? '';
+const devJobs = roleplaySources.get(devJobsPath) ?? '';
+check(commands.includes('[Rpc.Host]privatevoidRequestRoleplay(stringaction,Guidticket){#ifSERVERRunRoleplay(Rpc.Caller,action,ticket);#elseDevRoleplayRequest(action);#endif}')
+  && devJobs.includes('partialvoidDevRoleplayRequest(stringaction)=>DevRoleplay(Rpc.Caller,action);'),
   'shared request dispatch uses server caller');
 check(commands.includes('[Rpc.Broadcast(NetFlags.HostOnly)]privatevoidReceiveRoleplay(Guidrecipient,Guidticket,stringmessage){if(Connection.Local?.Id!=recipient)return;'),
   'feedback requires host sender and local recipient guard');
-const calls = files.reduce((n, [, code]) => n + (code.match(/ReceiveRoleplay\(/g)?.length ?? 0), 0);
+const feedbackPaths = [commandsPath, serverPath, devJobsPath];
+const feedbackSites = files.flatMap(([path, code]) =>
+  [...code.matchAll(/ReceiveRoleplay\(/g)].map(() => path));
 const ownerDelivery = [
   'varrecipient=owner.Id;varaccount=owner.SteamId.Value;varadmission=sessions[recipient];varroute=admission.Route;',
   'varticket=route.Ticket;boolSameAudience()=>owner.IsActive&&owner.Id==recipient&&owner.SteamId.Value==account',
@@ -79,8 +86,13 @@ const ownerDelivery = [
   'varmessage=render();if(messageisnull||!SameAudience())return;',
   'ReceiveRoleplay(recipient,ticket,ReplyStatus(owner)+message);}'
 ].join('');
-check(calls === 2 && server.includes(ownerDelivery),
-  'only feedback call is filtered to owner before transmission');
+const devDelivery = 'privatevoidDevReply(DevProfiledev,stringmessage){using(Rpc.FilterInclude(Connection.Local))'
+  + 'ReceiveRoleplay(Connection.Local.Id,dev.Ticket,$"{dev.JobEnglish}|${dev.Wallet}|{message}");}';
+check(feedbackSites.length === feedbackPaths.length && feedbackPaths.every(path => feedbackSites.includes(path))
+  && roleplaySources.get(serverPath)?.includes(ownerDelivery)
+  && /^usingDarkRPNext;usingSystem;usingSystem\.Linq;publicsealedpartialclassGameManager\{#if!SERVER[^#]*#endif\}$/.test(devJobs)
+  && devJobs.includes(devDelivery),
+  'roleplay feedback is filtered to the owner or the editor session’s local connection');
 console.log(failures + ' failed');
 process.exitCode = failures ? 1 : 0;
 

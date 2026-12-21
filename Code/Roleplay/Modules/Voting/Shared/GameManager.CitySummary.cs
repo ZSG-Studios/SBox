@@ -17,7 +17,7 @@ public enum CityElectionPhase
 public readonly record struct CitySummary(
 	bool VotingEnabled, bool LawEnabled,
 	string Representative, CityElectionPhase Phase, int PhaseSecondsLeft,
-	string PollQuestion, int PollSecondsLeft, int ActiveLaws );
+	string PollQuestion, int PollSecondsLeft, int ActiveLaws, Guid NominationId = default );
 
 // Read-only. Standing, voting and laws keep their own host-checked requests. Host: GameManager.CitySummary.Server.cs.
 public sealed partial class GameManager
@@ -28,7 +28,8 @@ public sealed partial class GameManager
 	/// <summary>
 	/// Token and summary. <c>Representative</c> is the office holder's display name while online, else empty.
 	/// <c>PhaseSecondsLeft</c> counts down nominations, voting or the term. <c>PollQuestion</c> is the open
-	/// advisory poll (not the election), else empty.
+	/// advisory poll (not the election), else empty. Capture <c>NominationId</c> from this snapshot
+	/// for Stand confirmation. It is empty outside an open nomination window.
 	/// </summary>
 	internal static event Action<Guid, CitySummary> CitySummaryReply;
 #endif
@@ -57,7 +58,7 @@ public sealed partial class GameManager
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	private void ReceiveCitySummary( Guid recipient, Guid token, bool voting, bool law, string representative, int phase,
-		int phaseSeconds, string pollQuestion, int pollSeconds, int activeLaws )
+		int phaseSeconds, string pollQuestion, int pollSeconds, int activeLaws, Guid window = default )
 	{
 #if !SERVER
 		if ( !HasLocalRecipient( recipient ) || token == Guid.Empty || token != citySummaryRequest
@@ -65,7 +66,8 @@ public sealed partial class GameManager
 		citySummaryRequest = Guid.Empty;
 		CitySummaryReply?.Invoke( token, new CitySummary( voting, law,
 			representative is { Length: <= 64 } ? representative : "", (CityElectionPhase)phase, Math.Max( 0, phaseSeconds ),
-			pollQuestion is { Length: <= 512 } ? pollQuestion : "", Math.Max( 0, pollSeconds ), Math.Max( 0, activeLaws ) ) );
+			pollQuestion is { Length: <= 512 } ? pollQuestion : "", Math.Max( 0, pollSeconds ), Math.Max( 0, activeLaws ),
+			voting && phase == (int)CityElectionPhase.Nominations && phaseSeconds > 0 ? window : Guid.Empty ) );
 #endif
 	}
 

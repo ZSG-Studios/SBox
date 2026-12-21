@@ -8,6 +8,7 @@ public static class ISpawnerExtensions
 		/// </summary>
 		public static ISpawner Create( string type, string path, string source = null, string metadata = null )
 		{
+			if ( !DarkRPNext.DrnSpawnPolicy.Allows( type, path, source ) ) return null;
 			return type switch
 			{
 				"prop" => new PropSpawner( path ),
@@ -27,6 +28,7 @@ public static class ISpawnerExtensions
 		/// </summary>
 		public static Task<string> ResolveMetadata( string type, string path )
 		{
+			if ( !DarkRPNext.DrnSpawnPolicy.Allows( type, path ) ) return Task.FromResult<string>( null );
 			return type switch
 			{
 				"mount" => MountSpawner.ResolveMetadata( path ),

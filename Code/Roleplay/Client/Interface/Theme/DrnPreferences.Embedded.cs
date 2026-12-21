@@ -30,6 +30,7 @@ public partial class DrnPreferences
 
 	/// <summary>The draft can be saved now: readable (contrast passes) and nobody saved newer colours meanwhile.</summary>
 	public bool CanApplyChanges => Draft()?.Readable == true && !HasNewerPalette;
+	internal bool HasPaletteConflict => HasNewerPalette;
 
 	/// <summary>Save the colour draft. True when saved or when there was nothing to save; false keeps the draft and shows the problem.</summary>
 	public bool ApplyChanges()

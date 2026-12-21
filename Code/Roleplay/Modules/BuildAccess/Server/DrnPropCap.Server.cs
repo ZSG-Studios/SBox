@@ -5,7 +5,7 @@ namespace DarkRPNext;
 /// prop limit, without editing Sandbox. Sandbox counts and refuses props per player against
 /// <see cref="LimitsSystem.MaxPropsPerPlayer"/> (<c>sandbox.limit.props</c>); this writes the stricter of that native
 /// value and <c>MaxProps</c> into it on host start, after every settings load or reload, and when an operator changes the
-/// convar. The native value the operator set is remembered and restored when PropProtection is off or the scene ends,
+/// convar. The native value the operator set is remembered and restored when BuildLedger is off or the scene ends,
 /// so the cap never ratchets down on its own. -1 means unlimited, 0 allows none.
 /// </summary>
 internal sealed class DrnPropCap : GameObjectSystem<DrnPropCap>
@@ -47,7 +47,7 @@ internal sealed class DrnPropCap : GameObjectSystem<DrnPropCap>
 		if ( written is not int mine || current != mine ) native = current;
 
 		var cap = native ?? current;
-		if ( PropProtection.Enabled && RpConfig.Current is { } config ) cap = Stricter( cap, config.MaxProps );
+		if ( BuildLedger.Enabled && RpConfig.Current is { } config ) cap = Stricter( cap, config.MaxProps );
 		if ( LimitsSystem.MaxPropsPerPlayer != cap ) LimitsSystem.MaxPropsPerPlayer = cap;
 		written = cap;
 	}

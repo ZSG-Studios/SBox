@@ -102,7 +102,7 @@ if (-not $Start) { exit 0 }
 
 # ---- Start hidden, wait for the load
 $out = Join-Path $stage 'server.out'; $err = Join-Path $stage 'server.err'
-$serverArgs = "+game `"$sbproj`" +net_allow_local 1 +net_local_port $Port +hostname drn-localmp"
+$serverArgs = "+game `"$sbproj`" +net_allow_local 1 +net_local_port $Port +hostname drn-localmp +sandbox.ownership.checks 1"
 $p = Start-Process -FilePath $server -ArgumentList $serverArgs -WindowStyle Hidden -PassThru -WorkingDirectory $SboxDir -RedirectStandardOutput $out -RedirectStandardError $err
 [IO.File]::WriteAllText($pidFile, "$($p.Id)|$($p.StartTime.ToString('o'))")
 Write-Host "sbox-server $($p.Id) starting: $server $serverArgs"

@@ -13,8 +13,6 @@ public sealed partial class GameManager
 	private readonly Dictionary<Guid, string> partyPushed = new();
 	private HashSet<long> partyOnlineSeen = new();
 	private RealTimeSince sincePartyTick;
-	/// <summary>Protection's handle for the Parties grant rule (Api.Rp.Props.SetGrantRule); disposed when the party system goes away.</summary>
-	private IDisposable partyGrantRule;
 
 	internal PartyPolicy PartySettings => partyConfig.Current;
 	internal PartyBook LoadedPartyBook => EnsureParties() ? partyBook : null;
@@ -51,7 +49,6 @@ public sealed partial class GameManager
 			foreach ( var broken in book.Broken ) Log.Warning( $"[drn.parties] {broken} is unreadable and was left out." );
 			book.Changed += ( _, accounts ) => PushPartyAccounts( accounts );
 			partyBook = book;
-			partyGrantRule ??= DarkRPNext.Api.Rp.Props.SetGrantRule( PartyPropGrant );
 			Log.Info( $"[drn.parties] {book.All.Count()} parties loaded" );
 			return true;
 		}
@@ -271,18 +268,6 @@ public sealed partial class GameManager
 			partyNextRequest.Remove( gone );
 		}
 		PushPartyAll();
-	}
-
-	// Protection asks this only after owner, admin and per-prop shares said no; it keeps the paid-prop and disconnect vetoes.
-	// The physgun (Edit, not via a tool) needs Physgun; every tool, context-menu or wiring action needs Tool.
-	private static bool PartyPropGrant( long owner, long actor, PropAction action, bool viaTool ) =>
-		DrnParties.Allows( owner, actor, action == PropAction.Edit && !viaTool ? DrnPartyPermission.Physgun : DrnPartyPermission.Tool );
-
-	/// <summary>The party system is going away: unregister from Protection.</summary>
-	internal void ReleasePartyHooks()
-	{
-		partyGrantRule?.Dispose();
-		partyGrantRule = null;
 	}
 
 	/// <summary>False when party members may not hurt each other and these two accounts are in one party.</summary>

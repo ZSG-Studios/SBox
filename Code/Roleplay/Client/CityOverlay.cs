@@ -207,6 +207,29 @@ public abstract partial class CityOverlay : PanelComponent, Component.ISceneStag
 	internal static CityOverlay ActiveOverlay( Scene scene ) =>
 		scene.GetAllComponents<CityOverlay>().FirstOrDefault( x => !x.closing );
 
+#if !SERVER
+	// A console bind can enter the shell without passing through GuideShortcut.
+	private protected static bool CanOpenGuide( Scene scene )
+	{
+		if ( Application.IsDedicatedServer || !scene.IsValid() || scene.IsDestroyed || scene.IsEditor ||
+			!DrnFocus.Has || Game.IsOnMenu || Game.IsMainMenuVisible ) return false;
+
+		// The console can open the read-only guide without a local connection. Never reuse a retiring session.
+		if ( Connection.Local is { } local && ((!Networking.IsActive && !DrnDevSession.Active) ||
+			local.Id == Guid.Empty || !HasLiveRecipient( GameManager.Current, local.Id )) ) return false;
+
+		if ( Input.Suppressed || Input.EscapePressed || DrnKeyCapture.HoldsKeys || Input.Pressed( "Chat" ) ||
+			PrivateReplies.KeyPressed || SpawnMenuHost.IsOpen || Input.Down( "SpawnMenu" ) ||
+			Input.Down( "ToolMenu" ) || Input.Down( "InspectMenu" ) || Inventory.IsOpen || Input.Down( "Score" ) ||
+			scene.GetSystem<RosterShortcut>()?.Mounted == true ) return false;
+
+		static bool OtherFocus( Panel focus ) => focus != null && !GuideShortcut.IsShortcutHint( focus );
+		return !OtherFocus( InputFocus.Current ) && !OtherFocus( InputFocus.Next ) &&
+			!ReportOpen( scene ) && !PrivateReplies.CoversQuote( scene ) &&
+			!scene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput || reply.CoversEditor );
+	}
+#endif
+
 	internal static bool OwnsOverlayFocus( Scene scene, Panel focus ) =>
 		ActiveOverlay( scene )?.OwnsFocus( focus ) == true;
 
@@ -272,8 +295,24 @@ public abstract partial class CityOverlay : PanelComponent, Component.ISceneStag
 		if ( ReportOpen( Scene ) ) return false;
 		// Apply the same F6 boundary to delayed button clicks and keyboard shortcuts.
 		if ( Scene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput || (this is DrnMenuShell && reply.CoversEditor) ) ) return false;
-		return OwnsFocus( InputFocus.Current ) && OwnsFocus( InputFocus.Next );
+		return !DialogOwnsInput() && OwnsFocus( InputFocus.Current ) && OwnsFocus( InputFocus.Next );
 	}
+
+	// The dialog may already be gone when this component's stage runs. Remember only its owning visit.
+	private ulong? dialogDismissedFrame;
+
+	internal static void DialogDismissed( Panel source )
+	{
+		var scene = Game.ActiveScene;
+		if ( !source.IsValid() || source.IsDeleting || !source.IsVisible || !scene.IsValid() || scene.IsDestroyed ) return;
+		var owner = ActiveOverlay( scene );
+		if ( owner != null && source.AncestorsAndSelf.Contains( owner.Panel ) )
+			owner.dialogDismissedFrame = Application.FrameCount;
+	}
+
+	// Theme resolves the actual popup layer and checks that the top dialog belongs to this page.
+	private bool DialogOwnsInput() => dialogDismissedFrame == Application.FrameCount ||
+		DrnOverlayHost.OwnsInputFor( Panel );
 
 	private bool OwnsFocus( Panel focus ) => focus is null || focus.AncestorsAndSelf.Contains( Panel );
 

@@ -664,6 +664,47 @@ public sealed partial class GameManager
 #endif
 	}
 
+#if !SERVER
+	private Connection progressReader;
+	private Guid progressReadRequest;
+	private Guid progressReadReport;
+	internal static event Action<Guid, Guid, string, bool> OwnReportProgressReply;
+
+	// One active personal progress selection. Each attempt supersedes the previous one.
+	internal static bool ReadOwnReportProgress( string id, bool french, Guid request )
+	{
+		var manager = Current;
+		if ( manager is null || request == Guid.Empty || !Guid.TryParseExact( id, "N", out var report ) ||
+			report == Guid.Empty || Connection.Local is not { } local || !manager.HasLocalRecipient( local.Id ) ) return false;
+		manager.progressReader = local;
+		manager.progressReadRequest = request;
+		manager.progressReadReport = report;
+		manager.RequestSelectedReportProgress( report, french, request );
+		return true;
+	}
+#endif
+
+	[Rpc.Host]
+	private void RequestSelectedReportProgress( Guid report, bool french, Guid request )
+	{
+#if SERVER
+		if ( report != Guid.Empty && request != Guid.Empty )
+			ShowOwnReportProgress( Rpc.Caller, report.ToString( "N" ), french, request );
+#endif
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	private void ReceiveOwnReportProgress( Guid recipient, Guid request, Guid reportId, string message, bool canWithdraw )
+	{
+#if !SERVER
+		if ( request == Guid.Empty || request != progressReadRequest || reportId != progressReadReport ||
+			!HasLocalRecipient( recipient ) || !ReferenceEquals( progressReader, Connection.Local ) ) return;
+		progressReader = null;
+		progressReadRequest = progressReadReport = Guid.Empty;
+		OwnReportProgressReply?.Invoke( request, reportId, message, canWithdraw );
+#endif
+	}
+
 	/// <summary>Read retained actions for one exact report ID without selecting or claiming the case.</summary>
 	public static void ReadReportTrail( string id, int page, bool french ) => Current?.RequestReportTrail( id, page, french );
 
@@ -1956,10 +1997,16 @@ public sealed partial class GameManager
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
-	private void ReceiveReportReply( Guid recipient, string message, Guid reportId = default, Guid ownId = default, bool canWithdraw = false )
+	private void ReceiveReportReply( Guid recipient, string message, Guid reportId = default, Guid ownId = default,
+		bool canWithdraw = false, bool ownProgress = false )
 	{
 #if !SERVER
 		if ( !HasLocalRecipient( recipient ) ) return;
+		if ( ownProgress )
+		{
+			DarkRPNext.Client.ReportPanel.OpenOwnProgress( this, message );
+			return;
+		}
 		if ( ownId != Guid.Empty ) DarkRPNext.Client.DrnReportsPage.ObserveOwn( ownId, canWithdraw );
 		DarkRPNext.Client.ReportPanel.Open( this, message, null, reportId );
 #endif

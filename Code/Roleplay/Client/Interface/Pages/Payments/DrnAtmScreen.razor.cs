@@ -49,6 +49,77 @@ public partial class DrnAtmScreen
 	/// <summary>Close the overlay (Close button).</summary>
 	[Parameter] public Action Closed { get; set; }
 
+	[Parameter] public bool Terminal { get; set; }
+	[Parameter] public Func<bool> CanTouch { get; set; }
+
+	private enum View { Home, Amount, Recipient, History }
+	private View view;
+	private int page;
+	private const int Rows = 4;
+	private bool Waiting => pending != Guid.Empty || sentCode != Guid.Empty;
+	private static readonly string[] Digits = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "Clear", "0", "Del" };
+
+	// Ignore clicks queued for a previous session, page or transfer quote.
+	private void Touch( View source, Action action, Review expected = null )
+	{
+		if ( !Terminal || source != view || Waiting || !ReferenceEquals( expected, review ) ||
+			CanTouch?.Invoke() != true ) return;
+		PlayTerminalCue( "tap" );
+		action();
+	}
+
+	partial void PlayTerminalCue( string cue );
+
+	private void Navigate( View next )
+	{
+		page = 0;
+		problem = done = null;
+		view = next;
+	}
+
+	private void Begin( Mode next )
+	{
+		ChooseMode( next.ToString() );
+		amount = "";
+		selected = null;
+		filter = "";
+		Navigate( next == Mode.Transfer ? View.Recipient : View.Amount );
+	}
+
+	// Use the same limit and fee preview as a manually entered deposit.
+	private void QuickDeposit()
+	{
+		if ( cash <= 0 ) return;
+		Begin( Mode.Deposit );
+		amount = MostAllowed.ToString( CultureInfo.InvariantCulture );
+	}
+
+	private void EnterDigit( string digit )
+	{
+		if ( digit == "Clear" ) amount = "";
+		else if ( digit == "Del" ) amount = amount.Length == 0 ? "" : amount[..^1];
+		else if ( amount.Length < 9 && (amount.Length > 0 || digit != "0") ) amount += digit;
+		done = problem = null;
+	}
+
+	private void PickRecipient( Person candidate )
+	{
+		ScanRecipients();
+		if ( !recipients.Contains( candidate ) ) return;
+		Choose( candidate );
+		Navigate( View.Amount );
+	}
+
+	private void SubmitAmount()
+	{
+		if ( mode == Mode.Transfer )
+		{
+			ScanRecipients();
+			if ( selected == null ) { Navigate( View.Recipient ); return; }
+		}
+		if ( CanSend ) Send();
+	}
+
 	private DrnAtmSnapshot? applied;
 	private long cash, bank, spentToday;
 	private Mode mode = Mode.Deposit;
@@ -211,8 +282,13 @@ public partial class DrnAtmScreen
 		applied = Snapshot;
 		cash = Snapshot.Cash;
 		bank = Snapshot.Bank;
+#if !SERVER
+		observedBank = GameManager.LocalBankBalances.Bank;
+#endif
 		spentToday = Snapshot.SpentToday;
 		if ( sameAtm ) return;
+		view = View.Home;
+		page = 0;
 		mode = Mode.Deposit;
 		amount = "";
 		problem = null;
@@ -220,7 +296,7 @@ public partial class DrnAtmScreen
 		pending = Guid.Empty;
 		CancelReview();
 		Subscribe();
-		LoadActivity();
+		if ( !Terminal ) LoadActivity();
 	}
 
 	// Client checks that match the host's reasons; the host still decides.
@@ -241,6 +317,7 @@ public partial class DrnAtmScreen
 		var local = LocalCheck( value );
 		if ( local != DrnBankRefusal.None )
 		{
+			PlayTerminalCue( "decline" );
 			problem = DrnBanking.Reason( local );
 			return;
 		}
@@ -274,9 +351,12 @@ public partial class DrnAtmScreen
 		pending = Guid.Empty;
 		if ( refusal != DrnBankRefusal.None )
 		{
+			PlayTerminalCue( "decline" );
 			problem = DrnBanking.Reason( refusal );
 			return;
 		}
+		if ( pendingMode == Mode.Deposit && action == DrnBankAction.Deposit ) PlayTerminalCue( "deposit" );
+		if ( pendingMode == Mode.Withdraw && action == DrnBankAction.Withdraw ) PlayTerminalCue( "withdraw" );
 		cash = Math.Max( 0, newCash );
 		bank = Math.Max( 0, newBank );
 		if ( pendingMode == Mode.Withdraw ) spentToday += pendingAmount;
@@ -303,6 +383,7 @@ public partial class DrnAtmScreen
 	{
 		if ( request != pending || pending == Guid.Empty ) return;
 		pending = Guid.Empty;
+		PlayTerminalCue( "decline" );
 		problem = DrnCommerceText.Reason( message, "The bank didn't quote this transfer." );
 	}
 
@@ -332,6 +413,7 @@ public partial class DrnAtmScreen
 	{
 		if ( code != sentCode || sentCode == Guid.Empty ) return;
 		sentCode = Guid.Empty;
+		PlayTerminalCue( completed ? "transfer" : "decline" );
 		if ( completed )
 		{
 			spentToday += sentAmount;
@@ -368,16 +450,25 @@ public partial class DrnAtmScreen
 		if ( request != activityRequest ) return;
 		activityRequest = Guid.Empty;
 		activity.Clear();
+		if ( Terminal && view == View.History ) page = 0;
 		if ( rows != null ) activity.AddRange( rows.Take( DrnBanking.ActivityRows ) );
 		activityState = Load.Ready;
 	}
+
+#if !SERVER
+	private long? observedBank;
+	private double nextBalanceRead;
+#endif
 
 	private void ReadBalances()
 	{
 #if !SERVER
 		var (liveCash, liveBank) = GameManager.LocalBankBalances;
 		if ( liveCash is { } c ) cash = c;
-		if ( liveBank is { } b ) bank = b;
+		// A cash push may precede the matching HUD update. Never overwrite a fresh
+		// transaction result with the same old HUD value during that interval.
+		if ( liveBank is { } b && b != observedBank ) bank = b;
+		observedBank = liveBank;
 #endif
 	}
 
@@ -490,6 +581,8 @@ public partial class DrnAtmScreen
 		{
 			nextScan = now + 2;
 			ScanRecipients();
+			if ( Terminal && page > 0 && view == View.Recipient )
+				page = Math.Min( page, Math.Max( 0, recipients.Count - 1 ) / Rows );
 		}
 		if ( pending != Guid.Empty && now - pendingSince > ReplySeconds )
 		{
@@ -509,6 +602,11 @@ public partial class DrnAtmScreen
 		}
 #if !SERVER
 		DevTick( now );
+		if ( now >= nextBalanceRead )
+		{
+			nextBalanceRead = now + 0.25;
+			ReadBalances();
+		}
 #endif
 		if ( activityState == Load.Loading && now - activitySince > ReplySeconds )
 		{
@@ -521,6 +619,10 @@ public partial class DrnAtmScreen
 	{
 		var hash = new HashCode();
 		hash.Add( Snapshot );
+		hash.Add( Terminal );
+		hash.Add( view );
+		hash.Add( page );
+		hash.Add( sentCode );
 		hash.Add( cash );
 		hash.Add( bank );
 		hash.Add( spentToday );

@@ -10,6 +10,7 @@
 	<DrnCard Title="Trusted builder" Subtitle="One permission across all your builds in this scene.">
 <ChildContent>
 		<div class="drn-list">
+			@{ var viewer = CurrentInputOwner(); }
 			@if ( Players().Count == 0 )
 			{
 				<DrnEmptyState Icon="group" Title="No other players online" />
@@ -17,7 +18,8 @@
 			@foreach ( var player in Players() )
 			{
 				var id = player.SteamId.Value.ToString();
-				<DrnListRow Icon="person" Title=@player.DisplayName Selectable=@true Selected=@(Account == id) Pressed=@(() => { Account = id; }) />
+				var recipient = player.Id;
+				<DrnListRow Icon="person" Title=@player.DisplayName Selectable=@true Selected=@(Account == id && ReferenceEquals( selectedPlayer, player )) Pressed=@(() => { SelectPlayer( viewer, player, recipient, id ); }) />
 			}
 		</div>
 
@@ -85,7 +87,7 @@
 	// The server sends the private offer code to this client only; the player never types it.
 	private void TakeOffer( string code, long account, string action, int seconds )
 	{
-		if ( preview is not { } shown || !ValidCode( code )
+		if ( preview is not { } shown || !SelectionCurrent() || !ValidCode( code )
 			|| account.ToString() != shown.Account || action != shown.Action ) return;
 		shareSeconds = seconds;
 		confirmationCode = code;
@@ -110,17 +112,32 @@
 	private Panel RequestPreviewButton { get; set; }
 	private Panel ConfirmationEntry { get; set; }
 
-	private string Account
+	private Connection selectedPlayer;
+	private Guid selectedRecipient;
+	private string Account => account;
+
+	private static InputOwner CurrentInputOwner() =>
+		GameManager.Current is { } manager && Connection.Local is { } local
+			? new( manager, Game.ActiveScene, local, local.Id, local.SteamId.Value ) : null;
+
+	private static bool PlayerCurrent( Connection player, Guid recipient, string id ) =>
+		player is { IsActive: true } && !ReferenceEquals( player, Connection.Local )
+		&& player.Id == recipient && recipient != Guid.Empty && player.SteamId.Value.ToString() == id
+		&& ReferenceEquals( Connection.Find( recipient ), player ) && Connection.All.Contains( player );
+
+	private bool SelectionCurrent() => inputOwner != null && InputOwnerCurrent()
+		&& PlayerCurrent( selectedPlayer, selectedRecipient, account );
+
+	private void SelectPlayer( InputOwner viewer, Connection player, Guid recipient, string id )
 	{
-		get => account;
-		set
-		{
-			value ??= "";
-			if ( value == account ) return;
-			BindInputOwner();
-			account = value;
-			InvalidateReviews();
-		}
+		if ( viewer == null || !OwnerCurrent( viewer ) || !PlayerCurrent( player, recipient, id )
+			|| !Presented() || !FocusTransferOwned() || CanAct?.Invoke() != true ) return;
+		if ( SelectionCurrent() && account == id ) return;
+		inputOwner = viewer;
+		selectedPlayer = player;
+		selectedRecipient = recipient;
+		account = id;
+		InvalidateReviews();
 	}
 
 	private string ConfirmationCode
@@ -143,7 +160,7 @@
 	{
 		internal bool Current( DrnBuilderAccess view )
 		{
-			if ( !view.IsValid() || view.IsDeleting || !view.IsVisible || !ReferenceEquals( view.CanAct, Gate )
+			if ( !view.SelectionCurrent() || !view.IsValid() || view.IsDeleting || !view.IsVisible || !ReferenceEquals( view.CanAct, Gate )
 				|| !Networking.IsActive || Game.IsOnMenu || !ReferenceEquals( Manager, GameManager.Current )
 				|| Scene != Game.ActiveScene || !Scene.IsValid() || Scene.IsDestroyed
 				|| !ReferenceEquals( Local, Connection.Local ) || !Local.IsActive || Local.Id != Recipient
@@ -334,6 +351,7 @@
 
 	private ActionOwner CaptureOwner()
 	{
+		if ( !SelectionCurrent() ) return null;
 		var gate = CanAct;
 		var manager = GameManager.Current;
 		var scene = Game.ActiveScene;
@@ -365,7 +383,9 @@
 		inputOwner = new( manager, Game.ActiveScene, local, local.Id, local.SteamId.Value );
 	}
 
-	private bool InputOwnerCurrent() => inputOwner is null || inputOwner is { } owner
+	private bool InputOwnerCurrent() => inputOwner is null || OwnerCurrent( inputOwner );
+
+	private static bool OwnerCurrent( InputOwner owner ) => owner.Local.IsActive
 		&& ReferenceEquals( owner.Manager, GameManager.Current ) && owner.Scene == Game.ActiveScene
 		&& ReferenceEquals( owner.Local, Connection.Local ) && owner.Local.Id == owner.Recipient
 		&& owner.Local.SteamId.Value == owner.Account && ReferenceEquals( Connection.Find( owner.Recipient ), owner.Local );
@@ -391,6 +411,8 @@
 		account = "";
 		selectedAction = Axis;
 		inputOwner = null;
+		selectedPlayer = null;
+		selectedRecipient = Guid.Empty;
 		RetireReviews( null );
 	}
 
@@ -411,7 +433,7 @@
 		if ( shown )
 		{
 			presented = true;
-			if ( !InputOwnerCurrent() ) Retire();
+			if ( !InputOwnerCurrent() || (account != "" && !SelectionCurrent()) ) Retire();
 		}
 		else if ( presented )
 		{
@@ -428,6 +450,8 @@
 		preview = null;
 		revoke = null;
 		inputOwner = null;
+		selectedPlayer = null;
+		selectedRecipient = Guid.Empty;
 		base.OnDeleted();
 	}
 
@@ -435,7 +459,7 @@
 
 	// Online players other than you, by name. The page never shows or asks for an account ID.
 	private static List<Connection> Players() => Connection.All
-		.Where( c => c is not null && c != Connection.Local && c.SteamId.Value > 0 )
+		.Where( c => c is { IsActive: true } && c != Connection.Local && c.SteamId.Value > 0 )
 		.OrderBy( c => c.DisplayName, StringComparer.OrdinalIgnoreCase ).ToList();
 
 	private static string PlayerName( string account ) =>
@@ -445,14 +469,28 @@
 	{
 		Feedback.PreviewSent => "Waiting for the server…",
 		Feedback.ConfirmationSent => "Sent. The server reply has the result.",
-		Feedback.RevokeSent => "Revoke sent.",
+		Feedback.RevokeSent => "Revoke requested. Check the server reply before assuming access changed. If no reply arrives, try again.",
 		Feedback.Stale => "That request expired. Start again.",
 		_ => "Can't send right now. Try again."
 	};
 
-	protected override int BuildHash() => HashCode.Combine(
-		HashCode.Combine( CanAct, account, selectedAction, confirmationCode, preview, revoke, feedback, revision ),
-		DrnTheme.Revision, Connection.Local, GameManager.Current, string.Join( ",", Players().Select( c => c.Id ) ) );
+	// Row callbacks capture connection objects. A reconnect can reuse every displayed field.
+	private List<Connection> rowPlayers;
+	private Connection rowViewer;
+	private int rowRevision;
+
+	protected override int BuildHash()
+	{
+		var players = Players();
+		if ( !ReferenceEquals( rowViewer, Connection.Local ) || rowPlayers == null || rowPlayers.Count != players.Count
+			|| players.Where( (player, index) => !ReferenceEquals( player, rowPlayers[index] ) ).Any() )
+		{
+			rowViewer = Connection.Local;
+			rowPlayers = players;
+			rowRevision++;
+		}
+		return HashCode.Combine(
+			HashCode.Combine( CanAct, account, selectedAction, confirmationCode, preview, revoke, feedback, revision ),
+			DrnTheme.Revision, CurrentInputOwner(), rowRevision, string.Join( ",", players.Select( c => $"{c.Id}/{c.SteamId.Value}/{c.DisplayName}" ) ) );
+	}
 }
-
-

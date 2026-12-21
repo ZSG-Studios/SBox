@@ -19,7 +19,37 @@ public partial class DrnPaymentsPage
 
 	private const int ReceiptsPageSize = 20;
 
-	private bool showReceipts;
+	private CityOverlay.Audience receiptsOwner;
+	private long receiptsAccount;
+	private bool receiptsOpen;
+
+	// A tab redraw can precede Tick. Retire the old rows before Razor reads them.
+	private bool showReceipts
+	{
+		get { SyncReceiptOwner(); return receiptsOpen; }
+		set => receiptsOpen = value;
+	}
+
+	private bool SyncReceiptOwner()
+	{
+		var local = Connection.Local;
+		if ( receiptsOwner?.IsBound == true && receiptsAccount == local.SteamId.Value ) return true;
+		if ( receiptsOwner != null )
+		{
+			receiptsOwner = null;
+			receiptsAccount = 0;
+			receiptsRequest = Guid.Empty;
+			receiptsSince = receiptsRetryAt = 0;
+			receiptsPage = 0;
+			receiptsMore = false;
+			receipts.Clear();
+			receiptsState = ReceiptsLoad.Idle;
+		}
+		if ( local == null || !CityOverlay.HasSession( GameManager.Current, local.Id ) ) return false;
+		receiptsOwner = new( GameManager.Current, local, local.Id );
+		receiptsAccount = local.SteamId.Value;
+		return true;
+	}
 	private ReceiptsLoad receiptsState = ReceiptsLoad.Idle;
 	private readonly List<DrnReceipt> receipts = new();
 	private int receiptsPage;
@@ -52,6 +82,8 @@ public partial class DrnPaymentsPage
 
 	private void LoadReceipts( int page )
 	{
+		if ( !SyncReceiptOwner() ) return;
+		if ( receiptsState == ReceiptsLoad.Idle ) page = 0;
 		SubscribeReceipts();
 		receiptsPage = Math.Clamp( page, 0, 24 );
 		receiptsRequest = Guid.NewGuid();
@@ -74,7 +106,8 @@ public partial class DrnPaymentsPage
 
 	private void ReceiveReceipts( Guid request, DrnReceiptsStatus status, int page, bool more, IReadOnlyList<DrnReceipt> rows )
 	{
-		if ( request != receiptsRequest ) return;
+		if ( !SyncReceiptOwner() || receiptsState != ReceiptsLoad.Loading || request == Guid.Empty
+			|| request != receiptsRequest || page != receiptsPage || RealTime.NowDouble - receiptsSince > ReplySeconds ) return;
 		switch ( status )
 		{
 			case DrnReceiptsStatus.Ok:
@@ -86,6 +119,7 @@ public partial class DrnPaymentsPage
 				receiptsState = ReceiptsLoad.Ready;
 				break;
 			case DrnReceiptsStatus.Busy:
+				receiptsRequest = Guid.Empty;
 				// Asked within the host's one-second interval: ask again shortly, still loading.
 				receiptsRetryAt = RealTime.NowDouble + 1.1;
 				break;
@@ -150,11 +184,13 @@ public partial class DrnPaymentsPage
 
 	partial void TickReceipts( double now )
 	{
+		if ( !SyncReceiptOwner() ) return;
 		if ( receiptsDevRevision != DrnDevPageState.Revision )
 		{
 			receiptsDevRevision = DrnDevPageState.Revision;
 			if ( showReceipts ) LoadReceipts( receiptsPage );
 		}
+		if ( receiptsOpen && receiptsState == ReceiptsLoad.Idle ) LoadReceipts( 0 );
 		if ( receiptsState != ReceiptsLoad.Loading ) return;
 		if ( DrnDevPageState.For( "receipts" ) == DrnDevPageState.Forced.Loading ) { receiptsSince = now; return; }
 		if ( receiptsRetryAt > 0 && now >= receiptsRetryAt ) { LoadReceipts( receiptsPage ); return; }

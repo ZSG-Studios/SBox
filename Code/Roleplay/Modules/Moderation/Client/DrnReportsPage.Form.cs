@@ -37,9 +37,18 @@ public partial class DrnReportsPage
 	/// <summary>Opens the M menu on Reports with the form showing (rp_report and every other report opener).</summary>
 	internal static bool OpenForm()
 	{
+		requestedName = null;
+		requestedAccount = 0;
+		return RequestForm();
+	}
+
+	private static bool RequestForm()
+	{
+		formViewer = Viewer();
 		formRequested = true;
 		if ( DrnMenu.ShowPage( "reports" ) ) return true;
 		formRequested = false;
+		formViewer = null;
 		return false;
 	}
 
@@ -51,7 +60,7 @@ public partial class DrnReportsPage
 	{
 		requestedAccount = account;
 		requestedName = name;
-		if ( OpenForm() ) return true;
+		if ( RequestForm() ) return true;
 		requestedAccount = 0;
 		requestedName = null;
 		return false;
@@ -60,8 +69,9 @@ public partial class DrnReportsPage
 	/// <summary>The host's reply to a report this form is waiting on. True when the form took it.</summary>
 	internal static bool TakeReply( string message )
 	{
+		if ( mineOpen?.legacyOwnReply == true ) { mineOpen.legacyOwnReply = false; return false; }
 		var form = openForm;
-		if ( form == null || !form.IsValid() || form.IsDeleting || !form.composing || string.IsNullOrWhiteSpace( message ) ) return false;
+		if ( form == null || !form.ReportCurrent || !form.composing || string.IsNullOrWhiteSpace( message ) ) return false;
 		// Only the one reply that answers this send: while waiting, or the first one right after the result.
 		if ( !(form.sending == Sending.Waiting || (form.sending is Sending.Sent or Sending.Refused && form.statusText == null)) ) return false;
 		form.statusText = message.Trim();
@@ -156,12 +166,15 @@ public partial class DrnReportsPage
 		var sent = request;
 		var target = targetAccount.ToString();
 		var french = DrnMenu.FrenchSelected();
-		DrnReportLink.Send( this, "draft", () =>
+		bool CurrentDraft() => composing && request == sent && sending == Sending.Waiting && replyDeadline > 0;
+		QueueReport( "draft", () =>
 		{
+			if ( !CurrentDraft() ) return;
 			GameManager.ReportDraftResult += DraftResult;
 			GameManager.SendReportDraft( target, text, french, sent );
 		}, dev =>
 		{
+			if ( !CurrentDraft() ) return;
 			var (accepted, message) = dev.Submit( target, text );
 			DraftResult( sent, accepted );
 			DrnReportLink.Deliver( Guid.Empty, message );
@@ -172,7 +185,7 @@ public partial class DrnReportsPage
 
 	private void DraftResult( Guid id, bool accepted )
 	{
-		if ( id == Guid.Empty || id != request ) return;
+		if ( !ReportCurrent || id == Guid.Empty || id != request ) return;
 		StopListening();
 		if ( sending == Sending.Waiting )
 		{
@@ -195,6 +208,14 @@ public partial class DrnReportsPage
 		if ( formRequested )
 		{
 			formRequested = false;
+			var current = formViewer?.Current == true;
+			formViewer = null;
+			if ( !current )
+			{
+				requestedAccount = 0;
+				requestedName = null;
+				return;
+			}
 			section = "mine";
 			ShowForm();
 			if ( requestedAccount > 0 )

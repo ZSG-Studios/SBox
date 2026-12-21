@@ -1,0 +1,25 @@
+DrnAtmStandby {
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	align-items: center;
+	justify-content: center;
+	flex-direction: column;
+	font-family: Inter;
+	color: #f9f1e3;
+	&.fascia {
+		background-color: #233833;
+		color: #efdbad;
+		font-size: 45px;
+		font-weight: 800;
+		letter-spacing: 5px;
+		border-top: 2px solid #786444;
+		border-bottom: 2px solid #967949;
+	}
+	&.idle { background-color: #161415; }
+	.identity { align-items: center; gap: 24px; font-size: 120px; font-weight: 800; }
+	.mark { width: 10px; height: 95px; border-radius: 3px; background-color: #ff982c; }
+	.rule { width: 72%; height: 2px; background-color: #544842; margin: 24px 0; }
+	.hint { align-items: center; font-size: 34px; font-weight: 600; gap: 12px; }
+	iconpanel { font-size: 44px; color: #ff982c; }
+}

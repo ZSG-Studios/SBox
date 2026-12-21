@@ -19,9 +19,7 @@ $sources = @(
     "$rp/Modules/Property/Shared/PropertyDoorInteraction.cs"
     "$rp/Modules/Property/Shared/PropertyDoorInteraction.Status.cs"
     "$rp/Core/Shared/DrnPropertyDoors.cs"
-    "$rp/Modules/Property/Shared/GameManager.PropertyMarket.cs"
-    "$rp/Core/Server/GameManager.PropertyMarket.Server.cs"
-    "$rp/Core/Server/GameManager.PropertyUpkeep.Server.cs"
+    "$PSScriptRoot/Inspection/ExternalDoorRights.cs"
     "$rp/Api/Property.Server.cs"
     "$PSScriptRoot/Inspection/RecoveryLocks.cs"
     "$PSScriptRoot/Inspection/Cancellation.cs"
@@ -29,6 +27,8 @@ $sources = @(
     "$rp/Core/Server/PropertySettlement.Server.cs"
     "$rp/Core/Server/PropertySettlementRecovery.Server.cs"
     "$rp/Core/Server/Accounts/ProfileJournal.Server.cs"
+    "$rp/Core/Server/Accounts/ProfileJournal.Processing.Server.cs"
+    "$rp/Core/Server/Accounts/ProfileJournal.Rolling.Server.cs"
     "$rp/Core/Server/Accounts/ProfileJournal.Cash.Server.cs"
     "$rp/Core/Server/Accounts/ProfileJournal.Items.Server.cs"
     "$rp/Core/Server/Accounts/TransferJournal.Server.cs"
@@ -45,6 +45,8 @@ $sources = @(
     "$rp/Extensions/DenyRuleRegistry.cs"
     "$rp/Extensions/NoticeboardResource.cs"
     "$rp/Extensions/AddonMetadata.cs"
+    "$rp/Extensions/AddonReplacements.cs"
+    "$rp/Extensions/AddonReplacements.Server.cs"
     "$rp/Extensions/NoticeboardCatalog.cs"
     "$rp/Extensions/NoticeboardBinding.cs"
     "$rp/Extensions/NoticeboardMarker.cs"
@@ -69,7 +71,26 @@ $sources = @(
     "$rp/Core/Shared/GameManager.PropertyGrants.cs"
     "$rp/Core/Shared/GameManager.PropertyAccessList.cs"
     "$rp/Core/Shared/GameManager.MyPropertyRights.cs"
-    (Get-ChildItem "$rp/Modules/Property/Server/*.Server.cs").FullName
+    "$rp/Modules/Parties/Shared/DrnParty.cs"
+    "$rp/Modules/Property/Server/GameManager.AccessList.Server.cs"
+    "$rp/Modules/Property/Server/GameManager.MyRights.Server.cs"
+    "$rp/Modules/Property/Server/LocalPropertyJournal.Server.cs"
+    "$rp/Modules/Property/Server/PropertyAccess.Server.cs"
+    "$rp/Modules/Property/Server/PropertyAcquisition.Server.cs"
+    "$rp/Modules/Property/Server/PropertyCancellation.Server.cs"
+    "$rp/Modules/Property/Server/PropertyContinuity.Server.cs"
+    "$rp/Modules/Property/Server/PropertyContinuitySet.Server.cs"
+    "$rp/Modules/Property/Server/PropertyDoorInteraction.Server.cs"
+    "$rp/Modules/Property/Server/PropertyJournal.Server.cs"
+    "$rp/Modules/Property/Server/PropertyOwners.Server.cs"
+    "$rp/Modules/Property/Server/PropertyPreHold.Server.cs"
+    "$rp/Modules/Property/Server/PropertyProvisioning.Server.cs"
+    "$rp/Modules/Property/Server/PropertyRecoveryAccess.Server.cs"
+    "$rp/Modules/Property/Server/PropertyRelease.Server.cs"
+    "$rp/Modules/Property/Server/PropertySnapshot.Server.cs"
+    "$rp/Modules/Property/Server/PropertyTitleLookup.Server.cs"
+    "$rp/Modules/Property/Server/PropertyUnusedHold.Server.cs"
+    "$rp/Modules/Property/Server/PropertyVacancy.Server.cs"
     "$rp/Core/Server/PropertyBindings.Server.cs"
     "$rp/Core/Server/GameManager.Property.Server.cs"
     "$rp/Core/Shared/GameManager.Property.cs"
@@ -82,8 +103,18 @@ $sources = @(
     "$rp/Configuration/PropertyDirectory.Server.cs"
     "$rp/Configuration/PurchasePriceRules.Server.cs"
     "$rp/Configuration/ShopPrices.Server.cs"
-    (Get-ChildItem "$rp/Configuration/RpConfig*.Server.cs").FullName
-    (Get-ChildItem "$rp/Configuration/RpSettings*.Server.cs").FullName
+    "$rp/Configuration/AddonSettingsResource.cs"
+    "$PSScriptRoot/Civic/EngineTime.cs"
+    "$rp/Configuration/RpConfig.Bank.Server.cs"
+    "$rp/Configuration/RpConfig.BuiltinTints.Server.cs"
+    "$rp/Configuration/RpConfig.Live.Server.cs"
+    "$rp/Configuration/RpConfig.Server.cs"
+    "$rp/Configuration/RpConfig.ShopPrices.Server.cs"
+    "$rp/Configuration/RpSettings.Addons.Server.cs"
+    "$rp/Configuration/RpSettings.Bank.Server.cs"
+    "$rp/Configuration/RpSettings.Loadout.Server.cs"
+    "$rp/Configuration/RpSettings.Server.cs"
+    "$rp/Configuration/RpSettings.Vehicles.Server.cs"
     "$rp/Api/Jobs.cs"
     "$rp/Api/DeliveryEvents.Server.cs"
     "$rp/Api/InventorySearch.cs"
@@ -95,7 +126,12 @@ $sources = @(
     "$rp/Extensions/PostCommitEvents.cs"
     "$rp/Modules/Jobs/Server/Delivery.Server.cs"
     "$rp/Core/Server/Accounts/ProfileContracts.Server.cs"
-    (Get-ChildItem "$rp/Modules/Characters/Server/Profiles*.Server.cs").FullName
+    "$rp/Modules/Characters/Server/Profiles.Admission.Server.cs"
+    "$rp/Modules/Characters/Server/Profiles.Equipment.Server.cs"
+    "$rp/Modules/Characters/Server/Profiles.Items.Server.cs"
+    "$rp/Modules/Characters/Server/Profiles.Processing.Server.cs"
+    "$rp/Modules/Characters/Server/Profiles.Rolling.Server.cs"
+    "$rp/Modules/Characters/Server/Profiles.Server.cs"
     "$rp/Core/Server/Accounts/Rewards.Server.cs"
     "$rp/Core/Server/Accounts/Transfer.Server.cs"
 )
@@ -112,14 +148,42 @@ $generated = [IO.Path]::Combine([IO.Path]::GetTempPath(), "qa-door-$([guid]::New
 $direct = [IO.Path]::ChangeExtension($generated,'client.cs')
 $adapter = Get-Content -LiteralPath "$rp/Modules/Property/Shared/PropertyDoorInteraction.cs" -Raw
 $clientAdapter = $adapter.Replace('namespace DarkRPNext;', 'namespace DarkRPNext.DoorClient; using Player = global::DoorPlayer;')
-$aim = $hook.Groups[1].Value.Split('void PlayerController.IEvents.FailPressing')[0]
-$aim = $aim.Replace('DarkRPNext.PropertyDoorInteraction','DarkRPNext.DoorClient.PropertyDoorInteraction')
+$hookBody = $hook.Groups[1].Value
+$pressMarker = 'void PlayerController.IEvents.FailPressing()'
+$pressAt = $hookBody.IndexOf($pressMarker, [StringComparison]::Ordinal)
+if ($pressAt -le 0 -or $hookBody.LastIndexOf($pressMarker, [StringComparison]::Ordinal) -ne $pressAt) {
+    throw 'Review generated client door aim boundary'
+}
+$aim = $hookBody.Substring(0, $pressAt)
+$aimParameter = '(\bHasPropertyDoorAim\(\s*)(?:DarkRPNext\.)?PropertyDoorInteraction(?=\s+interaction\b)'
+if ([regex]::Matches($aim, $aimParameter).Count -ne 1) { throw 'Review generated client door aim parameter' }
+$aim = [regex]::Replace($aim, $aimParameter, '${1}DarkRPNext.DoorClient.PropertyDoorInteraction')
 try {
     [IO.File]::WriteAllText($direct, "#undef SERVER`n$clientAdapter")
     $inputFixture += "`nsealed partial class DoorPlayer { $aim }"
     [IO.File]::WriteAllText($generated, $inputFixture.Replace('// PLAYER_INPUT', $local.Value + [Environment]::NewLine + $hook.Groups[1].Value))
     $groups = "$root/Examples/Addons/ClockLane/Assets/clocklane/groups"
-    function Get-Literal([string] $path) { '@"' + ([IO.File]::ReadAllText((Resolve-Path -LiteralPath $path).Path) -replace '"', '""') + '"' }
+    function ConvertTo-CSharpLiteral([string] $value) { '@"' + ($value -replace '"', '""') + '"' }
+    function Get-Literal([string] $path) { ConvertTo-CSharpLiteral ([IO.File]::ReadAllText((Resolve-Path -LiteralPath $path).Path)) }
+
+    # Authoring requires PS 7.4, while the Inspection runner can stay in Windows PowerShell.
+    $packScript = Join-Path $PSScriptRoot 'Inspection/CheckGroupPack.ps1'
+    if ($PSVersionTable.PSVersion -ge [version]'7.4') {
+        $encodedPack = @(& $packScript -Root $root)
+    } else {
+        $packShell = Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (!$packShell) { throw 'Property-group generation requires PowerShell 7.4 or newer (pwsh).' }
+        $encodedPack = @(& $packShell.Source -NoProfile -NonInteractive -File $packScript -Root $root)
+        if ($LASTEXITCODE -ne 0) { throw "Property-group generation failed (pwsh exit $LASTEXITCODE)." }
+    }
+    if ($encodedPack.Count -ne 1) { throw 'Expected one generated property-group payload.' }
+    $packJson = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encodedPack[0]))
+    $pack = ConvertFrom-Json -InputObject $packJson
+    foreach ($field in 'Local','Foreign','Before','Reports') {
+        if ($pack.$field -isnot [string] -or [string]::IsNullOrWhiteSpace($pack.$field)) {
+            throw "Missing generated property-group field $field."
+        }
+    }
     # Windows PowerShell 5.1 (ruling R-52): compiled as a net11.0 project, not Add-Type.
     Invoke-DrnContract -Name Inspection -Sources ($sources + $generated + $direct) -Defines SERVER, HOST_DATA, INSPECTION -Main @"
 GameManager.CheckBoundary();
@@ -131,8 +195,9 @@ GameManager.CheckBoards( $(Get-Literal "$root/Examples/Addons/Quayside/Assets/qu
 GameManager.CheckReconciliation();
 GameManager.CheckRecovery();
 GameManager.CheckFunds();
+GameManager.CheckGeneratedGroups( $(ConvertTo-CSharpLiteral $pack.Local), $(ConvertTo-CSharpLiteral $pack.Foreign),
+    $(ConvertTo-CSharpLiteral $pack.Before), $(ConvertTo-CSharpLiteral $pack.Reports) );
 "@
 } finally { [IO.File]::Delete($generated); [IO.File]::Delete($direct) }
-& "$PSScriptRoot/Inspection/CheckGroupPack.ps1" -Root $root
 # The Downtown contract runs on its own (dotnet run --project ServerTests/Contracts/Inspection/Downtown.csproj); it is
 # kept out of this run until Downtown's survey is re-pinned (Docs/QA/OfflineChecks.md).

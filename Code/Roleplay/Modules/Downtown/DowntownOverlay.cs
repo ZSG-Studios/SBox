@@ -74,16 +74,21 @@ internal sealed partial class DowntownOverlay : GameObjectSystem
 				return;
 			}
 			var openings = DowntownFit.SceneRows( Scene, out var frames );
-			DowntownWindows.AppendRaisedPanes( Scene, openings );
+			openings.AddRange( DowntownFittingGlass.Rows );
 			if ( !ReferenceEquals( unload, onUnload ) || !ReferenceEquals( CurrentMap(), map ) )
 			{
 				Detach();
 				return;
 			}
 			activeOpenings = openings;
-			if ( !DowntownFit.TryValidate( openings, out _ ) || !DowntownFit.TryIndexPairs( openings, out var pairs, frames ) )
+			if ( !DowntownFit.TryValidate( openings, out var error ) )
 			{
-				WarnOnce( "Downtown openings rejected. Check opening definitions." );
+				WarnOnce( $"Downtown openings rejected: {error}" );
+				return;
+			}
+			if ( !DowntownFit.TryIndexPairs( openings, out var pairs, frames ) )
+			{
+				WarnOnce( "Downtown openings rejected: pair index failed." );
 				return;
 			}
 

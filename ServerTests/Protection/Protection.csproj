@@ -6,18 +6,12 @@
     <DefineConstants>SERVER</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../Code/Roleplay/Modules/PropProtection/Server/Building/BuildingModels.Server.cs" />
-    <Compile Include="../../Code/Roleplay/Modules/PropProtection/Server/Building/BuildingTools.Server.cs" />
-    <Compile Include="../../Code/Roleplay/Modules/PropProtection/Server/Building/BuildingModels.Hierarchy.Server.cs" />
-    <Compile Include="../../Code/Roleplay/Modules/PropProtection/Server/Building/PropProtection.RopeUndo.Server.cs" />
     <Compile Include="../../Code/Player/UndoSystem/IUndoEvents.cs" />
     <Compile Condition="'$(EngineDir)' != ''" Include="../../Code/Components/ConstraintCleanup.cs" />
-    <Compile Include="../../Code/Roleplay/Modules/PropProtection/Server/Building/BuildingModels.Procedural.Server.cs" />
     <Compile Include="../../Code/Builder/BuilderShapeKey.cs" />
     <Compile Condition="'$(EngineDir)' == ''" Include="../../Code/Roleplay/Configuration/BuildingModelPolicy.Server.cs;../../Code/Roleplay/Configuration/BuildingBurstPolicy.Server.cs;../../Code/Roleplay/Configuration/BuildingBurstBudget.Server.cs;../../Code/Roleplay/Configuration/PolicyValidation.Server.cs;../Contracts/HostData.cs" />
-    <Compile Include="../../Code/Roleplay/Modules/PropProtection/Server/*.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Building/Server/*.cs" />
     <Compile Include="../../Code/Roleplay/Modules/PropProtection/Shared/PropAction.cs" />
-    <Compile Include="../../Code/Roleplay/Modules/PropProtection/Shared/Props.cs" />
     <Compile Include="../../Code/Weapons/ToolGun/Modes/Duplicator/LinkedGameObjectBuilder.cs" />
     <Compile Include="../../Code/GameLoop/IConnectionEvents.cs;../../Code/Spawner/ISpawnEvents.cs" />
   </ItemGroup>
@@ -31,9 +25,15 @@
   </ItemGroup>
   <ItemGroup Condition="'$(EngineDir)' != ''">
     <Compile Include="../../Code/Roleplay/Api/Jobs.cs" />
-    <Compile Remove="Program.cs;SceneDouble.cs;DisconnectChecks.cs;QuotaChecks.cs;PasteChecks.cs;CopyChecks.cs;ShareChecks.cs;FeedbackChecks.cs;ProtectionRowChecks.cs" />
-    <Compile Include="../../Code/Assembly.cs;../../Code/Roleplay/Extensions/PropertyDoorMarker.cs;../../Code/Components/Ownable.cs;../../Code/Roleplay/Configuration/*.Server.cs;../../Code/Roleplay/Modules/PropProtection/Shared/PropSharing.cs;../../Code/UI/ContextMenu/ContextMenuAttribute.cs" />
-    <Reference Include="$(EngineDir)/bin/managed/Sandbox.System.dll;$(EngineDir)/bin/managed/Sandbox.Engine.dll;$(EngineDir)/bin/managed/Sandbox.Filesystem.dll;$(EngineDir)/bin/managed/Sandbox.Reflection.dll" />
+    <Compile Include="../../Code/Player/UndoSystem/UndoSystem.cs;../../Code/Utility/LocalizedText.cs" />
+    <Compile Remove="Program.cs;SceneDouble.cs;DisconnectChecks.cs;QuotaChecks.cs;PasteChecks.cs;ProtectionRowChecks.cs" />
+    <Compile Include="../../Code/Assembly.cs;../../Code/Roleplay/Extensions/PropertyDoorMarker.cs;../../Code/Components/Ownable.cs;../../Code/UI/ContextMenu/ContextMenuAttribute.cs" />
+    <Compile Include="../../Code/Roleplay/Configuration/BuildingModelPolicy.Server.cs;../../Code/Roleplay/Configuration/BuildingBurstPolicy.Server.cs;../../Code/Roleplay/Configuration/BuildingBurstBudget.Server.cs;../../Code/Roleplay/Configuration/PolicyValidation.Server.cs" />
+    <Compile Include="../../Code/Roleplay/Configuration/RpConfig.Server.cs;../../Code/Roleplay/Configuration/RpConfig.Bank.Server.cs" />
+    <Compile Include="../../Code/Roleplay/Configuration/RpSettings.Server.cs;../../Code/Roleplay/Configuration/RpSettings.Bank.Server.cs;../../Code/Roleplay/Configuration/RpSettings.Loadout.Server.cs;../../Code/Roleplay/Configuration/RpSettings.Vehicles.Server.cs;../../Code/Roleplay/Configuration/RpSettings.Addons.Server.cs" />
+    <Compile Include="../../Code/Roleplay/Configuration/AddonSettingsResource.cs;../../Code/Roleplay/Extensions/AddonMetadata.cs" />
+    <Compile Include="../../Code/Roleplay/Configuration/PartyConfig.Server.cs;../../Code/Roleplay/Configuration/PartyPolicy.cs;../../Code/Roleplay/Modules/Parties/Shared/DrnParty.cs" />
+    <Reference Include="$(EngineDir)/bin/managed/Sandbox.System.dll;$(EngineDir)/bin/managed/Sandbox.Engine.dll;$(EngineDir)/bin/managed/Sandbox.Graphics.dll;$(EngineDir)/bin/managed/Sandbox.UI.dll;$(EngineDir)/bin/managed/Sandbox.Filesystem.dll;$(EngineDir)/bin/managed/Sandbox.Reflection.dll" />
     <Using Include="Sandbox.Internal.GlobalGameNamespace" Static="true" />
   </ItemGroup>
   <PropertyGroup Condition="'$(EngineDir)' != ''">

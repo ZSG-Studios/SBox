@@ -24,9 +24,3 @@ internal sealed class DrnBuildGuide : Panel
         return true;
     }
 }
-
-public partial class DrnMenuShell
-{
-    internal int GuideRedraws { get; private set; }
-    private void StateHasChanged() => GuideRedraws++;
-}

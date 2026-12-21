@@ -644,6 +644,7 @@ public sealed partial class GameManager
 	{
 		detail = "";
 		if ( parcels.Values.FirstOrDefault( p => p.Courier == caller ) is not { } parcel ) return DrnServiceRefusal.NoSuchJob;
+		if ( now > parcel.Expires ) return DrnServiceRefusal.NoSuchJob;
 		if ( parcel.Recipient.Id != post.Id ) return DrnServiceRefusal.NoSuchJob;
 		if ( post.Position.Distance( pawn.WorldPosition ) > ServicesSettings.HandoverRange ) return DrnServiceRefusal.TooFar;
 		if ( now < parcel.ReadyAt ) return DrnServiceRefusal.TooSoon;
@@ -868,8 +869,8 @@ public sealed partial class GameManager
 				var collider = go.Components.Create<ModelCollider>();
 				collider.Model = model;
 				collider.Static = true;
-				// Scenery: a city fixture (Physics Safety: no damage, no physgun, props that push it are ghosted).
-				go.Tags.Add( DrnPhysicsSafety.FixtureTag );
+				// Tag this scenery as a fixture for the optional Safeguard adapter.
+				go.Tags.Add( DrnWorldPickups.FixtureTag );
 			}
 			else
 			{

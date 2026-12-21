@@ -20,14 +20,14 @@ internal static class PropSharing
 			options.AddOption( "Revoke collisions", () => Change( target, id, PropAction.Collisions, false ) );
 		}
 
-		sharing.AddOption( "Revoke all access", () => RevokeAll( target ), "person_remove" );
+		sharing.AddOption( "Revoke direct shares on this prop", () => RevokeAll( target ), "person_remove" );
 	}
 
 	[Rpc.Host]
 	static void Change( GameObject target, Guid recipient, PropAction action, bool allow )
 	{
 #if SERVER
-		if ( target.IsValid() && !target.IsDestroyed ) PropProtection.Get( target.Scene )?.InspectShare( Rpc.Caller, target, recipient, action, allow );
+		GameManager.Current?.ChangePropShare( Rpc.Caller, target, recipient, action, allow );
 #endif
 	}
 
@@ -35,7 +35,7 @@ internal static class PropSharing
 	static void RevokeAll( GameObject target )
 	{
 #if SERVER
-		if ( target.IsValid() && !target.IsDestroyed ) PropProtection.Get( target.Scene )?.InspectRevokeAll( Rpc.Caller, target );
+		GameManager.Current?.ChangePropShare( Rpc.Caller, target, Guid.Empty, PropAction.AxisLocks, false, true );
 #endif
 	}
 }

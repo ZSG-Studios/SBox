@@ -14,16 +14,20 @@ public sealed class DowntownKeys : BaseSandboxWeapon
 	{
 #if !SERVER
 		var primary = Input.Pressed( "attack1" );
-		if ( !primary && !Input.Pressed( "attack2" ) ) return;
+		var secondary = Input.Pressed( "attack2" );
+		var knock = Input.Pressed( "reload" );
+		if ( !primary && !secondary && !knock ) return;
 		var player = Player.FindLocalPlayer();
 		if ( !player.IsValid() ) return;
 		var eye = player.EyeTransform;
 		var hit = Scene.Trace.Ray( eye.Position, eye.Position + eye.Forward * 110 )
 			.IgnoreGameObjectHierarchy( player.GameObject ).Run();
 		if ( !hit.Hit || hit.StartedSolid || !hit.GameObject.IsValid() ) return;
-		if ( hit.GameObject.GetComponent<PropertyDoorInteraction>() is { } property )
+		if ( knock && hit.GameObject.GetComponent<DowntownDoor>() is { } knockingDoor )
+			knockingDoor.Knock();
+		else if ( hit.GameObject.GetComponent<PropertyDoorInteraction>() is { } property && !knock )
 			property.RequestLockState( primary );
-		else if ( hit.GameObject.GetComponent<DowntownDoor>() is { } door )
+		else if ( hit.GameObject.GetComponent<DowntownDoor>() is { } door && !knock )
 			door.UseKeys( primary );
 #endif
 	}

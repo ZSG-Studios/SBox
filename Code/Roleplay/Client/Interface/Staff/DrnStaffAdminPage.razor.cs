@@ -23,7 +23,10 @@ public partial class DrnStaffAdminPage
 	private bool busy, started;
 	private string notice;
 	private bool noticeOk;
-	private Guid reading, acting;
+	private Guid reading, acting, groupPlayers;
+	private bool checkingAccess;
+	private bool CurrentAccess => this.IsValid() && !IsDeleting && seenAccess == DrnStaffAdminAccess.Revision;
+	private bool CanRead => CurrentAccess && !checkingAccess && access.Open;
 
 	private DrnStaffOverview overview;
 	private DrnStaffPlayer[] players;
@@ -33,7 +36,9 @@ public partial class DrnStaffAdminPage
 	private DrnStaffMaps maps;
 
 	private string playerQuery = "";
-	private Guid playerSelected;
+	private sealed record PlayerChoice( DrnStaffPlayer Row, Connection Peer );
+	private PlayerChoice selection;
+	private Guid playerSelected => selection?.Row.Id ?? Guid.Empty;
 	private string auditFilter = "";
 	private RealTimeSince sinceFilter;
 	private bool filterPending;
@@ -79,21 +84,74 @@ public partial class DrnStaffAdminPage
 		// Hooks the host's access-changed push and rereads access at most every 30 s.
 		DrnStaffAdminAccess.Refresh();
 		// The host changed our access: reload, and leave a tab we no longer hold.
-		if ( seenAccess >= 0 && seenAccess != DrnStaffAdminAccess.Revision && reading == Guid.Empty ) Load();
-		if ( filterPending && sinceFilter > 0.4f ) { filterPending = false; AuditPage( 0 ); }
+		if ( seenAccess != DrnStaffAdminAccess.Revision ) Load();
+		if ( selection != null && !CurrentPlayer( selection ) ) selection = null;
+		if ( filterPending && CanRead && tab == "audit" && sinceFilter > 0.4f ) { filterPending = false; AuditPage( 0 ); }
+	}
+
+	private bool LostAccess( DrnStaffAccess next ) => !next.Open || access.Rank > next.Rank ||
+		(access.Capabilities ?? []).Any( c => !next.Has( c ) );
+
+	private void ClearRestricted( DrnStaffAccess next )
+	{
+		DrnStaffAdminLink.Cancel( acting );
+		DrnStaffAdminLink.Cancel( groupPlayers );
+		acting = groupPlayers = Guid.Empty;
+		busy = filterPending = false;
+		notice = lookupMessage = null;
+		overview = null;
+		players = null;
+		selection = null;
+		auditPage = null;
+		groups = null;
+		settings = null;
+		settingsText = null;
+		maps = null;
+		lookups = null;
+		addons = null;
+		playerQuery = auditFilter = lookupQuery = "";
+		lookupSelected = null;
+		if ( !next.Has( DrnStaffCapability.Groups ) || access.Rank > next.Rank )
+		{
+			edit = null;
+			editNew = false;
+			groupSelected = null;
+			editTitle = editRank = editInherits = memberAccount = "";
+			editCaps.Clear();
+		}
+		if ( !next.Has( DrnStaffCapability.Settings ) ) drafts.Clear();
+		if ( !next.Has( DrnStaffCapability.Maps ) ) { mapSelected = null; mapDraft = null; mapAdd = ""; }
+		revision++;
 	}
 
 	private void Load()
 	{
 		DrnStaffAdminLink.Cancel( reading );
+		DrnStaffAdminLink.Cancel( groupPlayers );
+		if ( seenAccess >= 0 && seenAccess != DrnStaffAdminAccess.Revision )
+		{
+			var refreshed = DrnStaffAdminAccess.Current;
+			if ( LostAccess( refreshed ) )
+			{
+				ClearRestricted( refreshed );
+				access = DrnStaffAccess.None;
+			}
+		}
+		seenAccess = DrnStaffAdminAccess.Revision;
+		checkingAccess = true;
 		state = DrnPage.Status.Loading;
 		stateTitle = "Loading staff admin…";
 		stateDetail = null;
 		reading = DrnStaffAdminLink.Send( DrnStaffOp.Access, r =>
 		{
+			if ( !CurrentAccess ) return;
 			reading = Guid.Empty;
+			checkingAccess = false;
 			if ( !r.Ok ) { Fail( r.Message ); return; }
-			access = r.Read<DrnStaffAccess>() ?? DrnStaffAccess.None;
+			var next = r.Read<DrnStaffAccess>() ?? DrnStaffAccess.None;
+			if ( LostAccess( next ) )
+				ClearRestricted( next );
+			access = next;
 			access = access with { Group = access.Group ?? "", Capabilities = access.Capabilities ?? [] };
 			seenAccess = DrnStaffAdminAccess.Revision;
 			if ( !access.Open )
@@ -130,7 +188,7 @@ public partial class DrnStaffAdminPage
 
 	private void Switch( string id )
 	{
-		if ( id == tab ) return;
+		if ( !CanRead || id == tab || !TabItems().Any( t => t.Id == id ) ) return;
 		tab = id;
 		notice = null;
 		ReadTab();
@@ -139,6 +197,9 @@ public partial class DrnStaffAdminPage
 	/// <summary>Read the open tab's data. A reply for another tab or an older read is dropped.</summary>
 	private void ReadTab()
 	{
+		if ( !CanRead ) return;
+		selection = null;
+		DrnStaffAdminLink.Cancel( groupPlayers );
 		DrnStaffAdminLink.Cancel( reading );
 		var forTab = tab;
 		state = DrnPage.Status.Loading;
@@ -147,7 +208,7 @@ public partial class DrnStaffAdminPage
 			reading = DrnStaffAdminLink.Send( op, r =>
 			{
 				reading = Guid.Empty;
-				if ( forTab != tab ) return;
+				if ( !CanRead || forTab != tab ) return;
 				if ( !r.Ok ) { Fail( r.Message ); return; }
 				apply( r );
 				state = DrnPage.Status.Ready;
@@ -161,7 +222,7 @@ public partial class DrnStaffAdminPage
 			case "groups":
 				Read( DrnStaffOp.Groups, r => { groups = r.Read<DrnStaffGroups>(); RefreshEdit(); } );
 				// Online players for quick adding; a failure here only leaves that list empty.
-				DrnStaffAdminLink.Send( DrnStaffOp.Players, r => { if ( r.Ok && forTab == tab ) { players = r.Read<DrnStaffPlayer[]>() ?? []; revision++; } } );
+				groupPlayers = DrnStaffAdminLink.Send( DrnStaffOp.Players, r => { if ( CanRead && r.Ok && forTab == tab ) { players = r.Read<DrnStaffPlayer[]>() ?? []; revision++; } } );
 				break;
 			case "settings": Read( DrnStaffOp.Settings, r => settings = r.Read<DrnStaffSettings>() ); break;
 			case "lookup":
@@ -181,7 +242,7 @@ public partial class DrnStaffAdminPage
 	/// <summary>One action. The host answers with a short message; the tab then reloads to show the result.</summary>
 	private void Act( string op, string first = "", string second = "", int value = 0 )
 	{
-		if ( busy ) return;
+		if ( busy || !CanRead || state != DrnPage.Status.Ready ) return;
 		busy = true;
 		notice = null;
 		var forTab = tab;
@@ -189,7 +250,7 @@ public partial class DrnStaffAdminPage
 		{
 			acting = Guid.Empty;
 			busy = false;
-			if ( forTab != tab ) return;
+			if ( !CanRead || forTab != tab ) return;
 			notice = r.Message.Length > 0 ? r.Message : r.Ok ? "Done." : "Refused.";
 			noticeOk = r.Ok;
 			if ( r.Ok && op == DrnStaffOp.Assign ) memberAccount = "";
@@ -220,7 +281,26 @@ public partial class DrnStaffAdminPage
 	private IEnumerable<DrnStaffPlayer> FilteredPlayers() => (players ?? []).Where( p =>
 		playerQuery.Length == 0 || p.Name.Contains( playerQuery, StringComparison.OrdinalIgnoreCase ) || p.Account.Contains( playerQuery ) );
 
-	private DrnStaffPlayer SelectedPlayer => players?.FirstOrDefault( p => p.Id == playerSelected );
+	private DrnStaffPlayer SelectedPlayer => selection?.Row;
+
+	private void SelectPlayer( DrnStaffPlayer row )
+	{
+		if ( tab != "players" || state != DrnPage.Status.Ready || (!DrnDevSession.Active && row.Id == Guid.Empty) ||
+			players?.Any( p => ReferenceEquals( p, row ) ) != true ) return;
+		selection = new( row, DrnDevSession.Active ? null : Connection.Find( row.Id ) );
+		if ( !CurrentPlayer( selection ) ) selection = null;
+		revision++;
+	}
+
+	private bool CurrentPlayer( PlayerChoice shown )
+	{
+		if ( shown == null || !ReferenceEquals( selection, shown ) || tab != "players" ||
+			!this.IsValid() || IsDeleting || !access.Open || seenAccess != DrnStaffAdminAccess.Revision ||
+			state != DrnPage.Status.Ready || players?.Any( p => ReferenceEquals( p, shown.Row ) ) != true ) return false;
+		if ( DrnDevSession.Active ) return shown.Peer == null;
+		return shown.Peer is { IsActive: true } peer && ReferenceEquals( peer, Connection.Find( shown.Row.Id ) ) &&
+			peer.SteamId.Value.ToString() == shown.Row.Account;
+	}
 
 	private string CameraText => DrnStaffCamera.Mode switch
 	{
@@ -229,11 +309,16 @@ public partial class DrnStaffAdminPage
 		_ => "Your own view"
 	};
 
-	private void ConfirmCleanupPlayer( Panel from )
+	private void ConfirmCleanupPlayer( Panel from, PlayerChoice shown )
 	{
-		if ( SelectedPlayer is not { } p ) return;
+		if ( busy || !CurrentPlayer( shown ) || !access.Has( DrnStaffCapability.Cleanup ) ) return;
+		var p = shown.Row;
 		DrnConfirm.Open( from, $"Remove {p.Name}'s props?", $"{DrnFormat.Count( p.Props, "prop" )} will be deleted. This can't be undone.",
-			"Remove", () => Act( DrnStaffOp.CleanupPlayer, p.Id.ToString() ) );
+			"Remove", () =>
+			{
+				if ( CurrentPlayer( shown ) && access.Has( DrnStaffCapability.Cleanup ) )
+					Act( DrnStaffOp.CleanupPlayer, p.Id.ToString() );
+			} );
 	}
 
 	// ---- audit ----
@@ -472,9 +557,12 @@ public partial class DrnStaffAdminPage
 	/// <summary>Open the sanction dialog; the tab reloads with the host's answer.</summary>
 	private void OpenSanction( Panel from, string target, string name, DrnSanctionKind kind )
 	{
-		if ( busy ) return;
+		if ( busy || !CanRead || !access.Has( DrnStaffCapability.ForSanction( kind ) ) ) return;
+		var openedAt = seenAccess;
+		var openedTab = tab;
 		DrnStaffSanctionDialog.Open( from, target, name, kind, ( ok, message ) =>
 		{
+			if ( !CanRead || openedAt != seenAccess || openedTab != tab ) return;
 			notice = message.Length > 0 ? message : ok ? "Done." : "Refused.";
 			noticeOk = ok;
 			ReadTab();

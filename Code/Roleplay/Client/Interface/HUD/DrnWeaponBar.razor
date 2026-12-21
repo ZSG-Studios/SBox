@@ -131,7 +131,7 @@
                             // DrnItemLook.WeaponTexture, as on the Inventory page: DarkRP Next's own render when there is one (same weapon look on
                             // every screen), otherwise the weapon's DisplayIcon.
                             <DrnItemTile Texture=@DrnItemLook.WeaponTexture( look, tile.Icon ) Image=@look.Image
-                                Icon=@(tile.Name == "Camera" ? "photo_camera" : look.Icon) Tint=@look.Tint />
+                                Icon=@(tile.Name == "Camera" ? "photo_camera" : look.Icon) Tint=@look.Tint Equipped=@stock.Equipped />
                         }
                         @if ( stock.Badge != null && !swapping && !tile.Active )
                         {
@@ -247,7 +247,7 @@
     private Guid recipientId;
 
     private enum Supply { Hidden, Pending, Ready, Unknown }
-    private readonly record struct BadgeInfo( string Badge, string Hint, bool Blocked = false )
+    private readonly record struct BadgeInfo( string Badge, string Hint, bool Blocked = false, bool Equipped = false )
     {
         internal string Fill( DrnTheme.Palette colors ) => Blocked ? colors.Warning : colors.Raised;
         internal string Ink( DrnTheme.Palette colors ) => Blocked ? DrnTheme.Ink( colors.Warning ) : colors.Text;
@@ -271,8 +271,23 @@
         if ( state == Supply.Hidden || source == null || bar != source.Active + 1 || Vacant( tile ) ||
             tile.Display < 0 || tile.Display >= DrnLayout.Width ) return default;
         var slot = source.Start + tile.Display;
-        if ( !source[slot].StartsWith( "i:", StringComparison.Ordinal ) ) return default;
-        if ( state == Supply.Pending ) return new( "…", "Loadout update pending" );
+        var key = source[slot];
+        var item = key.StartsWith( "i:", StringComparison.Ordinal );
+        if ( state == Supply.Pending && (item || key.StartsWith( "g:", StringComparison.Ordinal )) )
+            return new( "…", "Loadout update pending" );
+        if ( key.StartsWith( "g:", StringComparison.Ordinal ) )
+        {
+            var gear = state == Supply.Ready ? DrnLoadout.Availability( slot ) : '?';
+            return gear switch
+            {
+                'e' => new( null, "Equipped", false, true ),
+                '+' => default,
+                'r' => new( "!", "Restricted here", true ),
+                '-' => new( "!", "Shortcut unavailable", true ),
+                _ => new( "?", null )
+            };
+        }
+        if ( !item ) return default;
         if ( state != Supply.Ready || read( slot ) is not { } value )
             return new( "?", "Quantity unconfirmed" );
         // A single usable item shows no number (the shared tile rule).
@@ -309,6 +324,16 @@
         cursor = current;
         StateHasChanged();
     }
+    private int GearHash( Supply state )
+    {
+        if ( state != Supply.Ready ) return 0;
+        var hash = 0;
+        for ( var i = layout.Start; i < layout.Start + DrnLayout.Width; i++ )
+            if ( layout[i].StartsWith( "g:", StringComparison.Ordinal ) )
+                hash = HashCode.Combine( hash, i, DrnLoadout.Availability( i ) );
+        return hash;
+    }
+
     protected override int BuildHash()
     {
         var state = StockState();
@@ -317,6 +342,6 @@
             DrnControls.Label( DrnControl.HotbarSelect2 ), DrnControls.Label( DrnControl.HotbarSelect3 ),
             DrnControls.Label( DrnControl.HotbarCursorLeft ), DrnControls.Label( DrnControl.HotbarCursorRight ) );
         return HashCode.Combine( generation, BarNumber, DrnLoadout.Generation, state, Numbers, Indicator,
-            HashCode.Combine( CurrentKeys( state ), CurrentUnavailable( state ), DrnTheme.Revision, DrnThemeSheet.HighContrast ), labels );
+            HashCode.Combine( CurrentKeys( state ), CurrentUnavailable( state ), GearHash( state ), DrnTheme.Revision, DrnThemeSheet.HighContrast ), labels );
     }
 }

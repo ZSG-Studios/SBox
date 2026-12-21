@@ -23,9 +23,10 @@ public sealed partial class GameManager
 		internal string ReconciledJob;
 		internal Player EquipmentPawn;
 		internal bool ArmorApplied, WearPending;
+		internal Guid SuspendedArmor;
 		internal float AppliedArmour, WearCarry;
 		/// <summary>Lowest known condition per unit. Survives a reload so a failed save never restores armor.</summary>
-		internal Dictionary<Guid, int> WearFloor;
+		internal Dictionary<Guid, (string Product, int Condition)> WearFloor;
 		internal Dictionary<string, BaseCombatWeapon> GrantedWeapons;
 	}
 
@@ -68,26 +69,92 @@ public sealed partial class GameManager
 		return 0;
 	}
 
+	// Manager lifetime only. Never cache an owner, pawn, slot edit or storage revision.
+	private sealed class PendingWear
+	{
+		internal Dictionary<Guid, (string Product, int Condition)> Floor;
+		internal LinkedListNode<long> Retry;
+		internal int AttemptsLeft = 3;
+	}
+	private readonly Dictionary<long, PendingWear> disconnectedWear = new();
+	private readonly LinkedList<long> wearRetries = new();
+	private double nextWearRetry;
+
+	private void RetainWear( long account, Session departing )
+	{
+		if ( wearRetries.Count == 0 ) nextWearRetry = RealTime.NowDouble + WearSaveInterval;
+		disconnectedWear.Add( account, new PendingWear { Floor = departing.WearFloor, Retry = wearRetries.AddLast( account ) } );
+		departing.WearFloor = null;
+	}
+
+	// One account per interval, even on an empty server. Exhaustion stops disk work, not reconnect recovery.
+	private void RetryDisconnectedWear( double now )
+	{
+		if ( wearRetries.First is not { } node || now < nextWearRetry || !double.IsFinite( now ) ) return;
+		nextWearRetry = now + WearSaveInterval;
+		var account = node.Value;
+		var pending = disconnectedWear[account];
+		wearRetries.RemoveFirst();
+		// An active session takes over on its first successful read. Never write around a live revision.
+		if ( sessions.Values.Any( active => active.Owner?.SteamId.Value == account ) )
+		{
+			wearRetries.AddLast( node );
+			return;
+		}
+		if ( DrnEquipmentStore.TryRead( account, out var revision, out var raw ) && DrnEquipmentState.Decode( raw ) is { } stored )
+		{
+			var merged = MergeWear( stored, pending.Floor );
+			if ( ReferenceEquals( merged, stored ) || DrnEquipmentStore.TryCommit( account, revision, merged.Encode(), out _ ) )
+			{
+				disconnectedWear.Remove( account );
+				return;
+			}
+		}
+		if ( --pending.AttemptsLeft > 0 ) wearRetries.AddLast( node );
+	}
+
+	private static DrnEquipmentState MergeWear( DrnEquipmentState state, Dictionary<Guid, (string Product, int Condition)> floor )
+	{
+		if ( floor is null ) return state;
+		foreach ( var (id, wear) in floor )
+			if ( state.Find( id ) is { } unit && unit.Product == wear.Product )
+				state = state.WearUnit( id, wear.Condition ) ?? state;
+		return state;
+	}
+
+	// CloseProfile calls LeaveEquipment before removing the admission, even if the peer is already inactive.
+	private bool CurrentEquipmentSession( Connection owner, Session session ) =>
+		owner is not null && session is not null && ReferenceEquals( session.Owner, owner ) &&
+		sessions.TryGetValue( owner.Id, out var current ) && ReferenceEquals( current, session );
+
 	private bool LoadEquipment( Connection owner, Session session )
 	{
+		if ( !CurrentEquipmentSession( owner, session ) ) return false;
 		if ( session.Equipment is not null ) return true;
-		if ( !DrnEquipmentStore.TryRead( owner.SteamId.Value, out var revision, out var raw ) ) return false;
-		// An unreadable record stays on disk untouched; equipment stays unavailable rather than reset.
-		if ( DrnEquipmentState.Decode( raw ) is not { } state ) return false;
-		var stored = state.Encode();
-		if ( session.WearFloor is { Count: > 0 } floor )
-			foreach ( var (unit, condition) in floor ) state = state.WearUnit( unit, condition ) ?? state;
+		var account = owner.SteamId.Value;
+		if ( !DrnEquipmentStore.TryRead( account, out var revision, out var raw ) ) return false;
+		// An unreadable record stays on disk untouched; the recovery entry stays available.
+		if ( DrnEquipmentState.Decode( raw ) is not { } stored || !CurrentEquipmentSession( owner, session ) ) return false;
+		var state = MergeWear( stored, session.WearFloor );
+		if ( disconnectedWear.Remove( account, out var retained ) )
+		{
+			if ( retained.Retry.List != null ) wearRetries.Remove( retained.Retry );
+			state = MergeWear( state, retained.Floor );
+			// Transfer just the matching losses to this admission for further ambiguous saves.
+			foreach ( var unit in state.Units )
+				if ( unit.Condition < stored.Find( unit.Id ).Condition ) RememberWear( session, unit );
+		}
 		session.Equipment = state;
 		session.EquipmentRevision = revision;
 		session.ShapeRevision = revision;
 		session.ReconciledSequence = -1;
-		session.WearPending = state.Encode() != stored;
+		session.WearPending = !ReferenceEquals( state, stored );
 		return true;
 	}
 
 	private bool CommitEquipment( Connection owner, Session session, DrnEquipmentState next )
 	{
-		if ( next is null || session.Equipment is null ) return false;
+		if ( next is null || !CurrentEquipmentSession( owner, session ) || session.Equipment is null ) return false;
 		if ( next.Encode() == session.Equipment.Encode() && !session.WearPending ) return true;
 		if ( DrnEquipmentStore.TryCommit( owner.SteamId.Value, session.EquipmentRevision, next.Encode(), out var saved ) )
 		{
@@ -98,8 +165,16 @@ public sealed partial class GameManager
 			session.WearFloor = null;
 			return true;
 		}
-		// An interrupted acknowledgement is ambiguous. Remember wear, then reread before any edit.
-		RememberWear( session, next );
+		// SampleWear already recorded whole losses. Keep any fractional remainder on its original unit.
+		// Suspend effects until the actual saved revision has passed eligibility checks.
+		if ( session.ArmorApplied && session.Equipment.InSlot( DrnEquipmentSlotDefinition.Armor ) is { } armor )
+		{
+			if ( session.WearCarry > 0 ) RememberWear( session, armor );
+			session.SuspendedArmor = armor.Id;
+			session.ArmorApplied = false;
+			if ( session.EquipmentPawn.IsValid() && session.EquipmentPawn.Health > 0 )
+				session.EquipmentPawn.Armour = 0;
+		}
 		session.Equipment = null;
 		session.EquipmentRevision = -1;
 		session.ShapeRevision = -1;
@@ -107,11 +182,11 @@ public sealed partial class GameManager
 		return false;
 	}
 
-	private static void RememberWear( Session session, DrnEquipmentState state )
+	private static void RememberWear( Session session, DrnEquipmentState.Unit unit )
 	{
 		session.WearFloor ??= new();
-		foreach ( var unit in state.Units )
-			session.WearFloor[unit.Id] = session.WearFloor.TryGetValue( unit.Id, out var known ) ? Math.Min( known, unit.Condition ) : unit.Condition;
+		if ( !session.WearFloor.TryGetValue( unit.Id, out var known ) || known.Product != unit.Product || unit.Condition < known.Condition )
+			session.WearFloor[unit.Id] = (unit.Product, unit.Condition);
 	}
 
 	private Player LivePawn( Connection owner )
@@ -123,8 +198,10 @@ public sealed partial class GameManager
 	// Fold armor lost since the last sample into the equipped unit. Fractions carry; flush rounds them up.
 	private void SampleWear( Session session, Player pawn, bool flush )
 	{
-		if ( session.Equipment is null || !session.ArmorApplied ) return;
-		if ( pawn.IsValid() && ReferenceEquals( pawn, session.EquipmentPawn ) )
+		if ( session.Equipment is null ) return;
+		if ( !session.ArmorApplied && (session.SuspendedArmor == Guid.Empty ||
+			session.Equipment.InSlot( DrnEquipmentSlotDefinition.Armor )?.Id != session.SuspendedArmor) ) return;
+		if ( session.ArmorApplied && pawn.IsValid() && ReferenceEquals( pawn, session.EquipmentPawn ) )
 		{
 			var current = MathF.Max( 0, pawn.Armour );
 			if ( current < session.AppliedArmour ) session.WearCarry += session.AppliedArmour - current;
@@ -138,7 +215,7 @@ public sealed partial class GameManager
 		var next = session.Equipment.Wear( DrnEquipmentSlotDefinition.Armor, Math.Max( 0, armor.Condition - whole ) );
 		if ( next is null || ReferenceEquals( next, session.Equipment ) ) return;
 		session.Equipment = next;
-		RememberWear( session, next );
+		RememberWear( session, next.Find( armor.Id ) );
 		if ( !session.WearPending ) session.WearSaveAt = RealTime.NowDouble + WearSaveInterval;
 		session.WearPending = true;
 	}
@@ -150,7 +227,9 @@ public sealed partial class GameManager
 		if ( armor is not null )
 		{
 			var points = Math.Min( armor.Condition, Math.Min( FullCondition( armor.Product ), (int)pawn.MaxArmour ) );
-			pawn.Armour = Math.Max( 0, points );
+			var resume = armor.Id == session.SuspendedArmor;
+			pawn.Armour = resume ? MathF.Min( session.AppliedArmour, Math.Max( 0, points ) ) : Math.Max( 0, points );
+			if ( !resume ) session.WearCarry = 0;
 			session.ArmorApplied = true;
 			session.AppliedArmour = pawn.Armour;
 		}
@@ -161,7 +240,8 @@ public sealed partial class GameManager
 			session.ArmorApplied = false;
 			session.AppliedArmour = 0;
 		}
-		session.WearCarry = 0;
+		if ( armor is null ) session.WearCarry = 0;
+		session.SuspendedArmor = Guid.Empty;
 	}
 
 	// A weapon's prefab path, or "" when it has none or the path is not a valid reference. Same rule as
@@ -234,6 +314,7 @@ public sealed partial class GameManager
 		// Read what the previous pawn had left (alive or not) before moving to the new one.
 		SampleWear( session, session.EquipmentPawn.IsValid() ? session.EquipmentPawn : null, true );
 		session.EquipmentPawn = pawn;
+		session.SuspendedArmor = Guid.Empty;
 		session.ArmorApplied = false;
 		session.AppliedArmour = 0;
 		session.GrantedWeapons?.Clear();
@@ -265,14 +346,36 @@ public sealed partial class GameManager
 		finally { if ( pushShortcuts ) PushShortcutAvailability( owner, session ); }
 	}
 
+	private static bool ArmorChanged( Session session, DrnEquipmentState next ) =>
+		session.Equipment.InSlot( DrnEquipmentSlotDefinition.Armor )?.Id != next.InSlot( DrnEquipmentSlotDefinition.Armor )?.Id;
+
+	// A pristine unit can disappear during normalization. Rebuild the proposed edit if sampling changed it.
+	private bool FlushOutgoingArmor( Session session )
+	{
+		var before = session.Equipment;
+		SampleWear( session, session.EquipmentPawn, true );
+		return !ReferenceEquals( before, session.Equipment );
+	}
+
 	private void ReconcileChanged( Connection owner, Session session, Profile profile, string job )
 	{
-		var next = session.Equipment.Reconcile( profile.Inventory, unit =>
+		SampleWear( session, session.EquipmentPawn, false );
+		DrnEquipmentState Recheck( out List<DrnEquipmentState.Unit> removedUnits ) =>
+			session.Equipment.Reconcile( profile.Inventory, unit =>
+			{
+				var item = ItemFor( session, profile, unit.Product );
+				return item.CanEquip && item.Slot == unit.Slot && DrnItems.GetSlot( unit.Slot ) is not null
+					&& !ItemRestricted( owner, session, profile, item );
+			}, FullCondition, out removedUnits );
+
+		var next = Recheck( out var removed );
+		if ( next is null ) return;
+		var armorChanged = ArmorChanged( session, next );
+		if ( armorChanged && FlushOutgoingArmor( session ) )
 		{
-			var item = ItemFor( session, profile, unit.Product );
-			return item.CanEquip && item.Slot == unit.Slot && DrnItems.GetSlot( unit.Slot ) is not null
-				&& !ItemRestricted( owner, session, profile, item );
-		}, FullCondition, out var removed );
+			next = Recheck( out removed );
+			if ( next is null ) return;
+		}
 		session.ReconciledSequence = profile.Sequence;
 		session.ReconciledGeneration = DrnItems.Generation;
 		session.ReconciledJob = job;
@@ -280,19 +383,20 @@ public sealed partial class GameManager
 		if ( session.EquipmentPawn.IsValid() && session.EquipmentPawn.Health > 0 ) SyncWeapons( session, session.EquipmentPawn );
 		// Units saved in a retired weapon slot are stored here (their slot no longer exists), so they return to the
 		// inventory once: ownership stays the profile stack, so nothing is lost or copied.
-		if ( ReferenceEquals( next, session.Equipment ) && !session.WearPending ) return;
-		if ( next is null || !CommitEquipment( owner, session, next ) ) return;
-		if ( session.EquipmentPawn.IsValid() && session.EquipmentPawn.Health > 0 ) ApplyArmor( session, session.EquipmentPawn );
+		if ( !ReferenceEquals( next, session.Equipment ) && !CommitEquipment( owner, session, next ) ) return;
+		if ( armorChanged || session.SuspendedArmor != Guid.Empty ) ApplyArmor( session, session.EquipmentPawn );
 		if ( removed.Count > 0 ) SendEquipmentUpdate( owner, session, Guid.Empty, "Some equipment was removed" );
 	}
 
 	/// <summary>Per-frame host service: attach pawns, fold armor wear, reconcile and save.</summary>
 	internal void AdvanceEquipment()
 	{
-		if ( !Application.IsDedicatedServer || !Networking.IsHost || !OwnsActiveScene() || sessions.Count == 0 ) return;
+		if ( !Application.IsDedicatedServer || !Networking.IsHost || !OwnsActiveScene() ) return;
+		if ( sessions.Count == 0 && wearRetries.Count == 0 ) return;
 		profiles.ReservedUnits ??= ReservedFor;
 		if ( !EquipmentEnabled() ) return;
 		var now = RealTime.NowDouble;
+		RetryDisconnectedWear( now );
 		foreach ( var session in sessions.Values.ToArray() )
 		{
 			var owner = session.Owner;
@@ -304,15 +408,16 @@ public sealed partial class GameManager
 				if ( !LoadEquipment( owner, session ) ) continue;
 				SendEquipmentUpdate( owner, session, Guid.Empty, "" );
 			}
+			if ( session.EquipmentPawn.IsValid() ) SampleWear( session, session.EquipmentPawn, false );
+			ReconcileEquipment( owner, session, false );
+			if ( session.Equipment is null || session.ReconciledSequence < 0 ) continue;
 			var pawn = session.EquipmentPawn;
 			if ( (!pawn.IsValid() || pawn.Health <= 0) && now >= session.EquipmentPawnCheck )
 			{
 				session.EquipmentPawnCheck = now + 0.5;
 				if ( LivePawn( owner ) is { } live ) AttachPawn( session, live );
 			}
-			if ( session.EquipmentPawn.IsValid() ) SampleWear( session, session.EquipmentPawn, false );
-			ReconcileEquipment( owner, session, false );
-			if ( session.Equipment is not null && session.WearPending && now >= session.WearSaveAt )
+			if ( session.WearPending && now >= session.WearSaveAt )
 			{
 				session.WearSaveAt = now + WearSaveInterval;
 				CommitEquipment( owner, session, session.Equipment );
@@ -365,7 +470,12 @@ public sealed partial class GameManager
 		var pawn = e.Victim.GetComponent<Player>();
 		if ( !pawn.IsValid() || pawn.Network.Owner is not { } owner || !sessions.TryGetValue( owner.Id, out var session )
 			|| !ReferenceEquals( session.EquipmentPawn, pawn ) || session.Equipment is not { } state ) return;
-		var equipped = state.Units.Where( u => u.Equipped ).Select( u => DrnItems.Resolve( u.Product, false ) ).ToArray();
+		// Browsing can reread a failed save before the next host tick.
+		if ( session.ReconciledSequence < 0 || !EquipmentEnabled() || Accounts.Get( owner.Id ) is not { } profile
+			|| session.ReconciledSequence != profile.Sequence || session.ReconciledGeneration != DrnItems.Generation
+			|| session.ReconciledJob != SessionJobId( profile, session ) ) return;
+		var equipped = state.Units.Where( u => u.Equipped ).Select( u => DrnItems.Resolve( u.Product, false ) )
+			.Where( item => !ItemRestricted( owner, session, profile, item ) ).ToArray();
 		if ( equipped.Length == 0 ) return;
 		var best = 0;
 		foreach ( var tag in DrnItemEffects.ResistanceTags )
@@ -376,11 +486,33 @@ public sealed partial class GameManager
 	// Called from CloseProfile before the session is dropped.
 	partial void LeaveEquipment( Connection owner, Session departing )
 	{
-		if ( departing?.Equipment is null ) return;
-		var pawn = departing.EquipmentPawn;
-		SampleWear( departing, pawn.IsValid() ? pawn : null, true );
-		if ( departing.WearPending ) CommitEquipment( owner, departing, departing.Equipment );
+		if ( !CurrentEquipmentSession( owner, departing ) ) return;
+		// Suspension zeroed the pawn, not the unit. Round residual wear against the original
+		// unit once, before merging with any newer (possibly lower) stored condition.
+		if ( departing.SuspendedArmor != Guid.Empty && departing.WearFloor is { } floor
+			&& floor.TryGetValue( departing.SuspendedArmor, out var known ) )
+		{
+			var loss = (int)MathF.Ceiling( departing.WearCarry - 0.001f );
+			if ( loss > 0 ) floor[departing.SuspendedArmor] = (known.Product, Math.Max( 0, known.Condition - loss ));
+			departing.WearCarry = 0;
+			departing.Equipment = null;
+		}
+		if ( departing.Equipment is not null )
+		{
+			SampleWear( departing, departing.EquipmentPawn, true );
+			if ( departing.WearPending ) CommitEquipment( owner, departing, departing.Equipment );
+		}
 		departing.EquipmentPawn = null;
+
+		// One recovery attempt, including a failure of the final flush above. Never replay
+		// a proposed slot change. LoadEquipment merges only lower conditions by unit ID.
+		if ( departing.Equipment is not null || departing.WearFloor is not { Count: > 0 } ) return;
+		if ( !LoadEquipment( owner, departing ) ||
+			(departing.WearPending && !CommitEquipment( owner, departing, departing.Equipment )) )
+		{
+			RetainWear( owner.SteamId.Value, departing );
+			Log.Warning( "Equipment wear could not be confirmed before disconnect." );
+		}
 	}
 
 	private void SendEquipmentUpdate( Connection owner, Session session, Guid request, string status )
@@ -435,6 +567,7 @@ public sealed partial class GameManager
 		if ( operation == "read" ) { Reply( "" ); return; }
 		if ( expected != session.ShapeRevision ) { Reply( "Equipment changed · Review and try again" ); return; }
 		Reply( ChangeEquipment( owner, session, operation, slot, product, unit ) );
+		if ( session.ShapeRevision > expected ) PushShortcutAvailability( owner, session );
 	}
 
 	/// <summary>Validate and commit one equip or unequip for the caller's own live pawn. Returns the status.</summary>
@@ -446,7 +579,7 @@ public sealed partial class GameManager
 		if ( DrnEquipmentSlotDefinition.Retired( slot ) ) return DrnEquipmentSlotDefinition.WeaponsCarried;
 		if ( DrnItems.GetSlot( slot ) is null ) return "Unknown equipment slot";
 		if ( !ReferenceEquals( session.EquipmentPawn, pawn ) ) AttachPawn( session, pawn );
-		SampleWear( session, pawn, true );
+		SampleWear( session, pawn, false );
 
 		DrnEquipmentState next;
 		if ( operation == "unequip" )
@@ -467,10 +600,18 @@ public sealed partial class GameManager
 			if ( next is null ) return unit == Guid.Empty ? "No available unit" : "That unit is not available";
 		}
 		if ( ReferenceEquals( next, session.Equipment ) ) return "";
+		var armorChanged = ArmorChanged( session, next );
+		if ( armorChanged && FlushOutgoingArmor( session ) )
+		{
+			next = operation == "unequip"
+				? session.Equipment.Unequip( slot, FullCondition, out _ )
+				: session.Equipment.Equip( slot, product, unit, profile.Inventory.GetValueOrDefault( product ), FullCondition, Guid.NewGuid, out _ );
+			if ( next is null ) return "That unit is not available";
+		}
 		if ( !CommitEquipment( owner, session, next ) ) return "Save unconfirmed · Reload before editing";
 		if ( ReferenceEquals( LivePawn( owner ), pawn ) )
 		{
-			ApplyArmor( session, pawn );
+			if ( armorChanged ) ApplyArmor( session, pawn );
 			SyncWeapons( session, pawn );
 		}
 		return operation == "unequip" ? "Unequipped" : "Equipped";

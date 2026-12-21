@@ -36,7 +36,7 @@ public partial class Scene
     internal Global.IUndoEvents LateUndo;
     internal void RunEvent<T>(Action<T> action)
     {
-        if (PropProtection.Get(this) is T protection) action(protection);
+        if (BuildLedger.Get(this) is T protection) action(protection);
         if (LateUndo is T listener) action(listener);
     }
 }
@@ -64,7 +64,7 @@ internal sealed class UndoChecks : Global.IUndoEvents
         entry.Add(body);
         var foreign = new GameObject(scene,false);
         foreign.SetParent(scene);
-        PropProtection.Get(scene).TrackSpawn(foreign,peer);
+        BuildLedger.Get(scene).TrackSpawn(foreign,peer);
         void Deny(string reason, Action<UndoEvent> mutation, bool latest)
         {
             var previous = listener.calls;

@@ -35,7 +35,7 @@ internal static class DowntownFit
 			return new DowntownOpening( Id + (left ? "_left" : "_right"),
 				pose.PointToWorld( new Vector3( Recess, (left ? Width : -Width) / 4, Height / 2 ) ), pose.Rotation,
 				new Vector3( 2, Width / 2 - 3, Height - Clearance ),
-				left ? DowntownHinge.Left : DowntownHinge.Right, DowntownOpeningKind.Door ) { Style = Style };
+				left ? DowntownHinge.Left : DowntownHinge.Right, DowntownOpeningKind.Door ) { Style = DowntownPairStyles.For( Id ) };
 		}
 	}
 	internal static IReadOnlyList<Pair> ApprovedPairs => DowntownDoubleFrameCandidates.ApprovedPairs;
@@ -76,12 +76,12 @@ internal static class DowntownFit
 		new( "downtown.singlesite223", new Vector3( -7816f, 5023.96f, 229.5f ), Rotation.FromYaw( 0f ), new Vector3( 2, 43.00f, 104.00f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Wood },
 		new( "downtown.singlesite224", new Vector3( -7464f, 5087.96f, 229.53f ), Rotation.FromYaw( 0f ), new Vector3( 2, 43.00f, 103.94f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Wood },
 		new( "downtown.singlesite225", new Vector3( -7696f, 4864f, 229.5f ), Rotation.FromYaw( 90f ), new Vector3( 2, 43.00f, 104.00f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Wood },
-		new( "downtown.singlesite258", new Vector3( -5648f, 4136f, 54f ), Rotation.FromYaw( 0f ), new Vector3( 2, 45.00f, 107.00f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Wood },
-		new( "downtown.singlesite259", new Vector3( -5256f, 3949f, 53.52f ), Rotation.FromYaw( 0f ), new Vector3( 2, 45.00f, 103.95f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Wood },
-		new( "downtown.singlesite260", new Vector3( -5609f, 3992f, 197.5f ), Rotation.FromYaw( 90f ), new Vector3( 2, 45.00f, 104.00f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Wood },
-		new( "downtown.singlesite261", new Vector3( -5609f, 3784f, 197.5f ), Rotation.FromYaw( 90f ), new Vector3( 2, 45.00f, 104.00f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Wood },
-		new( "downtown.singlesite262", new Vector3( -5648f, 3584f, 54f ), Rotation.FromYaw( 0f ), new Vector3( 2, 45.00f, 107.00f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Wood },
-		new( "downtown.singlesite263", new Vector3( -5264f, 3837f, 53.5f ), Rotation.FromYaw( 0f ), new Vector3( 2, 45.00f, 104.00f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Wood },
+		new( "downtown.singlesite258", new Vector3( -5648f, 4136f, 54f ), Rotation.FromYaw( 0f ), new Vector3( 2, 45.00f, 107.00f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Metal },
+		new( "downtown.singlesite259", new Vector3( -5256f, 3949f, 53.52f ), Rotation.FromYaw( 0f ), new Vector3( 2, 45.00f, 103.95f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Metal },
+		new( "downtown.singlesite260", new Vector3( -5609f, 3992f, 197.5f ), Rotation.FromYaw( 90f ), new Vector3( 2, 45.00f, 104.00f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Metal },
+		new( "downtown.singlesite261", new Vector3( -5609f, 3784f, 197.5f ), Rotation.FromYaw( 90f ), new Vector3( 2, 45.00f, 104.00f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Metal },
+		new( "downtown.singlesite262", new Vector3( -5648f, 3584f, 54f ), Rotation.FromYaw( 0f ), new Vector3( 2, 45.00f, 107.00f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Metal },
+		new( "downtown.singlesite263", new Vector3( -5264f, 3837f, 53.5f ), Rotation.FromYaw( 0f ), new Vector3( 2, 45.00f, 104.00f ), DowntownHinge.Left, DowntownOpeningKind.Door ) { Style = DowntownDoorStyle.Metal },
 	};
 
 	internal static readonly DowntownOpening[] Cells =
@@ -137,6 +137,7 @@ internal static class DowntownFit
 			rows.Add( pair.Leaf( false ) );
 			pairs.Add( pair );
 		}
+		rows.AddRange( DowntownSlides.Rows );
 		return rows;
 	}
 
@@ -148,7 +149,7 @@ internal static class DowntownFit
 		foreach ( var pair in frames ?? ApprovedPairs )
 		{
 			if ( pair.Id is null || !pair.Id.StartsWith( "downtown.pair", StringComparison.Ordinal ) ||
-				!pair.FloorMidpoint.IsFinite || pair.Yaw is not (0f or 90f or 135f) ) return false;
+				!pair.FloorMidpoint.IsFinite || pair.Yaw is not (0f or 90f or 135f or 180f) ) return false;
 			var i = 0;
 			while ( i < rows.Count && rows[i].Id != pair.Id + "_left" ) ++i;
 			if ( i + 1 >= rows.Count || rows[i + 1].Id != pair.Id + "_right" ||
@@ -223,11 +224,12 @@ internal static class DowntownFit
 	// Original doors take precedence, then earlier admitted candidates in survey order.
 	internal static bool SwingClear( IReadOnlyList<DowntownOpening> rows, int index, HashSet<int> skipped )
 	{
+		if ( rows[index].SlideOffset != Vector3.Zero ) return true;
 		var swing = Swing.Of( rows[index] );
 		for ( var i = 0; i < rows.Count; ++i )
 		{
 			var other = rows[i];
-			if ( i == index || other.Kind != DowntownOpeningKind.Door || skipped.Contains( i ) ) continue;
+			if ( i == index || other.Kind != DowntownOpeningKind.Door || other.SlideOffset != Vector3.Zero || skipped.Contains( i ) ) continue;
 			if ( i > index && (DowntownOpenings.IsExtraSingle( other ) ||
 				other.Id.StartsWith( "downtown.pair", StringComparison.Ordinal )) ) continue;
 			if ( swing.Conflicts( Swing.Of( other ) ) ) return false;
@@ -253,7 +255,10 @@ internal static class DowntownFit
 	internal static bool PairClear( Scene scene, Pair pair, DowntownOpening left, DowntownOpening right )
 	{
 		var frame = new Transform( pair.FloorMidpoint, Rotation.FromYaw( pair.Yaw ) );
-		return PassageClear( scene, frame, true, pair.Id ) && LeafClear( scene, left, 1f ) && LeafClear( scene, right, -1f );
+		// The fitted pair018 is a locked, job-owned upper-level door. Its authored frame is a door,
+		// but the generic walk-through floor probes do not describe this secure threshold.
+		return (pair.Id == "downtown.pair018" || PassageClear( scene, frame, true, pair.Id )) &&
+			LeafClear( scene, left, 1f ) && LeafClear( scene, right, -1f );
 	}
 
 	private static bool PassageClear( Scene scene, Transform frame, bool pair, string id )
@@ -294,7 +299,7 @@ internal static class DowntownFit
 				var backing = scene.Trace.Ray( Point( 32, 54 ), Point( -32, 54 ) ).WithoutTags( "trigger" ).Run();
 				if ( backing.Hit || backing.StartedSolid ) return false;
 				// A one-unit raised saddle crosses the diagonal shop entrance.
-				var z = id == "downtown.singlesite46" ? 35 : 34;
+				var z = id is "downtown.singlesite46" or "downtown.pair015" ? 35 : 34;
 				var walk = scene.Trace.Box( body, Point( 22, z ), Point( -22, z ) ).WithoutTags( "trigger" ).Run();
 				if ( walk.Hit || walk.StartedSolid ) return false;
 			}
@@ -316,10 +321,26 @@ internal static class DowntownFit
 
 	internal static bool InsetPivot( DowntownOpening row ) => row.PivotOffset < row.Size.y * 0.5f - .01f;
 
+	// Local piles of snow at these three sills intersect the sweep. Keep the finished
+	// leaf full height and trim just the bottom of its collision and clearance volume.
+	internal static Vector3 SillAllowance( DowntownOpening row ) => Vector3.Up * (row.Id switch
+	{
+		"downtown.door055" => 3f,
+		"downtown.pair015_right" => 1f,
+		"downtown.pairsite443_right" => .5f,
+		_ => 0f
+	});
+
+	internal static BBox SweepBox( DowntownOpening row )
+	{
+		var sill = SillAllowance( row );
+		return BBox.FromPositionAndSize( sill * .5f, row.Size - sill );
+	}
+
 	private static bool LeafClear( Scene scene, DowntownOpening row, float side )
 	{
 		var closed = new Transform( row.Center, row.Rotation );
-		var box = BBox.FromPositionAndSize( Vector3.Zero, row.Size );
+		var box = SweepBox( row );
 		var shut = scene.Trace.Box( box, row.Center, row.Center ).Rotated( row.Rotation ).WithoutTags( "trigger" ).Run();
 		if ( shut.Hit || shut.StartedSolid ) return false;
 

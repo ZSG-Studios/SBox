@@ -39,6 +39,40 @@ public partial class DrnGaragePage
 	private List<Vehicle> vehicles = new();
 	private Load load = Load.Loading;
 	private string selectedId;
+	private CityOverlay.Audience fleetOwner;
+	private long fleetAccount;
+	private bool needsFleet;
+
+	private bool CurrentFleet() => fleetOwner?.IsBound == true && fleetOwner.Local.SteamId.Value == fleetAccount;
+
+	private void SyncFleet()
+	{
+		if ( CurrentFleet() ) return;
+		if ( fleetOwner != null )
+		{
+			fleetOwner = null;
+			countQueued = false;
+			nextCount = reviewDeadline = 0;
+			pending = issuedToken = borrowedToken = grantToken = Guid.Empty;
+			lendReview = null;
+			pendingAction = selectedId = wantedId = lendId = lendAccount = note = guestNote = issuedNote = borrowedNote = null;
+			issuedHeld = borrowedHeld = null;
+			issuedCount = borrowedCount = 0;
+			query = "";
+			tab = Fleet;
+			load = Load.Loading;
+			vehicles = new();
+			locateRequest?.Dispose();
+			locateRequest = null;
+		}
+		if ( Connection.Local is not { } local || !CityOverlay.HasSession( GameManager.Current, local.Id ) ) return;
+		fleetOwner = new( GameManager.Current, local, local.Id );
+		fleetAccount = local.SteamId.Value;
+		needsFleet = true;
+	}
+
+	private bool Listed( Vehicle row ) => CurrentFleet() && vehicles.Any( item => ReferenceEquals( item, row ) );
+	private bool CurrentSelection( Vehicle row ) => Listed( row ) && selectedId == row.Id;
 	private string note;
 	private bool noteBad;
 
@@ -53,11 +87,42 @@ public partial class DrnGaragePage
 	private string lendId;
 	private string lendAccount;
 	private int lendMinutes = 10;
-	private Guid lendReview;
+	private sealed record Grant( Guid Request, Vehicle Car, Connection Guest, Guid Recipient, string Account, int Minutes );
+	private Grant lendReview;
+	private Guid grantToken;
 	private string guestNote;
 	private bool guestNoteBad;
 
 	private Guid issuedToken, borrowedToken;
+	private double reviewDeadline, nextCount;
+	private bool countQueued;
+
+	private void RefreshPasses()
+	{
+		if ( !CurrentFleet() ) return;
+		// Leaving the tab retires an in-flight confirmation even if we return before its reply.
+		if ( pendingAction == "issued_review" ) pendingAction = "issued_count";
+		if ( pendingAction == "borrowed_review" ) pendingAction = "borrowed_count";
+		AbandonIssued();
+		AbandonBorrowed();
+		issuedHeld = borrowedHeld = null;
+		issuedNote = borrowedNote = null;
+		countQueued = false;
+	}
+
+	private void ReloadGarage()
+	{
+		if ( Busy || !CurrentFleet() ) return;
+		RefreshPasses();
+		RequestList();
+	}
+
+	private void ExpireReview()
+	{
+		if ( (issuedToken == Guid.Empty && borrowedToken == Guid.Empty) || RealTime.NowDouble < reviewDeadline ) return;
+		RefreshPasses();
+		CountForTab();
+	}
 	private int issuedCount, borrowedCount;
 	private string issuedNote, borrowedNote;
 
@@ -68,6 +133,7 @@ public partial class DrnGaragePage
 	public DrnGaragePage()
 	{
 		AddClass( "drn-garage-page" );
+		SyncFleet();
 		TakePrefill();
 	}
 
@@ -81,7 +147,9 @@ public partial class DrnGaragePage
 
 	public override void OnDeleted()
 	{
+		CancelLendReview();
 		Unsubscribe();
+		SyncFleet();
 		locateRequest?.Dispose();
 		if ( issuedToken != Guid.Empty ) GameManager.AbandonIssuedRevocation( issuedToken );
 		if ( borrowedToken != Guid.Empty ) GameManager.AbandonBorrowedReturn( borrowedToken );
@@ -91,6 +159,12 @@ public partial class DrnGaragePage
 	public override void Tick()
 	{
 		base.Tick();
+		SyncFleet();
+		if ( !CurrentFleet() ) return;
+		if ( needsFleet ) RequestList();
+		if ( lendReview != null ) AdvanceGrant();
+		ExpireReview();
+		if ( countQueued && !Busy && RealTime.NowDouble >= nextCount ) CountForTab();
 		if ( devRevision != DrnDevPageState.Revision )
 		{
 			// A force changed: drop what is shown and reload, so the forced state (or Retry after "off") is seen.
@@ -137,7 +211,9 @@ public partial class DrnGaragePage
 
 	private void SelectTab( string id )
 	{
-		if ( id == tab ) return;
+		if ( !CurrentFleet() || id == tab ) return;
+		CancelLendReview();
+		RefreshPasses();
 		tab = id;
 		note = null;
 		if ( id is Fleet or Find && load != Load.Loading ) RequestList();
@@ -166,6 +242,7 @@ public partial class DrnGaragePage
 
 	private void TogglePin( Vehicle row )
 	{
+		if ( !CurrentSelection( row ) ) return;
 		var pin = !Pinned( row );
 		if ( !DrnPlayerSettings.SetGaragePinned( row.Id, pin ) )
 			Note( pin ? $"You can pin up to {DrnPlayerSettings.MaxGaragePins} vehicles." : "Couldn't save that. Try again.", bad: true );
@@ -173,6 +250,7 @@ public partial class DrnGaragePage
 
 	private void Select( Vehicle row )
 	{
+		if ( !Listed( row ) ) return;
 		selectedId = row.Id == selectedId ? null : row.Id;
 		note = null;
 		locateRequest?.Dispose();
@@ -217,13 +295,15 @@ public partial class DrnGaragePage
 	{
 		pending = Guid.NewGuid();
 		pendingAction = action;
+		nextCount = RealTime.NowDouble + 0.3;
 		sincePending = 0;
 		return pending;
 	}
 
 	private void RequestList()
 	{
-		if ( Busy ) return;
+		if ( Busy || !CurrentFleet() ) return;
+		needsFleet = false;
 		if ( vehicles.Count == 0 ) load = Load.Loading;
 		switch ( DrnDevPageState.For( "garage" ) )
 		{
@@ -237,6 +317,7 @@ public partial class DrnGaragePage
 
 	private void ParkOrTakeOut( Vehicle row )
 	{
+		if ( !CurrentSelection( row ) ) return;
 		if ( Busy ) return;
 		var action = row.Parked ? "retrieve" : "park";
 		Note( row.Parked ? "Taking it out…" : "Parking…" );
@@ -246,12 +327,13 @@ public partial class DrnGaragePage
 
 	private void Locate( Vehicle row )
 	{
+		if ( !CurrentSelection( row ) ) return;
 		locateRequest?.Dispose();
 		locateRequest = null;
 		Action<string, int> receive = ( direction, distance ) =>
 		{
 			locateRequest = null;
-			if ( selectedId != row.Id ) return;
+			if ( !CurrentSelection( row ) ) return;
 			if ( string.IsNullOrEmpty( direction ) ) { Note( "Its location isn't available right now.", bad: true ); return; }
 			var meters = (int)MathF.Round( distance * 0.0254f );
 			Note( direction == "near" ? "It's right next to you." : $"About {meters} m {DirectionText( direction )}." );
@@ -275,6 +357,7 @@ public partial class DrnGaragePage
 
 	private void LendFrom( Vehicle row )
 	{
+		if ( !CurrentSelection( row ) ) return;
 		lendId = row.Id;
 		guestNote = null;
 		SelectTab( Guests );
@@ -282,7 +365,7 @@ public partial class DrnGaragePage
 
 	private void ReceiveGarage( Guid request, string status, string rows )
 	{
-		if ( request != pending ) return;
+		if ( !CurrentFleet() || request == Guid.Empty || request != pending ) return;
 		var action = pendingAction;
 		pending = Guid.Empty;
 		pendingAction = null;
@@ -291,6 +374,7 @@ public partial class DrnGaragePage
 		if ( parsed != null && (parsed.Count > 0 || status is "list" or "list_more" or "parked" or "retrieved") )
 		{
 			vehicles = parsed;
+			if ( lendId != null && !vehicles.Any( row => row.Id == lendId && !row.Parked ) ) lendId = null;
 			load = Load.Ready;
 			if ( selectedId != null && vehicles.All( row => row.Id != selectedId ) )
 			{
@@ -344,30 +428,85 @@ public partial class DrnGaragePage
 
 	// ── Guest passes ────────────────────────────────────────────────────────────
 
-	private bool CanLend => !Busy && lendId != null && lendAccount != null
+	private bool CanLend => CurrentFleet() && !Busy && lendId != null && lendAccount != null
 		&& vehicles.Any( row => row.Id == lendId && !row.Parked ) && Players().Any( p => p.Account == lendAccount );
 
 	private void Lend()
 	{
-		if ( !CanLend ) return;
+		if ( !CanLend || tab != Guests || !IsVisible || IsDeleting ) return;
+		var car = vehicles.First( row => row.Id == lendId );
+		var guest = GuestConnection( lendAccount );
+		if ( guest == null ) return;
 		Guest( "Giving pass…" );
-		lendReview = Send( "lend_review" );
-		GameManager.ReviewGuestGrant( lendId, lendAccount, lendMinutes, lendReview );
+		var review = new Grant( Send( "lend_review" ), car, guest, guest.Id, lendAccount, lendMinutes );
+		lendReview = review;
+		grantToken = Guid.Empty;
+		GameManager.ReviewGuestGrant( car.Id, review.Account, review.Minutes, review.Request );
+	}
+
+	private static Connection GuestConnection( string account )
+	{
+		var matches = Connection.All.Where( c => c is { IsActive: true } && !ReferenceEquals( c, Connection.Local )
+			&& c.SteamId.Value.ToString( CultureInfo.InvariantCulture ) == account ).Take( 2 ).ToArray();
+		return matches.Length == 1 ? matches[0] : null;
+	}
+
+	private void CancelLendReview()
+	{
+		if ( lendReview == null ) return;
+		if ( pending == lendReview.Request && pendingAction == "lend_review" )
+		{
+			pending = Guid.Empty;
+			pendingAction = null;
+			guestNote = null;
+		}
+		lendReview = null;
+		grantToken = Guid.Empty;
 	}
 
 	private void ReceiveGrantReview( Guid request, Guid token )
 	{
-		if ( request != pending || pendingAction != "lend_review" ) return;
-		pending = Guid.Empty;
-		pendingAction = null;
-		if ( token == Guid.Empty ) { Guest( "That player can't get a pass for this vehicle.", bad: true ); return; }
+		if ( lendReview == null || request != lendReview.Request || request != pending ||
+			pendingAction != "lend_review" || grantToken != Guid.Empty ) return;
+		grantToken = token;
+		AdvanceGrant();
+		if ( token == Guid.Empty && lendReview != null )
+		{
+			CancelLendReview();
+			Guest( "That player can't get a pass for this vehicle.", bad: true );
+		}
+	}
+
+	private void AdvanceGrant()
+	{
+		var review = lendReview;
+		if ( review == null ) return;
+		if ( IsDeleting || !IsVisible || tab != Guests || pending != review.Request || pendingAction != "lend_review"
+			|| !Listed( review.Car ) || review.Car.Parked || review.Car.Id != lendId
+			|| review.Account != lendAccount || review.Minutes != lendMinutes
+			|| !ReferenceEquals( GuestConnection( review.Account ), review.Guest ) || review.Guest.Id != review.Recipient )
+		{
+			CancelLendReview();
+			return;
+		}
+		if ( sincePending >= ReplyTimeout )
+		{
+			CancelLendReview();
+			Guest( "No reply from the server. Try again.", bad: true );
+			return;
+		}
+		// The review and confirmation share the host's 250 ms request interval.
+		if ( grantToken == Guid.Empty || RealTime.NowDouble < nextCount ) return;
+		var token = grantToken;
+		grantToken = Guid.Empty;
+		lendReview = null;
 		var confirm = Send( "lend" );
-		GameManager.ConfirmGuestGrant( lendId, lendAccount, lendMinutes, token, confirm );
+		GameManager.ConfirmGuestGrant( review.Car.Id, review.Account, review.Minutes, token, confirm );
 	}
 
 	private void ReceiveGuest( Guid request, string status )
 	{
-		if ( request != pending ) return;
+		if ( !CurrentFleet() || request == Guid.Empty || request != pending ) return;
 		var action = pendingAction;
 		pending = Guid.Empty;
 		pendingAction = null;
@@ -380,11 +519,11 @@ public partial class DrnGaragePage
 				break;
 			case "issued":
 				issuedNote = ok ? null : "The server didn't take the passes back.";
-				if ( ok ) issuedHeld = 0;
+				issuedHeld = null;
 				break;
 			case "borrowed":
 				borrowedNote = ok ? null : "The server didn't take the vehicles back.";
-				if ( ok ) borrowedHeld = 0;
+				borrowedHeld = null;
 				break;
 		}
 		CountForTab();
@@ -395,24 +534,33 @@ public partial class DrnGaragePage
 
 	private void CountForTab()
 	{
-		if ( Busy ) return;
+		countQueued = false;
+		if ( !CurrentFleet() || tab is not (Guests or Borrowed) ) return;
+		if ( Busy || RealTime.NowDouble < nextCount ) { countQueued = true; return; }
 		if ( tab == Guests && issuedHeld == null ) GameManager.ReadIssuedRevocation( Send( "issued_count" ) );
 		else if ( tab == Borrowed && borrowedHeld == null ) GameManager.ReadBorrowedReturn( Send( "borrowed_count" ) );
 	}
 
 	private void ReviewIssued()
 	{
-		if ( Busy ) return;
+		if ( !CurrentFleet() || tab != Guests || Busy || issuedToken != Guid.Empty ) return;
+		reviewDeadline = RealTime.NowDouble + 10;
 		issuedNote = null;
 		GameManager.ReadIssuedRevocation( Send( "issued_review" ) );
 	}
 
 	private void ReceiveIssuedReview( Guid request, Guid token, int count )
 	{
-		if ( request != pending || pendingAction is not ("issued_review" or "issued_count") ) return;
+		if ( !CurrentFleet() || request == Guid.Empty || request != pending || pendingAction is not ("issued_review" or "issued_count") ) return;
 		var counting = pendingAction == "issued_count";
 		pending = Guid.Empty;
 		pendingAction = null;
+		if ( tab != Guests || sincePending >= ReplyTimeout )
+		{
+			if ( token != Guid.Empty ) GameManager.AbandonIssuedRevocation( token );
+			CountForTab();
+			return;
+		}
 		issuedHeld = token == Guid.Empty ? 0 : count;
 		if ( counting )
 		{
@@ -424,9 +572,10 @@ public partial class DrnGaragePage
 		issuedCount = count;
 	}
 
-	private void ConfirmIssued()
+	private void ConfirmIssued( Guid shown )
 	{
-		if ( Busy || issuedToken == Guid.Empty ) return;
+		if ( !CurrentFleet() || tab != Guests || Busy || shown == Guid.Empty || shown != issuedToken ) return;
+		if ( RealTime.NowDouble >= reviewDeadline ) { ExpireReview(); return; }
 		var token = issuedToken;
 		issuedToken = Guid.Empty;
 		GameManager.ConfirmIssuedRevocation( token, Send( "issued" ) );
@@ -440,17 +589,24 @@ public partial class DrnGaragePage
 
 	private void ReviewBorrowed()
 	{
-		if ( Busy ) return;
+		if ( !CurrentFleet() || tab != Borrowed || Busy || borrowedToken != Guid.Empty ) return;
+		reviewDeadline = RealTime.NowDouble + 10;
 		borrowedNote = null;
 		GameManager.ReadBorrowedReturn( Send( "borrowed_review" ) );
 	}
 
 	private void ReceiveBorrowedReview( Guid request, Guid token, int count )
 	{
-		if ( request != pending || pendingAction is not ("borrowed_review" or "borrowed_count") ) return;
+		if ( !CurrentFleet() || request == Guid.Empty || request != pending || pendingAction is not ("borrowed_review" or "borrowed_count") ) return;
 		var counting = pendingAction == "borrowed_count";
 		pending = Guid.Empty;
 		pendingAction = null;
+		if ( tab != Borrowed || sincePending >= ReplyTimeout )
+		{
+			if ( token != Guid.Empty ) GameManager.AbandonBorrowedReturn( token );
+			CountForTab();
+			return;
+		}
 		borrowedHeld = token == Guid.Empty ? 0 : count;
 		if ( counting )
 		{
@@ -461,9 +617,10 @@ public partial class DrnGaragePage
 		borrowedCount = count;
 	}
 
-	private void ConfirmBorrowed()
+	private void ConfirmBorrowed( Guid shown )
 	{
-		if ( Busy || borrowedToken == Guid.Empty ) return;
+		if ( !CurrentFleet() || tab != Borrowed || Busy || shown == Guid.Empty || shown != borrowedToken ) return;
+		if ( RealTime.NowDouble >= reviewDeadline ) { ExpireReview(); return; }
 		var token = borrowedToken;
 		borrowedToken = Guid.Empty;
 		GameManager.ConfirmBorrowedReturn( token, Send( "borrowed" ) );
@@ -503,8 +660,12 @@ public partial class DrnGaragePage
 #endif
 	}
 
-	protected override int BuildHash() => HashCode.Combine(
-		HashCode.Combine( tab, query, load, selectedId, note, noteBad, pending, DrnPlayerSettings.Revision ),
-		HashCode.Combine( vehicles.Count, vehicles.Count( row => row.Parked ), lendId, lendAccount, lendMinutes, guestNote ),
-		HashCode.Combine( issuedToken, issuedNote, borrowedToken, borrowedNote, Connection.All.Count, issuedHeld, borrowedHeld ) );
+	protected override int BuildHash()
+	{
+		SyncFleet();
+		return HashCode.Combine(
+			HashCode.Combine( tab, query, load, selectedId, note, noteBad, pending, DrnPlayerSettings.Revision ),
+			HashCode.Combine( fleetOwner, vehicles, lendId, lendAccount, lendMinutes, guestNote ),
+			HashCode.Combine( issuedToken, issuedNote, borrowedToken, borrowedNote, Connection.All.Count, issuedHeld, borrowedHeld ) );
+	}
 }

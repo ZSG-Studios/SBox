@@ -20,6 +20,7 @@ void Check( bool condition, string name )
 
 HungerChecks.Run( Check );
 LoadoutChecks.Run( Check );
+ItemEffectChecks.Run( Check );
 EquipmentChecks.Run( Check, Source );
 StartingLoadoutChecks.Run( Check, Source );
 BankingChecks.Run( Check, Source );

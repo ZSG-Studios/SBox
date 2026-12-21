@@ -13,8 +13,7 @@
                   parent_bone = "" import_filter = { exclude_by_default = false exception_list = [] } },
             ] },
             { _class = "PhysicsShapeList" children = [
-                { _class = "PhysicsShapeBox" parent_bone = "" surface_prop = "metal" collision_tags = "solid" origin = [ 0.5, 0, 35.5 ] angles = [ 0, 0, 0 ] dimensions = [ 25, 28, 71 ] },
-                { _class = "PhysicsShapeBox" parent_bone = "" surface_prop = "metal" collision_tags = "solid" origin = [ 14, 0, 34.5 ] angles = [ 0, 0, 0 ] dimensions = [ 6, 20, 3 ] },
+                { _class = "PhysicsShapeBox" parent_bone = "" surface_prop = "metal" collision_tags = "solid" origin = [ 0.68, 0, 48 ] angles = [ 0, 0, 0 ] dimensions = [ 1.36, 32.5, 36.5 ] },
             ] },
         ]
         model_archetype = "" primary_associated_entity = "" anim_graph_name = "" base_model_name = ""

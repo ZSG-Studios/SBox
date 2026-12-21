@@ -3,6 +3,11 @@ using DarkRPNext;
 
 public sealed partial class GameManager
 {
+	private sealed partial class Session
+	{
+		internal double NextPaletteStatusRead;
+	}
+
 	private const int MaxAppearanceWaitMilliseconds = 10_000;
 
 	private static bool AppearanceChangesEnabled( out bool lightOnly, out bool basePaletteOnly, out RpSettings settings )
@@ -402,8 +407,10 @@ public sealed partial class GameManager
 
 		var session = sessions[caller.Id];
 		var readTime = Time.NowDouble;
-		if ( !double.IsFinite( readTime ) || readTime < session.NextRequest ) return;
-		session.NextRequest = readTime + 0.25;
+		ref var nextRead = ref ( paletteStatus && request != Guid.Empty
+			? ref session.NextPaletteStatusRead : ref session.NextRequest );
+		if ( !double.IsFinite( readTime ) || readTime < nextRead ) return;
+		nextRead = readTime + 0.25;
 
 		var pawn = FindLivePlayer( caller );
 		if ( !pawn.IsValid() ) return;

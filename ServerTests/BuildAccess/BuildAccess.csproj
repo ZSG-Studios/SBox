@@ -9,8 +9,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../GuardedRunner.cs" />
-    <Compile Include="$(Rp)/Modules/PropProtection/Server/Building/BuildingTools.Server.cs" />
-    <!-- BuildAccess's registry rules, installed into PropProtection's hooks (Protection d38aa77). -->
+    <Compile Include="$(Rp)/Modules/Building/Server/BuildingTools.Server.cs" />
+    <Compile Include="$(Rp)/Modules/BuildAccess/Server/DrnPropCap.Server.cs" />
+    <!-- BuildAccess installs the building registry rules. -->
     <Compile Include="$(Rp)/Modules/BuildAccess/Server/DrnBuildRules.Server.cs" />
     <Compile Include="$(Rp)/Modules/BuildAccess/Server/DrnBuildRules.Weapons.Server.cs" />
     <Compile Include="$(Rp)/Modules/BuildAccess/Server/DrnToolSettings.Server.cs" />
@@ -19,6 +20,6 @@
     <Compile Include="$(Rp)/Modules/BuildAccess/Shared/DrnBuildRefusal.cs" />
     <Compile Include="$(Rp)/Modules/BuildAccess/Server/DrnBuildRefusals.Server.cs" />
     <!-- Read as text: refusal order, the production Refusal enum and the client wording (client-only file). -->
-    <None Include="$(Rp)/Modules/BuildAccess/Server/DrnBuildAccess.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnWiringGuard.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnWiring.Server.cs;$(Rp)/Modules/BuildAccess/Shared/DrnWiring.cs;$(Rp)/Modules/BuildAccess/Shared/DrnBuildingSwitch.cs;$(Rp)/Modules/BuildAccess/Server/DrnPropStaff.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnPropDamage.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnPropSize.Server.cs;$(Rp)/Modules/PropProtection/Server/Building/BuildingModels.Server.cs;$(Rp)/Client/Interface/Build/DrnBuildRefusalNotice.cs;$(Rp)/Modules/BuildAccess/Server/DrnMaterialGuard.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnCityLocks.Server.cs;$(Rp)/Modules/BuildAccess/Shared/DrnCityLock.cs;$(Rp)/Modules/PropProtection/Server/Building/PropProtection.RopeUndo.Server.cs;$(Rp)/Modules/BuildAccess/Shared/DrnBuildRefusals.Targets.cs;$(Rp)/Modules/BuildAccess/Server/DrnCopyGuard.Server.cs;$(Rp)/Modules/PropProtection/Server/PropPolicy.Server.cs;$(Rp)/Modules/PropProtection/Shared/DrnPropGuard.cs;$(Rp)/Modules/BuildAccess/Server/DrnPropCost.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnBuildHooks.Server.cs;$(Rp)/Modules/PropProtection/Server/Building/BuildingTools.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnSpawnAudit.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnPlacementAudit.Server.cs;../../Tools/SandboxCore/patches/0003-duplicator-copy-hook.patch" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Modules/BuildAccess/Server/DrnBuildAccess.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnWiringGuard.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnWiring.Server.cs;$(Rp)/Modules/BuildAccess/Shared/DrnWiring.cs;$(Rp)/Modules/BuildAccess/Shared/DrnBuildingSwitch.cs;$(Rp)/Modules/BuildAccess/Server/DrnPropDamage.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnPropSize.Server.cs;$(Rp)/Modules/Building/Server/BuildingModels.Server.cs;$(Rp)/Client/Interface/Build/DrnBuildRefusalNotice.cs;$(Rp)/Modules/BuildAccess/Server/DrnMaterialGuard.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnCityLocks.Server.cs;$(Rp)/Modules/BuildAccess/Shared/DrnCityLock.cs;$(Rp)/Modules/Building/Server/BuildLedger.RopeUndo.Server.cs;$(Rp)/Modules/BuildAccess/Shared/DrnBuildRefusals.Targets.cs;$(Rp)/Modules/BuildAccess/Server/DrnCopyGuard.Server.cs;$(Rp)/Modules/Building/Server/BuildRecord.Server.cs;$(Rp)/Modules/Building/Shared/DrnBuildLifetime.cs;$(Rp)/Modules/BuildAccess/Server/DrnPropCost.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnBuildHooks.Server.cs;$(Rp)/Modules/Building/Server/BuildingTools.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnSpawnAudit.Server.cs;$(Rp)/Modules/BuildAccess/Server/DrnPlacementAudit.Server.cs;../../Tools/SandboxCore/patches/0003-duplicator-copy-hook.patch" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

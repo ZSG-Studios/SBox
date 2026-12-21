@@ -16,9 +16,7 @@ public partial class DrnHomePage
 #if !SERVER
 		if ( Connection.Local is not { } local ) return new( "", null, "", null, null, null, null, false, false, null, [] );
 		var economy = GameManager.LocalHudEconomy;
-		var (cash, bank) = GameManager.LocalBankBalances;
-		// One-balance servers push no cash: the HUD economy wallet is then the only balance (shown as Bank).
-		if ( !cash.HasValue ) bank = economy.Wallet;
+		var (cash, bank) = DrnMoneySnapshot.Read( economy.Wallet ).Home;
 		var display = DrnHudChoices.Current?.Display ?? (DrnHudChoices.Option.HideWallet | DrnHudChoices.Option.HideSalary);
 		var staff = Connection.All
 			.Where( c => DrnRosterModel.Live( c ) && DrnRosterModel.IsStaff( c ) )
@@ -103,10 +101,11 @@ public partial class DrnHomePage
 {
 	private const int AnnouncementsShown = 3;
 
-	private DrnGovernmentStatus? government;
-
 #if !SERVER
+	private DrnGovernmentStatus? government;
 	private bool governmentSubscribed;
+#else
+	private static DrnGovernmentStatus? government => null;
 #endif
 
 	private void ReadGovernment()
@@ -166,12 +165,13 @@ public partial class DrnHomePage
 	private const double EmsReplySeconds = 6;
 
 	private string emsStatus = "";
-	private bool emsBusy;
-
 #if !SERVER
+	private bool emsBusy;
 	private Guid emsRequest;
 	private double emsDeadline;
 	private bool emsSubscribed;
+#else
+	private static bool emsBusy => false;
 #endif
 
 	// Only a living player can call for someone else; the death screen has its own call.

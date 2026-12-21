@@ -300,15 +300,19 @@ public sealed partial class GameManager
         {
             var token = Guid.NewGuid();
             var offset = sendLimitReplies.Count;
-            var before = (staffInbox.Count,replies.Count,notices.Count,reportReplies.Count,LocalStore.Writes.Count);
+            var before = (staffInbox.Count,replies.Count,notices.Count,LocalStore.Writes.Count);
+            var feedback = reportReplies.Count;
             var timestamps = lastStaffMessage.ToArray();
             Time.NowDouble += 0.25;
             ShowStaffSendLimits(who,Guid.Empty,french);
             ShowStaffSendLimits(who,token,french);
             ShowStaffSendLimits(who,Guid.NewGuid(),french);
+            ShowStaffSendLimits(who,Guid.NewGuid(),french);
             Check((maximum == null ? sendLimitReplies.Count == offset :
                 sendLimitReplies.Skip(offset).Single() == (who,who.Id,token,maximum.Value,wait))
-                && before == (staffInbox.Count,replies.Count,notices.Count,reportReplies.Count,LocalStore.Writes.Count)
+                && (maximum == null ? reportReplies.Count == feedback :
+                    reportReplies.Skip(feedback).SequenceEqual([(who,who.Id,ReportBusyReply,Guid.Empty)]))
+                && before == (staffInbox.Count,replies.Count,notices.Count,LocalStore.Writes.Count)
                 && Rpc.Recipient == null && lastStaffMessage.SequenceEqual(timestamps),
                 "typed send limits are private, throttled and do not spend the message cooldown");
         }

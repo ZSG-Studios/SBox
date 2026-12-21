@@ -27,14 +27,41 @@ internal static partial class DrnInventoryBrowser
 	/// <summary>Advances on every request, reply, timeout and reset. Include it in BuildHash.</summary>
 	internal static int Generation { get; private set; }
 
+	internal static int Session { get; private set; }
+
+	// A manager can survive a connection replacement or respawn. Recheck before reading cached
+	// filters, sending a request or applying a reply, including synchronous editor replies.
+	internal static bool BindSession()
+	{
+#if SERVER
+		return false;
+#else
+		var local = Connection.Local;
+		var player = Player.FindLocalPlayer();
+		if ( audience != null )
+		{
+			if ( audience.IsBound && account == local.SteamId.Value && ReferenceEquals( pawn, player ) ) return true;
+			Reset();
+		}
+		if ( local is null || !CityOverlay.HasSession( GameManager.Current, local.Id ) ) return false;
+		audience = new( GameManager.Current, local, local.Id );
+		account = local.SteamId.Value;
+		pawn = player;
+		Session++;
+		return true;
+#endif
+	}
+
 	internal static bool Busy => pending != Guid.Empty;
-	internal static bool Available => Revision >= 0 && !Busy;
+	internal static bool Available => BindSession() && Revision >= 0 && !Busy;
 
 	private static Guid pending;
 #if !SERVER
-	private static GameManager manager;
+	private static CityOverlay.Audience audience;
+	private static Player pawn;
+	private static long account;
 	private static double deadline, nextRequest;
-	private static bool subscribed;
+	private static bool subscribed, reloadPending;
 #endif
 
 	/// <summary>Reads one page. Offset snaps to a page boundary. False when a read is pending or the request was not sent.</summary>
@@ -44,7 +71,7 @@ internal static partial class DrnInventoryBrowser
 		return false;
 #else
 		Ensure();
-		if ( Busy || RealTime.NowDouble < nextRequest ) return false;
+		if ( !BindSession() || Busy || RealTime.NowDouble < nextRequest ) return false;
 		query = (query ?? "").Trim();
 		if ( query.Length > 64 ) query = query[..64];
 		category ??= "";
@@ -52,7 +79,7 @@ internal static partial class DrnInventoryBrowser
 		var request = Guid.NewGuid();
 		var (oldQuery, oldCategory, oldSort) = (Query, Category, Sort);
 		// Record the request before sending: a local host (the editor dev session) replies inside the call.
-		manager = GameManager.Current;
+		reloadPending = false;
 		pending = request;
 		deadline = RealTime.NowDouble + 6;
 		nextRequest = RealTime.NowDouble + 0.15;
@@ -73,20 +100,35 @@ internal static partial class DrnInventoryBrowser
 	}
 
 	/// <summary>Reads the same filter again.</summary>
-	internal static bool Reload() => Read( Offset, Query, Category, Sort );
+	internal static bool Reload()
+	{
+#if SERVER
+		return false;
+#else
+		if ( !BindSession() ) return false;
+		// Several mutations can land during one read. Refresh the settled page once, after pacing.
+		if ( Busy || RealTime.NowDouble < nextRequest )
+		{
+			reloadPending = true;
+			return false;
+		}
+		return Read( Offset, Query, Category, Sort );
+#endif
+	}
 
 	/// <summary>Expires a lost reply and forgets pages from an earlier game session.</summary>
 	internal static void Tick()
 	{
 #if !SERVER
 		Ensure();
-		if ( manager != null && !ReferenceEquals( manager, GameManager.Current ) ) Reset();
+		if ( !BindSession() ) return;
 		if ( Busy && RealTime.NowDouble >= deadline )
 		{
 			pending = Guid.Empty;
 			Status = "No reply from the server · Reload";
 			Generation++;
 		}
+		if ( reloadPending && !Busy && RealTime.NowDouble >= nextRequest ) Reload();
 #endif
 	}
 
@@ -94,7 +136,12 @@ internal static partial class DrnInventoryBrowser
 	{
 		pending = Guid.Empty;
 #if !SERVER
-		manager = null;
+		audience = null;
+		pawn = null;
+		account = 0;
+		deadline = nextRequest = 0;
+		reloadPending = false;
+		Session++;
 #endif
 		Rows = Array.Empty<DrnInventoryRow>();
 		Categories = Array.Empty<string>();
@@ -108,6 +155,7 @@ internal static partial class DrnInventoryBrowser
 
 	internal static DrnInventoryRow Find( string id )
 	{
+		if ( !BindSession() ) return null;
 		foreach ( var row in Rows ) if ( row.Id == id ) return row;
 		return null;
 	}
@@ -148,12 +196,22 @@ internal static partial class DrnInventoryBrowser
 		subscribed = true;
 		GameManager.InventoryBrowseReply -= Receive;
 		GameManager.InventoryBrowseReply += Receive;
+		GameManager.PurchaseResultReply -= Purchased;
+		GameManager.PurchaseResultReply += Purchased;
+	}
+
+	private static void Purchased( Guid code, bool completed, string message )
+	{
+		// A receipt does not describe the stack or even guarantee inventory fulfilment.
+		if ( completed && audience?.IsBound == true && (Busy || Revision >= 0) ) reloadPending = true;
 	}
 
 	private static void Receive( Guid request, long revision, int offset, int total, IReadOnlyList<DrnInventoryRow> rows,
 		IReadOnlyList<string> categories, string status )
 	{
 		if ( request == Guid.Empty || request != pending ) return;
+		Tick();
+		if ( request != pending ) return;
 		// Editor dev session only (rp_dev_inventory_state): hold keeps the read pending, fail and empty replace the answer.
 		if ( DevAnswer( ref revision, ref total, ref rows, ref status ) ) return;
 		pending = Guid.Empty;
@@ -162,7 +220,8 @@ internal static partial class DrnInventoryBrowser
 		{
 			Revision = -1;
 			Rows = Array.Empty<DrnInventoryRow>();
-			Total = 0;
+			Categories = Array.Empty<string>();
+			Offset = Total = 0;
 			Status = string.IsNullOrEmpty( status ) ? "Items unavailable · Reload" : status;
 			return;
 		}

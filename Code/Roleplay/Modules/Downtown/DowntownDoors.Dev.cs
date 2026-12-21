@@ -14,5 +14,10 @@ internal sealed partial class DowntownDoor
 	{
 		if ( DrnDevSession.Active ) HandleKeys( expectedRevision, primary );
 	}
+
+	private void DevKnock( int expectedRevision )
+	{
+		if ( DrnDevSession.Active ) HandleKnock( expectedRevision );
+	}
 }
 #endif

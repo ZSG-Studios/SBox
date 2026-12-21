@@ -1,4 +1,6 @@
 #if !SERVER
+using Sandbox;
+
 namespace DarkRPNext.Client;
 
 public partial class DrnIntro
@@ -7,8 +9,13 @@ public partial class DrnIntro
 	private protected override bool HandleShortcut()
 	{
 		if ( !GuideShortcut.CityPressed ) return false;
+		var scene = Scene;
+		var owner = viewer;
 		Finish();
-		DrnMenu.Toggle();
+		// Closing can synchronously change the player or mount another menu.
+		if ( scene.IsValid() && !scene.IsDestroyed && ReferenceEquals( scene, Game.ActiveScene ) &&
+			owner?.Current == true && ActiveOverlay( scene ) == null &&
+			Sandbox.UI.InputFocus.Next == null ) DrnMenu.Toggle();
 		return true;
 	}
 }

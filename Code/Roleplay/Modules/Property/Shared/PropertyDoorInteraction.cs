@@ -73,10 +73,16 @@ public sealed partial class PropertyDoorInteraction : Component, Component.IPres
 	{
 		if ( !HasCurrentClientAim( e ) || !TryResolveAuthored( true, out var door, out _ ) ) return null;
 		var opening = door.State is Sandbox.Mapping.Door.DoorState.Closed or Sandbox.Mapping.Door.DoorState.Closing;
+		var title = opening ? door.OpenTooltipTitle : door.CloseTooltipTitle;
+		var description = opening ? door.OpenTooltipDescription : door.CloseTooltipDescription;
+		if ( string.IsNullOrWhiteSpace( description ) && !string.IsNullOrWhiteSpace( PropertyTitle )
+			&& !string.Equals( title?.Trim(), PropertyTitle.Trim(), System.StringComparison.OrdinalIgnoreCase ) )
+			description = PropertyTitle.Trim();
+
 		return new Component.IPressable.Tooltip(
-			opening ? door.OpenTooltipTitle : door.CloseTooltipTitle,
+			title,
 			opening ? door.OpenTooltipIcon : door.CloseTooltipIcon,
-			opening ? door.OpenTooltipDescription : door.CloseTooltipDescription );
+			description );
 	}
 
 	bool Component.IPressable.CanPress( Component.IPressable.Event e ) =>

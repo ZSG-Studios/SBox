@@ -4,10 +4,10 @@ internal sealed class HudLayer { internal HudCanvas Canvas; internal Scene Scene
 internal sealed class HudCanvas : Panel
 {
 	internal HudLayer Layer = new();
-	internal InventorySection InventoryLane;
+	internal InventorySection InventoryLane { get; set; }
 	internal T Section<T>( bool create ) where T : class => InventoryLane as T;
 }
-internal sealed class InventorySection { internal float MenuRight, MenuBottom; }
+internal sealed class InventorySection { internal float MenuRight { get; set; } internal float MenuBottom { get; set; } }
 internal static class GamePreferences { internal static bool DrawHud { get; set; } = true; }
 
 internal static class Inventory { internal static bool IsOpen { get; set; } }
@@ -92,6 +92,19 @@ public sealed partial class Player
 	internal Vector3 WorldPosition { get; set; }
 }
 
+public abstract class GameObjectSystem<T>( Scene scene ) : GameObjectSystem( scene )
+{
+	protected enum Stage { StartUpdate, FinishUpdate }
+	private Action startUpdate, finishUpdate;
+	protected void Listen( Stage stage, int priority, Action callback, string name )
+	{
+		if ( stage == Stage.StartUpdate ) startUpdate = callback;
+		if ( stage == Stage.FinishUpdate ) finishUpdate = callback;
+	}
+	internal void StepHints() => startUpdate();
+	internal void StepFinishUpdate() => finishUpdate();
+}
+
 namespace Sandbox.UI
 {
 	internal sealed class TitleAttribute : Attribute { public TitleAttribute( string title ) { } }
@@ -101,17 +114,6 @@ namespace Sandbox.UI
 		public ConVarAttribute( string name, ConVarFlags flags ) { }
 		public string Help { get; set; }
 	}
-	// Drive the callback registered by the linked Hints system without a running scene.
-	public abstract class GameObjectSystem<T>( Scene scene ) : global::GameObjectSystem( scene )
-	{
-		protected enum Stage { StartUpdate }
-		private Action startUpdate;
-		protected void Listen( Stage stage, int priority, Action callback, string name )
-		{
-			if ( stage == Stage.StartUpdate ) startUpdate = callback;
-		}
-		internal void StepHints() => startUpdate();
-	}
 	internal readonly record struct Length( float Value )
 	{
 		internal static Length Pixels( float value ) => new( value );
@@ -119,8 +121,9 @@ namespace Sandbox.UI
 	}
 	public partial class Panel
 	{
-		internal Length? Width, MaxHeight;
-		internal Length Right;
+		internal Length? Width;
+		internal Length? MaxHeight { get; set; }
+		internal Length Right { get; set; }
 		public string Classes { get; set; }
 		public virtual void Tick() { }
 		internal PanelBuilder Add => new( this );
@@ -339,6 +342,34 @@ namespace DarkRPNext.Client
 			Connection.All = [new Connection( local.SteamId.Value ) { Id = local.Id }];
 			Blocked( "same-ID roster replacement" );
 			Connection.All = [local];
+			var priorRoster = scene.RosterSystem;
+			var priorHint = (menuSeen, hintStarted);
+			var roster = new RosterShortcut( scene ) { Mounted = true };
+			try
+			{
+				scene.RosterSystem = roster;
+				Frame( "O", "M" );
+				check( scene.Guide == null && !Input.Suppressed,
+					"M yields when the roster has already mounted in the same frame before taking focus" );
+				Frame();
+				DrnMenu.Toggle(); // Model the rp_help call used by a console bind, without asserting physical F4 routing.
+				check( scene.Guide == null && !Input.Suppressed, "rp_help also yields to the mounted roster" );
+
+				roster.Mounted = false;
+				Frame( "M" );
+				check( scene.Guide?.AtMenu == true && Input.Suppressed, "a fresh M press opens Home after the roster releases input" );
+				DrnMenu.Toggle();
+				Frame();
+				DrnMenu.Toggle();
+				check( scene.Guide?.AtMenu == true, "rp_help also opens Home after the roster unmounts" );
+			}
+			finally
+			{
+				if ( scene.Guide != null ) DrnMenu.Toggle();
+				scene.RosterSystem = priorRoster;
+				(menuSeen, hintStarted) = priorHint;
+			}
+			Frame();
 			Game.IsMainMenuVisible = true;
 			Blocked( "main menu" );
 			Game.IsMainMenuVisible = false;
@@ -465,6 +496,34 @@ namespace DarkRPNext.Client
 				check( !Input.Suppressed && opened.Panel.Style.Display == DisplayMode.None &&
 					canvas.Descendants.Single() is Label idle && idle.Click == null && idle.Style.PointerEvents == PointerEvents.None,
 					"the closed menu and passive HUD leave the next gameplay frame unclaimed " + key );
+			}
+
+			Frame( "M" );
+			var departingMenu = scene.Guide;
+			check( departingMenu?.AtMenu == true, "the original connection opens the menu before turnover" );
+			new Button { Parent = departingMenu.Panel }.Focus();
+			InputFocus.Next = new Button { Parent = departingMenu.Panel };
+			var originalRoster = Connection.All;
+			var replacementOwner = new Connection( local.SteamId.Value ) { Id = local.Id };
+			try
+			{
+				Connection.Local = replacementOwner;
+				Connection.All = [replacementOwner];
+				Frame();
+				((Component.ISceneStage)departingMenu).Start();
+				check( scene.Guide == null && departingMenu.Panel.Style.Display == DisplayMode.None
+					&& InputFocus.Current == null && InputFocus.Next == null && !Input.Suppressed,
+					"same-account, same-ID connection replacement retires the open menu and releases its input without another key" );
+
+				Frame( "M" );
+				check( scene.Guide?.AtMenu == true && !ReferenceEquals( scene.Guide, departingMenu ) && Input.Suppressed,
+					"the replacement connection can open its own menu" );
+				DrnMenuShell.Toggle();
+			}
+			finally
+			{
+				Connection.Local = local;
+				Connection.All = originalRoster;
 			}
 			Frame();
 			var hintClock = RealTime.NowDouble;
@@ -667,9 +726,7 @@ namespace DarkRPNext.Client
 			RetireColors();
 			shell = null;
 			atHome = false;
-			homeTrail = 9;
 			Show( Courier );
-			topicsExpanded = true;
 		}
 
 		// The shell's Payments placeholder: open the menu, go to Payments, run its "Send a payment" action.
@@ -774,25 +831,32 @@ namespace DarkRPNext.Client
 				var pawn = Player.Local;
 				Player.Local = null;
 				check( menu.HomeStats().Health == null, "an absent pawn cannot display the last health value" );
-				// Character is a shell destination (a80a20d); its placeholder's Edit appearance runs ShellPersonal.
-				menu.ShellPersonal( menu.visit, false );
-				check( menu.personalIssue == GuideFeedback.Spawn && menu.atHome,
-					"appearance requires a spawned local player" );
+				// Character's appearance action cannot replace Home during a pawn gap or after owner turnover.
+				var homeVisit = menu.visit;
+				var characterRequests = GameManager.Requests.Count;
+				menu.ShellPersonal( homeVisit, false );
+				check( ActiveOverlay( scene ) == menu && scene.Guide == menu && menu.visit == homeVisit &&
+					menu.atHome && menu.ShellPage == null && GameManager.Requests.Count == characterRequests,
+					"missing pawn keeps the active Home visit and sends no Character request" );
 				Player.Local = pawn;
 				data.Network.Owner = new Connection( Connection.Local.SteamId.Value ) { Id = Connection.Local.Id };
-				menu.ShellPersonal( menu.visit, false );
-				check( scene.Guide == menu && menu.atHome,
-					"replacement owner cannot open a wardrobe for stale data" );
+				menu.ShellPersonal( homeVisit, false );
+				check( ActiveOverlay( scene ) == menu && scene.Guide == menu && menu.visit == homeVisit &&
+					menu.atHome && menu.ShellPage == null && GameManager.Requests.Count == characterRequests,
+					"replacement owner keeps the active Home visit and sends no Character request" );
 				data.Network.Owner = Connection.Local;
-				menu.personalIssue = null;
+				string[] destinations = ["jobs", "inventory", "shop", "property", "garage", "character", "city", "reports", "payments", "help"];
 				for ( var index = 0; index < 10; index++ )
 				{
 					var home = scene.Guide;
+					var tileVisit = home.visit;
+					var redraws = home.Redraws;
 					var open = home.Tile( index );
 					var name = home.HomeLabel( index );
 					InputFocus.Next = new TextEntry();
 					open();
-					check( scene.Guide == home && home.atHome, "queued typing blocks tile " + name );
+					check( ActiveOverlay( scene ) == home && home.visit == tileVisit && home.atHome && home.ShellPage == null && home.Redraws == redraws,
+						"queued typing blocks tile " + name );
 					InputFocus.Next = null;
 					if ( index == 9 )
 					{
@@ -803,40 +867,17 @@ namespace DarkRPNext.Client
 						InputFocus.Clear();
 					}
 					else open();
-					var active = ActiveOverlay( scene );
-					// a80a20d: every rail tile except Reports opens its destination inside the shell, beside the rail,
-					// on this visit; nothing is requested until the page itself asks.
-					var shellId = ShellId( index );
-					check( shellId != null
-						? active == home && home.atHome && home.ShellPage == shellId && home.ShellActive( shellId )
-						: active == home && !home.atHome && home.topic == Reports, "city menu opens " + name );
+					var shellId = destinations[index];
+					check( ActiveOverlay( scene ) == home && scene.Guide == home && home.visit == tileVisit &&
+						home.atHome && home.ShellPage == shellId && home.ShellActive( shellId ) && home.homeTrail == null && home.Redraws > redraws,
+						"city menu opens and highlights " + name + " in the same visit without an old Home highlight" );
 					check( GameManager.Requests.Count == orders.Item1, "opening a shell page sends nothing " + name );
-					if ( shellId != null )
-					{
-						home.Navigate( home.visit, "home" );
-						check( home.atHome && home.ShellPage == null, "Home leaves the shell page " + name );
-					}
-					else if ( active == home )
-					{
-						check( !home.topicsExpanded, "Reports starts with search hidden" );
-						home.HomeButton = new Button { Parent = home.Panel };
-						home.HeaderClick( home.visit, home.HomeButton, home.ShowHome );
-					}
-					else
-					{
-						Input.Keyboard.Keys = [];
-						Input.EscapePressed = true;
-						Input.Suppressed = false;
-						((Component.ISceneStage)active).Start();
-						check( !Input.EscapePressed, "child accepts Back " + name );
-					}
+					redraws = home.Redraws;
+					home.Navigate( tileVisit, "home" );
+					check( ActiveOverlay( scene ) == home && scene.Guide == home && home.visit == tileVisit &&
+						home.atHome && home.ShellPage == null && !home.ShellActive( shellId ) && home.homeTrail == null && home.Redraws > redraws,
+						"Home clears and redraws the shell selection for " + name );
 					Input.Suppressed = false;
-					if ( shellId == null )
-					{
-						open();
-						check( scene.Guide?.atHome == true && ActiveOverlay( scene ) == scene.Guide,
-							"Back restores home and rejects the previous tile " + name );
-					}
 				}
 				{
 					// Requests from a mounted page are gated on it still being this visit's open destination.
@@ -858,10 +899,20 @@ namespace DarkRPNext.Client
 					check( home.ShellPage == null && !gate(), "Home retires the open page's gate" );
 				}
 				var final = scene.Guide;
+				var retiredVisit = final.visit;
+				var delayedReports = final.Tile( 7 );
 				final.CloseButton = new Button { Parent = final.Panel };
 				final.HeaderClick( final.visit, final.CloseButton, final.Dismiss );
 				check( ActiveOverlay( scene ) == null && orders == (GameManager.Requests.Count, GameManager.Quotes.Count,
 					GameManager.PaymentReviews.Count), "home navigation and Close send no roleplay command or payment" );
+				Input.Suppressed = false;
+				Toggle();
+				var reopened = scene.Guide;
+				delayedReports();
+				check( reopened is { atHome: true } && reopened.visit != retiredVisit &&
+					ActiveOverlay( scene ) == reopened && reopened.ShellPage == null && GameManager.Requests.Count == orders.Item1,
+					"a delayed Reports tile cannot navigate a newly opened Home visit" );
+				reopened?.Dismiss();
 			}
 			finally
 			{

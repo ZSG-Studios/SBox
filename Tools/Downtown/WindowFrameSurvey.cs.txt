@@ -1,0 +1,45 @@
+// Read-only sbox-cli run_csharp script. Run in a private DarkRP Next editor play scene
+// with thieves.rpdowntown3t loaded; never run against DXRP. Returns observations only.
+var scene = Game.ActiveScene;
+if ( scene is null || !scene.IsValid() || scene.IsDestroyed )
+    return new { Error = "No active runtime scene." };
+
+var maps = scene.GetAllComponents<MapInstance>()
+    .Where( m => m.IsValid() && m.Active && m.IsLoaded && m.MapName == "thieves.rpdowntown3t" ).ToArray();
+if ( maps.Length != 1 ) return new { Error = "Expected one loaded thieves.rpdowntown3t map.", Maps = maps.Length };
+
+var panes = scene.GetAllObjects( true )
+    .Where( go => go.IsValid() && !go.IsDestroyed && go.Name.StartsWith( "Downtown window downtown.dxglass", StringComparison.Ordinal ) )
+    .OrderBy( go => go.Name, StringComparer.Ordinal ).ToArray();
+
+string Edge( GameObject root, Vector3 localEnd, float expectedDistance )
+{
+    var start = root.WorldPosition;
+    var end = root.WorldTransform.PointToWorld( localEnd );
+    var hit = scene.Trace.Ray( start, end ).IgnoreGameObjectHierarchy( root )
+        .IgnoreDynamic().WithoutTags( "trigger" ).Run();
+    if ( hit.StartedSolid ) return "started-solid";
+    if ( !hit.Hit ) return "no-hit";
+    if ( hit.Distance < expectedDistance - 2f ) return "early-hit";
+    if ( hit.Distance > expectedDistance + 8f ) return "far-hit";
+    return "edge-hit";
+}
+
+var rows = panes.Select( root =>
+{
+    cancellationToken.ThrowIfCancellationRequested();
+    // The authored pane is a 50-unit cube scaled to its finished map dimensions.
+    var size = root.WorldScale * 50f;
+    var width = size.y / 2f;
+    var height = size.z / 2f;
+    var left = Edge( root, new Vector3( 0, -25f - 6f * 50f / size.y, 0 ), width );
+    var right = Edge( root, new Vector3( 0, 25f + 6f * 50f / size.y, 0 ), width );
+    var bottom = Edge( root, new Vector3( 0, 0, -25f - 6f * 50f / size.z ), height );
+    var top = Edge( root, new Vector3( 0, 0, 25f + 6f * 50f / size.z ), height );
+    var uncertain = left != "edge-hit" || right != "edge-hit" || bottom != "edge-hit" || top != "edge-hit";
+    return new { root.Name, root.WorldPosition, Size = size, Left = left, Right = right,
+        Bottom = bottom, Top = top, Uncertain = uncertain };
+}).ToArray();
+
+return new { ExpectedUniqueMarkers = 217, ObservedPanes = rows.Length,
+    Uncertain = rows.Count( r => r.Uncertain ), Rows = rows };

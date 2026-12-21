@@ -290,18 +290,20 @@ public sealed partial class GameManager
         Check(Missing(target), "non-dedicated startup did not populate bindings");
         main.Active = false;
         Start();
-        Check(Missing(markers["studio_front"].GameObject), "missing marker rejects entire cold binding");
+        var studioDoor = markers["studio_front"].GameObject;
+        Check(Missing(target) && Missing(markers["loft_balcony"].GameObject) && Private(studioDoor, studio),
+            "cold binding skips the entire incomplete loft but leaves the complete studio inspectable");
         main.Active = true;
         var duplicate = new PropertyDoorMarker { DoorKey = main.DoorKey, GameObject = new(Scene) };
         Scene.Components.Add(duplicate);
         Start();
-        Check(Missing(target), "duplicate key rejected");
+        Check(Missing(target) && Missing(studioDoor), "duplicate key rejects the entire cold binding");
         Scene.Components.Remove(duplicate);
         var balcony = markers["loft_balcony"];
         var previous = balcony.GameObject;
         balcony.GameObject = target;
         Start();
-        Check(Missing(target), "two keys cannot bind the same collider");
+        Check(Missing(target) && Missing(studioDoor), "two keys on one object reject the entire cold binding");
         balcony.GameObject = previous;
         Start();
         Check(Private(target, loft) && Scene.Trace.End.X == 110, "private priced reply at exact trace boundary");
@@ -390,8 +392,18 @@ public sealed partial class GameManager
         FileSystem.Data.FailedRead = null;
         var unknown = new PropertyDoorMarker { DoorKey = "private_sentinel", GameObject = new(Scene) };
         Scene.Components.Add(unknown);
-        Rejected("Match active door markers to this map's group keys exactly once, one marker per object.", "unknown marker");
+        var beforeUnknown = Log.Lines.Count;
+        Refresh();
+        Check(bindings.PurchaseGeneration != null && Missing(unknown.GameObject)
+            && Log.Lines.Skip(beforeUnknown).Contains(
+                "Property door skipped on drn.old-town: marker private_sentinel (no property group on drn.old-town). Its door is not property until its group is in the catalogue.")
+            && !Log.Lines.Skip(beforeUnknown).Any(line => line.StartsWith("Property refresh rejected", StringComparison.Ordinal))
+            && Private(target, loft) && Private(studioDoor, studio),
+            "refresh skips a unique unknown marker and publishes both valid groups");
         Scene.Components.Remove(unknown);
+        Scene.Components.Add(duplicate);
+        Rejected("Duplicate property door marker loft_stair on drn.old-town.", "duplicate marker on refresh");
+        Scene.Components.Remove(duplicate);
         var groups = ResourceLibrary.Groups;
         ResourceLibrary.Groups = [..groups,groups[0]];
         Rejected("Check mounted property group definitions for invalid or duplicate entries.", "duplicate group");

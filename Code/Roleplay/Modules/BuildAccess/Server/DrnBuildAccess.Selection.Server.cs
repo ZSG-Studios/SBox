@@ -34,7 +34,7 @@ internal sealed partial class DrnBuildAccess
 		// A null caller is a host-internal call outside any RPC.
 		if ( !Networking.IsHost || owner is null || (caller is not null && !caller.IsHost && caller != owner) ) return false;
 		if ( !scene.IsValid() || scene.IsDestroyed || scene != Game.ActiveScene ) return false;
-		if ( !PropProtection.Active( owner ) ) return false;
+		if ( !BuildLedger.Active( owner ) ) return false;
 		if ( !RpConfig.EnsureLoaded() || !RpConfig.Current.Enabled( "Building" ) )
 		{
 			if ( caller is not null ) DrnBuildRefusals.Send( owner, DrnBuildRefusal.BuildingOff );

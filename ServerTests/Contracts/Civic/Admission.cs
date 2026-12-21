@@ -15,6 +15,8 @@ public sealed partial class GameManager
 
     public static void CheckElmbridge(string raw)
     {
+        // Pack readers run in a fresh process, independently of the poll fixture.
+        FileSystem.Data["darkrp/settings.json"] = "{}";
         foreach (var early in new[] { false, true })
         {
             Current = new GameManager();

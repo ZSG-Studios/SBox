@@ -5,7 +5,7 @@
 @namespace DarkRPNext.Client
 @inherits DrnThemedPanel
 
-<root class="@(hotbarOpen ? "drn-prefs hotbar-open" : "drn-prefs palette-open")">
+<root class="@(hotbarOpen || hotbarTab != null ? "drn-prefs hotbar-open" : "drn-prefs palette-open")">
 	@{
 		var language = Game.Language?.SelectedCode;
 		ObserveLanguage( language );
@@ -146,13 +146,17 @@
 				}
 			</div>
 		}
-		@if ( HotbarEnglish )
+		@if ( hotbarTab != null || (!Embedded && HotbarEnglish) )
 		{
 			var shownBar = barSnapshot;
 			var barStamp = barEpoch;
 			@if ( hotbarOpen )
 			{
 				<div class="hotbar-page" @ref="barPage">
+					@if ( barNotice != null )
+					{
+						<label class="hotbar-note drn-caption drn-muted">@barNotice</label>
+					}
 					@if ( barSource?.Publish == null )
 					{
 						<label class="hotbar-note drn-badge warning">Preview only</label>
@@ -164,7 +168,7 @@
 					<DrnBarOptions @key=@barStamp @ref="barEditor" />
 				</div>
 			}
-			else if ( shownBar != null )
+			else if ( hotbarTab == null && shownBar != null )
 			{
 				@if ( barNotice != null )
 				{

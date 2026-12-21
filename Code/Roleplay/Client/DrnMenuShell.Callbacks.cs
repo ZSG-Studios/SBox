@@ -88,7 +88,7 @@ public partial class DrnMenuShell : CityOverlay
 	// Pages render themselves; old topic state no longer redraws the shell.
 	protected override int BuildHash() =>
 		HashCode.Combine(
-			HashCode.Combine( topic, atHome, Page, visit, workspaceVisit, buildHelp, helpEpoch, editingColors ),
+			HashCode.Combine( topic, atHome, Page, visit, workspaceVisit, helpEpoch, editingColors ),
 			HashCode.Combine( HomeStatsHash(), HomeVisibility, ShowProfileName, DrnTheme.Revision, shell, homeTrail, controlsRevision ),
 			HashCode.Combine( BusinessRailShown, AddonRevision, DrnComms.Revision, Game.Language?.SelectedCode, Input.UsingController ) );
 
@@ -236,18 +236,12 @@ public partial class DrnMenuShell : CityOverlay
 	{
 #if !SERVER
 		if ( !source.IsCurrent( Scene ) )
-		{
-			personalIssue = GuideFeedback.Reconnect;
 			return;
-		}
 		if ( !fromHome && !garage && !CanLeaveNameReview() ) return;
 		var actor = Player.FindLocalPlayer();
 		if ( !garage && (!actor.IsValid() || !actor.Active || !(actor.Health > 0) || !actor.PlayerData.IsValid() ||
 			!ReferenceEquals( actor.Network.Owner, Connection.Local ) || !ReferenceEquals( actor.PlayerData.Network.Owner, Connection.Local )) )
-		{
-			personalIssue = GuideFeedback.Spawn;
 			return;
-		}
 
 		var location = fromHome ? Location : Location with { ReportTrip = reportReturn };
 		if ( !TakeTopicAction( source, fromHome ? Jobs : topic ) || !source.IsCurrent( Game.ActiveScene ) ) return;

@@ -57,7 +57,7 @@ public partial class BuilderProp
 	internal ModelCollider Collider { get; set; }
 }
 #if !ENGINE
-internal sealed class Material { internal bool IsError; }
+internal sealed class Material { internal bool IsError { get; set; } }
 
 // BuildingModels.TryPrepareProcedural (BuildingModels.Procedural.Server.cs): the preflight and staged-root validation
 // for a player's procedural block. Block placement itself (SpawnBuilder, SpawnProcedural, CreateProcedural,
@@ -72,7 +72,7 @@ internal static class BuilderPlacementChecks
 		Connection.All.Add( owner );
 		var player = new Player { Owner = owner, GameObject = new() { Scene = scene } };
 		Application.IsDedicatedServer = true;
-		_ = new PropProtection( scene );
+		_ = new BuildLedger( scene );
 		_ = new LimitsSystem( scene );
 		var policy = new BuildingModels( scene );
 		var path = BuildingModelConfig.Path;

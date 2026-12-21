@@ -22,20 +22,68 @@ public partial class DrnItemManage
 
 	private bool Busy => discardRequest != Guid.Empty || protectRequest != Guid.Empty || favoriteRequest != Guid.Empty || dropping;
 	private bool dropping;
+	private int session, selection;
+	private string selectedId;
+	private DrnInventoryRow reviewedRow;
+	private int renderVersion;
+
+	// A refreshed row can represent the same stack. Keep its feedback until identity changes.
+	private void SyncSelection()
+	{
+		var current = DrnInventoryBrowser.Session;
+		if ( reviewedRow != Row )
+		{
+			reviewedRow = Row;
+			confirming = false;
+			renderVersion++;
+		}
+		if ( session == current && selectedId == Row?.Id ) return;
+		if ( session != current )
+		{
+			session = current;
+			limit = -1;
+			limitRequest = Guid.Empty;
+		}
+		selectedId = Row?.Id;
+		selection++;
+		amount = 1;
+		confirming = dropping = failed = protectWanted = false;
+		status = "";
+		discardRequest = protectRequest = favoriteRequest = Guid.Empty;
+		discardId = protectId = favoriteId = null;
+		deadline = 0;
+	}
+
+	private bool CurrentSession() => this.IsValid() && !IsDeleting
+		&& DrnInventoryBrowser.BindSession() && session == DrnInventoryBrowser.Session;
+
+	private bool CurrentSelection( int version ) => CurrentSession() && version == selection && selectedId == Row?.Id;
+
+	// Compare the complete row record, including changes received before the parent redraws.
+	private bool CurrentRow( DrnInventoryRow row ) => row != null && Allowed() && CurrentSession()
+		&& selectedId == row.Id && row == Row && row == reviewedRow && DrnInventoryBrowser.Available
+		&& DrnInventoryBrowser.Find( row.Id ) == row && session == DrnInventoryBrowser.Session;
 
 	// Drop into the world (Server 98663d1): the amount picker's value, at most the host's per-request limit.
 	private void Drop( DrnInventoryRow row )
 	{
-		if ( !Allowed() || Busy || !DrnItemDrops.Droppable( row ) ) return;
+		if ( !CurrentRow( row ) || Busy || !DrnItemDrops.Droppable( row ) ) return;
 		status = "";
 		confirming = false;
-		dropping = DrnItemDrops.Send( row, Math.Min( amount, DrnItemDrops.Most( row ) ), ( ok, line ) =>
+		var version = selection;
+		dropping = true;
+		var sent = DrnItemDrops.Send( row, Math.Min( amount, DrnItemDrops.Most( row ) ), ( ok, line ) =>
 		{
+			if ( !CurrentSelection( version ) ) return;
 			dropping = false;
 			if ( ok ) amount = 1;
-			if ( this.IsValid() ) Report( line, !ok );
+			Report( line, !ok );
 		} );
-		if ( !dropping ) Report( "Dropping is unavailable right now.", true );
+		if ( !sent && CurrentSelection( version ) )
+		{
+			dropping = false;
+			Report( "Dropping is unavailable right now.", true );
+		}
 	}
 
 	public DrnItemManage() => AddClass( "drn-item-manage" );
@@ -53,15 +101,17 @@ public partial class DrnItemManage
 	public override void Tick()
 	{
 		base.Tick();
-		if ( !subscribed && Allowed() ) Subscribe();
+		var allowed = Allowed();
+		SyncSelection();
+		if ( !subscribed && allowed ) Subscribe();
 		DrnItemDrops.Expire();
-		if ( limit < 0 && limitRequest == Guid.Empty && Allowed() )
+		if ( limit < 0 && limitRequest == Guid.Empty && allowed )
 		{
 			limitRequest = Guid.NewGuid();
 			GameManager.ReadDiscardLimit( limitRequest );
 		}
 		if ( Row is { } row && amount > Most( row ) ) amount = Most( row );
-		if ( Busy && RealTime.NowDouble > deadline )
+		if ( Busy && !dropping && RealTime.NowDouble > deadline )
 		{
 			discardRequest = protectRequest = favoriteRequest = Guid.Empty;
 			Report( "No answer from the server. Try again.", true );
@@ -71,7 +121,7 @@ public partial class DrnItemManage
 	protected override void OnParametersSet()
 	{
 		base.OnParametersSet();
-		if ( Row?.Id != discardId && Row?.Id != protectId && Row?.Id != favoriteId && !Busy ) confirming = false;
+		SyncSelection();
 	}
 
 	private void Report( string text, bool bad )
@@ -83,7 +133,7 @@ public partial class DrnItemManage
 
 	private void Discard( DrnInventoryRow row )
 	{
-		if ( !Allowed() || Busy || row == null || amount < 1 || amount > Most( row ) ) return;
+		if ( !CurrentRow( row ) || Busy || !confirming || limit == 0 || row.Free <= 0 || amount < 1 || amount > Most( row ) ) return;
 		var request = Guid.NewGuid();
 		// Record before sending: a local host answers inside the call.
 		discardRequest = request;
@@ -96,7 +146,7 @@ public partial class DrnItemManage
 
 	private void Protect( DrnInventoryRow row, bool enabled )
 	{
-		if ( !Allowed() || Busy || row == null || row.Quantity <= 0 ) return;
+		if ( !CurrentRow( row ) || Busy || row.Quantity <= 0 ) return;
 		var request = Guid.NewGuid();
 		protectRequest = request;
 		protectId = row.Id;
@@ -108,7 +158,7 @@ public partial class DrnItemManage
 
 	private void CheckGive( DrnInventoryRow row )
 	{
-		if ( !Allowed() || row == null || row.Free <= 0 ) return;
+		if ( !CurrentRow( row ) || Busy || row.Free <= 0 ) return;
 		GameManager.PreviewNearbyInventoryGive( row.Id, Math.Min( amount, 8 ), false );
 		Report( "Check sent. The answer arrives in private replies.", false );
 	}
@@ -116,7 +166,7 @@ public partial class DrnItemManage
 	// Saved favourite (Server 2ab4657): the host checks ownership and the cap; the row's Favorite flag follows on re-read.
 	private void Favorite( DrnInventoryRow row, bool favorite )
 	{
-		if ( !Allowed() || Busy || row == null ) return;
+		if ( !CurrentRow( row ) || Busy ) return;
 		var request = Guid.NewGuid();
 		// Record before sending: a local host answers inside the call.
 		favoriteRequest = request;
@@ -154,21 +204,29 @@ public partial class DrnItemManage
 
 	private void OnLimit( Guid request, int value )
 	{
-		if ( request != limitRequest ) return;
+		if ( request == Guid.Empty || request != limitRequest || !CurrentSession() ) return;
+		limitRequest = Guid.Empty;
 		limit = value;
+		// A late host limit must not change the quantity under an open confirmation.
+		if ( confirming && (limit == 0 || Row is null || amount > Most( Row )) )
+		{
+			confirming = false;
+			if ( Row is { } row ) amount = Math.Min( amount, Most( row ) );
+			renderVersion++;
+		}
 		StateHasChanged();
 	}
 
 	private void OnDiscardPending( Guid request, string id, int removed )
 	{
-		if ( request != discardRequest || id != discardId ) return;
+		if ( request == Guid.Empty || request != discardRequest || id != discardId || id != Row?.Id || !CurrentSession() ) return;
 		deadline = RealTime.NowDouble + 8;
 		Report( $"Discarding… {removed} so far.", false );
 	}
 
 	private void OnDiscarded( Guid request, string id, int removed, int held, DrnDiscardRefusal reason )
 	{
-		if ( request != discardRequest || id != discardId ) return;
+		if ( request == Guid.Empty || request != discardRequest || id != discardId || id != Row?.Id || !CurrentSession() ) return;
 		discardRequest = Guid.Empty;
 		amount = 1;
 		var done = removed > 0 ? $"Discarded {removed}. You now hold {held}." : "Nothing was discarded.";
@@ -189,7 +247,7 @@ public partial class DrnItemManage
 
 	private void OnProtected( Guid request, string id, int held, bool personal, bool serverProtected )
 	{
-		if ( request != protectRequest || id != protectId ) return;
+		if ( request == Guid.Empty || request != protectRequest || id != protectId || id != Row?.Id || !CurrentSession() ) return;
 		protectRequest = Guid.Empty;
 		Report( personal == protectWanted ? (personal ? "Protected from discard for this session." : "Protection removed.") : "Not changed. The amount you hold changed; check it and try again.", personal != protectWanted );
 		DrnInventoryBrowser.Reload();
@@ -197,7 +255,7 @@ public partial class DrnItemManage
 
 	private void OnFavorite( Guid request, string product, bool favorite, string reason )
 	{
-		if ( request != favoriteRequest || product != favoriteId ) return;
+		if ( request == Guid.Empty || request != favoriteRequest || product != favoriteId || product != Row?.Id || !CurrentSession() ) return;
 		favoriteRequest = Guid.Empty;
 		if ( reason.Length > 0 ) Report( reason, true );
 		else Report( favorite ? "Added to Favorites." : "Removed from Favorites.", false );

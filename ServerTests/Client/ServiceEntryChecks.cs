@@ -18,12 +18,12 @@ internal sealed class SpawnMenuHost
 {
     internal Panel Panel { get; } = new();
     internal static bool IsOpen { get; set; }
-    internal static object Mode;
+    internal static object Mode { get; set; }
     internal static object GetActiveMode() => Mode;
 }
 internal static class Popup
 {
-    internal static Action DuringClose;
+    internal static Action DuringClose { get; set; }
     internal static void CloseAll() => DuringClose?.Invoke();
 }
 public static partial class Input
@@ -37,7 +37,7 @@ public static partial class Input
 }
 public partial class Scene
 {
-    internal SpawnMenuHost SpawnHost;
+    internal SpawnMenuHost SpawnHost { get; set; }
     internal bool IsLoading { get; set; }
     internal List<MapInstance> Maps = [];
 }

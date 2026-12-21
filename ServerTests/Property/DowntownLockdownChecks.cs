@@ -24,7 +24,7 @@ internal static class DowntownLockdownChecks
 				"!(caller is not null && (Rp.Government.IsPoliceOnDuty( caller ) || Rp.CityOffice.IsMayor( caller )));", "#else", "false;" ),
 			"R-48: city doors are locked down only on the server, while LockdownLocksCityDoors, for all but on-duty police and the Mayor" );
 		var doors = Source( "DowntownDoors.cs" );
-		check( doors.Contains( "DowntownCity.Doors.Contains( opening.Id ) );" ), "R-48: only the listed city doors are city doors" );
+		check( doors.Contains( "DowntownCity.Doors.Contains( opening.Id ), opening.SlideOffset," ), "R-48: only the listed city doors are city doors" );
 		check( InOrder( doors, ": !DrnJobDoors.Allows( Scene, caller, GameObject, out _ ) ? DrnDoorRefusal.JobOnly",
 				": !IsOpen && IsLocked && !Unlocked( caller ) ? DrnDoorRefusal.Locked",
 				": !IsOpen && cityDoor && DowntownCity.LockedDown( Scene, caller ) ? DrnDoorRefusal.Lockdown" ),

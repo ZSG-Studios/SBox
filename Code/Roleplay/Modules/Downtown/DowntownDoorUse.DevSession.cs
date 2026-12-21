@@ -10,6 +10,13 @@ namespace DarkRPNext;
 // because the editor has no profiles.
 internal static class DowntownDoorUse
 {
+	internal static Vector3? ActorPosition( Connection caller, Component door )
+	{
+		if ( !DrnDevSession.Active || !door.IsValid() || !ReferenceEquals( caller ?? Connection.Local, Connection.Local ) ) return null;
+		var pawn = Player.FindLocalPlayer();
+		return pawn.IsValid() && pawn.Active && pawn.Scene == door.Scene && pawn.Health > 0 ? pawn.WorldPosition : null;
+	}
+
 	// Called only by the door's host RPC. The current revision comes from the host component.
 	internal static bool TryUse( Connection caller, Component door, int expectedRevision, int currentRevision )
 	{

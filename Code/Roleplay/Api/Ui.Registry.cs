@@ -164,8 +164,13 @@ namespace DarkRPNext.Api
 
 		private static void Raise()
 		{
-			try { Changed?.Invoke(); }
-			catch ( Exception e ) { Log.Warning( $"Addon UI listener failed: {e.Message}" ); }
+			var handlers = Changed;
+			if ( handlers is null ) return;
+			foreach ( Action handler in handlers.GetInvocationList() )
+			{
+				try { handler(); }
+				catch ( Exception e ) { Log.Warning( $"Addon UI listener failed: {e.Message}" ); }
+			}
 		}
 	}
 }

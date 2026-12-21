@@ -13,7 +13,7 @@ public sealed partial class GameManager
 	}
 
 	private static bool CountsTowardActiveLimit( FourWheelVehicle car, long account, GarageBindings bindings,
-		PropProtection ledger, out bool bound )
+		BuildLedger ledger, out bool bound )
 	{
 		bound = false;
 		if ( !car.IsValid() || !car.Active ) return false;
@@ -25,7 +25,7 @@ public sealed partial class GameManager
 	private int ActiveGarageUsage( long account, FourWheelVehicle exclude = null )
 	{
 		var bindings = GarageBindings.Get( Scene );
-		var ledger = PropProtection.Get( Scene );
+		var ledger = BuildLedger.Get( Scene );
 		return Scene.GetAllComponents<FourWheelVehicle>().Count( car =>
 			!ReferenceEquals( car, exclude ) && CountsTowardActiveLimit( car, account, bindings, ledger, out _ ) );
 	}

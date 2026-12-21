@@ -1174,13 +1174,13 @@ namespace DarkRPNext
 			FourWheelVehicle car, Assignment entry, bool allowEmpty = false )
 		{
 			var root = car.GameObject;
-			var ledger = PropProtection.Get( Scene );
+			var ledger = BuildLedger.Get( Scene );
 			if ( ledger is null || !manager.CanChangeGarageBinding( Scene, entry.RootId ) ) return null;
 			var sameOccupancy = CaptureOccupancy( root, entry.Members, allowEmpty );
 			if ( sameOccupancy is null ) return null;
 
 			return models =>
-				ReferenceEquals( ledger, PropProtection.Get( Scene ) ) && manager.CanChangeGarageBinding( Scene, entry.RootId )
+				ReferenceEquals( ledger, BuildLedger.Get( Scene ) ) && manager.CanChangeGarageBinding( Scene, entry.RootId )
 				&& ReferenceEquals( assigned.GetValueOrDefault( car ), entry ) && AssignmentRootCurrent( car, entry )
 				&& car.Active && root.Enabled && Unclaimed( root ) && entry.DriverSeat.IsValid() && entry.DriverSeat.Active
 				&& ReferenceEquals( entry.DriverSeat.GameObject, entry.SeatObject ) && entry.SeatObject.IsValid()

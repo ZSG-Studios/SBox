@@ -10,6 +10,7 @@ public sealed class DrnJoinPresentation : IDisposable
 {
     private readonly DrnJoinVisit visit;
     private readonly Func<bool> ownsAttempt;
+    private bool cancellationClaimed;
     private static DrnJoinPresentation current;
 
     /// <summary>Set when the player cancels, so the menu does not report the attempt as a failure.</summary>
@@ -28,6 +29,7 @@ public sealed class DrnJoinPresentation : IDisposable
             !Networking.IsConnecting || owns?.Invoke() != true ) return null;
         current?.Dispose();
         var next = new DrnJoinPresentation( panel, owns, wordmarkAvailable );
+        Cancelled = false;
         current = next;
         return next.Refresh( panel ) ? next : null;
     }
@@ -47,6 +49,19 @@ public sealed class DrnJoinPresentation : IDisposable
             string.Equals( package.FullIdent, Game.Ident, StringComparison.OrdinalIgnoreCase );
         visit.RefreshRoot( liveParent, visible, ours );
         if ( visit.Retired ) { Dispose(); return false; }
+        if ( visit.View is { } view && view.ClaimCancel == null ) view.ClaimCancel = ClaimCancel;
+        return true;
+    }
+
+    private bool ClaimCancel( DrnJoiningView view, Panel root )
+    {
+        // Ownership can change during the launcher callback. Recheck before consuming this attempt.
+        bool CurrentView() => !cancellationClaimed && ReferenceEquals( current, this ) && !visit.Retired &&
+            ReferenceEquals( visit.View, view ) && view.IsValid() && !view.IsDeleting && ReferenceEquals( view.Parent, root );
+        if ( !CurrentView() || !ownsAttempt() || !CurrentView() ||
+            !view.IsVisible || !root.IsValid() || root.IsDeleting || !root.IsVisible ||
+            !Game.IsOnMenu || !Networking.IsConnecting || LoadingScreen.IsVisible ) return false;
+        cancellationClaimed = true;
         return true;
     }
 

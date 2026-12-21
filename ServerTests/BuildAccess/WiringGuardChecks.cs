@@ -1,4 +1,4 @@
-// U3-23 wiring guard (Protection f1b75191) on Sandbox patch 0004's OnWiring event. It needs the engine scene, PropProtection
+// U3-23 wiring guard (Protection f1b75191) on Sandbox patch 0004's OnWiring event. It needs the engine scene, BuildLedger
 // and ManualLink, so it is pinned as source: who it ignores, that a refusal cancels and names the reason, that a failure
 // cancels, and the order Decide checks in. The two-player flow is LocalRun row 93.
 static class WiringGuardChecks
@@ -35,24 +35,20 @@ static class WiringGuardChecks
 				"foreach ( var end in new[] { source, target } )",
 				"if ( !end.IsValid() ) continue;",
 				"if ( !admin && DrnCityLock.IsCity( root ) ) return DrnBuildRefusal.CityProperty;",
-				"if ( protection is null || protection.OwnerAccount( root ) is null ) continue;",
-				"if ( !protection.Can( caller, root, PropAction.Edit ) ) return DrnBuildRefusal.NotYours;",
 				"if ( connecting && DrnWiring.LinksOf( scene, (long)caller.SteamId ) >= DrnWiring.MaxLinks ) return DrnBuildRefusal.WireLimit;",
 				"return null;" ),
-			"U3-23: Decide checks Building, then MaxWireLinks 0, then each end (city fixture, then edit access), then the caller's link count" );
+			"U3-23: Decide checks Building, then MaxWireLinks 0, then each end (city fixture), then the caller's link count" );
 
 		check( guard.Split( "DrnWiring.LinksOf(" ).Length == 2 && guard.Contains( "if ( connecting && DrnWiring.LinksOf(" ),
 			"U3-23: only a new link counts against MaxWireLinks; unlinks skip the limit but keep the access checks" );
 
 		var host = Source( "DrnWiring.Server.cs" );
-		check( host.Contains( "internal static int MaxLinks => RpConfig.EnsureLoaded() ? Math.Max( 0, RpConfig.Current.MaxWireLinks ) : 0;" )
-			&& host.Contains( "internal static bool WiringOn => DrnBuildAccess.BuildingEnabled() && MaxLinks > 0;" )
-			&& InOrder( host, "internal static (bool Allowed, int Limit, int Used) StatusFor( Connection caller )",
-				"var used = caller is null || scene is null ? 0 : LinksOf( scene, (long)caller.SteamId );",
-				"return (WiringOn || caller?.IsHost == true, MaxLinks, used);" ),
-			"U3-23: the limit is MaxWireLinks clamped at 0 (0 when settings are missing); status is allowed when Building is on and the limit is above 0, or for the host" );
+		check( host.Contains( "internal static int MaxLinks => 0;" )
+			&& host.Contains( "internal static bool WiringOn => false;" )
+			&& host.Contains( "internal static (bool Allowed, int Limit, int Used) StatusFor( Connection caller ) => (false, 0, 0);" ),
+			"U3-23: retired Wiring has no positive link budget and advertises no capability even to the host" );
 		check( InOrder( host, "internal static int LinksOf( Scene scene, long account )",
-				"if ( account <= 0 || PropProtection.Get( scene ) is not { } protection ) return 0;",
+				"if ( account <= 0 || BuildLedger.Get( scene ) is not { } protection ) return 0;",
 				"foreach ( var link in scene.GetAllComponents<ManualLink>() )",
 				"if ( !link.IsValid() || !link.HasWire || link.SignalSource is not { } source || !source.IsValid() ) continue;",
 				"var root = source.GameObject.Root;", "if ( link.GameObject.Root != root ) continue;",

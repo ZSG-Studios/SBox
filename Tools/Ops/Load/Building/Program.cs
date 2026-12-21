@@ -1,6 +1,6 @@
 // DarkRP Next 64-player building load harness (Ops & Performance). Design: Docs/Operations/LoadAndUpgrade.md.
 // Drives the production spawn audit (DrnSpawnAudit: paste policy, model policy, burst budget, attribution), prop
-// protection (ownership ledger, access checks, grace sweep), Sandbox's UndoSystem with Protection's undo check, at the
+// build accounting (attribution and grace sweep), Sandbox's UndoSystem with Protection's undo check, at the
 // server's tick rate, and reports DarkRP Next's building work per tick and per operation.
 // Not run: physics, Physics Safety's guards (engine components), networking, Sandbox's own spawning and LimitsSystem.
 //
@@ -8,7 +8,6 @@
 using System.Diagnostics;
 using System.Text.Json;
 using DarkRPNext;
-using DarkRPNext.Api;
 using Sandbox;
 
 var arg = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
@@ -28,7 +27,7 @@ const int propCap = 50, pasteMin = 2, pasteMax = 20, burstRoots = 50, burstWindo
 
 // The host: scene, protection, building policy, spawn audit, undo.
 var scene = Game.ActiveScene = new Scene();
-var protection = new PropProtection( scene );
+var protection = new BuildLedger( scene );
 Global.IConnectionEvents connections = protection;
 Application.IsDedicatedServer = true;
 RealTime.NowDouble = 1000;
@@ -159,12 +158,12 @@ while ( tick < totalTicks )
 			}
 			case "move":
 			{
-				// Physgun grab: the access check on the grabbed prop. Mostly the player's own; 10% someone else's.
+				// Measure attribution lookup only. The standalone addon owns access decisions. Mostly the player's own; 10% someone else's.
 				GameObject target = null;
 				if ( rng.NextDouble() < 0.1 ) { var q = rng.Next( players ); if ( props[q].Count > 0 ) target = props[q][rng.Next( props[q].Count )]; }
 				else if ( props[p].Count > 0 ) target = props[p][rng.Next( props[p].Count )];
 				if ( target is null || target.IsDestroyed ) break;
-				if ( !Timed( "move", () => Rp.Props.Can( actors[p], target, PropAction.Edit ), r => r ) ) refusedMoves++;
+				if ( !Timed( "move", () => protection.AttributedTo( target, (long)actors[p].SteamId ), r => r ) ) refusedMoves++;
 				break;
 			}
 			case "undo":

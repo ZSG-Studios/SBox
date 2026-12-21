@@ -65,7 +65,7 @@ internal sealed partial class RosterShortcut : GameObjectSystem
 
 	private void RequestToggle() => toggleRequested = true;
 
-	private bool Mounted => board.IsValid() && board.IsOpen;
+	internal bool Mounted => board.IsValid() && board.IsOpen;
 
 	private static bool Gameplay( Scene scene ) =>
 		!Application.IsDedicatedServer && DrnFocus.Has && scene.IsValid() && !scene.IsDestroyed &&

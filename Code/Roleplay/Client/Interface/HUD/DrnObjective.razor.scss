@@ -83,7 +83,7 @@ DrnObjective {
     .chip-track {
         width: 100%;
         height: $drn-hud-meter;
-        border-radius: calc( $drn-hud-meter / 2 );
+        border-radius: $drn-radius-hair;
         overflow: hidden;
         pointer-events: none;
     }

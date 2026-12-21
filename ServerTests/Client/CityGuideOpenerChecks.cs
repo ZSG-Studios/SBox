@@ -199,37 +199,9 @@ namespace DarkRPNext.Client
 				"CityGuide openers send no request, page read, quote or review" );
 		}
 
-		// e2f965e: a confirmed hotbar item (OpenMealShortcut) and the I/K key (TryOpenInventoryShortcut) open the
-		// Inventory rail page behind their existing guards; the old Inventory topic and meal preview are gone.
+		// The dedicated Inventory shortcut opens the Inventory rail page.
 		private static void CheckInventoryRoutes( Action<bool,string> check )
 		{
-			var scene = Game.ActiveScene;
-			pageRequest = null;
-			foreach ( var bad in new[] { null, "", " pack.apple", "Pack.Apple" } )
-			{
-				OpenMealShortcut( bad );
-				check( ActiveOverlay( scene ) == null && pageRequest == null, "an invalid hotbar item opens nothing '" + bad + "'" );
-			}
-			Application.IsFocused = false;
-			try
-			{
-				OpenMealShortcut( "pack.apple" );
-				check( ActiveOverlay( scene ) == null && pageRequest == null, "an unfocused window ignores a hotbar item" );
-			}
-			finally { Application.IsFocused = true; }
-			InputFocus.Next = new TextEntry();
-			OpenMealShortcut( "pack.apple" );
-			check( ActiveOverlay( scene ) == null && pageRequest == null, "pending text focus blocks the hotbar item route" );
-			InputFocus.Next = null;
-			OpenMealShortcut( "pack.apple" );
-			var menu = ActiveOverlay( scene ) as DrnMenuShell;
-			check( menu is { atHome: true } && RailAfterRoute( menu ) == "inventory" && menu.topic != Inventory,
-				"a confirmed hotbar item opens the Inventory rail page, not the old Inventory topic" );
-			OpenMealShortcut( "pack.other" );
-			check( ActiveOverlay( scene ) == menu && menu.ShellPage == "inventory", "an open menu ignores another hotbar item" );
-			Toggle();
-			scene.Retiring.Clear();
-
 			var shortcut = File.ReadAllText( Path.Combine( AppContext.BaseDirectory, "DrnMenuShell.InventoryShortcut.cs" ) );
 			var guard = shortcut.IndexOf( "if(!DrnGuideKeys.CityInputFree(scene) || !QuietEntry() || ActiveOverlay(scene)!=null || !SameOwner())", StringComparison.Ordinal );
 			var open = shortcut.IndexOf( "return TryOpenPage(\"inventory\");", StringComparison.Ordinal );

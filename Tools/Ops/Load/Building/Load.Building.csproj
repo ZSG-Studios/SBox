@@ -18,17 +18,11 @@
   <ItemGroup>
     <!-- Same production sources as ServerTests/Protection/Protection.csproj without EngineDir. Keep in step until QA
          splits out Production.props. -->
-    <Compile Include="$(Rp)/Modules/PropProtection/Server/Building/BuildingModels.Server.cs" />
-    <Compile Include="$(Rp)/Modules/PropProtection/Server/Building/BuildingTools.Server.cs" />
-    <Compile Include="$(Rp)/Modules/PropProtection/Server/Building/BuildingModels.Hierarchy.Server.cs" />
-    <Compile Include="$(Rp)/Modules/PropProtection/Server/Building/PropProtection.RopeUndo.Server.cs" />
     <Compile Include="$(Code)/Player/UndoSystem/IUndoEvents.cs" />
-    <Compile Include="$(Rp)/Modules/PropProtection/Server/Building/BuildingModels.Procedural.Server.cs" />
     <Compile Include="$(Code)/Builder/BuilderShapeKey.cs" />
     <Compile Include="$(Rp)/Configuration/BuildingModelPolicy.Server.cs;$(Rp)/Configuration/BuildingBurstPolicy.Server.cs;$(Rp)/Configuration/BuildingBurstBudget.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Suite)/../Contracts/HostData.cs" />
-    <Compile Include="$(Rp)/Modules/PropProtection/Server/*.cs" />
+    <Compile Include="$(Rp)/Modules/Building/Server/*.cs" />
     <Compile Include="$(Rp)/Modules/PropProtection/Shared/PropAction.cs" />
-    <Compile Include="$(Rp)/Modules/PropProtection/Shared/Props.cs" />
     <Compile Include="$(Code)/Weapons/ToolGun/Modes/Duplicator/LinkedGameObjectBuilder.cs" />
     <Compile Include="$(Code)/GameLoop/IConnectionEvents.cs;$(Code)/Spawner/ISpawnEvents.cs" />
     <Compile Include="$(Code)/Roleplay/Core/Server/GameManager.Builders.Server.cs" />

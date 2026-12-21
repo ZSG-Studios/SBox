@@ -169,6 +169,7 @@ internal static class DrnProcessing
 			case DrnProcessStage.Started:
 				if ( ours ) pending = Guid.Empty;
 				Run( recipeId, output, units, seconds );
+				DrnInventoryBrowser.Reload();
 				Say( "", DrnBadge.Tone.Neutral );
 				break;
 			case DrnProcessStage.Finished:

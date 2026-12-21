@@ -167,61 +167,63 @@ public sealed partial class GameManager
         FileSystem.Data[settings] = saved;
         RpConfig.ReloadCommand(host);
         var approval = FileSystem.Data[JobApprovals.Path];
-        foreach (var force in new[] { false, true })
+        var forcedAttempts = 0;
+        Check(Place(true,() =>
         {
-            var final = force ? 1 : 2;
-            void ExpectFallback(Action change, string label)
-            {
-                var attempts = 0;
-                int Select()
-                {
-                    if (++attempts != final)
-                        return TryJobSpawnLocation(employee,out var result) ? (int)result.Position.X : 0;
-                    Invalidate(change,label);
-                    return 0;
-                }
-                Check(Place(force,Select) == 900 && attempts == final, $"public fallback after {label}, force={force}");
-            }
-            void Stable(string label)
-            {
-                var attempts = 0;
-                int Select()
-                {
-                    attempts++;
-                    return TryJobSpawnLocation(employee,out var result) ? (int)result.Position.X : 0;
-                }
-                SpawnPlacement.DuringClearance = () => { };
-                Check(Place(force,Select) == 101 && attempts == final && SpawnPlacement.DuringClearance == null,
-                    $"stable clearance retries after {label}, force={force}");
-            }
-            var slot = Scene.Components.IndexOf(map);
-            var replacement = new MapInstance { GameObject = root, MapName = map.MapName };
-            ExpectFallback(() => Scene.Components[slot] = replacement, "same-pose map instance replacement");
-            Scene.Components[slot] = map;
-            Stable("map restoration");
+            forcedAttempts++;
+            return TryJobSpawnLocation(employee,out var result) ? (int)result.Position.X : 0;
+        }) == 900 && forcedAttempts == 0, "forced spawn keeps native location without selecting a job point");
 
-            var newRoot = new GameObject(Scene) { WorldTransform = root.WorldTransform };
-            void Attach(GameObject parent)
+        void ExpectFallback(Action change, string label)
+        {
+            var attempts = 0;
+            int Select()
             {
-                map.GameObject = parent;
-                a.GameObject.Parent = b.GameObject.Parent = citizen.GameObject.Parent = parent;
+                attempts++;
+                Invalidate(change,label);
+                return 0;
             }
-            ExpectFallback(() => Attach(newRoot), "same-instance map root replacement");
-            Attach(root);
-            Stable("root restoration");
-
-            ExpectFallback(() =>
-            {
-                FileSystem.Data[JobApprovals.Path] = "{}";
-                JobCatalogStartup.RefreshCommand(host);
-            }, "withdrawn job approval");
-            RealTime.NowDouble += 60;
-            ReconcileJobs();
-            FileSystem.Data[JobApprovals.Path] = approval;
-            JobCatalogStartup.RefreshCommand(host);
-            Time.NowDouble += 4;
-            Apply(employee,job,"Joined Night Clerk. Use rp citizen to leave.");
-            Stable("fresh job admission");
+            Check(Place(false,Select) == 900 && attempts == 1, $"public fallback after {label}");
         }
+        void Stable(string label)
+        {
+            var attempts = 0;
+            int Select()
+            {
+                attempts++;
+                return TryJobSpawnLocation(employee,out var result) ? (int)result.Position.X : 0;
+            }
+            SpawnPlacement.DuringClearance = () => { };
+            Check(Place(false,Select) == 101 && attempts == 1 && SpawnPlacement.DuringClearance == null,
+                $"valid job placement after {label}");
+        }
+        var slot = Scene.Components.IndexOf(map);
+        var replacement = new MapInstance { GameObject = root, MapName = map.MapName };
+        ExpectFallback(() => Scene.Components[slot] = replacement, "same-pose map instance replacement");
+        Scene.Components[slot] = map;
+        Stable("map restoration");
+
+        var newRoot = new GameObject(Scene) { WorldTransform = root.WorldTransform };
+        void Attach(GameObject parent)
+        {
+            map.GameObject = parent;
+            a.GameObject.Parent = b.GameObject.Parent = citizen.GameObject.Parent = parent;
+        }
+        ExpectFallback(() => Attach(newRoot), "same-instance map root replacement");
+        Attach(root);
+        Stable("root restoration");
+
+        ExpectFallback(() =>
+        {
+            FileSystem.Data[JobApprovals.Path] = "{}";
+            JobCatalogStartup.RefreshCommand(host);
+        }, "withdrawn job approval");
+        RealTime.NowDouble += 60;
+        ReconcileJobs();
+        FileSystem.Data[JobApprovals.Path] = approval;
+        JobCatalogStartup.RefreshCommand(host);
+        Time.NowDouble += 4;
+        Apply(employee,job,"Joined Night Clerk. Use rp citizen to leave.");
+        Stable("fresh job admission");
     }
 }

@@ -11,7 +11,7 @@ internal static class BuildingChecks
 		const string chair = """{"Components":[{"__type":"Prop","Model":"models/chair.vmdl"}]}""";
 		var table = chair.Replace( "chair", "table" );
 		var scene = Game.ActiveScene = new Scene();
-		_ = new PropProtection( scene );
+		_ = new BuildLedger( scene );
 		var player = new Player { GameObject = new() { Scene = scene }, Owner = owner };
 		var host = new Connection( 100 ) { IsHost = true };
 		Application.IsDedicatedServer = true;
@@ -48,6 +48,7 @@ internal static class BuildingChecks
 		check( Direct( good ) && !Direct( bad ) && Refused( table ), "unreadable policy retains prior snapshot" );
 		RefusalChecks.Paste( player, check );
 		RefusalChecks.Live( player, scene, check );
+		CheckThrusterAlias( player, scene, chair, check );
 		foreach ( var entry in new[] { table, "{\"Children\":[" + table + "]}",
 			chair.Replace( "chair", "unknown" ), chair.Replace( "Model", "model" ),
 			chair.Replace( "Prop", "Unknown" ), """{"Prefab":"fixture"}""", """{"Children":{}}""",
@@ -76,6 +77,39 @@ internal static class BuildingChecks
 		policy.Dispose();
 		check( !Direct( good ), "disposed policy cannot approve" );
 		Application.IsDedicatedServer = false;
+	}
+
+	private static void CheckThrusterAlias( Player player, Scene scene, string chair, Action<bool,string> check )
+	{
+		const string aliasedThruster = """{"Components":[{"__type":"thruster"}]}""";
+		var actor = player.Network.Owner;
+		var from = BuildingModels.Refusals.Count;
+		check( !BuildingModels.TryPreparePaste( player, JsonNode.Parse( $"[{aliasedThruster}]" ).AsArray(), out var validate )
+			&& validate == null && BuildingModels.Refusals.Skip( from ).SequenceEqual( [(actor, BuildingModels.Refusal.ProhibitedPart)] ),
+			"the resolved thruster alias is refused as a prohibited part rather than an unknown type" );
+
+		Global.ISpawnEvents audit = new DrnSpawnAudit( scene );
+		var originalPawn = Player.Current;
+		try
+		{
+			Player.Current = player;
+			Global.ISpawnEvents.SpawnData PreSpawn( string graph )
+			{
+				var request = new Global.ISpawnEvents.SpawnData { Player = actor, Spawner = new DuplicatorSpawner( graph ) };
+				audit.OnSpawn( request );
+				return request;
+			}
+
+			var createdBefore = scene.Created.Count;
+			from = BuildingModels.Refusals.Count;
+			check( !PreSpawn( $"[{chair},{{\"Children\":[{chair}]}}]" ).Cancelled && BuildingModels.Refusals.Count == from,
+				"spawn audit admits the otherwise valid multi-root graph with a nested chair" );
+			var mixed = PreSpawn( $"[{chair},{{\"Children\":[{chair},{aliasedThruster}]}}]" );
+			check( mixed.Cancelled && scene.Created.Count == createdBefore
+				&& BuildingModels.Refusals.Skip( from ).SequenceEqual( [(actor, BuildingModels.Refusal.ProhibitedPart)] ),
+				"one nested thruster alias cancels the entire mixed paste before any root is allocated" );
+		}
+		finally { Player.Current = originalPawn; }
 	}
 }
 #endif

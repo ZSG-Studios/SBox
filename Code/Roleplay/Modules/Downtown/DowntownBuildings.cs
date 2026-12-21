@@ -12,14 +12,14 @@ namespace DarkRPNext;
 internal sealed record DowntownBuilding( string GroupId, string Title, string Entrance, IReadOnlyList<string> Doors );
 
 /// <summary>
-/// The downtown property groups. Provisional: grouped from the door tables only, to be confirmed in an editor survey
-/// (see side notes "downtown-store-buildings"). The door factory puts a PropertyDoorMarker (<see cref="DoorKey"/>) on
-/// each member door, the overlay asks Property to rebind after install (DrnPropertyDoors.RequestRefresh), and the
-/// matching group resources are <c>Assets/darkrp/property/downtown/*.drnprop</c>: keep both lists identical.
+/// The seven authored building titles plus one title per eligible fitted door root. Pair leaves share a title.
+/// The door factory puts a PropertyDoorMarker on each member and the overlay asks Property to rebind after install.
+/// Building resources live in Assets/darkrp/property/downtown; individual fitted-door definitions are generated
+/// from the same authored rows used by the factory. Custody and city access doors are excluded from sale.
 /// </summary>
 internal static class DowntownBuildings
 {
-	internal static IReadOnlyList<DowntownBuilding> All { get; } = Array.AsReadOnly( new[]
+	private static readonly DowntownBuilding[] Existing =
 	{
 		Building( "downtown.bldg_013", "Spawn Corner Building", "downtown.door013", "downtown.door013", "downtown.door014" ),
 		Building( "downtown.bldg_021", "Market Row Building", "downtown.door021",
@@ -31,7 +31,10 @@ internal static class DowntownBuildings
 		Building( "downtown.bldg_033", "Plaza Lobby Building", "downtown.door033", "downtown.door033", "downtown.door034", "downtown.door035" ),
 		Building( "downtown.bldg_p373", "Central Garage Building", "downtown.pairsite373_left",
 			"downtown.pairsite373_left", "downtown.pairsite373_right" ),
-	} );
+	};
+
+	internal static IReadOnlyList<DowntownBuilding> TradeGroups { get; } = BuildTradeGroups();
+	internal static IReadOnlyList<DowntownBuilding> All { get; } = Array.AsReadOnly( Existing.Concat( TradeGroups ).ToArray() );
 
 	private static readonly Dictionary<string, DowntownBuilding> byDoor = Index();
 
@@ -56,6 +59,42 @@ internal static class DowntownBuildings
 
 	private static DowntownBuilding Building( string groupId, string title, string entrance, params string[] doors ) =>
 		new( groupId, title, entrance, Array.AsReadOnly( doors ) );
+
+	private static string RootId( string leaf ) => leaf.EndsWith( "_left", StringComparison.Ordinal ) ||
+		leaf.EndsWith( "_right", StringComparison.Ordinal ) ? leaf[..leaf.LastIndexOf( '_' )] : leaf;
+
+	private static IReadOnlyList<DowntownBuilding> BuildTradeGroups()
+	{
+		var rows = DowntownOpenings.Surveyed.Concat( DowntownOpenings.InsetSingles )
+			.Concat( DowntownFit.MeasuredSingles ).Concat( DowntownFit.Cells ).Concat( DowntownSlides.Rows )
+			.Concat( DowntownFit.MeasuredPairs.SelectMany( p => new[] { p.Leaf( true ), p.Leaf( false ) } ) )
+			.Concat( DowntownDoubleFrameCandidates.InsetPairs.SelectMany( f => new[]
+			{
+				DowntownDoubleFrameCandidates.Closed( f, f.Left ), DowntownDoubleFrameCandidates.Closed( f, f.Right )
+			} ) )
+			.Where( row => row.Kind == DowntownOpeningKind.Door ).ToArray();
+		var roots = rows.GroupBy( row => RootId( row.Id ), StringComparer.Ordinal ).ToArray();
+		if ( rows.Select( row => row.Id ).Distinct( StringComparer.Ordinal ).Count() != 281 || roots.Length != 236 )
+			throw new InvalidOperationException( "Downtown trade inventory differs from the fitted door roots." );
+
+		var existing = Existing.SelectMany( b => b.Doors ).ToHashSet( StringComparer.Ordinal );
+		var protectedDoors = DowntownCustody.CellDoors.Concat( DowntownCity.Doors ).ToHashSet( StringComparer.Ordinal );
+		protectedDoors.Add( "downtown.pair018_left" );
+		protectedDoors.Add( "downtown.pair018_right" );
+		var result = new List<DowntownBuilding>();
+		foreach ( var root in roots.OrderBy( g => g.Key, StringComparer.Ordinal ) )
+		{
+			var leaves = root.Select( row => row.Id ).OrderBy( id => id, StringComparer.Ordinal ).ToArray();
+			if ( leaves.Any( id => existing.Contains( id ) || protectedDoors.Contains( id ) ) ) continue;
+			var groupId = "downtown.trade_" + root.Key["downtown.".Length..];
+			result.Add( Building( groupId, "Downtown " + root.Key["downtown.".Length..], leaves[0], leaves ) );
+		}
+		return result.AsReadOnly();
+	}
+
+	internal static int TradePrice( string groupId ) => groupId.StartsWith( "downtown.trade_pair", StringComparison.Ordinal ) ? 20
+		: groupId.StartsWith( "downtown.trade_roller", StringComparison.Ordinal ) ||
+		  groupId.StartsWith( "downtown.trade_manhole", StringComparison.Ordinal ) ? 50 : 10;
 
 	// A door belongs to at most one building; the entrance is one of its doors.
 	private static Dictionary<string, DowntownBuilding> Index()

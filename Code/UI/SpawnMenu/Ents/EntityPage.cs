@@ -24,7 +24,7 @@ public class EntityPage : BaseSpawnMenu
 		AddOption( "apps", "#spawnmenu.entity.all", () => new EntityListLocal { GroupByCategory = true, Where = IsEntity } );
 
 		var categories = ResourceLibrary.GetAll<ScriptedEntity>()
-			.Where( e => !e.IsRemote && e.IsMountAvailable && (!e.Developer || ServerSettings.ShowDeveloperEntities) )
+			.Where( IsEntity )
 			.Select( e => SpawnMenuCategory.Root( e.Category ) )
 			.Where( category => !IsWeaponOrNpc( category ) )
 			.Distinct( StringComparer.OrdinalIgnoreCase );
@@ -33,11 +33,9 @@ public class EntityPage : BaseSpawnMenu
 		{
 			AddOption( CategoryIcon( category ), SpawnMenuCategory.Title( category ), () => new EntityListLocal { Where = IsEntity, Category = category } );
 		}
-
-		AddMountedSections( MountedPrefabs.ItemTag, IsEntity );
 	}
 
 	static bool IsWeaponOrNpc( string category ) => string.Equals( category, "Weapon", StringComparison.OrdinalIgnoreCase ) || string.Equals( category, "Npc", StringComparison.OrdinalIgnoreCase );
 
-	static bool IsEntity( ScriptedEntity entity ) => !IsWeaponOrNpc( SpawnMenuCategory.Root( entity.Category ) );
+	static bool IsEntity( ScriptedEntity entity ) => DarkRPNext.DrnSpawnPolicy.AllowsEntity( entity ) && !IsWeaponOrNpc( SpawnMenuCategory.Root( entity.Category ) );
 }

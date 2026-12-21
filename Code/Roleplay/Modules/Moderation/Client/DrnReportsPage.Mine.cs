@@ -22,7 +22,7 @@ public partial class DrnReportsPage
 	private bool mineLoading;
 	private RealTimeUntil mineUntil = 0;
 	private string mineError;
-	private IDisposable mineRequest, mineReplies;
+	private IDisposable mineRequest;
 	private Guid detailsRequest = Guid.Empty;
 
 	private string mineSelected;
@@ -35,25 +35,29 @@ public partial class DrnReportsPage
 	private string mineStatus;
 	private bool mineWarning;
 	private Guid mineAction = Guid.Empty;
+	private bool withdrawing;
+	private Guid progressRequest;
+#if !SERVER
+	private int progressRetries;
+#endif
 	private RealTimeUntil mineActionUntil = 0;
 
 	private static DrnReportsPage mineOpen;
+	private bool legacyOwnReply;
 
-	/// <summary>The host's withdraw eligibility for one of your reports (from its progress reply).</summary>
+	// The receiver marks legacy progress even without a receipt ID. ReportPanel displays it outside the draft.
 	internal static void ObserveOwn( Guid id, bool withdraw )
 	{
-		var page = mineOpen;
-		if ( page == null || !page.IsValid || page.IsDeleting || page.mineSelected != id.ToString( "N" ) ) return;
-		page.canWithdraw = withdraw;
-		page.StateHasChanged();
+		if ( mineOpen?.ReportCurrent == true ) mineOpen.legacyOwnReply = true;
 	}
 
 	private void StartMine()
 	{
 		mineOpen = this;
-		mineReplies ??= DrnStaffReplies.Listen( TakeMineReply );
 #if !SERVER
+		GameManager.OwnReportProgressReply -= ProgressResult;
 		GameManager.OwnReportChoicesReply -= DetailsChoices;
+		GameManager.OwnReportProgressReply += ProgressResult;
 		GameManager.OwnReportChoicesReply += DetailsChoices;
 		GameManager.ReportWithdrawalResult -= MineResult;
 		GameManager.ReportWithdrawalResult += MineResult;
@@ -66,9 +70,9 @@ public partial class DrnReportsPage
 	private void StopMine()
 	{
 		mineRequest?.Dispose();
-		mineReplies?.Dispose();
-		mineRequest = mineReplies = null;
+		mineRequest = null;
 #if !SERVER
+		GameManager.OwnReportProgressReply -= ProgressResult;
 		GameManager.OwnReportChoicesReply -= DetailsChoices;
 		GameManager.ReportWithdrawalResult -= MineResult;
 		GameManager.ClarificationDraftResult -= MineResult;
@@ -90,25 +94,34 @@ public partial class DrnReportsPage
 		var french = DrnMenu.FrenchSelected();
 		var filter = mineFilter;
 		var page = minePage;
-		DrnReportLink.Send( this, "mine", () =>
+		var viewer = reportViewer;
+		var read = Guid.NewGuid();
+		detailsRequest = read;
+		bool CurrentList() => ReportCurrent && ReferenceEquals( viewer, reportViewer ) &&
+			mineLoading && mineUntil > 0 && detailsRequest == read;
+		void ReceiveList( IReadOnlyList<string> rows )
 		{
+			if ( CurrentList() ) MineList( rows );
+		}
+		QueueReport( "mine", () =>
+		{
+			if ( !CurrentList() ) return;
 			var sent = true;
 			switch ( filter )
 			{
 				case Mine.Open:
-					sent = DarkRPNext.Api.ReportActions.TryRequestOwnReportChoices( page, french, MineList, out mineRequest );
+					sent = DarkRPNext.Api.ReportActions.TryRequestOwnReportChoices( page, french, ReceiveList, out mineRequest );
 					break;
 				case Mine.Resolved:
 				case Mine.Withdrawn:
-					sent = DarkRPNext.Api.ReportActions.TryRequestOwnRetainedChoices( Math.Min( page, 22 ), filter == Mine.Withdrawn, french, MineList, out mineRequest );
+					sent = DarkRPNext.Api.ReportActions.TryRequestOwnRetainedChoices( Math.Min( page, 22 ), filter == Mine.Withdrawn, french, ReceiveList, out mineRequest );
 					break;
 				default:
-					detailsRequest = Guid.NewGuid();
 					GameManager.RequestPendingDetailChoices( page, french, detailsRequest );
 					break;
 			}
 			if ( !sent ) { mineLoading = false; mineError = "Couldn't ask the server."; StateHasChanged(); }
-		}, dev => MineList( filter switch
+		}, dev => ReceiveList( filter switch
 		{
 			Mine.Open => dev.OwnChoices( page ),
 			Mine.Details => dev.OwnDetails( page ),
@@ -123,13 +136,14 @@ public partial class DrnReportsPage
 
 	private void DetailsChoices( Guid request, string first, string second, string third )
 	{
-		if ( request == Guid.Empty || request != detailsRequest ) return;
+		if ( !ReportCurrent || !mineLoading || mineFilter != Mine.Details || request == Guid.Empty || request != detailsRequest ) return;
 		detailsRequest = Guid.Empty;
 		MineList( new[] { first, second, third } );
 	}
 
 	private void MineList( IReadOnlyList<string> reply )
 	{
+		detailsRequest = Guid.Empty;
 		mineLoading = false;
 		mineIds = reply?.Where( id => !string.IsNullOrEmpty( id ) ).ToArray() ?? Array.Empty<string>();
 		if ( mineIds.Count == 0 && minePage > 1 ) { minePage--; ReadMine(); return; }
@@ -149,12 +163,17 @@ public partial class DrnReportsPage
 	{
 		var next = Math.Clamp( minePage + delta, 1, mineFilter is Mine.Resolved or Mine.Withdrawn ? 22 : 342 );
 		if ( next == minePage ) return;
+		ClearMine();
 		minePage = next;
 		ReadMine();
 	}
 
 	private void ClearMine()
 	{
+		mineAction = Guid.Empty;
+		progressRequest = Guid.Empty;
+		legacyOwnReply = false;
+		if ( answerEntry.IsValid() ) answerEntry.Text = "";
 		mineSelected = null;
 		progress = null;
 		progressLoading = false;
@@ -164,7 +183,7 @@ public partial class DrnReportsPage
 
 	private void PickMine( string id )
 	{
-		if ( id == mineSelected ) return;
+		if ( !ReportCurrent || mineLoading || !mineIds.Contains( id ) || id == mineSelected ) return;
 		ClearMine();
 		mineSelected = id;
 		ReadProgress();
@@ -172,66 +191,89 @@ public partial class DrnReportsPage
 
 	private void ReadProgress()
 	{
-		if ( mineSelected == null ) return;
+		if ( mineSelected == null || !ReportCurrent ) return;
+		canWithdraw = false;
+		progress = null;
 		progressLoading = true;
 		progressUntil = 10f;
 #if !SERVER
+		progressRetries = 0;
+#endif
+		RequestProgress();
+		StateHasChanged();
+	}
+
+	private bool CurrentProgress( Guid token, string id ) => token != Guid.Empty && token == progressRequest &&
+		ReportCurrent && progressLoading && progressUntil > 0 && mineSelected == id;
+
+	private void RequestProgress()
+	{
+#if !SERVER
 		var id = mineSelected;
+		var token = progressRequest = Guid.NewGuid();
 		var french = DrnMenu.FrenchSelected();
-		DrnReportLink.Send( this, "progress", () =>
+		QueueReport( "own-progress", () =>
 		{
-			if ( !DarkRPNext.Api.ReportActions.TryRequestOwnProgress( id, french ) )
+			if ( !CurrentProgress( token, id ) ) return;
+			if ( !DarkRPNext.Api.ReportActions.TryRequestOwnProgress( id, french, token ) && CurrentProgress( token, id ) )
 			{
+				progressRequest = Guid.Empty;
 				progressLoading = false;
 				SetMineStatus( "Couldn't ask the server.", true );
 			}
 		}, dev =>
 		{
+			if ( !CurrentProgress( token, id ) || !Guid.TryParseExact( id, "N", out var key ) ) return;
 			var (text, withdraw) = dev.OwnProgress( id );
-			if ( Guid.TryParseExact( id, "N", out var key ) ) ObserveOwn( key, withdraw );
-			DrnReportLink.Deliver( Guid.Empty, text );
+			ProgressResult( token, key, text, withdraw );
 		} );
 #endif
+	}
+
+	private void ProgressResult( Guid token, Guid id, string message, bool withdraw )
+	{
+		if ( id == Guid.Empty || !CurrentProgress( token, id.ToString( "N" ) ) || string.IsNullOrWhiteSpace( message ) ) return;
+		progressRequest = Guid.Empty;
+#if !SERVER
+		if ( message.Trim() == DrnReportLink.BusyReply )
+		{
+			if ( ++progressRetries <= 3 ) { RequestProgress(); return; }
+			progressLoading = false;
+			SetMineStatus( message, true );
+			return;
+		}
+#endif
+		progressLoading = false;
+		canWithdraw = withdraw;
+		progress = message.Split( '\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries );
 		StateHasChanged();
 	}
 
-	// The progress reply carries no report ID in its text route; it is the next reply while one is pending.
-	private bool TakeMineReply( Guid reportId, string message )
-	{
-		if ( !IsValid || IsDeleting || reportId != Guid.Empty ) return false;
-		if ( progressLoading && progressUntil > 0 )
-		{
-			progressLoading = false;
-			progress = message.Split( '\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries );
-			StateHasChanged();
-			return true;
-		}
-		if ( mineAction != Guid.Empty && mineActionUntil > 0 )
-		{
-			SetMineStatus( message.Trim(), false );
-			return true;
-		}
-		return false;
-	}
+	private bool CurrentMine( string shown ) => ReportCurrent && !composing && section == "mine" &&
+		shown != null && shown == mineSelected && mineIds.Contains( shown );
 
-	private void Withdraw()
+	private bool CurrentAction( string id, Guid action ) =>
+		ReportCurrent && mineSelected == id && mineAction == action && mineActionUntil > 0;
+
+	private void Withdraw( string shown )
 	{
-		if ( mineSelected == null || !canWithdraw || mineAction != Guid.Empty ) return;
+		if ( !CurrentMine( shown ) || !canWithdraw || mineAction != Guid.Empty ) return;
 		mineAction = Guid.NewGuid();
 		mineActionUntil = 10f;
+		withdrawing = true;
 		SetMineStatus( "Withdrawing…", false );
 #if !SERVER
 		var id = mineSelected;
 		var action = mineAction;
 		var french = DrnMenu.FrenchSelected();
-		DrnReportLink.Send( this, "mine-action", () => GameManager.WithdrawOwnReport( id, french, action ),
-			dev => MineResult( action, dev.Withdraw( id ) ) );
+		QueueReport( "mine-action", () => { if ( CurrentAction( id, action ) ) GameManager.WithdrawOwnReport( id, french, action ); },
+			dev => { if ( CurrentAction( id, action ) ) MineResult( action, dev.Withdraw( id ) ); } );
 #endif
 	}
 
-	private void Answer()
+	private void Answer( string shown )
 	{
-		if ( mineSelected == null || mineAction != Guid.Empty || !answerEntry.IsValid() ) return;
+		if ( !CurrentMine( shown ) || mineFilter != Mine.Details || mineAction != Guid.Empty || !answerEntry.IsValid() ) return;
 		var text = (answerEntry.Text ?? "").Trim();
 		if ( text.Length == 0 ) return;
 		if ( !PlainLine( text ) )
@@ -241,13 +283,14 @@ public partial class DrnReportsPage
 		}
 		mineAction = Guid.NewGuid();
 		mineActionUntil = 10f;
+		withdrawing = false;
 		SetMineStatus( "Sending…", false );
 #if !SERVER
 		var id = mineSelected;
 		var action = mineAction;
 		var french = DrnMenu.FrenchSelected();
-		DrnReportLink.Send( this, "mine-action", () => GameManager.SendClarificationDraft( id, text, french, action ),
-			dev => MineResult( action, dev.Clarify( id, text ) ) );
+		QueueReport( "mine-action", () => { if ( CurrentAction( id, action ) ) GameManager.SendClarificationDraft( id, text, french, action ); },
+			dev => { if ( CurrentAction( id, action ) ) MineResult( action, dev.Clarify( id, text ) ); } );
 #endif
 	}
 
@@ -260,8 +303,7 @@ public partial class DrnReportsPage
 
 	private void MineResult( Guid request, bool accepted )
 	{
-		if ( request == Guid.Empty || request != mineAction ) return;
-		var withdrawing = mineStatus == "Withdrawing…";
+		if ( !ReportCurrent || request == Guid.Empty || request != mineAction ) return;
 		mineAction = Guid.Empty;
 		if ( !accepted ) { SetMineStatus( "Not done. The report may have changed.", true ); return; }
 		if ( withdrawing ) { ClearMine(); SetMineStatus( "Withdrawn.", false ); ReadMine(); Read(); return; }
@@ -273,7 +315,7 @@ public partial class DrnReportsPage
 	private void TickMine()
 	{
 		if ( mineLoading && mineUntil <= 0 ) { mineLoading = false; mineError = "No reply from the server."; StateHasChanged(); }
-		if ( progressLoading && progressUntil <= 0 ) { progressLoading = false; SetMineStatus( "No reply from the server.", true ); }
+		if ( progressLoading && progressUntil <= 0 ) { progressRequest = Guid.Empty; progressLoading = false; SetMineStatus( "No reply from the server.", true ); }
 		if ( mineAction != Guid.Empty && mineActionUntil <= 0 ) { mineAction = Guid.Empty; SetMineStatus( "No reply from the server. Try again.", true ); }
 	}
 

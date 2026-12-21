@@ -20,7 +20,7 @@
                 var index = i;
                 var tool = tools[i];
                 <div class="slot drn-item @(index == hovered ? "selected" : "") @(tool.Approved ? "" : "disabled")" style="@SlotStyle( index )"
-                     @onclick=@(() => Choose( index ))>
+                     @onclick=@(() => Choose( tool ))>
                     <div class="drn-item-box">
                         <IconPanel class="drn-icon glyph" Text=@tool.Icon />
                     </div>
@@ -36,7 +36,10 @@
 </root>
 
 @code {
-    internal sealed record Entry( string Mode, string Title, string Icon, bool Approved );
+    internal sealed record Entry( string Mode, string Title, string Icon )
+    {
+        public bool Approved => DrnSpawnTools.Approved( Mode );
+    }
 
     private const float Radius = 0.41f;
     // Within this share of the wheel's half width around the middle, nothing is pointed at.
@@ -45,6 +48,12 @@
     // Set by rp_dev_tool_wheel (DrnBuilderWheelTools.Dev.cs) in the editor dev session only.
     private static bool devOpen;
     private bool open;
+    private bool preview;
+    private Connection opener;
+    private Player pawn;
+    private PlayerInventory inventory;
+    private Toolgun toolgun;
+    private ToolMode mode;
     private List<Entry> tools = new();
     private int hovered = -1;
 
@@ -56,32 +65,54 @@
         : hovered >= 0 ? "Release to use" : "Point at a tool";
 
     /// <summary>The tool gun is out, its mode has no menu of its own and no other menu is open.</summary>
-    private static bool CanOpen()
+    private bool CanOpen( bool capture = false )
     {
         var player = Player.FindLocalPlayer();
-        if ( player?.GetComponent<PlayerInventory>()?.ActiveWeapon is not Toolgun gun ) return false;
-        if ( !string.IsNullOrEmpty( gun.GetCurrentMode()?.MenuAction ) ) return false;
-        return !SpawnMenuHost.IsOpen && !Inventory.IsOpen && !Input.Down( "Score" ) && Hud.IsVisible( HudElement.ToolMenu );
+        if ( Connection.Local is not { IsActive: true } local || !player.IsValid() || !player.Active ||
+             player.GameObject.IsDestroyed || player.Scene != Game.ActiveScene || player.Health <= 0 ||
+             !ReferenceEquals( player.Network.Owner, local ) ) return false;
+        var bag = player.GetComponent<PlayerInventory>();
+        if ( !bag.IsValid() || !bag.Active || !ReferenceEquals( bag.Network.Owner, local ) ||
+             bag.ActiveWeapon is not Toolgun gun || !gun.IsValid() || !ReferenceEquals( gun.Inventory, bag ) ) return false;
+        // The host can disable the stock default before another mode is selected.
+        if ( gun.GameObject is null || gun.GameObject.IsDestroyed ) return false;
+        var current = gun.GetCurrentMode();
+        if ( current is null ? DrnSpawnTools.NoBuilding :
+             !current.IsValid() || !current.Active || !string.IsNullOrEmpty( current.MenuAction ) ) return false;
+        if ( SpawnMenuHost.IsOpen || Inventory.IsOpen || Input.Down( "Score" ) || !Hud.IsVisible( HudElement.ToolMenu ) ) return false;
+
+        if ( !capture )
+            return ReferenceEquals( opener, local ) && ReferenceEquals( pawn, player ) &&
+                ReferenceEquals( inventory, bag ) && ReferenceEquals( toolgun, gun ) && ReferenceEquals( mode, current );
+
+        opener = local;
+        pawn = player;
+        inventory = bag;
+        toolgun = gun;
+        mode = current;
+        return true;
     }
+
+    private bool StillOpen() => preview ? devOpen && DrnDevSession.Active : CanOpen();
 
     public override void Tick()
     {
         base.Tick();
         if ( !open )
         {
-            var wanted = devOpen && DrnDevSession.Active || Input.Pressed( "ToolMenu" ) && CanOpen();
-            if ( wanted ) Open();
+            preview = devOpen && DrnDevSession.Active;
+            if ( preview || Input.Pressed( "ToolMenu" ) && CanOpen( true ) ) Open();
         }
-        else if ( !devOpen && (!CanOpen() || Input.EscapePressed) )
+        else if ( !StillOpen() || (!preview && Input.EscapePressed) )
         {
             if ( Input.EscapePressed ) Input.EscapePressed = false;
             Close( false );
         }
         else
         {
-            Point();
             // With the cursor free the release normally arrives as OnMouseUp; this catches it when it reaches game input.
-            if ( !devOpen && Input.Released( "ToolMenu" ) ) Close( true );
+            if ( !preview && Input.Released( "ToolMenu" ) ) Close( true );
+            else Point();
         }
         SetClass( "open", open );
         // Only while open does the picker take the mouse (frees the cursor, stops the view turning).
@@ -90,45 +121,60 @@
 
     private void Open()
     {
-        tools = DrnSpawnTools.Available()
-            .Select( a => new Entry( a.Type.TargetType.Name, DrnSpawnTools.Title( a.Type ), a.Type.Icon ?? "build", DrnSpawnTools.Approved( a.Type.TargetType.Name ) ) )
+        tools = DrnSpawnTools.Available().Where( a => DrnSpawnTools.Approved( a.Type.TargetType.Name ) )
+            .Select( a => new Entry( a.Type.TargetType.Name, DrnSpawnTools.Title( a.Type ), a.Type.Icon ?? "build" ) )
             .ToList();
         hovered = -1;
-        open = tools.Count > 0;
+        if ( tools.Count == 0 ) { Close( false ); return; }
+        open = true;
         StateHasChanged();
     }
 
     private void Close( bool choose )
     {
-        if ( choose && hovered >= 0 ) Choose( hovered );
-        else { open = false; devOpen = false; StateHasChanged(); }
-    }
-
-    private void Choose( int index )
-    {
-        if ( index < 0 || index >= tools.Count ) return;
-        var tool = tools[index];
-        if ( tool.Approved && DrnSpawnTools.Select( tool.Mode ) ) Sound.Play( "sounds/ui/ui.undo.sound" );
+        // Either release can arrive after the last hover update. Never commit the cached slot.
+        if ( choose && open )
+        {
+            var index = PointedIndex();
+            if ( index >= 0 ) { Choose( tools[index] ); return; }
+        }
         open = false;
         devOpen = false;
+        opener = null;
+        pawn = null;
+        inventory = null;
+        toolgun = null;
+        mode = null;
         StateHasChanged();
     }
 
+    private void Choose( Entry tool )
+    {
+        // Mouse-up and click may arrive before the next Tick or after a different wheel opened.
+        if ( !open || IsDeleting || !tools.Any( entry => ReferenceEquals( entry, tool ) ) ) return;
+        var allowed = StillOpen() && !Input.EscapePressed && tool.Approved;
+        Close( false );
+        if ( allowed && DrnSpawnTools.Select( tool.Mode ) ) Sound.Play( "sounds/ui/ui.undo.sound" );
+    }
+
     /// <summary>Hovered slot from the cursor's direction out of the wheel's middle.</summary>
+    private int PointedIndex()
+    {
+        if ( !Wheel.IsValid() || Wheel.IsDeleting || tools.Count == 0 ) return -1;
+        var size = Wheel.Box.Rect.Size;
+        if ( !float.IsFinite( size.x ) || !float.IsFinite( size.y ) || size.x <= 0 || size.y <= 0 ) return -1;
+        var local = Wheel.MousePosition - size * 0.5f;
+        var distance = local.Length;
+        if ( !float.IsFinite( distance ) || distance < size.x * 0.5f * DeadZone ) return -1;
+        var angle = MathF.Atan2( local.x, -local.y ).RadianToDegree();
+        var slice = 360f / tools.Count;
+        return ((int)MathF.Round( angle / slice )).UnsignedMod( tools.Count );
+    }
+
     private void Point()
     {
-        if ( !Wheel.IsValid() || tools.Count == 0 ) return;
-        var size = Wheel.Box.Rect.Size;
-        if ( size.x <= 0 ) return;
-        var local = Wheel.MousePosition - size * 0.5f;
         var previous = hovered;
-        if ( local.Length < size.x * 0.5f * DeadZone ) hovered = -1;
-        else
-        {
-            var angle = MathF.Atan2( local.x, -local.y ).RadianToDegree();
-            var slice = 360f / tools.Count;
-            hovered = ((int)MathF.Round( angle / slice )).UnsignedMod( tools.Count );
-        }
+        hovered = PointedIndex();
         if ( hovered != previous )
         {
             if ( hovered >= 0 ) Sound.Play( "sounds/ui/ui.hover.sound" );
@@ -153,5 +199,5 @@
 
     private static string N( float value ) => value.ToString( "0.###", CultureInfo.InvariantCulture );
 
-    protected override int BuildHash() => HashCode.Combine( open, hovered, tools.Count, DrnSpawnTools.PolicyRevision );
+    protected override int BuildHash() => HashCode.Combine( open, hovered, tools, DrnSpawnTools.PolicyRevision );
 }

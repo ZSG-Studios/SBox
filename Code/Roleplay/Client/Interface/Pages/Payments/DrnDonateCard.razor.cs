@@ -13,7 +13,17 @@ namespace DarkRPNext.Client;
 public partial class DrnDonateCard
 {
 	/// <summary>"city" or a business id, as Banking's donate takes it.</summary>
-	[Parameter] public string Target { get; set; }
+	[Parameter] public string Target
+	{
+		get => target;
+		set
+		{
+			if ( target == value ) return;
+			target = value;
+			// A reply or click can run after a parameter change but before the next Tick.
+			ResetCard();
+		}
+	}
 	/// <summary>Shown in the title and the result: "the city", a business name.</summary>
 	[Parameter] public string TargetName { get; set; }
 	/// <summary>Optional: shows a Close button.</summary>
@@ -29,7 +39,11 @@ public partial class DrnDonateCard
 	private int pendingAmount;
 	private string result;
 	private bool resultGood;
-	private string seenTarget;
+	private string target;
+	private string pendingName;
+	private CityOverlay.Audience audience;
+	private long account;
+	private bool Bound => audience is { IsBound: true } && audience.Local.SteamId.Value == account;
 #if !SERVER
 	private bool subscribed;
 #endif
@@ -56,7 +70,8 @@ public partial class DrnDonateCard
 
 	private bool Waiting => pending != Guid.Empty;
 
-	private bool CanDonate => !Waiting && Amount is not null && !string.IsNullOrEmpty( Target );
+	private bool CanDonate => Bound && !IsDeleting && !Waiting && Amount is not null &&
+		!string.IsNullOrWhiteSpace( Target ) && !DrnBanking.DonateToPlayer( Target );
 
 	private string ButtonText => Waiting ? "Donating…"
 		: Amount is { } value ? $"Donate {DrnFormat.Money( value )}" : "Donate";
@@ -84,6 +99,7 @@ public partial class DrnDonateCard
 		pending = Guid.NewGuid();
 		pendingSince = RealTime.NowDouble;
 		pendingAmount = Amount.Value;
+		pendingName = TargetName;
 		result = null;
 #if !SERVER
 		GameManager.RequestDonate( Target, pendingAmount.ToString( System.Globalization.CultureInfo.InvariantCulture ), CashOn ? from : DrnDonateFrom.CashFirst, pending );
@@ -92,37 +108,50 @@ public partial class DrnDonateCard
 
 	private void ReceiveResult( Guid request, DrnBankAction action, DrnBankRefusal refusal, long cash, long bank )
 	{
-		if ( request != pending || request == Guid.Empty ) return;
+		if ( !Bound || IsDeleting || action != DrnBankAction.Donate || request != pending || request == Guid.Empty ) return;
 		pending = Guid.Empty;
 		resultGood = refusal == DrnBankRefusal.None;
-		result = resultGood ? $"Thank you. You gave {DrnFormat.Money( pendingAmount )} to {TargetName}." : DrnBanking.Reason( refusal );
-		if ( resultGood ) amount = "";
+		result = resultGood ? $"Thank you. You gave {DrnFormat.Money( pendingAmount )} to {pendingName}." : DrnBanking.Reason( refusal );
+		if ( resultGood && Amount == pendingAmount ) amount = "";
+	}
+
+	private void ResetCard()
+	{
+		amount = "";
+		from = DrnDonateFrom.CashFirst;
+		result = pendingName = null;
+		pending = Guid.Empty;
 	}
 
 	public override void Tick()
 	{
 		base.Tick();
-		if ( seenTarget != Target )
+		if ( !Bound )
 		{
-			seenTarget = Target;
-			amount = "";
-			result = null;
-			pending = Guid.Empty;
+			ResetCard();
+			audience = null;
+			if ( Connection.Local is not { } local || !CityOverlay.HasSession( GameManager.Current, local.Id ) ) return;
+			audience = new( GameManager.Current, local, local.Id );
+			account = local.SteamId.Value;
 		}
-		if ( Waiting && RealTime.NowDouble - pendingSince > ReplySeconds )
+		if ( Waiting && RealTime.NowDouble - pendingSince >= ReplySeconds )
 		{
 			pending = Guid.Empty;
+			// No reply does not imply refusal. A fresh request ID could charge a second gift.
+			if ( Amount == pendingAmount ) amount = "";
 			resultGood = false;
 			result = "No answer from the bank. Check your balance before trying again.";
 		}
 	}
 
 	protected override int BuildHash() =>
-		HashCode.Combine( Target, TargetName, amount, from, pending, result, Balances, Closed != null );
+		HashCode.Combine( Target, TargetName, amount, from, pending, result, Balances, HashCode.Combine( Bound, Closed != null ) );
 
 	public override void OnDeleted()
 	{
 		Unsubscribe();
+		audience = null;
+		ResetCard();
 		base.OnDeleted();
 	}
 

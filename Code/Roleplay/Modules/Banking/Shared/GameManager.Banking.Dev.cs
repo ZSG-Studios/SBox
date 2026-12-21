@@ -198,19 +198,26 @@ public sealed partial class GameManager
 		DevBankResult( dev, id, DrnBankAction.Pickup, refusal );
 	}
 
-	/// <summary>Editor dev session: place a test ATM 64 units in front of the local player, facing them.</summary>
-	[ConCmd( "rp_dev_atm", Help = "Editor dev session only: place a test ATM in front of you." )]
+	/// <summary>Editor dev session: mount a test ATM on the wall the local player is looking at.</summary>
+	[ConCmd( "rp_dev_atm", Help = "Editor dev session only: aim at a nearby wall to mount a test ATM." )]
 	public static void DevPlaceAtm()
 	{
 		if ( Current is not { } manager || manager.DevSessionFor( Connection.Local ) is not { } dev ) return;
 		var pawn = Player.FindLocalPlayer();
 		if ( !pawn.IsValid() ) return;
-		var forward = pawn.EyeTransform.Forward.WithZ( 0 ).Normal;
+		var eye = pawn.EyeTransform;
+		var wall = manager.Scene.Trace.Ray( eye.Position, eye.Position + eye.Forward * 160f )
+			.IgnoreDynamic().IgnoreKeyframed().WithoutTags( "player", "trigger" ).Run();
+		if ( !wall.Hit || wall.StartedSolid || Math.Abs( wall.Normal.z ) > 0.01f )
+		{
+			Log.Info( "[drn.bank] Aim at a nearby vertical wall." );
+			return;
+		}
 		var go = manager.Scene.CreateObject( false );
 		go.Name = "drn_atm (dev)";
 		go.Flags |= GameObjectFlags.NotSaved;
-		go.WorldPosition = pawn.WorldPosition + forward * 64f;
-		go.WorldRotation = Rotation.LookAt( -forward );
+		go.WorldRotation = Rotation.LookAt( wall.Normal.WithZ( 0 ).Normal );
+		go.WorldPosition = wall.EndPosition.WithZ( pawn.WorldPosition.z ) + go.WorldRotation.Forward * 0.04f;
 		var model = Model.Load( DrnAtm.DefaultModel );
 		go.Components.Create<ModelRenderer>().Model = model;
 		go.Components.Create<ModelCollider>().Model = model;
@@ -253,8 +260,7 @@ public sealed partial class GameManager
 			var go = manager.Scene.CreateObject( false );
 			go.Name = "drn_atm (dev site)";
 			go.Flags |= GameObjectFlags.NotSaved;
-			go.WorldPosition = site.Position;
-			go.WorldRotation = Rotation.FromYaw( site.Yaw );
+			DrnAtm.Mount( go, site.Position, site.Yaw );
 			go.Components.Create<ModelRenderer>().Model = model;
 			go.Components.Create<ModelCollider>().Model = model;
 			go.Components.Create<DrnAtm>().Label = site.Label;

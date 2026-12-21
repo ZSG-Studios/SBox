@@ -16,6 +16,17 @@ public sealed partial class GameManager
 		ReceiveShopRefusal( player, request, message );
 	internal void DeliverPurchaseResult( Guid player, Guid code, bool completed, string message ) =>
 		ReceivePurchaseResult( player, code, completed, message );
+#if SHOP_QUANTITY_CHECKS
+	// Quantity lane links the real page partial and shared quantity RPC. Capture only the RPC's dev transport.
+	internal static readonly List<(string Id, int Units, Guid Request)> ShopQuantityRequests = [];
+	partial void DevShopQuantityReview( Connection caller, string productId, int quantity, Guid request )
+	{
+		ShopQuantityRequests.Add( (productId, quantity, request) );
+		ShopReviews.Add( (productId, request) );
+	}
+	internal void DeliverShopQuantity( Guid player, Guid request, Guid code, int units, int max, long total ) =>
+		ReceiveShopQuantity( player, request, code, units, max, total );
+#endif
 }
 
 namespace DarkRPNext.Client
@@ -46,6 +57,15 @@ namespace DarkRPNext.Client
 				var local = Connection.Local = new( 76561198000000001 ) { DisplayName = "Local" };
 				Connection.All = [local];
 				RealTime.NowDouble = 2000;
+				void DeliverQuote( Guid request, string product, int cost, Guid code, bool throughEvent = false )
+				{
+#if SHOP_QUANTITY_CHECKS
+					manager.DeliverShopQuantity( local.Id, request, code, 1, 1, cost );
+#endif
+					if ( throughEvent ) manager.DeliverShopReview( local.Id, request, product, cost, code );
+					else page.ReceiveReview( request, product, cost, code );
+				}
+
 				GameManager.LocalHudEconomy = (100, null, null);
 				GameManager.ShopListingReads.Clear();
 				page.Tick();
@@ -140,9 +160,9 @@ namespace DarkRPNext.Client
 
 				page.RequestReview( kit );
 				var code = Guid.NewGuid();
-				manager.DeliverShopReview( local.Id, Guid.NewGuid(), "pack.kit", 40, code );
+				DeliverQuote( Guid.NewGuid(), "pack.kit", 40, code, throughEvent: true );
 				check( page.waiting && page.review == null, "a quote for another request is ignored" );
-				manager.DeliverShopReview( local.Id, page.pendingRequest, "pack.kit", 40, code );
+				DeliverQuote( page.pendingRequest, "pack.kit", 40, code, throughEvent: true );
 				check( page.review is { } quote && quote.Code == code && quote.Cost == 40 && !page.waiting
 					&& page.StatusLine( kit ) == "Quote held for 30 s" && !page.CanReview( water ),
 					"the host's quote reaches the page and holds for 30 s" );
@@ -154,14 +174,14 @@ namespace DarkRPNext.Client
 				page.RequestReview( kit );
 				var other = Guid.NewGuid();
 				page.Select( water );
-				page.ReceiveReview( page.pendingRequest, "pack.kit", 40, other );
+				DeliverQuote( page.pendingRequest, "pack.kit", 40, other );
 				check( page.review == null && GameManager.ShopCancellations.Count == cancels + 1 && GameManager.ShopCancellations.Last() == other,
 					"a quote that arrives after picking another product is cancelled" );
 
 				page.Select( kit );
 				page.RequestReview( kit );
 				var held = Guid.NewGuid();
-				page.ReceiveReview( page.pendingRequest, "pack.kit", 40, held );
+				DeliverQuote( page.pendingRequest, "pack.kit", 40, held );
 				page.Select( water );
 				check( page.review == null && GameManager.ShopCancellations.Last() == held && page.selectedId == "pack.water",
 					"picking another product cancels the open quote" );
@@ -178,7 +198,7 @@ namespace DarkRPNext.Client
 				var confirmations = GameManager.ShopConfirmations.Count;
 				page.RequestReview( water );
 				var buy = Guid.NewGuid();
-				page.ReceiveReview( page.pendingRequest, "pack.water", 5, buy );
+				DeliverQuote( page.pendingRequest, "pack.water", 5, buy );
 				page.ConfirmReview();
 				check( GameManager.ShopConfirmations.Count == confirmations + 1 && GameManager.ShopConfirmations.Last() == buy.ToString( "N" )
 					&& page.review == null && page.status == "Buying…", "Confirm sends that exact code once" );
@@ -194,7 +214,7 @@ namespace DarkRPNext.Client
 
 				page.RequestReview( water );
 				var refused = Guid.NewGuid();
-				page.ReceiveReview( page.pendingRequest, "pack.water", 5, refused );
+				DeliverQuote( page.pendingRequest, "pack.water", 5, refused );
 				page.ConfirmReview();
 				manager.DeliverPurchaseResult( local.Id, refused, false, "Not enough money. See rp_inventory." );
 				check( page.status == "Not enough money." && !page.statusGood && page.StatusClass == "drn-caption drn-warning-text",
@@ -202,7 +222,7 @@ namespace DarkRPNext.Client
 
 				page.RequestReview( water );
 				var silent = Guid.NewGuid();
-				page.ReceiveReview( page.pendingRequest, "pack.water", 5, silent );
+				DeliverQuote( page.pendingRequest, "pack.water", 5, silent );
 				page.ConfirmReview();
 				RealTime.NowDouble += 7;
 				page.Tick();
@@ -211,7 +231,7 @@ namespace DarkRPNext.Client
 
 				page.RequestReview( water );
 				var stale = Guid.NewGuid();
-				page.ReceiveReview( page.pendingRequest, "pack.water", 5, stale );
+				DeliverQuote( page.pendingRequest, "pack.water", 5, stale );
 				RealTime.NowDouble += QuoteSeconds + 1;
 				confirmations = GameManager.ShopConfirmations.Count;
 				page.ConfirmReview();
@@ -220,7 +240,7 @@ namespace DarkRPNext.Client
 
 				page.RequestReview( water );
 				var dropped = Guid.NewGuid();
-				page.ReceiveReview( page.pendingRequest, "pack.water", 5, dropped );
+				DeliverQuote( page.pendingRequest, "pack.water", 5, dropped );
 				page.CancelReview();
 				check( page.review == null && page.status == null && GameManager.ShopCancellations.Last() == dropped,
 					"Cancel withdraws that exact quote" );
@@ -266,15 +286,25 @@ namespace DarkRPNext.Client
 				check( empty.PageState == DrnPage.Status.Empty && empty.StateTitle == "Nothing for sale"
 					&& empty.StateDetail == "This server lists no products.", "Retry then an empty listing shows Nothing for sale" );
 
-				page.RequestReview( water );
+				var closingProduct = page.products.Single();
+				page.Select( closingProduct );
+				var priorRequest = page.pendingRequest;
+				page.RequestReview( closingProduct );
+				check( page.waiting && page.pendingRequest != priorRequest, "closing fixture requests a quote for the current selected listing row" );
 				var open = Guid.NewGuid();
-				page.ReceiveReview( page.pendingRequest, "pack.water", 5, open );
+				DeliverQuote( page.pendingRequest, closingProduct.Id, closingProduct.Cost, open );
+				check( page.review?.Code == open, "closing fixture holds the quote before deletion" );
+				cancels = GameManager.ShopCancellations.Count;
 				page.OnDeleted();
-				check( page.review == null && GameManager.ShopCancellations.Last() == open, "closing the page cancels an open quote" );
+				check( page.review == null && GameManager.ShopCancellations.Count == cancels + 1
+					&& GameManager.ShopCancellations.Last() == open, "closing the page cancels an open quote" );
 				var late = page.pendingRequest;
 				page.waiting = true;
 				manager.DeliverShopReview( local.Id, late, "pack.water", 5, Guid.NewGuid() );
 				check( page.review == null && page.waiting, "a closed page no longer listens for quotes" );
+#if SHOP_QUANTITY_CHECKS
+				CheckQuantityAndSplit( manager, local, check );
+#endif
 			}
 			finally
 			{
@@ -283,5 +313,73 @@ namespace DarkRPNext.Client
 					GameManager.LocalHudEconomy) = saved;
 			}
 		}
+
+#if SHOP_QUANTITY_CHECKS
+		private static void CheckQuantityAndSplit( GameManager manager, Connection local, Action<bool, string> check )
+		{
+			var page = new DrnShopPage();
+			GameManager.LocalBankBalances = (6, 20);
+			page.Tick();
+			RealTime.NowDouble += 0.31;
+			page.Tick();
+			manager.DeliverShopListing( local.Id, GameManager.ShopListingReads.Last().Token, 1, false, "pack.water\tWater\t5\t0\t0\t" );
+			var water = page.products.Single();
+			page.Select( water );
+
+			void Deliver( Guid code, int units, long total )
+			{
+				manager.DeliverShopQuantity( local.Id, page.pendingRequest, code, units, 3, total );
+				manager.DeliverShopReview( local.Id, page.pendingRequest, water.Id, water.Cost, code );
+			}
+
+			try
+			{
+				var requests = GameManager.ShopQuantityRequests.Count;
+				var cancels = GameManager.ShopCancellations.Count;
+				page.RequestReview( water );
+				var malformed = Guid.NewGuid();
+				Deliver( malformed, 1, 6 );
+				check( page.review == null && !page.waiting && GameManager.ShopCancellations.Count == cancels + 1
+					&& GameManager.ShopCancellations.Last() == malformed,
+					"a matching quote with an inconsistent quantity total is withdrawn" );
+
+				page.RequestReview( water );
+				var firstRequest = page.pendingRequest;
+				var first = Guid.NewGuid();
+				Deliver( first, 1, 5 );
+				check( GameManager.ShopQuantityRequests.Count == requests + 2
+					&& GameManager.ShopQuantityRequests.Last() == (water.Id, 1, firstRequest)
+					&& page.ShowsStepper( water ) && page.StatusLine( water ) == "Quote held for 30 s · From cash",
+					"the one-unit quote uses the quantity endpoint, exposes the host's stepper and fits cash" );
+
+				cancels = GameManager.ShopCancellations.Count;
+				page.StepQuantity( water, 2 );
+				var next = page.pendingRequest;
+				var confirmations = GameManager.ShopConfirmations.Count;
+				page.ConfirmReview();
+				check( next != firstRequest && page.waiting && page.review == null
+					&& GameManager.ShopCancellations.Count == cancels + 1 && GameManager.ShopCancellations.Last() == first
+					&& GameManager.ShopQuantityRequests.Count == requests + 3
+					&& GameManager.ShopQuantityRequests.Last() == (water.Id, 3, next)
+					&& GameManager.ShopConfirmations.Count == confirmations,
+					"stepping quantity withdraws the one-unit quote, asks for three, and cannot confirm while waiting" );
+
+				var multi = Guid.NewGuid();
+				Deliver( multi, 3, 15 );
+				check( page.review is { Units: 3, Cost: 5, Total: 15 } quote && quote.Code == multi
+					&& page.StatusLine( water ) == "Quote held for 30 s · $6 cash + $9 bank"
+					&& page.ConfirmText( quote ) == "Confirm 3 for $15",
+					"multi-unit review and cash-first split use the host quote total instead of the unit price" );
+				page.ConfirmReview();
+				page.ConfirmReview();
+				check( GameManager.ShopConfirmations.Count == confirmations + 1
+					&& GameManager.ShopConfirmations.Last() == multi.ToString( "N" ), "only the current quantity quote confirms once" );
+				manager.DeliverPurchaseResult( local.Id, multi, true, "Bought 2 of 3." );
+				check( page.status == "Bought 2 of 3 × Water. The rest was refused." && page.statusGood,
+					"partial completion reports the number bought and the refused remainder" );
+			}
+			finally { page.OnDeleted(); }
+		}
+#endif
 	}
 }

@@ -16,7 +16,7 @@ internal static class BurstChecks
 		const string path = BuildingBurstConfig.Path;
 		const string rules = """{"MaxRoots":2,"WindowSeconds":10}""";
 		var scene = Game.ActiveScene = new Scene();
-		var system = new PropProtection( scene );
+		var system = new BuildLedger( scene );
 		Global.IConnectionEvents events = system;
 		RealTime.NowDouble = 3000;
 		Application.IsDedicatedServer = true;

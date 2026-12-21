@@ -8,7 +8,7 @@ public class ConCmdAttribute( string name ) : Attribute { public string Help { g
 public class ConVarAttribute( string name ) : Attribute { public string Help { get; set; } = name; }
 public static class Validity { public static bool IsValid( this object value ) => value != null; }
 public static class Application { public static bool IsDedicatedServer, IsEditor, IsFocused = true; public static ulong FrameCount { get; set; } }
-public static class Log { public static List<string> Messages = []; public static void Info( string s ) => Messages.Add( s ); }
+public static class Log { public static List<string> Messages = []; public static void Info( string s ) => Messages.Add( s ); public static void Warning( string s ) => Messages.Add( s ); }
 public static class Game
 {
 	public static Scene ActiveScene = new();
@@ -34,10 +34,20 @@ public abstract class GameObjectSystem( Scene scene ) : IDisposable
 	protected Scene Scene { get; } = scene;
 	public virtual void Dispose() { }
 }
+
+namespace DarkRPNext.Client
+{
+	internal sealed class RosterShortcut( Scene scene ) : GameObjectSystem( scene )
+	{
+		internal bool Mounted { get; set; }
+	}
+}
+
 public partial class Scene
 {
 	internal GameObjectSystem ReceiptSystem;
-	public T GetSystem<T>() where T : GameObjectSystem => ReceiptSystem as T;
+	internal RosterShortcut RosterSystem;
+	public T GetSystem<T>() where T : GameObjectSystem => RosterSystem as T ?? ReceiptSystem as T;
 	public bool IsEditor;
 	public bool IsDestroyed;
 	public DrnMenuShell Guide;
@@ -46,6 +56,8 @@ public partial class Scene
 	public ReportPanel Report;
 	public StaffInbox Inbox;
 	public StaffComposer Composer;
+	public DrnIntro Intro;
+	public DrnWhatsNew WhatsNew;
 	public PrivateReplies Replies;
 	public List<Component> Retiring = [];
 	internal Action OnNextPrivateReplyLookup;
@@ -59,7 +71,7 @@ public partial class Scene
 			OnNextPrivateReplyLookup = null;
 			callback?.Invoke();
 		}
-		return Retiring.Concat( Maps ).Concat( new Component[] { Guide, Other, Ballot, Report, Inbox, Composer, Replies } ).OfType<T>();
+		return Retiring.Concat( Maps ).Concat( new Component[] { Guide, Other, Ballot, Report, Inbox, Composer, Replies, Intro, WhatsNew } ).OfType<T>();
 	}
 }
 public readonly record struct Vector2( float X, float Y )
@@ -155,6 +167,8 @@ public partial class GameObject( bool active, string name )
 		if ( active && name != null && component is ReportPanel report ) scene.Report = report;
 		if ( active && component is StaffInbox inbox ) scene.Inbox = inbox;
 		if ( active && component is StaffComposer composer ) scene.Composer = composer;
+		if ( active && component is DrnIntro intro ) scene.Intro = intro;
+		if ( active && component is DrnWhatsNew notice ) scene.WhatsNew = notice;
 		return component;
 	}
 	internal Action DuringDestroy;
@@ -171,6 +185,8 @@ public partial class GameObject( bool active, string name )
 		if ( scene.Other?.GameObject == this ) scene.Other = null;
 		if ( scene.Ballot?.GameObject == this ) scene.Ballot = null;
 		if ( scene.Report?.GameObject == this ) scene.Report = null;
+		if ( scene.Intro?.GameObject == this ) scene.Intro = null;
+		if ( scene.WhatsNew?.GameObject == this ) scene.WhatsNew = null;
 		if ( scene.Inbox?.GameObject == this ) scene.Inbox = null;
 		if ( scene.Composer?.GameObject == this ) scene.Composer = null;
 		var callback = DuringDestroy;
@@ -187,7 +203,7 @@ public sealed class TestGlyph( int width, int height )
 }
 public static partial class Input
 {
-	internal static TestGlyph UseGlyph;
+	internal static TestGlyph UseGlyph { get; set; }
 	internal static TestGlyph GetGlyph( string action, InputGlyphSize size, bool fallback ) =>
 		action == "Use" && size == InputGlyphSize.Medium && !fallback ? UseGlyph : null;
 	public static bool EscapePressed, Suppressed, UsingController;

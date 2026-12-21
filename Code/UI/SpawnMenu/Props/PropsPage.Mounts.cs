@@ -13,7 +13,7 @@ public partial class PropsPage
 	{
 		base.OnVisibilityChanged();
 
-		if ( !IsVisible ) return;
+		if ( !IsVisible || !DarkRPNext.DrnSpawnPolicy.MountsEnabled ) return;
 
 		var mounts = GetActiveMounts();
 		if ( mounts.Length == mountOptions.Count && mounts.All( x => mountOptions.ContainsKey( x.Ident ) ) )

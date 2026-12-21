@@ -23,7 +23,7 @@ public static partial class DrnBuildRefusals
 		DrnBuildRefusal.TooLarge => "That is too big for this city.",
 		DrnBuildRefusal.NoFunds => "You can't afford that.",
 		DrnBuildRefusal.PropLimit => "You've reached this city's prop limit. Remove something first.",
-		DrnBuildRefusal.WireLimit => "You've reached this city's wiring limit.",
+		DrnBuildRefusal.WireLimit => "Wiring is unavailable.",
 		_ => null
 	};
 

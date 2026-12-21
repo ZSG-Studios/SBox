@@ -27,7 +27,7 @@
 	}
 
 	/// <summary>
-	/// Adds missing tool modes and selects Rope if the gun has no active mode.
+	/// Creates approved tools only and selects the first available mode.
 	/// </summary>
 	public void CreateToolComponents()
 	{
@@ -39,7 +39,7 @@
 
 		foreach ( var mode in Game.TypeLibrary.GetTypes<ToolMode>() )
 		{
-			if ( mode.IsAbstract ) continue;
+			if ( mode.IsAbstract || !DarkRPNext.DrnToolPolicy.Allows( mode.TargetType.Name ) ) continue;
 
 			if ( Components.Get( mode.TargetType, FindMode.EverythingInSelf ) is null )
 			{
@@ -48,7 +48,11 @@
 		}
 
 		if ( GetCurrentMode() is null )
-			GetMode<RopeTool>().Enabled = true;
+		{
+			var first = GetComponents<ToolMode>( true ).Where( x => DarkRPNext.DrnToolPolicy.Allows( x.GetType().Name ) )
+				.OrderByDescending( x => x is BuilderTool ).FirstOrDefault();
+			if ( first is not null ) first.Enabled = true;
+		}
 
 		Network.Refresh( GameObject );
 	}
@@ -119,12 +123,13 @@
 
 	private ToolMode TryCreateMode( TypeDescription mode )
 	{
+		if ( !DarkRPNext.DrnToolPolicy.Allows( mode.TargetType.Name ) ) return null;
 		try
 		{
 			return Components.Create( mode, false ) as ToolMode;
 		}
 		// An optional mode can fail in its constructor. Once attached, it is no longer safe to skip.
-		catch ( Exception e ) when ( mode.TargetType != typeof( RopeTool ) && GetMode( mode ) is null )
+		catch ( Exception e ) when ( GetMode( mode ) is null )
 		{
 			Log.Warning( e, $"Couldn't create tool mode '{mode.FullName}'." );
 			return null;
@@ -136,13 +141,11 @@
 	{
 		if ( !Rpc.Caller.IsHost && Rpc.Caller != Network.Owner ) return;
 
-		var targetMode = Game.TypeLibrary.GetType<ToolMode>( name );
-		if ( targetMode == null )
-		{
-			Log.Warning( $"Unknown Mode {name}" );
-			return;
-		}
-
+		var targetMode = DarkRPNext.DrnSpawnPolicy.ResolveTool( name );
+		if ( targetMode is null ) return;
+#if SERVER
+		if ( !DarkRPNext.DrnBuildAccess.AdmitsSelection( this, targetMode.TargetType, Rpc.Caller ) ) return;
+#endif
 		var newMode = GetMode( targetMode );
 		if ( newMode == null )
 		{
@@ -172,6 +175,7 @@
 	[Rpc.Host]
 	internal static void SetSpawner( string type, string path, string metadata = null )
 	{
+		if ( !DarkRPNext.DrnToolPolicy.Allows( nameof( SpawnerTool ) ) ) return;
 		var player = Player.FindForConnection( Rpc.Caller );
 		if ( player is null ) return;
 

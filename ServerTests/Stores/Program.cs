@@ -4,7 +4,7 @@ using DarkRPNext;
 
 // Stores: staffed sales (a4d5f83, b53d414). A staffed store keeps its stock and staff prices in a create-only journal
 // (drn_stores/<site>/<seq>.json), every row keyed by a receipt; the buyer pays through the shop journal first, then one
-// Sold row, then the sale is credited to the business by the same receipt, retried until Credited or Refused.
+// Sold row by purchase receipt, then the sale is credited by its settlement receipt, retried until Credited or Refused.
 var failures = 0;
 var count = 0;
 void Check( bool ok, string what )
@@ -166,10 +166,16 @@ void HostOrder()
 		"if ( staffed )", "PayStaffedSale( spawn, offer, seller, quote.Receipt, id );", "StoreRecordSale( seller.SteamId.Value );", "else PayStoreMarkup( offer, quote.Receipt, id );" ); // f376fe5: the Activities Sale metric follows the staffed payment
 	Check( host.Contains( "private int? StaffPriceCeiling( int baseCost ) => DrnStoreRules.Price( baseCost, storeConfig?.StaffMaxMarkup ?? DrnStoreRules.DefaultStaffMaxMarkup );" ),
 		"staff prices are capped at base + StaffMaxMarkup%" );
-	InOrder( Body( "private void PayStaffedSale(" ), "staffed sale: one Sold row by the buyer's receipt, then the credit by the same receipt, queued for retry",
+	Check( Regex.IsMatch( Body( "private static Guid StoreSettlementReceipt(" ),
+		@"\Aprivate static Guid StoreSettlementReceipt\(\s*Guid purchase\s*\)\s*\{\s*var bytes = purchase\.ToByteArray\(\);\s*bytes\[7\] \^= 0xC0;\s*return new Guid\(\s*bytes\s*\);\s*\z" ),
+		"settlement derives from the purchase by changing only the v4 version nibble to v8" );
+	InOrder( Body( "private void PayStaffedSale(" ), "staffed sale: stock uses the purchase receipt and queued credit keeps the derived settlement receipt",
 		"spawn.Stock?.Append( StoreStockKind.Sold, productId, -1, offer.Cost, receipt, seller.SteamId.Value )",
-		"new StoreCredit( offer.BusinessId, seller.Id, offer.Cost, receipt,",
-		"if ( TryStoreCredit( credit, seller ) == StoreCreditResult.Retry )", "storeCredits.Add(" );
+		"new StoreCredit( offer.BusinessId, seller.Id, offer.Cost, StoreSettlementReceipt( receipt ),",
+		"if ( TryStoreCredit( credit, seller ) == StoreCreditResult.Retry )", "storeCredits.Add( credit with { NextTry =" );
+	InOrder( Body( "private static void PayStoreMarkup(" ), "City and other NPC markup derive settlement from the same purchase receipt before crediting",
+		"DrnStoreRules.MarkupShare( offer.Base, offer.Markup )", "if ( share <= 0 ) return;",
+		"var settlement = StoreSettlementReceipt( receipt );", "business.CreditMarkup( offer.BusinessId, share, settlement )" );
 	var tryCredit = Body( "private static StoreCreditResult TryStoreCredit(" );
 	Check( tryCredit.Contains( "CreditSaleOnce( credit.BusinessId, seller, credit.Amount, credit.Receipt ) ?? StoreCreditResult.Retry" )
 		&& Regex.IsMatch( tryCredit, @"catch \( Exception error \)\s*\{\s*Log\.Error\( error \);\s*result = StoreCreditResult\.Retry;" ),

@@ -17,7 +17,11 @@ public partial class DrnCityPage
 	private enum BudgetLoad { NotRead, Loading, Ready, Error }
 
 	private BudgetLoad budgetLoad = BudgetLoad.NotRead;
-	private DrnCityBudget budget;
+	private CivicViewer budgetViewer;
+	private bool BudgetCurrent => Connected() && budgetViewer?.Current == true;
+	private DrnCityBudget budgetSnapshot;
+	// Pay controls also consult this property before the next page tick.
+	private DrnCityBudget budget => BudgetCurrent ? budgetSnapshot : default;
 	private Guid budgetToken, budgetDirectoryToken, budgetSaveToken;
 	private RealTimeSince sinceBudget, sinceBudgetSave;
 	private bool budgetEditing;
@@ -27,15 +31,39 @@ public partial class DrnCityPage
 	private readonly Dictionary<string, string> fundingDrafts = new();
 	private string budgetNote;
 	private bool budgetNoteFailed;
+	private bool saveUnconfirmed;
+
+	private void ClearBudget()
+	{
+		budgetViewer = null;
+		budgetSnapshot = default;
+		budgetToken = budgetDirectoryToken = budgetLogToken = budgetSaveToken = Guid.Empty;
+		budgetEditing = false;
+		taxDraft = "";
+		budgetTargets.Clear();
+		fundingDrafts.Clear();
+		budgetNote = null;
+		saveUnconfirmed = false;
+		budgetLog = Array.Empty<DrnCityBudgetChange>();
+		budgetLogLoad = LogLoad.Loading;
+		payToken = dismissToken = appointToken = Guid.Empty;
+		pay = Array.Empty<DrnCityPayRow>();
+		payLoad = LogLoad.Loading;
+		payNote = confirmDismiss = appointFor = appointForName = null;
+		appointPlayer = 0;
+	}
 
 	private void OpenBudget()
 	{
-		if ( budgetLoad is BudgetLoad.NotRead or BudgetLoad.Error ) RequestBudget();
+		if ( !BudgetCurrent || budgetLoad is BudgetLoad.NotRead or BudgetLoad.Error ) RequestBudget();
 	}
 
 	private void RequestBudget()
 	{
-		if ( !Connected() ) { budgetLoad = BudgetLoad.Error; Changed(); return; }
+		if ( BudgetCurrent && budgetSaveToken != Guid.Empty ) return;
+		ClearBudget();
+		if ( !Connected() || Viewer() is not { Current: true } viewer ) { budgetLoad = BudgetLoad.Error; Changed(); return; }
+		budgetViewer = viewer;
 		budgetLoad = BudgetLoad.Loading;
 		budgetToken = Guid.NewGuid();
 		sinceBudget = 0;
@@ -48,14 +76,14 @@ public partial class DrnCityPage
 #if !SERVER
 		if ( DevHeld ) return;
 #endif
-		if ( token != budgetToken ) return;
+		if ( token == Guid.Empty || token != budgetToken || !BudgetCurrent || sinceBudget >= ReplyTimeout ) return;
 		budgetToken = Guid.Empty;
-		budget = reply;
+		budgetSnapshot = reply;
 		budgetLoad = BudgetLoad.Ready;
 		// The Mayor left office while editing: back to the read-only view.
 		if ( !reply.CanEdit ) budgetEditing = false;
 		// The change log follows the budget, so the two reads never share the host's pacing window.
-		_ = RequestBudgetLogSoon();
+		_ = BudgetFollowUp( budgetViewer, RequestBudgetLog );
 		Changed();
 	}
 
@@ -68,17 +96,19 @@ public partial class DrnCityPage
 	private Guid budgetLogToken;
 	private RealTimeSince sinceBudgetLog;
 
-	private async System.Threading.Tasks.Task RequestBudgetLogSoon()
+	private async System.Threading.Tasks.Task BudgetFollowUp( CivicViewer viewer, Action read )
 	{
 		await GameTask.DelaySeconds( 0.3f );
-		if ( !this.IsValid() || IsDeleting ) return;
-		RequestBudgetLog();
+		if ( !this.IsValid() || IsDeleting || !ReferenceEquals( viewer, budgetViewer ) ||
+			!BudgetCurrent || budgetLoad != BudgetLoad.Ready ) return;
+		read();
 	}
 
 	private void RequestBudgetLog()
 	{
-		if ( !Connected() ) { budgetLogLoad = LogLoad.Error; Changed(); return; }
-		if ( budgetLog.Count == 0 ) budgetLogLoad = LogLoad.Loading;
+		if ( !BudgetCurrent || budgetLoad != BudgetLoad.Ready ) return;
+		budgetLog = Array.Empty<DrnCityBudgetChange>();
+		budgetLogLoad = LogLoad.Loading;
 		budgetLogToken = Guid.NewGuid();
 		sinceBudgetLog = 0;
 		AskBudgetLog( budgetLogToken );
@@ -90,12 +120,12 @@ public partial class DrnCityPage
 #if !SERVER
 		if ( DevHeld ) return;
 #endif
-		if ( token != budgetLogToken ) return;
+		if ( token == Guid.Empty || token != budgetLogToken || !BudgetCurrent || sinceBudgetLog >= ReplyTimeout ) return;
 		budgetLogToken = Guid.Empty;
 		budgetLog = rows ?? Array.Empty<DrnCityBudgetChange>();
 		budgetLogLoad = LogLoad.Ready;
 		// Public pay comes last in the chain, again a moment later for the host's pacing.
-		_ = RequestPaySoon();
+		_ = BudgetFollowUp( budgetViewer, RequestPay );
 		Changed();
 	}
 
@@ -130,24 +160,35 @@ public partial class DrnCityPage
 
 	private void TickBudget()
 	{
-		TickPay();
-		if ( budgetToken != Guid.Empty && sinceBudget > ReplyTimeout )
+		if ( budgetViewer != null && !BudgetCurrent )
 		{
-			budgetToken = Guid.Empty;
+			ClearBudget();
+			budgetLoad = BudgetLoad.Error;
+			Changed();
+			return;
+		}
+		if ( payToken != Guid.Empty && sincePay > ReplyTimeout ) pay = Array.Empty<DrnCityPayRow>();
+		TickPay();
+		if ( budgetToken != Guid.Empty && sinceBudget >= ReplyTimeout )
+		{
+			ClearBudget();
 			budgetLoad = BudgetLoad.Error;
 			Changed();
 		}
-		if ( budgetSaveToken != Guid.Empty && sinceBudgetSave > ReplyTimeout )
+		if ( budgetSaveToken != Guid.Empty && sinceBudgetSave >= ReplyTimeout )
 		{
-			budgetSaveToken = Guid.Empty;
-			SetBudgetNote( "The server didn't answer. Your changes weren't saved.", true );
+			ClearBudget();
+			saveUnconfirmed = true;
+			budgetLoad = BudgetLoad.Error;
+			Changed();
+			return;
 		}
 		if ( budgetDirectoryToken != Guid.Empty && sinceBudget > ReplyTimeout ) budgetDirectoryToken = Guid.Empty;
-		if ( budgetLogToken != Guid.Empty && sinceBudgetLog > ReplyTimeout )
+		if ( budgetLogToken != Guid.Empty && sinceBudgetLog >= ReplyTimeout )
 		{
 			budgetLogToken = Guid.Empty;
-			// A refresh that times out keeps the rows it has.
-			if ( budgetLog.Count == 0 ) budgetLogLoad = LogLoad.Error;
+			budgetLogLoad = LogLoad.Error;
+			_ = BudgetFollowUp( budgetViewer, RequestPay );
 			Changed();
 		}
 	}
@@ -156,7 +197,7 @@ public partial class DrnCityPage
 
 	private void StartBudgetEdit()
 	{
-		if ( !budget.CanEdit ) return;
+		if ( tab != BudgetTab || !budget.CanEdit || budgetEditing || budgetSaveToken != Guid.Empty ) return;
 		budgetEditing = true;
 		budgetNote = null;
 		taxDraft = budget.SalesTaxPercent.ToString( CultureInfo.InvariantCulture );
@@ -181,7 +222,7 @@ public partial class DrnCityPage
 	private void ReceiveBudgetTargets( IReadOnlyList<DrnBusinessDirectoryRow> rows )
 	{
 		budgetDirectoryToken = Guid.Empty;
-		if ( !budgetEditing ) return;
+		if ( !budgetEditing || !budget.CanEdit ) return;
 		foreach ( var row in (rows ?? Array.Empty<DrnBusinessDirectoryRow>()).Where( r => r.Group != DrnBusinessGroup.Store )
 			.OrderBy( r => r.Group ).ThenBy( r => r.Name, StringComparer.OrdinalIgnoreCase ) )
 			AddTarget( row.Id, row.Name );
@@ -222,8 +263,7 @@ public partial class DrnCityPage
 
 	private void SaveBudget()
 	{
-		if ( !budget.CanEdit || budgetSaveToken != Guid.Empty || !BudgetValid() ) return;
-		if ( !Connected() ) { SetBudgetNote( "Not sent. You're not connected to the city right now.", true ); return; }
+		if ( tab != BudgetTab || !budgetEditing || !budget.CanEdit || budgetSaveToken != Guid.Empty || !BudgetValid() ) return;
 		var lines = budgetTargets
 			.Select( t => new DrnCityBudgetLine( t.Target, t.Name, Whole( fundingDrafts.GetValueOrDefault( t.Target ) ) ?? 0 ) )
 			.Where( l => l.PerTick > 0 )
@@ -237,15 +277,40 @@ public partial class DrnCityPage
 
 	private void ReceiveBusinessResult( Guid request, DrnBusinessAction action, DrnBusinessRefusal refusal, string business )
 	{
-		if ( TakeDismissResult( request, refusal ) ) return;
-		if ( TakeAppointResult( request, refusal ) ) return;
-		if ( request == Guid.Empty || request != budgetSaveToken ) return;
+		if ( !BudgetCurrent || request == Guid.Empty ) return;
+		if ( action == DrnBusinessAction.Dismiss && TakeDismissResult( request, refusal ) ) return;
+		if ( action == DrnBusinessAction.Appoint && TakeAppointResult( request, refusal ) ) return;
+		if ( action == DrnBusinessAction.CityPay && request == payToken )
+		{
+			payToken = Guid.Empty;
+			pay = Array.Empty<DrnCityPayRow>();
+			payLoad = LogLoad.Error;
+			Changed();
+			return;
+		}
+		if ( action == DrnBusinessAction.BudgetLog && request == budgetLogToken )
+		{
+			budgetLogToken = Guid.Empty;
+			budgetLogLoad = LogLoad.Error;
+			_ = BudgetFollowUp( budgetViewer, RequestPay );
+			Changed();
+			return;
+		}
+		if ( action != DrnBusinessAction.Budget ) return;
+		if ( request == budgetToken )
+		{
+			ClearBudget();
+			budgetLoad = BudgetLoad.Error;
+			Changed();
+			return;
+		}
+		if ( request != budgetSaveToken || sinceBudgetSave >= ReplyTimeout ) return;
 		budgetSaveToken = Guid.Empty;
 		if ( refusal == DrnBusinessRefusal.None )
 		{
 			budgetEditing = false;
-			SetBudgetNote( "Budget saved. It applies from the next pay.", false );
 			RequestBudget();
+			SetBudgetNote( "Budget saved. It applies from the next pay.", false );
 			return;
 		}
 		SetBudgetNote( DrnBusinessText.Reason( refusal ), true );
@@ -294,8 +359,10 @@ public partial class DrnCityPage
 		_ => DrnPage.Status.Loading,
 	};
 
-	private string BudgetStateTitle() => budgetLoad == BudgetLoad.Error ? "The budget couldn't load" : "Loading the budget…";
+	private string BudgetStateTitle() => saveUnconfirmed ? "Budget save unconfirmed"
+		: budgetLoad == BudgetLoad.Error ? "The budget couldn't load" : "Loading the budget…";
 
 	private string BudgetStateDetail() => budgetLoad != BudgetLoad.Error ? null
+		: saveUnconfirmed ? "Retry to read the current figures before making another change."
 		: Connected() ? "The server didn't answer." : "You're not connected to the city right now.";
 }

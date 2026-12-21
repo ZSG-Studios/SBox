@@ -128,10 +128,12 @@ public sealed partial class DrnStaffAdmin : Component.INetworkListener
 	private bool ResolveTarget( string text, out long account, out Connection online )
 	{
 		online = FindConnection( text );
+		// A retiring connection can still resolve by GUID. Only an explicit account may be targeted offline.
+		if ( online is { IsActive: false } ) { account = 0; return false; }
 		if ( online is not null ) { account = online.SteamId.Value; return true; }
 		try { account = ModerationRoles.ReadIndividualAccount( text ); }
 		catch ( JsonException ) { account = 0; return false; }
-		online = Online( account );
+		online = Online( account ) is { IsActive: true } peer ? peer : null;
 		return true;
 	}
 

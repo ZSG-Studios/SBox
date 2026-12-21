@@ -31,6 +31,9 @@ namespace DarkRPNext.Client
     internal sealed class PaletteStore
     {
         private readonly Dictionary<string, bool> onboarding = new();
+        private readonly Dictionary<string, string> changes = new();
+        private static bool ChangesKey(string key) =>
+            Connection.Local is { } owner && key == $"drn.ui.changes.v1.{owner.SteamId}";
         private static string OnboardingKey(string key)
         {
             if (Connection.Local is not { } owner || owner.SteamId.Value <= 0 ||
@@ -49,6 +52,7 @@ namespace DarkRPNext.Client
 
         internal string Get(string key, string fallback)
         {
+            if (ChangesKey(key)) return changes.GetValueOrDefault(key, fallback);
             if (key != "drn.ui.v1" || fallback != string.Empty)
                 throw new InvalidOperationException("Unexpected DarkRP Next cookie lookup");
             Reads++;
@@ -60,6 +64,7 @@ namespace DarkRPNext.Client
 
         internal void Set(string key, string text)
         {
+            if (ChangesKey(key)) { changes[key] = text; return; }
             if (key != "drn.ui.v1") throw new InvalidOperationException("Unexpected DarkRP Next cookie key");
             Writes.Add(text);
             Saved = text;

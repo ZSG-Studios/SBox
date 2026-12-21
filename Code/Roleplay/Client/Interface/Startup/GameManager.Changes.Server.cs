@@ -9,6 +9,8 @@ public sealed partial class GameManager
 	private const float ChangesPace = 5f;
 	private readonly Dictionary<Guid, RealTimeSince> changesAsked = new();
 
+	partial void LeaveChanges( Guid session ) => changesAsked.Remove( session );
+
 	private void ChangesOnHost( Connection caller )
 	{
 		if ( caller is null || !Networking.IsHost || !Connection.All.Contains( caller ) ) return;
@@ -17,7 +19,8 @@ public sealed partial class GameManager
 
 		var notice = DrnChangesNotice.Read( out var error );
 		if ( error is not null ) Log.Warning( error );
-		ReceiveChanges( caller.Id, notice?.Id ?? "", notice?.Date ?? "",
-			notice is null ? "" : string.Join( "\n", notice.Lines ), notice?.Help ?? "" );
+		using ( Rpc.FilterInclude( caller ) )
+			ReceiveChanges( caller.Id, notice?.Id ?? "", notice?.Date ?? "",
+				notice is null ? "" : string.Join( "\n", notice.Lines ), notice?.Help ?? "" );
 	}
 }

@@ -1,6 +1,6 @@
 using DarkRPNext;
 
-// Protection e2175fe (DrnCopyGuard on Sandbox Core's patch 0003, and the DrnPropGuard carry cancel) and 165b8f9 (PropSpawnCost
+// Protection e2175fe (DrnCopyGuard on Sandbox Core's patch 0003, and the DrnBuildLifetime carry cancel) and 165b8f9 (PropSpawnCost
 // through Banking's BankCharge, refusal 13 NoFunds, nothing left placed). Pinned as source: the real files need the scene,
 // the duplicator and the player. Live checks (two clients) are LocalRun rows.
 static class CopyCostChecks
@@ -31,26 +31,17 @@ static class CopyCostChecks
 				"foreach ( var root in e.Objects ?? (IReadOnlyList<GameObject>)new[] { e.Target } )",
 				"if ( !admin && DrnCityLock.IsCity( root ) ) { Refuse( e, DrnBuildRefusal.CityProperty ); return; }",
 				"if ( protection is null || protection.OwnerAccount( root ) is null ) continue;",
-				"if ( !protection.Can( e.Caller, root, PropAction.Duplicate ) ) { Refuse( e, DrnBuildRefusal.NotYours ); return; }",
+				"if ( protection.IsPaid( root ) || !root.HasAccess( e.Caller ) ) { Refuse( e, DrnBuildRefusal.NotYours ); return; }",
 				"catch ( Exception ex )", "e.Cancel();" )
 			&& InOrder( copy, "private static void Refuse( DuplicatorCopyEvent e, DrnBuildRefusal reason )", "e.Cancel();",
 				"DrnBuildRefusals.Send( e.Caller, reason );" ),
 			"copy guard: host only, every root checked; city fixtures admin-only (10), others need the Duplicate right (9); a failed check refuses" );
-		var policy = Source( "PropPolicy.Server.cs" );
-		check( policy.Contains( "if ( Paid && action is PropAction.Delete or PropAction.Duplicate ) return false;" ),
-			"paid or bought props are never duplicated, whatever owner, share or grant" );
 		var patch = Source( "0003-duplicator-copy-hook.patch" );
 		check( patch.Contains( "IDuplicatorCopyEvents" ) && patch.Contains( "OnCopying" ),
 			"the copy guard rides Sandbox Core's patch 0003 (the duplicator copy hook)" );
 
-		// Hand carry: the same Edit rule as the physgun, host side, for owned props only.
-		var guard = Source( "DrnPropGuard.cs" );
-		check( guard.Contains( "public sealed class DrnPropGuard : Component, IPhysgunEvent, ICarryEvent" )
-			&& InOrder( guard, "void ICarryEvent.OnCarryGrab( PlayerCarryEvent e )", "#if SERVER",
-				"if ( e is null || e.Cancelled || !Networking.IsHost || e.Player?.Network.Owner is not { } carrier || carrier.IsHost ) return;",
-				"if ( protection.OwnerAccount( GameObject ) is null ) return;",
-				"if ( !protection.Can( carrier, GameObject, PropAction.Edit ) ) e.Cancelled = true;" ),
-			"a player who may not edit a prop cannot pick it up by hand either" );
+		var lifetime = Source( "DrnBuildLifetime.cs" );
+		check( !lifetime.Contains( "ICarryEvent" ) && !lifetime.Contains( "IPhysgunEvent" ), "build accounting has no grab hooks" );
 
 		// Spawn cost: charged after every building check, through BankCharge; a refusal says NoFunds and removes what was placed.
 		var cost = Source( "DrnPropCost.Server.cs" );

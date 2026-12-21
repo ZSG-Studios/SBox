@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using Sandbox;
 
 namespace DarkRPNext.Client;
@@ -9,7 +8,7 @@ namespace DarkRPNext.Client;
 /// <summary>The Property page's Access tab (U4-11): every property the player owns on this map with who holds Use or
 /// Lock, a Remove per holder and a Share form (online player plus rights). Server APIs' RequestMyPropertyAccess and
 /// RequestPropertyAccessChange; the host checks ownership, the sharing policy and that a new grantee is online.
-/// One change goes at a time (the host takes two requests a second); the list is read again after the last one.</summary>
+/// Both rights use the same accepted list review, with separate paced request IDs.</summary>
 public partial class DrnPropertyPage
 {
 	private const string AccessTab = "access";
@@ -29,7 +28,32 @@ public partial class DrnPropertyPage
 	private bool accessSubscribed;
 #endif
 	private int accessRevision;
-	private readonly Queue<(string Property, long Account, DrnAccessRight Right, bool Allow)> changes = new();
+	private CityOverlay.Audience accessAudience;
+	private long accessAccount;
+	private bool retriedAccess;
+	private Guid accessReview;
+	private sealed record AccessWrite( CityOverlay.Audience Audience, Guid Review, string Property, long Account, DrnAccessRight Right, bool Allow );
+	private AccessWrite inFlight, queuedRight;
+	private double? nextRightAt;
+	private double? readAccessAt;
+	private bool AccessActive => IsValid && !IsDeleting && IsVisible && tab == AccessTab;
+	private bool AccessBound => AccessActive && accessAudience?.IsBound == true &&
+		accessAudience.Local.SteamId.Value == accessAccount;
+
+	private void RetireAccess()
+	{
+		accessAudience = null;
+		accessToken = changeToken = Guid.Empty;
+		readAccessAt = null;
+		accessReview = Guid.Empty;
+		ClearWrites();
+		access = Array.Empty<DrnPropertyAccess>();
+		accessLoad = AccessLoad.NotRead;
+		shareFor = accessNoteFor = accessNote = null;
+		sharePlayer = 0;
+		confirmRemove = null;
+		AccessChanged();
+	}
 
 	private string shareFor;
 	private long sharePlayer;
@@ -47,14 +71,25 @@ public partial class DrnPropertyPage
 	private void OpenAccess()
 	{
 		SubscribeAccess( true );
+		if ( !AccessBound )
+		{
+			if ( accessAudience != null ) RetireAccess();
+			if ( !AccessActive || Connection.Local is not { } local || !CityOverlay.HasSession( GameManager.Current, local.Id ) ) return;
+			accessAudience = new( GameManager.Current, local, local.Id );
+			accessAccount = local.SteamId.Value;
+		}
 		if ( accessLoad is AccessLoad.NotRead or AccessLoad.Error ) ReadAccess( false );
 	}
 
 	private void ReadAccess( bool quiet )
 	{
 		SubscribeAccess( true );
+		if ( !AccessBound || changeToken != Guid.Empty ) return;
+		readAccessAt = null;
+		accessReview = Guid.Empty;
+		ClearWrites();
 		if ( ForcedAccess() ) return;
-		if ( !quiet ) accessLoad = AccessLoad.Loading;
+		if ( !quiet ) { retriedAccess = false; accessLoad = AccessLoad.Loading; }
 		accessToken = Guid.NewGuid();
 		sinceAccess = 0;
 		GameManager.RequestMyPropertyAccess( accessToken );
@@ -63,98 +98,109 @@ public partial class DrnPropertyPage
 
 	private void ReceiveAccess( Guid token, DrnPropertyAccessStatus status, IReadOnlyList<DrnPropertyAccess> rows )
 	{
-		if ( token != accessToken ) return;
+		if ( !AccessBound || token == Guid.Empty || token != accessToken ) return;
 		accessToken = Guid.Empty;
 		accessStatus = status;
 		if ( status == DrnPropertyAccessStatus.Ok )
 		{
+			accessReview = token;
+			// A replacement list may grant different rights to the same account.
+			confirmRemove = null;
 			access = rows ?? Array.Empty<DrnPropertyAccess>();
 			accessLoad = AccessLoad.Ready;
 			if ( shareFor is not null && access.All( p => p.Property != shareFor ) ) shareFor = null;
 		}
-		else if ( status == DrnPropertyAccessStatus.Busy && accessLoad == AccessLoad.Ready )
+		else if ( status == DrnPropertyAccessStatus.Busy && accessLoad == AccessLoad.Ready && !retriedAccess )
 		{
+			retriedAccess = true;
 			// A quiet re-read that came too soon: try once more shortly, keep what is shown.
-			_ = ReadAccessSoon();
+			readAccessAt = RealTime.NowDouble + AccessPace;
 		}
 		else accessLoad = AccessLoad.Error;
 		AccessChanged();
 	}
 
-	private async Task ReadAccessSoon()
-	{
-		await GameTask.DelaySeconds( AccessPace );
-		if ( !IsValid || IsDeleting || accessToken != Guid.Empty ) return;
-		ReadAccess( true );
-	}
-
 	private void TickAccess()
 	{
+		if ( !AccessBound )
+		{
+			if ( accessAudience != null ) RetireAccess();
+			if ( AccessActive ) OpenAccess();
+			return;
+		}
+		if ( readAccessAt is { } due && RealTime.NowDouble >= due ) ReadAccess( true );
 		if ( accessToken != Guid.Empty && sinceAccess > AccessTimeout )
 		{
 			accessToken = Guid.Empty;
-			if ( accessLoad == AccessLoad.Loading ) { accessLoad = AccessLoad.Error; accessStatus = DrnPropertyAccessStatus.Ok; }
+			accessLoad = AccessLoad.Error;
+			accessStatus = DrnPropertyAccessStatus.Ok;
 			AccessChanged();
 		}
 		if ( changeToken != Guid.Empty && sinceChange > AccessTimeout )
 		{
-			changeToken = Guid.Empty;
-			changes.Clear();
-			SetAccessNote( accessNoteFor, "The server didn't answer. Check the list and try again.", true );
+			ClearWrites();
+			SetAccessNote( accessNoteFor, "No answer. Check the refreshed list before trying again.", true );
 			ReadAccess( true );
 		}
+		if ( nextRightAt is { } ready && RealTime.NowDouble >= ready )
+		{
+			var next = queuedRight;
+			queuedRight = null;
+			nextRightAt = null;
+			if ( next != null && Reviewed( next ) ) SendRight( next );
+		}
 	}
 
-	// ---- changes ----
+	private bool ChangeBusy => changeToken != Guid.Empty || queuedRight != null || accessToken != Guid.Empty || readAccessAt.HasValue;
 
-	private bool ChangeBusy => changeToken != Guid.Empty || changes.Count > 0;
-
-	private void QueueChanges( string property, long account, IEnumerable<DrnAccessRight> rights, bool allow )
+	private void ClearWrites()
 	{
-		if ( ChangeBusy ) return;
-		foreach ( var right in rights ) changes.Enqueue( (property, account, right, allow) );
+		changeToken = Guid.Empty;
+		inFlight = queuedRight = null;
+		nextRightAt = null;
+	}
+
+	private bool Reviewed( AccessWrite write ) => AccessBound && ReferenceEquals( accessAudience, write.Audience ) &&
+		accessLoad == AccessLoad.Ready && accessReview != Guid.Empty && accessReview == write.Review;
+
+	private void ChangeAccess( string property, long account, IReadOnlyList<DrnAccessRight> rights, bool allow )
+	{
+		if ( !AccessBound || ChangeBusy || accessReview == Guid.Empty || rights.Count == 0 ) return;
 		accessNoteFor = property;
 		accessNote = null;
-		SendNextChange();
+		retriedAccess = false;
+		var first = new AccessWrite( accessAudience, accessReview, property, account, rights[0], allow );
+		// Capture before the call, which can reply synchronously in the editor.
+		queuedRight = rights.Count > 1 ? first with { Right = rights[1] } : null;
+		SendRight( first );
 	}
 
-	private void SendNextChange()
+	private void SendRight( AccessWrite write )
 	{
-		if ( !changes.TryDequeue( out var next ) )
-		{
-			_ = ReadAccessSoon();
-			return;
-		}
+		inFlight = write;
 		changeToken = Guid.NewGuid();
 		sinceChange = 0;
-		GameManager.RequestPropertyAccessChange( next.Property, next.Account, next.Right, next.Allow, changeToken );
+		GameManager.RequestPropertyAccessChange( write.Property, write.Account, write.Right, write.Allow, changeToken, write.Review );
 		AccessChanged();
-	}
-
-	private async Task SendNextChangeSoon()
-	{
-		await GameTask.DelaySeconds( AccessPace );
-		if ( !IsValid || IsDeleting ) return;
-		SendNextChange();
 	}
 
 	private void ReceiveAccessChange( Guid token, string property, long account, DrnPropertyAccessResult result )
 	{
-		if ( token != changeToken ) return;
-		changeToken = Guid.Empty;
-		if ( result == DrnPropertyAccessResult.Done )
-		{
-			if ( changes.Count > 0 ) { _ = SendNextChangeSoon(); AccessChanged(); return; }
-			SetAccessNote( property, "Access updated.", false );
-		}
-		else
-		{
-			changes.Clear();
-			SetAccessNote( property, ChangeText( result ), true );
-		}
+		if ( token == Guid.Empty || token != changeToken || inFlight is not { } sent || !Reviewed( sent ) ||
+			property != sent.Property || account != sent.Account || sinceChange > AccessTimeout ) return;
 		confirmRemove = null;
-		_ = ReadAccessSoon();
-		AccessChanged();
+		var done = result == DrnPropertyAccessResult.Done;
+		if ( done && queuedRight != null )
+		{
+			inFlight = null;
+			changeToken = Guid.Empty;
+			nextRightAt = RealTime.NowDouble + AccessPace;
+			AccessChanged();
+			return;
+		}
+		ClearWrites();
+		readAccessAt = RealTime.NowDouble + AccessPace;
+		SetAccessNote( property, done ? "Access updated." : ChangeText( result ), !done );
 	}
 
 	private static string ChangeText( DrnPropertyAccessResult result ) => result switch
@@ -182,55 +228,71 @@ public partial class DrnPropertyPage
 
 	// ---- remove ----
 
-	private void AskRemove( string property, long account )
+	private void AskRemove( int version, DrnPropertyAccess place, DrnAccessHolder holder )
 	{
-		confirmRemove = (property, account);
+		if ( !CurrentAccess( version, place ) || place.Holders?.Contains( holder ) != true ) return;
+		confirmRemove = (place.Property, holder.Account);
 		AccessChanged();
 	}
 
-	private void CancelRemove()
+	private void CancelRemove( int version, DrnPropertyAccess place, DrnAccessHolder holder )
 	{
+		if ( !CurrentAccess( version, place ) || !Removing( place.Property, holder.Account ) ) return;
 		confirmRemove = null;
 		AccessChanged();
 	}
 
-	private void Remove( DrnPropertyAccess property, DrnAccessHolder holder )
+	private void Remove( int version, DrnPropertyAccess property, DrnAccessHolder holder )
 	{
+		if ( !CurrentAccess( version, property ) || !Removing( property.Property, holder.Account ) ||
+			property.Holders?.Contains( holder ) != true || (!holder.Use && !holder.Lock) ) return;
+		confirmRemove = null;
 		var rights = new List<DrnAccessRight>();
 		if ( holder.Use ) rights.Add( DrnAccessRight.Use );
 		if ( holder.Lock ) rights.Add( DrnAccessRight.Lock );
-		QueueChanges( property.Property, holder.Account, rights, false );
+		ChangeAccess( property.Property, holder.Account, rights, false );
 	}
 
 	private bool Removing( string property, long account ) => confirmRemove is { } ask && ask.Property == property && ask.Account == account;
 
 	// ---- share ----
 
-	private void OpenShare( string property )
+	// A retained callback must still belong to the rendered property and access draft.
+	private bool CurrentAccess( int version, DrnPropertyAccess place ) =>
+		AccessBound && accessLoad == AccessLoad.Ready &&
+		!ChangeBusy && version == accessRevision && access.Any( row => ReferenceEquals( row, place ) );
+
+	private bool CurrentShare( int version, DrnPropertyAccess place ) =>
+		CurrentAccess( version, place ) && shareFor == place.Property;
+
+	private void OpenShare( int version, DrnPropertyAccess place )
 	{
-		shareFor = property;
+		if ( !CurrentAccess( version, place ) || (!place.CanGrantUse && !place.CanGrantLock) ) return;
+		shareFor = place.Property;
 		sharePlayer = 0;
-		var row = access.FirstOrDefault( p => p.Property == property );
-		shareRights = row is { CanGrantUse: false } ? ShareLock : ShareUse;
+		shareRights = place.CanGrantUse ? ShareUse : ShareLock;
 		confirmRemove = null;
 		AccessChanged();
 	}
 
-	private void CloseShare()
+	private void CloseShare( int version, DrnPropertyAccess place )
 	{
+		if ( !CurrentShare( version, place ) ) return;
 		shareFor = null;
 		sharePlayer = 0;
 		AccessChanged();
 	}
 
-	private void ChooseSharePlayer( long account )
+	private void ChooseSharePlayer( int version, DrnPropertyAccess place, long account )
 	{
+		if ( !CurrentShare( version, place ) || !SharePlayers( place ).Any( p => p.Account == account ) ) return;
 		sharePlayer = account;
 		AccessChanged();
 	}
 
-	private void ChooseShareRights( string id )
+	private void ChooseShareRights( int version, DrnPropertyAccess place, string id )
 	{
+		if ( !CurrentShare( version, place ) || !ShareRightTabs( place ).Any( t => t.Id == id && !t.Disabled ) ) return;
 		shareRights = id;
 		AccessChanged();
 	}
@@ -256,9 +318,9 @@ public partial class DrnPropertyPage
 		!ChangeBusy && sharePlayer != 0 && SharePlayers( property ).Any( p => p.Account == sharePlayer )
 		&& ShareRightTabs( property ).Any( t => t.Id == shareRights && !t.Disabled );
 
-	private void Share( DrnPropertyAccess property )
+	private void Share( int version, DrnPropertyAccess property )
 	{
-		if ( !CanShare( property ) ) return;
+		if ( !CurrentShare( version, property ) || !CanShare( property ) ) return;
 		var rights = shareRights switch
 		{
 			ShareLock => new[] { DrnAccessRight.Lock },
@@ -273,7 +335,7 @@ public partial class DrnPropertyPage
 			SetAccessNote( property.Property, "They already have that access.", false );
 			return;
 		}
-		QueueChanges( property.Property, sharePlayer, wanted, true );
+		ChangeAccess( property.Property, sharePlayer, wanted, true );
 		shareFor = null;
 		sharePlayer = 0;
 	}

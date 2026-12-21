@@ -69,6 +69,7 @@
 			}
 			else if ( tab == "players" && players != null )
 			{
+				var shownPlayer = selection;
 				<div class="drn-split">
 					<div class="drn-split-main">
 						<DrnSearch Placeholder="Search players" Value=@playerQuery MaxLength=@(32) Changed=@((string q) => { playerQuery = q; }) />
@@ -78,7 +79,7 @@
 								var pick = p;
 								<DrnListRow @key=@p.Id Icon=@(p.Rank > 0 ? "shield" : "person") Title=@(p.Self ? $"{p.Name} (you)" : p.Name)
 									Detail=@($"{DrnFormat.Count( p.Props, "prop" )} · ping {p.Ping} ms{(p.Rank > 0 ? $" · rank {p.Rank}" : "")}")
-									Selectable=@true Selected=@(p.Id == playerSelected) Pressed=@(() => { playerSelected = pick.Id; }) />
+									Selectable=@true Selected=@(p.Id == playerSelected) Pressed=@(() => { SelectPlayer( pick ); }) />
 							}
 							@if ( !FilteredPlayers().Any() )
 							{
@@ -96,7 +97,7 @@
 									}
 									@if ( access.Has( DrnStaffCapability.Spectate ) )
 									{
-										<DrnButton Icon="visibility" Text="Spectate" Disabled=@(busy || SelectedPlayer is not { Self: false }) Pressed=@(() => { Act( DrnStaffOp.Spectate, SelectedPlayer.Id.ToString() ); }) />
+										<DrnButton Icon="visibility" Text="Spectate" Disabled=@(busy || SelectedPlayer is not { Self: false }) Pressed=@(() => { if ( CurrentPlayer( shownPlayer ) && !shownPlayer.Row.Self ) Act( DrnStaffOp.Spectate, shownPlayer.Row.Id.ToString() ); }) />
 									}
 									@if ( access.Has( DrnStaffCapability.FreeCam ) )
 									{
@@ -111,7 +112,7 @@
 								<ChildContent>
 									<div class="drn-actions">
 										<DrnButton Icon="cleaning_services" Text="Remove their props" Variant=@DrnButton.Kind.Danger Disabled=@(busy || SelectedPlayer is null)
-											PressedFrom=@((Panel from) => { ConfirmCleanupPlayer( from ); }) />
+											PressedFrom=@((Panel from) => { ConfirmCleanupPlayer( from, shownPlayer ); }) />
 									</div>
 								</ChildContent>
 							</DrnCard>
@@ -128,7 +129,7 @@
 											{
 												<DrnButton Icon=@KindIcon( k ) Text=@KindName( k ) Variant=@(k is DrnSanctionKind.Kick or DrnSanctionKind.Ban ? DrnButton.Kind.Danger : DrnButton.Kind.Secondary)
 													Disabled=@(busy || SelectedPlayer is not { Self: false })
-													PressedFrom=@((Panel from) => { OpenSanction( from, SelectedPlayer.Id.ToString(), SelectedPlayer.Name, kind ); }) />
+													PressedFrom=@((Panel from) => { if ( CurrentPlayer( shownPlayer ) && !shownPlayer.Row.Self ) OpenSanction( from, shownPlayer.Row.Id.ToString(), shownPlayer.Row.Name, kind ); }) />
 											}
 										}
 									</div>

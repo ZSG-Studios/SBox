@@ -1,0 +1,615 @@
+diff --git a/Code/GameLoop/GameManager.Spawn.cs b/Code/GameLoop/GameManager.Spawn.cs
+index 0328099b43552e33556dc2e81261f530a306c3ef..5baa54136eaf7b4c1b42665a09ba464d2344ea43 100644
+--- a/Code/GameLoop/GameManager.Spawn.cs
++++ b/Code/GameLoop/GameManager.Spawn.cs
+@@ -12,13 +12,14 @@ public sealed partial class GameManager
+ 	/// </summary>
+ 	public static void Spawn( string ident, string metadata = null, bool forceWorld = false )
+ 	{
+-		if ( LimitsSystem.CanSpawn( ident ) )
++		if ( DarkRPNext.DrnSpawnPolicy.Allows( ident ) && LimitsSystem.CanSpawn( ident ) )
+ 			RequestSpawn( ident, metadata, forceWorld );
+ 	}
+ 
+ 	[Rpc.Broadcast]
+ 	private static async void RequestSpawn( string ident, string metadata, bool forceWorld )
+ 	{
++		if ( !DarkRPNext.DrnSpawnPolicy.Allows( ident ) ) return;
+ 		// if we're the person calling this, then we don't do anything but add the spawn stat
+ 		if ( Rpc.Caller == Connection.Local )
+ 		{
+@@ -91,6 +92,11 @@ public sealed partial class GameManager
+ 		if ( !scene.IsValid() )
+ 			return false;
+ 
++		if ( !DarkRPNext.DrnSpawnPolicy.Allows( spawner switch
++		{
++			PropSpawner => "prop", EntitySpawner => "entity", BuilderSpawner => "builder", _ => null
++		}, spawner.Data ) ) return false;
++
+ 		var spawnData = new Global.ISpawnEvents.SpawnData
+ 		{
+ 			Spawner = spawner,
+@@ -108,17 +114,8 @@ public sealed partial class GameManager
+ 		if ( spawnData.Cancelled || !player.IsValid() )
+ 			return false;
+ 
+-		// If the prefab is a weapon, pick it up directly instead of spawning into the world
+-		if ( !forceWorld )
+-		{
+-			var prefab = spawner.Prefab;
+-			if ( prefab is not null && prefab.GetComponent<BaseCombatWeapon>( true ) is not null )
+-			{
+-				var inventory = player.GetComponent<PlayerInventory>();
+-				inventory.Pickup( prefab, true );
+-				return true;
+-			}
+-		}
++		// Weapons come from DarkRP loadouts and purchases, never from Q (including forceWorld).
++		if ( spawner.Prefab?.GetComponent<BaseCombatWeapon>( true ) is not null ) return false;
+ 
+ 		var objects = await spawner.Spawn( transform, player );
+ 
+diff --git a/Code/Player/PlayerInventory.cs b/Code/Player/PlayerInventory.cs
+index c0aecfefcf5df4a81fc9dd9fca28b86834b58209..0fdcdc982ccc2e047fc115775f84ca27debcde85 100644
+--- a/Code/Player/PlayerInventory.cs
++++ b/Code/Player/PlayerInventory.cs
+@@ -47,6 +47,10 @@ public sealed partial class PlayerInventory : BaseInventoryComponent, Local.IPla
+ 	/// </summary>
+ 	public void SetToolMode( string name )
+ 	{
++		if ( DarkRPNext.DrnSpawnPolicy.ResolveTool( name ) is null ) return;
++#if SERVER
++		if ( !DarkRPNext.DrnBuildAccess.AdmitsActor( Scene, Network.Owner, Rpc.Caller, out var bag ) || !ReferenceEquals( bag, this ) ) return;
++#endif
+ 		if ( !Networking.IsHost )
+ 		{
+ 			HostSetToolMode( name );
+diff --git a/Code/Spawner/ISpawner.Extensions.cs b/Code/Spawner/ISpawner.Extensions.cs
+index 594d78a7a46a01e64df99b637e693b5877c4a320..19c4f30fb7d0aa953519b6f46d6356dc08f02113 100644
+--- a/Code/Spawner/ISpawner.Extensions.cs
++++ b/Code/Spawner/ISpawner.Extensions.cs
+@@ -8,6 +8,7 @@ public static class ISpawnerExtensions
+ 		/// </summary>
+ 		public static ISpawner Create( string type, string path, string source = null, string metadata = null )
+ 		{
++			if ( !DarkRPNext.DrnSpawnPolicy.Allows( type, path, source ) ) return null;
+ 			return type switch
+ 			{
+ 				"prop" => new PropSpawner( path ),
+@@ -27,6 +28,7 @@ public static class ISpawnerExtensions
+ 		/// </summary>
+ 		public static Task<string> ResolveMetadata( string type, string path )
+ 		{
++			if ( !DarkRPNext.DrnSpawnPolicy.Allows( type, path ) ) return Task.FromResult<string>( null );
+ 			return type switch
+ 			{
+ 				"mount" => MountSpawner.ResolveMetadata( path ),
+diff --git a/Code/UI/SpawnMenu/CleanupPage.razor b/Code/UI/SpawnMenu/CleanupPage.razor
+index 3fd7700b72524d56edbd99762b3c9358f67894e8..2edd74ec2878fabad44580b4185e76331cf0c645 100644
+--- a/Code/UI/SpawnMenu/CleanupPage.razor
++++ b/Code/UI/SpawnMenu/CleanupPage.razor
+@@ -10,57 +10,9 @@
+ <root class="page">
+     <UIButton Icon="cleaning_services" Text="#spawnmenu.utility.cleanup_mine" @onclick=@CleanUpMine></UIButton>
+ 
+-    @if ( Permissions.Has( Connection.Local, Permissions.Admin ) )
+-    {
+-        <UIButton class="danger" Icon="delete_sweep" Text="#spawnmenu.utility.cleanup_all" @onclick=@CleanUpAll></UIButton>
+-
+-        <div class="section-header">#spawnmenu.utility.cleanup_player</div>
+-
+-        PropCounts ??= Ownable.CountByOwner();
+-        @foreach ( var connection in Connection.All )
+-        {
+-            var c = connection;
+-            var count = PropCounts.GetValueOrDefault( c.Id );
+-            <div class="list-entry">
+-                <img class="list-entry-avatar" src="avatar:@c.SteamId" />
+-                <div class="list-entry-info">
+-                    <Label class="list-entry-name" Tokenize=@false Text=@c.DisplayName />
+-                    <Label class="list-entry-detail" Tokenize=@false Text=@PropCountText( count ) />
+-                </div>
+-                <div class="list-entry-action danger @(count == 0 ? "disabled" : "")" Tooltip="#spawnmenu.utility.cleanup_player" @onclick=@(() => CleanUpPlayer( c ))>
+-                    <i>delete</i>
+-                </div>
+-            </div>
+-        }
+-    }
+ </root>
+ 
+ @code
+ {
+-    Dictionary<Guid, int> PropCounts;
+-
+-    protected override int BuildHash()
+-    {
+-        var hash = new HashCode();
+-        hash.Add( Game.Language.SelectedCode );
+-        if ( !Permissions.Has( Connection.Local, Permissions.Admin ) ) return hash.ToHashCode();
+-
+-        PropCounts = Ownable.CountByOwner();
+-        foreach ( var connection in Connection.All )
+-        {
+-            hash.Add( connection );
+-            hash.Add( connection.DisplayName );
+-            hash.Add( PropCounts.GetValueOrDefault( connection.Id ) );
+-        }
+-        return hash.ToHashCode();
+-    }
+-
+-    static string PropCountText( int count )
+-        => count == 1
+-            ? Game.Language.GetPhrase( "spawnmenu.utility.cleanup_one_prop" )
+-            : Game.Language.GetPhrase( "spawnmenu.utility.cleanup_many_props", new() { { "count", count } } );
+-
+     void CleanUpMine() => CleanupSystem.RpcCleanUpMine();
+-    void CleanUpAll() => CleanupSystem.RpcCleanUpAll();
+-    void CleanUpPlayer( Connection c ) => CleanupSystem.RpcCleanUpTarget( c );
+ }
+diff --git a/Code/UI/SpawnMenu/Ents/EntityPage.cs b/Code/UI/SpawnMenu/Ents/EntityPage.cs
+index f6511bcc015df8c8942f7dfd4299d2270f1e188b..56c5aa45fe63dc67d35311c91618a9b402619c3e 100644
+--- a/Code/UI/SpawnMenu/Ents/EntityPage.cs
++++ b/Code/UI/SpawnMenu/Ents/EntityPage.cs
+@@ -24,7 +24,7 @@ public class EntityPage : BaseSpawnMenu
+ 		AddOption( "apps", "#spawnmenu.entity.all", () => new EntityListLocal { GroupByCategory = true, Where = IsEntity } );
+ 
+ 		var categories = ResourceLibrary.GetAll<ScriptedEntity>()
+-			.Where( e => !e.IsRemote && e.IsMountAvailable && (!e.Developer || ServerSettings.ShowDeveloperEntities) )
++			.Where( IsEntity )
+ 			.Select( e => SpawnMenuCategory.Root( e.Category ) )
+ 			.Where( category => !IsWeaponOrNpc( category ) )
+ 			.Distinct( StringComparer.OrdinalIgnoreCase );
+@@ -33,11 +33,9 @@ public class EntityPage : BaseSpawnMenu
+ 		{
+ 			AddOption( CategoryIcon( category ), SpawnMenuCategory.Title( category ), () => new EntityListLocal { Where = IsEntity, Category = category } );
+ 		}
+-
+-		AddMountedSections( MountedPrefabs.ItemTag, IsEntity );
+ 	}
+ 
+ 	static bool IsWeaponOrNpc( string category ) => string.Equals( category, "Weapon", StringComparison.OrdinalIgnoreCase ) || string.Equals( category, "Npc", StringComparison.OrdinalIgnoreCase );
+ 
+-	static bool IsEntity( ScriptedEntity entity ) => !IsWeaponOrNpc( SpawnMenuCategory.Root( entity.Category ) );
++	static bool IsEntity( ScriptedEntity entity ) => DarkRPNext.DrnSpawnPolicy.AllowsEntity( entity ) && !IsWeaponOrNpc( SpawnMenuCategory.Root( entity.Category ) );
+ }
+diff --git a/Code/UI/SpawnMenu/Props/BuilderPage.razor b/Code/UI/SpawnMenu/Props/BuilderPage.razor
+index bc775ba2e50f14fff00d82b292be4ce705d322eb..d073da691b0829209a5dd5d3d61f539f736b65fa 100644
+--- a/Code/UI/SpawnMenu/Props/BuilderPage.razor
++++ b/Code/UI/SpawnMenu/Props/BuilderPage.razor
+@@ -74,7 +74,7 @@
+     }
+     void Rebuild()
+     {
+-        Entries = BuilderCatalog.All.Where( x => (Category == "All" || x.Category == Category)
++        Entries = BuilderCatalog.All.Where( x => DarkRPNext.DrnSpawnPolicy.AllowsBuilder( x.Id ) && (Category == "All" || x.Category == Category)
+             && (string.IsNullOrWhiteSpace( Filter ) || x.Id.Contains( Filter, StringComparison.OrdinalIgnoreCase )
+                 || x.DisplayName.Contains( Filter, StringComparison.OrdinalIgnoreCase )) )
+             .OrderBy( x => Array.IndexOf( BuilderCatalog.Categories, x.Category ) )
+@@ -87,10 +87,10 @@
+             .ToList();
+         StateHasChanged();
+     }
+-    void PickMaterial() => ResourceSelectPopup.Open( this, "material", MaterialPath, SelectMaterial, allowPackages: true );
++    void PickMaterial() => ResourceSelectPopup.Open( this, "material", MaterialPath, SelectMaterial, allowPackages: false );
+     async void SelectMaterial( string path )
+     {
+-        path = string.IsNullOrWhiteSpace( path ) ? BuilderCatalog.DefaultMaterial : path;
++        path = string.IsNullOrWhiteSpace( path ) || !DarkRPNext.DrnMaterialPolicy.Allows( path ) ? BuilderCatalog.DefaultMaterial : path;
+         int request = ++materialRequest;
+         MaterialStatus = "Loading material…";
+         materialRevision++;
+diff --git a/Code/UI/SpawnMenu/Props/PropsPage.Mounts.cs b/Code/UI/SpawnMenu/Props/PropsPage.Mounts.cs
+index ecb60cbbed1e1ca528bf64c0d08e0cd0299fd7f7..2a9745460d3509db254c13ff7a8dcd89f1a40bfe 100644
+--- a/Code/UI/SpawnMenu/Props/PropsPage.Mounts.cs
++++ b/Code/UI/SpawnMenu/Props/PropsPage.Mounts.cs
+@@ -13,7 +13,7 @@ public partial class PropsPage
+ 	{
+ 		base.OnVisibilityChanged();
+ 
+-		if ( !IsVisible ) return;
++		if ( !IsVisible || !DarkRPNext.DrnSpawnPolicy.MountsEnabled ) return;
+ 
+ 		var mounts = GetActiveMounts();
+ 		if ( mounts.Length == mountOptions.Count && mounts.All( x => mountOptions.ContainsKey( x.Ident ) ) )
+diff --git a/Code/UI/SpawnMenu/Props/PropsPage.cs b/Code/UI/SpawnMenu/Props/PropsPage.cs
+index 53ef2b7061f69bd8380df6fbc97572c0f8af0110..526a8ace8209280fe8059a6ef32b4853f77abd71 100644
+--- a/Code/UI/SpawnMenu/Props/PropsPage.cs
++++ b/Code/UI/SpawnMenu/Props/PropsPage.cs
+@@ -1,16 +1,17 @@
+ ﻿
+ /// <summary>
+-/// Browse props from spawnlists, the Workshop and mounted games.
++/// Browse DarkRP building pieces and local prop sets.
+ /// </summary>
+ [Title( "#spawnmenu.tab.spawnlists" ), Order( 0 ), Icon( "view_list" )]
+-public partial class PropsPage : SpawnlistsPage
++public partial class PropsPage : BaseSpawnMenu
+ {
+-	protected override void AddProceduralSpawnlists()
++	protected override void Rebuild()
+ 	{
+ 		var builder = AddOption( "carpenter", "Building Props", () => new BuilderPage() );
+ 		builder.Key = "builder";
+ 		foreach ( var category in BuilderCatalog.Categories )
+ 		{
++			if ( !BuilderCatalog.All.Any( x => x.Category == category && DarkRPNext.DrnSpawnPolicy.AllowsBuilder( x.Id ) ) ) continue;
+ 			AddOption( builder, new SpawnMenuOption
+ 			{
+ 				Name = category,
+@@ -20,17 +21,14 @@ public partial class PropsPage : SpawnlistsPage
+ 			} );
+ 		}
+ 
+-		// ready-made building pieces live in spawnlists kept out of the sidebar, shown here instead
+-		AddBuildingSet( builder, "robotics", "spawnlists/sandbox/robotics.spawn" );
+-		AddBuildingSet( builder, "steel_structures", "spawnlists/sandbox/steel_structures.spawn" );
+-		AddBuildingSet( builder, "gears", "spawnlists/sandbox/gears.spawn" );
+-		AddBuildingSet( builder, "wheels", "spawnlists/sandbox/wheels.spawn" );
++		foreach ( var list in DarkRPNext.DrnSpawnPolicy.Sets() )
++			AddBuildingSet( builder, list );
+ 	}
+ 
+-	void AddBuildingSet( SpawnMenuOption builder, string key, string path )
++	void AddBuildingSet( SpawnMenuOption builder, SpawnlistResource list )
+ 	{
+-		var list = ResourceLibrary.Get<SpawnlistResource>( path );
+-		if ( list is null )
++		var key = System.IO.Path.GetFileNameWithoutExtension( list.ResourcePath );
++		if ( list?.Items?.Any( item => item?.Kind == SpawnlistItemKind.Item && DarkRPNext.DrnSpawnPolicy.Allows( item.GetIdent() ) ) != true )
+ 			return;
+ 
+ 		AddOption( builder, new SpawnMenuOption
+@@ -44,35 +42,4 @@ public partial class PropsPage : SpawnlistsPage
+ 		} );
+ 	}
+ 
+-	protected override void Rebuild()
+-	{
+-		AddSpawnlistOptions();
+-
+-		AddHeader( "#spawnmenu.section.workshop" );
+-		AddOption( "apps", "#spawnmenu.props.all", () => new SpawnPageCloud() );
+-
+-		foreach ( var category in WorkshopCategories.OrderBy( x => LocalizedText.Resolve( x.Label ), StringComparer.CurrentCultureIgnoreCase ) )
+-		{
+-			AddOption( category.Icon, category.Label, () => new SpawnPageCloud { Category = category.Slug } );
+-		}
+-
+-		AddMountOptions( GetActiveMounts() );
+-	}
+-
+-	static readonly (string Icon, string Label, string Slug)[] WorkshopCategories =
+-	[
+-		("pets", "#spawnmenu.props.animal", "animal"),
+-		("house", "#spawnmenu.props.architecture", "building"),
+-		("broken_image", "#spawnmenu.props.debris", "debris"),
+-		("fence", "#spawnmenu.props.fence_wall", "fence"),
+-		("restaurant", "#spawnmenu.props.food", "food"),
+-		("chair", "#spawnmenu.props.furniture", "furniture"),
+-		("person", "#spawnmenu.props.humans", "human"),
+-		("lightbulb", "#spawnmenu.props.lighting", "light"),
+-		("park", "#spawnmenu.props.nature", "nature"),
+-		("category", "#spawnmenu.props.props", "prop"),
+-		("toys", "#spawnmenu.props.toy", "toy"),
+-		("local_shipping", "#spawnmenu.props.vehicle", "vehicle"),
+-		("target", "#spawnmenu.props.weapon_props", "worldmodel"),
+-	];
+ }
+diff --git a/Code/UI/SpawnMenu/SpawnMenu.razor b/Code/UI/SpawnMenu/SpawnMenu.razor
+index c9b7c2b89eac8bf5120f3cb47e8421966d419fc9..b8e3b62169df0f8c418b425c8f2bdc0c0674e28b 100644
+--- a/Code/UI/SpawnMenu/SpawnMenu.razor
++++ b/Code/UI/SpawnMenu/SpawnMenu.razor
+@@ -85,10 +85,6 @@
+     /// </summary>
+     public void OpenSpawnlist( Storage.Entry entry )
+     {
+-        var tab = SpawnTabs?.TabBar.Tabs.FirstOrDefault( tab => tab.UserData is PropsPage );
+-        if ( tab?.UserData is not PropsPage page ) return;
+-
+-        SpawnTabs.TabBar.SelectTab( tab );
+-        page.SelectSpawnlist( entry );
++        // This game only exposes built-in building sets.
+     }
+ }
+diff --git a/Code/UI/SpawnMenu/SpawnMenuTabs.cs b/Code/UI/SpawnMenu/SpawnMenuTabs.cs
+index 47c18d9977680fdd815a68f2d8169b5e51f20461..64e468d8a554db142db334124f9b59b6229cb1d8 100644
+--- a/Code/UI/SpawnMenu/SpawnMenuTabs.cs
++++ b/Code/UI/SpawnMenu/SpawnMenuTabs.cs
+@@ -11,7 +11,9 @@ internal static class SpawnMenuTabs
+ 		tabs.TabBar.AutoHideText = false;
+ 
+ 		var pageTypes = Game.TypeLibrary.GetTypes<T>()
+-			.Where( type => !type.IsAbstract && type.TargetType != typeof( BaseSpawnMenu ) )
++			.Where( type => !type.IsAbstract && (type.TargetType == typeof( PropsPage ) || type.TargetType == typeof( EntityPage ) ||
++				type.TargetType == typeof( ToolsTab ) || type.TargetType == typeof( UtilityTab ) || type.TargetType.Name == "CircuitTab") &&
++				DarkRPNext.DrnSpawnHooks.Allows( "tab", type.TargetType.Name ) )
+ 			.OrderBy( type => type.Order )
+ 			.ThenBy( type => LocalizedText.Resolve( type.Title ), StringComparer.CurrentCultureIgnoreCase );
+ 
+diff --git a/Code/UI/SpawnMenu/Spawnlists/SpawnlistData.cs b/Code/UI/SpawnMenu/Spawnlists/SpawnlistData.cs
+index e3b31c1f3a1e067c8ab0d4a9bc35637125b94725..ecfd18d03b15e314d40c4880e648006fc1ee1d6f 100644
+--- a/Code/UI/SpawnMenu/Spawnlists/SpawnlistData.cs
++++ b/Code/UI/SpawnMenu/Spawnlists/SpawnlistData.cs
+@@ -231,58 +231,9 @@ public class SpawnlistData
+ 	/// </summary>
+ 	public static void PopulateContextMenu( Sandbox.UI.Menu menu, Panel sourcePanel, SpawnlistItem item, Storage.Entry skipEntry = null, bool allowCreateSpawnlist = true )
+ 	{
+-		var entries = GetAll()
+-			.Where( e => skipEntry is null || e.Id != skipEntry.Id )
+-			.ToList();
+-
++		if ( !DarkRPNext.DrnSpawnPolicy.Allows( item.Ident ) ) return;
+ 		var (type, path, source) = SpawnlistItem.ParseIdent( item.Ident );
+-
+-		if ( type != "dupe" )
+-		{
+-			menu.AddOption( "#spawnmenu.spawn_with_toolgun", "my_location", async () =>
+-			{
+-				// Work out what we can locally first, the host might not have this content (e.g. mounts)
+-				var metadata = await ISpawner.ResolveMetadata( type, path );
+-				Toolgun.SetSpawner( type, path, metadata );
+-			} );
+-		}
+-
+ 		menu.AddOption( "#spawnmenu.copy", "content_copy", () => Clipboard.SetText( item.Ident ) );
+-
+-		if ( entries.Count > 0 )
+-		{
+-			menu.AddSeparator();
+-			var sub = menu.AddMenu( "#spawnmenu.spawnlist.add_to_submenu", "playlist_add" );
+-			foreach ( var entry in entries )
+-			{
+-				var data = Load( entry );
+-				var capturedEntry = entry;
+-				var option = sub.AddOption( null, "collections_bookmark", () => AddItem( capturedEntry, item ) );
+-
+-				// List names are authored content, even when they begin with a phrase prefix.
+-				foreach ( var label in option.Children.OfType<Label>() )
+-				{
+-					label.Tokenize = false;
+-				}
+-
+-				option.Text = data.Name;
+-			}
+-
+-		}
+-
+-		if ( allowCreateSpawnlist )
+-		{
+-			menu.AddSeparator();
+-			menu.AddOption( "#spawnmenu.spawnlist.create_new_option", "add", () =>
+-			{
+-				var name = (type == "dupe" ? item.Title : LocalizedText.Resolve( item.Title ))
+-					?? Game.Language.GetPhrase( "spawnmenu.spawnlist.new_button" );
+-
+-				Create( name, out var entry, item );
+-				sourcePanel.Ancestors.OfType<SpawnMenu>().FirstOrDefault()?.OpenSpawnlist( entry );
+-			} );
+-		}
+-
+ 		var spawner = ISpawner.Create( type, path, source );
+ 		var fullIdent = spawner?.FullIdent;
+ 
+diff --git a/Code/UI/SpawnMenu/Spawnlists/SpawnlistView.razor b/Code/UI/SpawnMenu/Spawnlists/SpawnlistView.razor
+index 813096904dab4d47a8d9842ac1ffa2e85d9a78c8..eea7f2bfb140a5befa812f50cc4ac0aceb0d7a61 100644
+--- a/Code/UI/SpawnMenu/Spawnlists/SpawnlistView.razor
++++ b/Code/UI/SpawnMenu/Spawnlists/SpawnlistView.razor
+@@ -138,20 +138,7 @@
+     static List<SpawnlistItem> AllContent( SpawnlistData first )
+     {
+         var lists = new List<SpawnlistData> { first };
+-        lists.AddRange( SpawnlistResource.GetAvailable().Select( x => x.ToData() ) );
+-
+-        foreach ( var entry in SpawnlistData.GetAll() )
+-        {
+-            try
+-            {
+-                lists.Add( SpawnlistData.Load( entry ) );
+-            }
+-            catch ( Exception e )
+-            {
+-                Log.Warning( e, $"Could not load spawnlist {entry.Id}" );
+-            }
+-        }
+-
++        lists.AddRange( DarkRPNext.DrnSpawnPolicy.Sets().Select( x => x.ToData() ) );
+         return lists.SelectMany( x => x.Items )
+             .Where( x => x.IsContent && x.Ident is not null )
+             .DistinctBy( x => x.Ident, StringComparer.OrdinalIgnoreCase )
+@@ -160,9 +147,9 @@
+ 
+     IReadOnlyList<SpawnlistItem> VisibleItems( SpawnlistData data )
+     {
+-        if ( string.IsNullOrWhiteSpace( Filter ) ) return data.Items.Where( SpawnMenuModels.IsVisible ).ToList();
++        if ( string.IsNullOrWhiteSpace( Filter ) ) return data.Items.Where( x => !x.IsContent || DarkRPNext.DrnSpawnPolicy.Allows( x.Ident ) ).Where( SpawnMenuModels.IsVisible ).ToList();
+ 
+-        var visible = (_searchable ??= AllContent( data )).Where( SpawnMenuModels.IsVisible );
++        var visible = (_searchable ??= AllContent( data )).Where( x => !x.IsContent || DarkRPNext.DrnSpawnPolicy.Allows( x.Ident ) ).Where( SpawnMenuModels.IsVisible );
+ 
+         return visible.Where( item => item.IsContent && ((item.Title?.Contains( Filter, StringComparison.CurrentCultureIgnoreCase ) ?? false)
+             || item.Ident.Contains( Filter, StringComparison.OrdinalIgnoreCase )) ).ToList();
+diff --git a/Code/UI/SpawnMenu/ToolsTab.razor b/Code/UI/SpawnMenu/ToolsTab.razor
+index cc4f118b99e8af2e0e23772d0daa41627e213fef..a42c7a60661743017da2655f8a6a0b9f618ef5d2 100644
+--- a/Code/UI/SpawnMenu/ToolsTab.razor
++++ b/Code/UI/SpawnMenu/ToolsTab.razor
+@@ -12,7 +12,7 @@
+     <UIGroupedList Groups=@GetGroups() Selected=@(CurrentMode?.GetType()) OnSelect=@OnSelectTool>
+         <Header>
+             <div class="tool-shortcuts">
+-                @foreach ( var type in ToolbarTools )
++                @foreach ( var type in ToolbarTools.Where( Allowed ) )
+                 {
+                     var tool = Game.TypeLibrary.GetType( type );
+                     <Button class="tool-shortcut" Icon=@tool.Icon Tooltip=@tool.Title Active=@(CurrentMode?.GetType() == type) @onclick=@(() => SwitchMode( tool )) />
+@@ -71,7 +71,16 @@
+     [SkipHotload]
+     static readonly Type[] ToolbarTools = [typeof( SelectTool ), typeof( DuplicatorTool ), typeof( RemoverTool )];
+ 
+-    ToolMode CurrentMode => Player.FindLocalPlayer()?.GetWeapon<Toolgun>()?.GetCurrentMode();
++    static bool Allowed( Type type )
++    {
++#if SERVER
++        return DarkRPNext.DrnToolPolicy.Allows( type.Name );
++#else
++        return DarkRPNext.Client.DrnSpawnTools.Approved( type.Name );
++#endif
++    }
++
++    ToolMode CurrentMode => Player.FindLocalPlayer()?.GetWeapon<Toolgun>()?.GetCurrentMode() is { } mode && Allowed( mode.GetType() ) ? mode : null;
+ 
+     bool ShowInspector => CurrentMode is SelectTool || (InspectCursor.IsOpen && this.Scene.Get<SpawnMenuHost>()?.InspectingSelection == true);
+ 
+@@ -94,7 +103,12 @@
+     protected override int BuildHash()
+     {
+         var mode = CurrentMode;
+-        return HashCode.Combine( mode, CanSaveDupe( mode ), ShowInspector, SelectionCount, SelectedMidPip?.MidPip, Game.Language.SelectedCode );
++        var hash = HashCode.Combine( mode, CanSaveDupe( mode ), ShowInspector, SelectionCount, SelectedMidPip?.MidPip, Game.Language.SelectedCode );
++#if SERVER
++        return hash;
++#else
++        return HashCode.Combine( hash, DarkRPNext.Client.DrnSpawnTools.PolicyRevision );
++#endif
+     }
+ 
+     /// <summary>
+@@ -108,7 +122,7 @@
+     List<UIGroupedList.ListGroup> GetGroups()
+     {
+         return Game.TypeLibrary.GetTypes<ToolMode>()
+-            .Where( x => !x.IsAbstract && !x.HasAttribute<HiddenToolMode>() && !ToolbarTools.Contains( x.TargetType ) )
++            .Where( x => !x.IsAbstract && Allowed( x.TargetType ) && !x.HasAttribute<HiddenToolMode>() && !ToolbarTools.Contains( x.TargetType ) )
+             .GroupBy( x => x.Group )
+             .OrderBy( x => LocalizedText.Resolve( x.Key ), StringComparer.CurrentCultureIgnoreCase )
+             .Select( group => new UIGroupedList.ListGroup( group.Key, group
+@@ -137,6 +151,7 @@
+ 
+     void SwitchMode(TypeDescription t)
+     {
++        if ( !Allowed( t.TargetType ) ) return;
+         var localPlayer = Player.FindLocalPlayer();
+         if ( localPlayer == null ) return;
+ 
+diff --git a/Code/UI/SpawnMenu/UtilityTab.razor b/Code/UI/SpawnMenu/UtilityTab.razor
+index f25cddce0df33cb5ddd2d053f3389d0f4efbd46d..549151dfc244a04a90fd8d5d24237b95024153c1 100644
+--- a/Code/UI/SpawnMenu/UtilityTab.razor
++++ b/Code/UI/SpawnMenu/UtilityTab.razor
+@@ -73,6 +73,8 @@
+         foreach ( var type in Game.TypeLibrary.GetTypes<UtilityPage>() )
+         {
+             if ( type.IsAbstract ) continue;
++            if ( type.TargetType != typeof( CleanupPage ) && type.TargetType != typeof( UndoHistoryPage ) && type.TargetType.Name != "SafeguardUtilityPage" ) continue;
++            if ( !DarkRPNext.DrnSpawnHooks.Allows( "utility", type.TargetType.Name ) ) continue;
+             var instance = type.Create<UtilityPage>();
+             if ( instance is null ) continue;
+ 
+@@ -82,17 +84,6 @@
+             if ( visible ) pages.Add( new PageEntry( type.Group, type.Title, type.Order, type.FullName, type.TargetType, () => type.Create<UtilityPage>() ) );
+         }
+ 
+-        // one page per server settings group
+-        if ( ServerSettings.CanEdit )
+-        {
+-            var order = 10;
+-            foreach ( var group in ServerSettings.Groups )
+-            {
+-                var settingsGroup = group;
+-                pages.Add( new PageEntry( "#spawnmenu.utility.group.server", ServerSettings.GroupTitle( group ), order++, group, $"server-settings:{group}", () => new ServerSettingsPage { Group = settingsGroup } ) );
+-            }
+-        }
+-
+         return pages;
+     }
+ 
+diff --git a/Code/UI/SpawnMenuHost.razor b/Code/UI/SpawnMenuHost.razor
+index 48c27b5f1c245f0490c4fde7575edb8395082ad6..18cbae84e265c40b079076fc2cd61c1b756ea772 100644
+--- a/Code/UI/SpawnMenuHost.razor
++++ b/Code/UI/SpawnMenuHost.razor
+@@ -329,7 +329,8 @@
+         if ( PanelSwitcher == null )
+             return;
+ 
+-        var modes = Game.TypeLibrary.GetTypesWithAttribute<SpawnMenuMode>();
++        var modes = Game.TypeLibrary.GetTypesWithAttribute<SpawnMenuMode>()
++            .Where( x => x.Type.TargetType == typeof( SpawnMenu ) || x.Type.TargetType == typeof( ContextMenuHost ) ).ToList();
+ 
+         _modeChildren.Clear();
+         for ( int i = 0; PanelSwitcher.ChildrenCount > i; i++ )
+diff --git a/Code/Weapons/ToolGun/Toolgun.cs b/Code/Weapons/ToolGun/Toolgun.cs
+index c16cfa4ac3c4b1b4621453d37aa92dce6fcae46c..a2336c7a2e62ea1daad5902e6ede6c78d670dec2 100644
+--- a/Code/Weapons/ToolGun/Toolgun.cs
++++ b/Code/Weapons/ToolGun/Toolgun.cs
+@@ -27,7 +27,7 @@
+ 	}
+ 
+ 	/// <summary>
+-	/// Adds missing tool modes and selects Rope if the gun has no active mode.
++	/// Creates approved tools only and selects the first available mode.
+ 	/// </summary>
+ 	public void CreateToolComponents()
+ 	{
+@@ -39,7 +39,7 @@
+ 
+ 		foreach ( var mode in Game.TypeLibrary.GetTypes<ToolMode>() )
+ 		{
+-			if ( mode.IsAbstract ) continue;
++			if ( mode.IsAbstract || !DarkRPNext.DrnToolPolicy.Allows( mode.TargetType.Name ) ) continue;
+ 
+ 			if ( Components.Get( mode.TargetType, FindMode.EverythingInSelf ) is null )
+ 			{
+@@ -48,7 +48,11 @@
+ 		}
+ 
+ 		if ( GetCurrentMode() is null )
+-			GetMode<RopeTool>().Enabled = true;
++		{
++			var first = GetComponents<ToolMode>( true ).Where( x => DarkRPNext.DrnToolPolicy.Allows( x.GetType().Name ) )
++				.OrderByDescending( x => x is BuilderTool ).FirstOrDefault();
++			if ( first is not null ) first.Enabled = true;
++		}
+ 
+ 		Network.Refresh( GameObject );
+ 	}
+@@ -119,12 +123,13 @@
+ 
+ 	private ToolMode TryCreateMode( TypeDescription mode )
+ 	{
++		if ( !DarkRPNext.DrnToolPolicy.Allows( mode.TargetType.Name ) ) return null;
+ 		try
+ 		{
+ 			return Components.Create( mode, false ) as ToolMode;
+ 		}
+ 		// An optional mode can fail in its constructor. Once attached, it is no longer safe to skip.
+-		catch ( Exception e ) when ( mode.TargetType != typeof( RopeTool ) && GetMode( mode ) is null )
++		catch ( Exception e ) when ( GetMode( mode ) is null )
+ 		{
+ 			Log.Warning( e, $"Couldn't create tool mode '{mode.FullName}'." );
+ 			return null;
+@@ -136,13 +141,11 @@
+ 	{
+ 		if ( !Rpc.Caller.IsHost && Rpc.Caller != Network.Owner ) return;
+ 
+-		var targetMode = Game.TypeLibrary.GetType<ToolMode>( name );
+-		if ( targetMode == null )
+-		{
+-			Log.Warning( $"Unknown Mode {name}" );
+-			return;
+-		}
+-
++		var targetMode = DarkRPNext.DrnSpawnPolicy.ResolveTool( name );
++		if ( targetMode is null ) return;
++#if SERVER
++		if ( !DarkRPNext.DrnBuildAccess.AdmitsSelection( this, targetMode.TargetType, Rpc.Caller ) ) return;
++#endif
+ 		var newMode = GetMode( targetMode );
+ 		if ( newMode == null )
+ 		{
+@@ -172,6 +175,7 @@
+ 	[Rpc.Host]
+ 	internal static void SetSpawner( string type, string path, string metadata = null )
+ 	{
++		if ( !DarkRPNext.DrnToolPolicy.Allows( nameof( SpawnerTool ) ) ) return;
+ 		var player = Player.FindForConnection( Rpc.Caller );
+ 		if ( player is null ) return;
+ 

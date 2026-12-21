@@ -30,4 +30,18 @@
       <Compile Include="$(ApiFile)" />
     </ItemGroup>
   </Target>
+  <!-- Exercise the same file selection and first-save callbacks as EnsureGovernment. -->
+  <Target Name="PermitStorageCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <PermitFile>$(IntermediateOutputPath)PermitStorage.g.cs</PermitFile>
+      <GovernmentText>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Law/Server/GameManager.Government.Server.cs'))</GovernmentText>
+      <PermitSource>$([System.Text.RegularExpressions.Regex]::Match($(GovernmentText), '(?s)var data = FileSystem\.Data;\s+var book = new PermitBook\(.*?\} \);(?=\s*try \{ book\.Load\(\);)').Value)</PermitSource>
+    </PropertyGroup>
+    <Error Condition="'$(PermitSource)' == ''" Text="Permit storage callbacks not found in EnsureGovernment" />
+    <WriteLinesToFile File="$(PermitFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+      Lines="using DarkRPNext%3B internal static class PermitStorage { internal static PermitBook Open() { $([MSBuild]::Escape($(PermitSource))) book.Load()%3B return book%3B } }" />
+    <ItemGroup>
+      <Compile Include="$(PermitFile)" />
+    </ItemGroup>
+  </Target>
 </Project>

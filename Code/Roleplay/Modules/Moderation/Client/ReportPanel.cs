@@ -45,6 +45,15 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 		if ( reportId == Guid.Empty && DrnStaffReplies.TakeBusy( message ) ) return;
 		if ( reportId == Guid.Empty && DrnReportsPage.TakeReply( message ) ) return;
 		if ( DrnStaffReplies.Take( reportId, message ) ) return;
+		DisplayPrivate( manager, message, reportId );
+	}
+
+	// The host already identified this receipt. It cannot answer a pending form or staff action.
+	internal static void OpenOwnProgress( GameManager manager, string message ) =>
+		DisplayPrivate( manager, message, Guid.Empty );
+
+	private static void DisplayPrivate( GameManager manager, string message, Guid reportId )
+	{
 		var scene = Game.ActiveScene;
 		if ( Connection.Local is not { } local || !CityOverlay.HasLiveRecipient( manager, local.Id ) ) return;
 		var recipient = new CityOverlay.Audience( manager, local, local.Id );

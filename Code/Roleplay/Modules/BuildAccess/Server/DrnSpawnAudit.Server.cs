@@ -53,7 +53,7 @@ internal sealed class DrnSpawnAudit : GameObjectSystem<DrnSpawnAudit>, Global.IS
 	void Global.ISpawnEvents.OnPostSpawn( Global.ISpawnEvents.PostSpawnData e )
 	{
 		if ( !Applies( e.Player ) ) return;
-		var protection = PropProtection.Get( Scene );
+		var protection = BuildLedger.Get( Scene );
 		var account = (long)e.Player.SteamId;
 		var roots = (e.Objects ?? new())
 			.Where( go => go.IsValid() && !go.IsDestroyed && go.Root == go ).Distinct()
@@ -82,7 +82,7 @@ internal sealed class DrnSpawnAudit : GameObjectSystem<DrnSpawnAudit>, Global.IS
 		if ( reason is { } told ) BuildingModels.Report( e.Player, told );
 	}
 
-	private static BuildingModels.Refusal? Admit( Scene scene, Connection actor, List<GameObject> roots, PropProtection protection )
+	private static BuildingModels.Refusal? Admit( Scene scene, Connection actor, List<GameObject> roots, BuildLedger protection )
 	{
 		if ( protection is null || Player.FindForConnection( actor ) is not { } pawn || !pawn.IsValid() || pawn.Scene != scene )
 			return BuildingModels.Refusal.BurstLimit;

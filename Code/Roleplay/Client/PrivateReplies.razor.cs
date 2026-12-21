@@ -656,7 +656,9 @@ public sealed partial class PrivateReplies : PanelComponent, Component.ISceneSta
 		revision++;
 		focusBack = false;
 		lastFocus = null;
-		var restore = returnFocus && !Typing && Current();
+		// An overlay can hide or retire the opener while the reader still holds focus.
+		var restore = returnFocus && !Typing && Current() && returnTarget.IsValid() &&
+			!returnTarget.IsDeleting && returnTarget.IsVisible && CityOverlay.OwnsOverlayFocus( Scene, returnTarget );
 		DrnMenu.ResumeAfterCover( Scene, restore ? Panel : null );
 		if ( restore && returnTarget.IsValid() && !DrnMenu.IsOpen( Scene ) &&
 			CityOverlay.OwnsOverlayFocus( Scene, returnTarget ) &&
@@ -668,7 +670,15 @@ public sealed partial class PrivateReplies : PanelComponent, Component.ISceneSta
 
 	private void CheckEmptyGroup( bool hadVisible )
 	{
+		var previousDetail = detailAnchor;
 		ReconcileDetail();
+		if ( expanded && previousDetail != null && detailAnchor != null && !ReferenceEquals( previousDetail, detailAnchor ) )
+		{
+			// Expiry or eviction replaced the open message. Its scroll offset and page buttons belong to the old text.
+			restoreScroll = null;
+			if ( NavigationDirection() != 0 ) focusBack = true;
+			list = null;
+		}
 		if ( !hadVisible || !expanded || entries.Any( InGroup ) ) return;
 		// A disappearing row must not reveal another category or mark it read.
 		var lostRowFocus = focusReply != null;

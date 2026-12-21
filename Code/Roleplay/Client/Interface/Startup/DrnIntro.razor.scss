@@ -9,7 +9,7 @@ $intro-key-width: 88px;      // key chip, wide enough for "Alt+1" or a move-key 
 $intro-key: 32px;            // key chip height
 $intro-key-pad: 8px;         // key chip and row side padding
 $intro-key-radius: 5px;
-$intro-dot-gap: $intro-dot-gap;         // between page dots
+$intro-dot-gap: $drn-space-xs;         // between page dots
 $intro-dot: 8px;             // page dot
 $intro-button-pad: 14px;     // footer button side padding
 $intro-compact-key: 28px;    // compact layout: key chip height
@@ -105,7 +105,7 @@ $intro-compact-button: 40px; // compact layout: footer button height
         flex-shrink: 0;
         justify-content: center;
         gap: $intro-dot-gap;
-        .dot { width: $intro-dot; height: $intro-dot; border-radius: calc( $intro-dot / 2 ); }
+        .dot { width: $intro-dot; height: $intro-dot; border-radius: $drn-radius-xs; }
     }
 
     .foot {

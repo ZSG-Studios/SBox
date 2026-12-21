@@ -12,18 +12,25 @@ public class DrnThemedPanel : Panel
 {
 	public const string ComponentSheet = "/Roleplay/Client/Interface/Theme/DrnComponents.scss";
 	private StyleSheet palette;
+	private string lastTitle;
+	private object lastCallback;
 
 	public DrnThemedPanel()
 	{
 		StyleSheet.Load( ComponentSheet );
 		DrnThemeSheet.Bind( this, ref palette );
-		// Tooltip="…" on any Drn component shows a DarkRP Next tooltip, not the Sandbox one.
-		DrnTooltip.Adopt( this );
 	}
 
 	public override void Tick()
 	{
 		base.Tick();
+		// Razor assigns Tooltip after construction and may reuse this panel for another title.
+		// Keep an explicit Set callback on the same title, but retire its detail on a direct edit.
+		if ( Tooltip != lastTitle && TooltipClass == DrnTooltip.Class && ReferenceEquals( OnTooltip, lastCallback ) )
+			OnTooltip = null;
+		DrnTooltip.Adopt( this );
+		lastTitle = Tooltip;
+		lastCallback = OnTooltip;
 		DrnThemeSheet.Bind( this, ref palette );
 	}
 }

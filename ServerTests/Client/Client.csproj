@@ -3,7 +3,7 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
-    <DefineConstants>$(DefineConstants);SANDBOX</DefineConstants>
+    <DefineConstants>$(DefineConstants);SANDBOX;SHOP_QUANTITY_CHECKS</DefineConstants>
     <!-- d202721: CityNotices is an entry-point stub until DrnMenuShell and Api.CityGuide repoint; compile it while it exists, else Doubles.cs stands in. -->
     <CityNoticesStub>$(MSBuildProjectDirectory)/../../Code/Roleplay/Modules/Communication/Client/CityNotices.razor.cs</CityNoticesStub>
     <DefineConstants Condition="Exists('$(CityNoticesStub)')">$(DefineConstants);DRN_CITYNOTICES_STUB</DefineConstants>
@@ -22,8 +22,10 @@
     <!-- Client UI 779edc2: the Business rail entry reads Business's DrnMyBusiness rows (BusinessDouble.cs). -->
     <Compile Include="../../Code/Roleplay/Modules/Business/Shared/DrnBusiness.cs" />
     <Compile Include="../../Code/Roleplay/Client/Interface/Pages/Shop/DrnShopPage.razor.cs" />
+    <Compile Include="../../Code/Roleplay/Client/Interface/Pages/Shop/DrnShopPage.Quantity.cs" />
     <Compile Include="../../Code/Roleplay/Modules/Needs/Shared/DrnConsumables.cs" />
     <Compile Include="../../Code/Roleplay/Modules/Commerce/Shared/GameManager.ShopListing.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Commerce/Shared/GameManager.ShopQuantity.cs" />
     <Compile Include="../../Code/Roleplay/Client/Interface/Pages/Shop/DrnCommerceText.cs" />
     <Compile Include="../../Code/Roleplay/Modules/Commerce/Shared/GameManager.CommerceResults.cs" />
     <Compile Include="../../Code/Roleplay/Modules/Jobs/Shared/PlayerData.PublicJob.cs" />
@@ -66,6 +68,14 @@
     <Compile Include="../../Code/Roleplay/Client/AppearanceCommand.cs" />
     <!-- Favourite tints retire every frame and on disable (Client UI 89bb852). -->
     <Compile Include="../../Code/Roleplay/Modules/Characters/Client/PlayerData.FavoriteLifecycle.cs" />
+    <Compile Include="../../Code/Roleplay/Client/Interface/Startup/DrnIntroLauncher.cs" />
+    <Compile Include="../../Code/Roleplay/Client/Interface/Startup/DrnWhatsNew.razor.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Equipment/Shared/DrnItemDefinition.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Equipment/Shared/DrnInventoryWire.cs" />
+    <Compile Include="../../Code/Roleplay/Client/Interface/Loadouts/DrnInventoryPage.Capacity.cs" />
+    <Compile Include="../../Code/Roleplay/Client/Interface/Loadouts/DrnInventoryBrowser.cs" />
+    <Compile Include="../../Code/Roleplay/Client/Interface/DrnMoneySnapshot.cs" />
+    <Compile Include="../../Code/Roleplay/Api/Ui.Registry.cs" />
     <Compile Include="../../Code/Roleplay/Api/AppearancePresets.cs" />
     <Compile Include="../../Code/Roleplay/Modules/Voting/Client/CivicBallotView.cs" />
     <Compile Include="../../Code/Roleplay/Modules/Voting/Client/CivicBallotPanel.razor.cs" />
@@ -213,7 +223,7 @@
     <Error Condition="'$(ReplyMethods)' == ''" Text="Review PrivateReplies callback boundaries." />
     <Error Condition="'$(PreferencesBody)' == '' Or '$(PreferencesClick)' == '' Or '$(PreferencesPick)' == '' Or '$(PreferencesFocus)' == ''" Text="Review DrnPreferences save gate and rendered Apply callback." />
     <WriteLinesToFile File="$(IntermediateOutputPath)Preferences.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
-      Lines="using Sandbox.UI%3B namespace DarkRPNext.Client { public sealed partial class DrnPreferences : Sandbox.UI.Panel { $([MSBuild]::Escape($(PreferencesBody))) $([MSBuild]::Escape($(PreferencesFocus))) internal Action CapturePick(int slot, string option) { var epoch = generation%3B var version = edits%3B var language = Game.Language?.SelectedCode%3B return $([MSBuild]::Escape($(PreferencesPick)))%3B } internal Action CaptureApply() { var epoch = generation%3B var version = edits%3B return $([MSBuild]::Escape($(PreferencesClick)))%3B } } }" />
+      Lines="using Sandbox.UI%3B namespace DarkRPNext.Client { public sealed partial class DrnPreferences : Sandbox.UI.Panel { $([MSBuild]::Escape($(PreferencesBody))) $([MSBuild]::Escape($(PreferencesFocus))) public DrnPreferences() { hotbarOpen = false%3B cancelHotbar = null%3B } internal Action CapturePick(int slot, string option) { var epoch = generation%3B var version = edits%3B var language = Game.Language?.SelectedCode%3B return $([MSBuild]::Escape($(PreferencesPick)))%3B } internal Action CaptureApply() { var epoch = generation%3B var version = edits%3B return $([MSBuild]::Escape($(PreferencesClick)))%3B } } }" />
     <ItemGroup>
       <Compile Include="$(IntermediateOutputPath)Preferences.g.cs" />
     </ItemGroup>

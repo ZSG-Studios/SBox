@@ -1,5 +1,116 @@
 public sealed partial class GameManager
 {
+    private readonly List<(Connection Filter, Guid Recipient, Guid Request, Guid Report, string Message, bool Withdraw)> progressProof = [];
+    private void ReceiveOwnReportProgress(Guid recipient, Guid request, Guid reportId, string message, bool canWithdraw) =>
+        progressProof.Add((Rpc.Recipient, recipient, request, reportId, message, canWithdraw));
+
+    private void CheckPrivateProgress(Connection reporter, Connection other, Guid reportId)
+    {
+        progressProof.Clear();
+        var baseline = (reports.Count, reportHistory.Count, reportReplies.Count, replies.Count, LocalStore.Writes.Count, ownReceiptState);
+        var code = reportId.ToString("N");
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        Time.NowDouble += 1;
+        ShowOwnReportProgress(reporter, code, false, first);
+        ShowOwnReportProgress(reporter, code, true, second);
+        Check(progressProof.Count == 2 && Rpc.Recipient == null
+            && progressProof[0] == (reporter, reporter.Id, first, reportId, "Your report is open.", true)
+            && progressProof[1] == (reporter, reporter.Id, second, reportId, "Votre signalement est ouvert.", true),
+            "same receipt echoes distinct requests with private text and withdrawal in each result");
+
+        var original = sessions[reporter.Id];
+        var replacement = new Session { Owner = reporter };
+        Time.NowDouble += 1;
+        Rpc.OnNextRecipient = viewer =>
+        {
+            Check(ReferenceEquals(viewer, reporter), "progress enters the original reporter filter");
+            sessions[reporter.Id] = replacement;
+        };
+        try
+        {
+            ShowOwnReportProgress(reporter, code, false, Guid.NewGuid());
+            Check(ReferenceEquals(sessions[reporter.Id], replacement) && Rpc.Recipient == null && progressProof.Count == 2,
+                "replacement admission receives no progress after filter entry");
+        }
+        finally { Rpc.OnNextRecipient = null; sessions[reporter.Id] = original; }
+
+        var missing = Guid.NewGuid();
+        var unknownRequest = Guid.NewGuid();
+        var foreignRequest = Guid.NewGuid();
+        Time.NowDouble += 1;
+        ShowOwnReportProgress(reporter, missing.ToString("N"), false, unknownRequest);
+        ShowOwnReportProgress(other, code, false, foreignRequest);
+        Check(progressProof.Count == 4 && Rpc.Recipient == null
+            && progressProof[2] == (reporter, reporter.Id, unknownRequest, missing, "Report status unavailable.", false)
+            && progressProof[3] == (other, other.Id, foreignRequest, reportId, "Report status unavailable.", false),
+            "missing and foreign receipts echo only the requested identifiers with identical private refusals");
+
+        Time.NowDouble += 1;
+        for (var i = 0; i < ReadBurst; i++)
+            Check(TakeReadBudget(reporter), "prime the real read budget");
+        var retry = Guid.NewGuid();
+        ShowOwnReportProgress(reporter, code, false, retry);
+        ShowOwnReportProgress(reporter, code, false, Guid.NewGuid());
+        Check(progressProof.Count == 5 && Rpc.Recipient == null
+            && progressProof[4] == (reporter, reporter.Id, retry, reportId, ReportBusyReply, false),
+            "one private correlated busy response per window without a withdrawal flag");
+        Time.NowDouble += 0.25;
+        ShowOwnReportProgress(reporter, code, false, retry);
+        Check(progressProof.Count == 6 && Rpc.Recipient == null
+            && progressProof[5] == (reporter, reporter.Id, retry, reportId, "Your report is open.", true),
+            "paced retry of the same request returns the live receipt");
+        Check(baseline == (reports.Count, reportHistory.Count, reportReplies.Count, replies.Count, LocalStore.Writes.Count, ownReceiptState),
+            "typed progress does not mutate reports, storage or legacy replies");
+
+        // The caller restores time, read budgets and busy windows after this fixture.
+        void ExhaustProgressReads()
+        {
+            Time.NowDouble += 1;
+            for (var i = 0; i < ReadBurst; i++)
+                Check(TakeReadBudget(reporter), "exhaust the reporter budget in a fresh busy window");
+        }
+        var legacyStart = reportReplies.Count;
+        var priorReceipt = ownReceiptState;
+        var priorMarker = lastReportReplyWasProgress;
+        try
+        {
+            ExhaustProgressReads();
+            SendReporterOptions(reporter, Guid.NewGuid());
+            Check(reportReplies.Count == legacyStart + 1 && !lastReportReplyWasProgress
+                && reportReplies.Last() == (reporter,reporter.Id,ReportBusyReply,Guid.Empty) && Rpc.Recipient == null,
+                "unrelated busy remains an ordinary private reply");
+
+            ExhaustProgressReads();
+            ShowOwnReportProgress(reporter, code, false);
+            ShowOwnReportProgress(reporter, code, false);
+            Check(reportReplies.Count == legacyStart + 2 && lastReportReplyWasProgress
+                && reportReplies.Last() == (reporter,reporter.Id,ReportBusyReply,Guid.Empty)
+                && ownReceiptState == (reporter,reporter.Id,Guid.Empty,false)
+                && progressProof.Count == 6 && Rpc.Recipient == null,
+                "legacy progress busy is marked once per window with no receipt, withdrawal or typed reply");
+
+            ExhaustProgressReads();
+            Rpc.OnNextRecipient = viewer =>
+            {
+                Check(ReferenceEquals(viewer, reporter), "legacy busy enters the original caller filter");
+                sessions[reporter.Id] = replacement;
+            };
+            ShowOwnReportProgress(reporter, code, false);
+            Check(ReferenceEquals(sessions[reporter.Id], replacement) && Rpc.Recipient == null
+                && reportReplies.Count == legacyStart + 2 && progressProof.Count == 6,
+                "legacy busy suppressed when admission changes inside the private filter");
+        }
+        finally
+        {
+            Rpc.OnNextRecipient = null;
+            sessions[reporter.Id] = original;
+            reportReplies.RemoveRange(legacyStart, reportReplies.Count - legacyStart);
+            ownReceiptState = priorReceipt;
+            lastReportReplyWasProgress = priorMarker;
+        }
+    }
+
     private readonly List<(Connection Filter, Guid Recipient, string Text, Guid ReportId)> reportReplies = [];
     private readonly List<(Connection,Guid,Guid,string,string,string,string)> historyChoices = [];
     private void ReceiveHistoryChoices(Guid recipient,Guid request,string first,string second,string third,string fourth) =>
@@ -115,9 +226,11 @@ public sealed partial class GameManager
         guidanceReplies.Add((Rpc.Recipient,recipient,direction));
     private Action afterReportReply;
     private (Connection Filter, Guid Recipient, Guid OwnId, bool CanWithdraw) ownReceiptState;
-    private void ReceiveReportReply(Guid recipient, string message, Guid reportId = default, Guid ownId = default, bool canWithdraw = false)
+    private bool lastReportReplyWasProgress;
+    private void ReceiveReportReply(Guid recipient, string message, Guid reportId = default, Guid ownId = default, bool canWithdraw = false, bool ownProgress = false)
     {
         ownReceiptState = (Rpc.Recipient,recipient,ownId,canWithdraw);
+        lastReportReplyWasProgress = ownProgress;
         reportReplies.Add((Rpc.Recipient, recipient, message, reportId));
         var callback = afterReportReply;
         afterReportReply = null;
@@ -412,6 +525,7 @@ public sealed partial class GameManager
     private void CheckAccessSnapshot(Connection caller,(bool Read,bool Resolve,bool Message,bool Audit)? expected,bool replaceAdmission = false)
     {
         var nonce = Guid.NewGuid();
+        var repeat = Guid.NewGuid();
         var before = (replies.Count,recipients.Count,reportReplies.Count,staffInbox.Count,notices.Count,LocalStore.Writes.Count);
         var timestamps = lastStaffMessage.ToArray();
         var audit = reportHistory.ToArray();
@@ -440,10 +554,11 @@ public sealed partial class GameManager
         else
         {
             ShowMyStaffAccess(caller,false,nonce);
-            ShowMyStaffAccess(caller,false,Guid.NewGuid());
+            ShowMyStaffAccess(caller,false,repeat);
         }
         Check((expected is { } grants
-                ? accessSnapshots.Single() == (caller,caller.Id,nonce,grants.Read,grants.Resolve,grants.Message,grants.Audit)
+                ? accessSnapshots.SequenceEqual(new[] { nonce,repeat }.Select(request =>
+                    (caller,caller.Id,request,grants.Read,grants.Resolve,grants.Message,grants.Audit)))
                 : accessSnapshots.Count == 0)
             && Rpc.Recipient == null && lastStaffMessage.SequenceEqual(timestamps)
             && before == (replies.Count,recipients.Count,reportReplies.Count,staffInbox.Count,notices.Count,LocalStore.Writes.Count)
@@ -464,14 +579,14 @@ public sealed partial class GameManager
         var staffBefore = staffInbox.Count;
         Time.NowDouble += 0.25;
         ShowMyStaffAccess(caller,french);
-        ShowMyStaffAccess(caller,!french);
+        ShowMyStaffAccess(caller,french);
         Check(Rpc.Recipient == null && reportReplies.Count == reportsBefore && staffInbox.Count == staffBefore
             && (expected == null ? replies.Count == prior && recipients.Count == delivery
-                : replies.Count == prior+1 && recipients.Count == delivery+1 && recipients.Last() == (caller,caller.Id)
-                    && replies.Last() == ReplyStatus(caller) + expected)
+                : recipients.Skip(delivery).SequenceEqual(Enumerable.Repeat((caller,caller.Id),2))
+                    && replies.Skip(prior).SequenceEqual(Enumerable.Repeat(ReplyStatus(caller) + expected,2)))
             && sessions.SequenceEqual(roster) && reportHistory.Count == history && reports.Count == queue.Length
             && queue.Select((r,i) => ReferenceEquals(r,reports.AtPage(i+1)) && ReferenceEquals(r.Claim,claims[i])).All(ok => ok),
-            "private current access only once without changing roster, queue, claims or action history");
+            "one private current access reply per request without changing roster, queue, claims or action history");
     }
 
     private void ExerciseReports()
@@ -507,7 +622,7 @@ public sealed partial class GameManager
         void Access(Connection caller,string expected,bool french = false)
         {
             CheckAccessRead(caller,expected,french);
-            if (expected != null) personalReads++;
+            if (expected != null) personalReads += 2;
         }
         Access(reader,"Reports | Read: yes | Resolve: no | Claim: no | Staff messages: no");
         Access(resolver,"Reports | Read: no | Resolve: yes | Claim: no | Staff messages: no");
@@ -565,27 +680,37 @@ public sealed partial class GameManager
             var token = Guid.NewGuid();
             var before = (reports.Count,reportHistory.Count,reportReplies.Count,replies.Count);
             ownRooms.Clear();
+            var secondToken = Guid.NewGuid();
             ShowMyReportCapacity(who,true,token);
-            ShowMyReportCapacity(who,false,Guid.NewGuid());
-            Check(ownRooms.Single() == (who,who.Id,token,enabled,slots,wait) && Rpc.Recipient == null
+            ShowMyReportCapacity(who,false,secondToken);
+            Check(ownRooms.SequenceEqual([(who,who.Id,token,enabled,slots,wait),(who,who.Id,secondToken,enabled,slots,wait)]) && Rpc.Recipient == null
                 && before == (reports.Count,reportHistory.Count,reportReplies.Count,replies.Count),
-                "one private submission capacity without text, reservation or history change");
+                "each capacity request receives its own private snapshot without text, reservation or history change");
         }
-        void Options(Connection who,(bool Enabled,bool Lookup,bool Help,bool Clarify,bool Withdraw)? expected)
+        void Options(Connection who,(bool Enabled,bool Lookup,bool Help,bool Clarify,bool Withdraw)? expected,bool exhaustBudget = false)
         {
             var before = (reports.Count,reportHistory.Count,reportReplies.Count,replies.Count,LocalStore.Writes.Count);
-            var token = Guid.NewGuid();
+            var requests = Enumerable.Range(0,exhaustBudget ? ReadBurst : 2).Select(_ => Guid.NewGuid()).ToArray();
+            var feedback = reportReplies.Count;
             reporterOptions.Clear();
-            Time.NowDouble += 0.25;
+            Time.NowDouble += exhaustBudget ? 1 : 0.25;
             SendReporterOptions(who,Guid.Empty);
-            SendReporterOptions(who,token);
-            SendReporterOptions(who,Guid.NewGuid());
-            Check((expected is { } flags ? reporterOptions.Single() ==
-                (who,who.Id,token,flags.Enabled,flags.Lookup,flags.Help,flags.Clarify,flags.Withdraw) : reporterOptions.Count == 0)
-                && Rpc.Recipient == null && before == (reports.Count,reportHistory.Count,reportReplies.Count,replies.Count,LocalStore.Writes.Count),
-                "only the admitted requester gets one effective policy snapshot without case or receipt changes");
+            foreach (var request in requests) SendReporterOptions(who,request);
+            if (exhaustBudget)
+            {
+                SendReporterOptions(who,Guid.NewGuid());
+                SendReporterOptions(who,Guid.NewGuid());
+                Check(reportReplies.Skip(feedback).SequenceEqual([(who,who.Id,ReportBusyReply,Guid.Empty)]),
+                    "reporter options overflow sends one private busy reply");
+                Time.NowDouble += 1;
+            }
+            Check((expected is { } flags ? reporterOptions.SequenceEqual(requests.Select(request =>
+                (who,who.Id,request,flags.Enabled,flags.Lookup,flags.Help,flags.Clarify,flags.Withdraw))) : reporterOptions.Count == 0)
+                && Rpc.Recipient == null && before == (reports.Count,reportHistory.Count,
+                    reportReplies.Count - (exhaustBudget ? 1 : 0),replies.Count,LocalStore.Writes.Count),
+                "each admitted reporter options request gets its own private policy snapshot without case or receipt changes");
         }
-        Options(author,(true,true,true,true,true));
+        Options(author,(true,true,true,true,true),exhaustBudget:true);
         Options(new Connection { Id = author.Id, SteamId = author.SteamId },null);
         OwnRoom(author,true,3,0);
         foreach (var invalid in new[] { " ", "a\nb", "<b>", "\uD800", "a\u202Eb", reason + "x" })
@@ -609,11 +734,12 @@ public sealed partial class GameManager
         Check(reason.Length == 240 && receipt == $"Report received. ID {id}" && reports.Count == 1, "private receipt without reason");
         var count = reportReplies.Count;
         SubmitReport(author, targetId, reason);
-        Check(reportReplies.Count == count && reports.Count == 1, "immediate request throttled");
+        Check(reportReplies.Count == count + 1 && reportReplies.Last() == (author,author.Id,ReportBusyReply,Guid.Empty)
+            && reports.Count == 1, "immediate request throttled with one private busy reply");
         var refusedDraft = Guid.NewGuid();
         SendReportDraft(author,targetId,reason,true,refusedDraft);
         Check(reportDraftResults.Count == 2 && reportDraftResults.Last() == (author,author.Id,refusedDraft,false)
-            && Rpc.Recipient == null && reportReplies.Count == count && reports.Count == 1 && reports.AtPage(1).Id.ToString("N") == id,
+            && Rpc.Recipient == null && reportReplies.Count == count + 1 && reports.Count == 1 && reports.AtPage(1).Id.ToString("N") == id,
             "throttled draft is privately refused without a second receipt or case");
         RealTime.NowDouble = 105.25;
         Check(Own(author) == "My open reports: 1/3 Wait remaining: 25s."
@@ -639,7 +765,7 @@ public sealed partial class GameManager
                 "Personal report slots remaining: 2 | Submission cooldown: 25s | No place reserved."
             && reports.Count == 1 && reports.AtPage(1).Id.ToString("N") == id && ownRooms.Count == roomOutput.Item3,
             "fresh plain capacity preserves the open receipt and remaining wait without a reservation");
-        count++; // Only the verified fresh capacity reply advances the moderation pause baseline.
+        count += 2; // One busy reply and the fresh capacity reply.
         OwnRoom(target,true,3,0);
         FileSystem.Data[ReportConfig.Path] = """{"Enabled":false}""";
         ReloadReportPolicy(host);
@@ -675,7 +801,8 @@ public sealed partial class GameManager
             "moderation pause blocks independent submission, read and resolution without losing the record");
         FileSystem.Data[settings] = saved;
         RpConfig.ReloadCommand(host);
-        Check(ReadGranted() == $"Open report 1 of 1\nID {id}\nFrom {author.SteamId}  •  About {targetId}\nReason: {reason}",
+        var firstRecord = $"Open report 1 of 1\nID {id}\nFrom {author.SteamId}  •  About {targetId}\nReason: {reason}";
+        Check(ReadGranted() == firstRecord,
             "reader receives exact private record");
         Check(Summary(resolver) == denied && Summary(author,true) == "Accès aux signalements refusé."
             && Lookup(resolver,id) == denied && Lookup(target,id[..8]) == denied,
@@ -685,8 +812,9 @@ public sealed partial class GameManager
             "private summary floors elapsed time without personal details or selection");
         var beforeLookup = reportReplies.Count;
         ReadExactReport(reader,id);
-        Check(reportReplies.Count == beforeLookup && Lookup(reader,id[..8]) == "No matching open report.",
-            "summary shares lookup throttle and partial IDs cannot select");
+        Check(reportReplies.Count == beforeLookup + 1 && reportReplies.Last() == (reader,reader.Id,firstRecord,reports.AtPage(1).Id)
+            && Lookup(reader,id[..8]) == "No matching open report.",
+            "a second lookup within the read budget selects only the exact report");
         Check(Read(reader, 0) == "No open report on that page." && Read(reader, 2) == "No open report on that page.", "page bounds");
         Check(Read(resolver) == denied && Resolve(reader, id) == denied && Read(target) == denied, "separate read and resolve");
         const string dual = """{"admins":{"Members":["76561198000000003","76561198000000004"],"Capabilities":["drn.reports.read","drn.reports.resolve"]}}""";
@@ -710,7 +838,20 @@ public sealed partial class GameManager
             "own receipt returns only private open status");
         var progressReplies = reportReplies.Count;
         ShowOwnReportProgress(author,id,false);
-        Check(reportReplies.Count == progressReplies,"immediate duplicate progress request throttled");
+        Check(reportReplies.Count == progressReplies + 1 && reportReplies.Last() == (author,author.Id,openStatus,Guid.Empty),
+            "a repeated progress lookup remains private within the read budget");
+        var progressClock = Time.NowDouble;
+        var progressBudget = readBudgets.ToArray();
+        var progressBusy = reportBusyReplied.ToArray();
+        try { CheckPrivateProgress(author,target,currentReport.Id); }
+        finally
+        {
+            Time.NowDouble = progressClock;
+            readBudgets.Clear();
+            foreach (var entry in progressBudget) readBudgets.Add(entry.Key,entry.Value);
+            reportBusyReplied.Clear();
+            foreach (var entry in progressBusy) reportBusyReplied.Add(entry.Key,entry.Value);
+        }
         void StaffChoices(string first,bool mine = false,bool? answered = null,SessionReport row = null)
         {
             Time.NowDouble += 0.25;
@@ -764,6 +905,7 @@ public sealed partial class GameManager
             && Progress(target,id) == unavailable && ownReceiptState == (target,target.Id,Guid.Empty,false)
             && Progress(reader,id) == unavailable
             && Progress(author,Guid.NewGuid().ToString("N")) == unavailable && Progress(author,id[..8]) == unavailable
+            && lastReportReplyWasProgress && ownReceiptState.OwnId == Guid.Empty
             && reportHistory.Count == 1 && reports.AtPage(1) == currentReport,
             "only reporter sees review status, foreign, missing and malformed lookups are indistinguishable");
         Check(ReviewedClaim(reader,true,true) == "Report claim released." && Progress(author,id) == openStatus
@@ -988,10 +1130,10 @@ public sealed partial class GameManager
             ownChoices.Clear();
             Time.NowDouble += 0.25;
             var token = Guid.NewGuid();
-            ShowOwnRetainedReports(who,page,true,withdrawn,token);
-            ShowOwnRetainedReports(who,page,true,withdrawn,Guid.NewGuid());
+            Guid[] requests = [token,Guid.NewGuid()];
+            foreach (var key in requests) ShowOwnRetainedReports(who,page,true,withdrawn,key);
             string Slot(int index) => expected.ElementAtOrDefault(index) ?? "";
-            Check((expected == null ? ownChoices.Count == 0 : ownChoices.Single() == (who,who.Id,token,Slot(0),Slot(1),Slot(2)))
+            Check((expected == null ? ownChoices.Count == 0 : ownChoices.SequenceEqual(requests.Select(key => (who,who.Id,key,Slot(0),Slot(1),Slot(2)))))
                 && Rpc.Recipient == null && before == (reportReplies.Count,replies.Count,reports.Count,ownReceiptState)
                 && reportHistory.SequenceEqual(history),"private retained IDs only, no staff selection or history mutation");
         }
@@ -1003,10 +1145,10 @@ public sealed partial class GameManager
             var before = (reports.Count,reportReplies.Count,replies.Count,reportHistory.Count,ownReceiptState);
             ownChoices.Clear();
             if (helpOnly) ShowOwnReportReceipts(who,page,true,Guid.Empty,helpOnly:true);
-            ShowOwnReportReceipts(who,page,true,request,helpOnly);
-            ShowOwnReportReceipts(who,page,true,Guid.NewGuid(),helpOnly);
-            Check((expected == null ? ownChoices.Count == 0 : ownChoices.Single() == (who,who.Id,request,expected.ElementAtOrDefault(0) ?? "",
-                expected.ElementAtOrDefault(1) ?? "",expected.ElementAtOrDefault(2) ?? ""))
+            Guid[] requests = [request,Guid.NewGuid()];
+            foreach (var key in requests) ShowOwnReportReceipts(who,page,true,key,helpOnly);
+            string Slot(int index) => expected.ElementAtOrDefault(index) ?? "";
+            Check((expected == null ? ownChoices.Count == 0 : ownChoices.SequenceEqual(requests.Select(key => (who,who.Id,key,Slot(0),Slot(1),Slot(2)))))
                 && before == (reports.Count,reportReplies.Count,replies.Count,reportHistory.Count,ownReceiptState)
                 && Rpc.Recipient == null,"only the author's open receipt IDs with no text, claims, staff selection or duplicate");
         }
@@ -1284,7 +1426,8 @@ public sealed partial class GameManager
             && reportHistory.Count == historyBefore,"private oldest skips own claim without claiming the next row");
         var sentBefore = reportReplies.Count;
         ShowOldestOpenReport(reader,false);
-        Check(reportReplies.Count == sentBefore,"oldest shares the report read throttle");
+        Check(reportReplies.Count == sentBefore + 1 && reportReplies.Last() == reportReplies[sentBefore - 1],
+            "oldest within the read budget returns the same private record as page two");
         Check(ClaimOpen(resolver,secondOpen.Id) == "Report claimed."
             && Oldest(reader,french:true) == "Aucun signalement en attente de prise en charge.",
             "all claimed returns no ID");
@@ -1500,22 +1643,22 @@ public sealed partial class GameManager
             auditCounts.Clear();
             resolutionCounts.Clear();
             Time.NowDouble += 0.25;
-            ShowStaffAudit(reader,false,nonce);
-            ShowStaffAudit(reader,false,Guid.NewGuid());
-            Check((expected is { } totals ? auditCounts.Single() ==
-                (reader,reader.Id,nonce,totals.Claims,totals.Releases,totals.Resolutions,totals.Withdrawn) : auditCounts.Count == 0)
+            Guid[] requests = [nonce,Guid.NewGuid()];
+            foreach (var key in requests) ShowStaffAudit(reader,false,key);
+            Check((expected is { } totals ? auditCounts.SequenceEqual(requests.Select(key =>
+                (reader,reader.Id,key,totals.Claims,totals.Releases,totals.Resolutions,totals.Withdrawn))) : auditCounts.Count == 0)
                 && Rpc.Recipient == null && reportHistory.SequenceEqual(history)
                 && before == (reportReplies.Count,replies.Count,recipients.Count,LocalStore.Writes.Count)
                 && resolutionCounts.Count == 0,
-                "current audit grant returns one private snapshot without history or text changes");
+                "current audit grant returns one private snapshot per request without history or text changes");
             Time.NowDouble += 0.25;
             var request = Guid.NewGuid();
             ShowStaffAudit(reader,false,Guid.Empty,outcomesOnly:true);
-            ShowStaffAudit(reader,false,request,outcomesOnly:true);
-            ShowStaffAudit(reader,false,Guid.NewGuid(),outcomesOnly:true);
-            Check((expected is { } granted ? resolutionCounts.Single() ==
-                (reader,reader.Id,request,eachOutcome,eachOutcome,eachOutcome,granted.Resolutions - 3 * eachOutcome)
-                : resolutionCounts.Count == 0) && auditCounts.Count == (expected.HasValue ? 1 : 0)
+            Guid[] outcomeRequests = [request,Guid.NewGuid()];
+            foreach (var key in outcomeRequests) ShowStaffAudit(reader,false,key,outcomesOnly:true);
+            Check((expected is { } granted ? resolutionCounts.SequenceEqual(outcomeRequests.Select(key =>
+                (reader,reader.Id,key,eachOutcome,eachOutcome,eachOutcome,granted.Resolutions - 3 * eachOutcome)))
+                : resolutionCounts.Count == 0) && auditCounts.Count == (expected.HasValue ? requests.Length : 0)
                 && Rpc.Recipient == null && reportHistory.SequenceEqual(history)
                 && before == (reportReplies.Count,replies.Count,recipients.Count,LocalStore.Writes.Count),
                 "outcome-only requests isolate categorized and unspecified resolutions from other audit actions");
@@ -1607,7 +1750,9 @@ public sealed partial class GameManager
         ShowStaffAudit(reader,false);
         Time.NowDouble += 0.25;
         ShowStaffAudit(new Connection { Id = reader.Id, SteamId = reader.SteamId },false);
-        Check(reportReplies.Count == staleAudit,"cooldown and unadmitted same-ID caller cannot receive totals");
+        Check(reportReplies.Count == staleAudit + 1 && reportReplies.Last() == (reader,reader.Id,
+            "Report audit | Claims: 62 | Releases: 1 | Resolutions: 1\nLast 64 actions in this scene only. History is not saved.",Guid.Empty),
+            "only the admitted reader receives the repeated audit lookup");
         Reload(dual);
         Check(Audit(reader,true) == "Accès à l’audit refusé." && reportHistory.SequenceEqual(auditWindow),
             "revoking audit access takes effect without touching the history");
@@ -1631,10 +1776,12 @@ public sealed partial class GameManager
             };
             try { SendQueueSnapshot(who,nonce,false); }
             finally { Rpc.OnNextRecipient = null; }
-            SendQueueSnapshot(who,Guid.NewGuid(),false);
-            Check((revoked ? queueSnapshots.Count == 0 && reportReplies.Count == before + 1
-                    && reportReplies.Last() == (who,who.Id,denied,Guid.Empty)
-                : queueSnapshots.Single() == (who,who.Id,nonce,open,available,help,age) && reportReplies.Count == before)
+            var repeat = Guid.NewGuid();
+            SendQueueSnapshot(who,repeat,false);
+            Check((revoked ? queueSnapshots.Count == 0 && reportReplies.Skip(before).SequenceEqual(
+                    [(who,who.Id,denied,Guid.Empty),(who,who.Id,denied,Guid.Empty)])
+                : queueSnapshots.SequenceEqual([(who,who.Id,nonce,open,available,help,age),
+                    (who,who.Id,repeat,open,available,help,age)]) && reportReplies.Count == before)
                 && Rpc.Recipient == null && reports.Count == claims.Length && history.SequenceEqual(reportHistory)
                 && claims.Select((claim,i) => ReferenceEquals(claim,reports.AtPage(i+1).Claim)).All(same => same),
                 "one private queue snapshot or denial without selection or claim mutation");
@@ -1688,7 +1835,6 @@ public sealed partial class GameManager
             {
                 SendOwnReportCounts(who,Guid.Empty);
                 SendOwnReportCounts(who,nonce);
-                SendOwnReportCounts(who,Guid.NewGuid());
                 Check(Rpc.OnNextRecipient == null && Rpc.Recipient == null
                     && (expected is { } counts ? ownReportCounts.Single() == (who,who.Id,nonce,counts.Waiting,counts.Taken)
                         : ownReportCounts.Count == 0)
@@ -1862,7 +2008,6 @@ public sealed partial class GameManager
             {
                 SendHelpQueueChoices(who,page,true,Guid.Empty);
                 SendHelpQueueChoices(who,page,true,nonce);
-                SendHelpQueueChoices(who,page,false,Guid.NewGuid());
                 Check(Rpc.OnNextRecipient == null && Rpc.Recipient == null
                     && (expected == null ? helpQueueChoices.Count == 0
                         : helpQueueChoices.Single() == (who,who.Id,nonce,Slot(0),Slot(1),Slot(2)))
@@ -1916,7 +2061,6 @@ public sealed partial class GameManager
             {
                 SendOldestHelpChoice(resolver,false,Guid.Empty);
                 SendOldestHelpChoice(resolver,true,nonce);
-                SendOldestHelpChoice(resolver,false,Guid.NewGuid());
                 Check(Rpc.Recipient == null && Rpc.OnNextRecipient == null
                     && (expected == null ? oldestHelpChoices.Count == 0
                         : oldestHelpChoices.Single() == (resolver,resolver.Id,nonce,expected))
@@ -2323,8 +2467,10 @@ public sealed partial class GameManager
             resolutionPreferences.Clear();
             SendResolutionPreference(who,Guid.Empty);
             SendResolutionPreference(who,nonce);
-            SendResolutionPreference(who,Guid.NewGuid());
-            Check((expected.HasValue ? resolutionPreferences.Single() == (who,who.Id,nonce,expected.Value)
+            var repeat = Guid.NewGuid();
+            SendResolutionPreference(who,repeat);
+            Check((expected.HasValue ? resolutionPreferences.SequenceEqual(
+                    [(who,who.Id,nonce,expected.Value),(who,who.Id,repeat,expected.Value)])
                     : resolutionPreferences.Count == 0) && Rpc.Recipient == null && reportReplies.Count == before
                 && resolutionAlerts.SequenceEqual(subscriptions),"private effective preference leaves enrollment unchanged");
         }
@@ -2344,7 +2490,6 @@ public sealed partial class GameManager
             {
                 SendResolutionStatus(who,Guid.Empty);
                 SendResolutionStatus(who,nonce);
-                SendResolutionStatus(who,Guid.NewGuid());
                 Check(Rpc.OnNextRecipient == null && Rpc.Recipient == null
                     && output == (reportReplies.Count,replies.Count,resolutionPreferences.Count,ownReceiptState)
                     && resolutionAlerts.SequenceEqual(subscriptions)
@@ -2717,7 +2862,6 @@ public sealed partial class GameManager
             {
                 SendStaffAlertSnapshot(who,Guid.Empty);
                 SendStaffAlertSnapshot(who,nonce);
-                SendStaffAlertSnapshot(who,Guid.NewGuid());
                 Check(Rpc.Recipient == null && Rpc.OnNextRecipient == null
                     && output == (reportReplies.Count,replies.Count,staffInbox.Count,ownReceiptState)
                     && (expected is { } codes
@@ -3167,6 +3311,35 @@ public sealed partial class GameManager
                 "claim turnover after private refusal suppresses the typed result without resending guidance");
         }
         finally { Rpc.OnNextRecipient = null; guidedCase.Claim = finalClaim; }
+        // U5-31. Continue the answered report through its actual history selection and revoke the reviewer.
+        {
+            var journeyRequest = Guid.NewGuid();
+            var journeyHistory = reportHistory.ToArray();
+            var journeyReplies = guidanceReplies.Count;
+            historyChoices.Clear();
+            Time.NowDouble += 0.25;
+            SendHistoryChoices(reader,1,"claimed",false,journeyRequest);
+            var journeyChoice = historyChoices.Single();
+            var journeyId = journeyChoice.Item4;
+            Check(ReferenceEquals(journeyChoice.Item1,reader) && journeyChoice.Item2 == reader.Id
+                && journeyChoice.Item3 == journeyRequest && journeyId == guidanceId && Rpc.Recipient == null
+                && Lookup(reader,journeyId,guidedCase.Id) == beforeDirection
+                && ReferenceEquals(guidedCase.Claim,finalClaim) && guidedCase.GuidanceTopic == "garage",
+                "staff returns from private claim history to the answered case without replaying guidance");
+            historyChoices.Clear();
+            try
+            {
+                Reload("{}");
+                Check(Lookup(reader,journeyId) == denied
+                    && Call(reader,() => SendHistoryChoices(reader,1,"claimed",false,Guid.NewGuid())) == denied
+                    && historyChoices.Count == 0 && guidedCase.Claim == null
+                    && ReferenceEquals(reports.FindOpen(guidedCase.Id,out _),guidedCase)
+                    && reportHistory.SequenceEqual(journeyHistory) && guidanceReplies.Count == journeyReplies
+                    && Rpc.Recipient == null,
+                    "revocation blocks the selected receipt and history without closing the case or resending the response");
+            }
+            finally { Reload(dual); }
+        }
         Check(reports.Resolve(guidedCase.Id),"clear guidance fixture");
 
         FileSystem.Data[ReportConfig.Path] = """{"ClaimLifetimeSeconds":60}""";
@@ -3524,19 +3697,21 @@ public sealed partial class GameManager
             && ResolutionStatus(reader) == "Resolution alerts on in French.","staff enrollment is independent of personal language");
         var beforeStop = reportReplies.Count;
         ChangeReportResolutionAlerts(reader,false,false);
-        Check(reportReplies.Count == beforeStop && ResolutionStatus(reader) == resolutionOff
+        Check(reportReplies.Count == beforeStop + 1 && reportReplies.Last() == (reader,reader.Id,"Resolution alerts off.",Guid.Empty)
+            && ResolutionStatus(reader) == resolutionOff
             && AnswerStatus(reader) == "Answer alerts on in English." && QueueStatus(reader) == "Queue alerts on in English.",
-            "immediate silent personal opt-out preserves both staff channels");
+            "a status lookup leaves the action window free for private opt-out and preserves both staff channels");
         Check(Alerts(reader,true,true) == "Avis de résolution activés pour cette session.","personal alert before staff withdrawal");
         var staffStopStart = reportReplies.Count;
         var staffDeadline = sessions[reader.Id].NextRequest;
         StopStaffAlerts(new Connection { Id = reader.Id, SteamId = reader.SteamId },false);
         Check(queueAlerts.ContainsKey(reader.Id) && answerAlerts.ContainsKey(reader.Id),"stale session cannot withdraw live staff preferences");
         StopStaffAlerts(reader,false);
-        Check(reportReplies.Count == staffStopStart && sessions[reader.Id].NextRequest == staffDeadline
+        Check(reportReplies.Count == staffStopStart + 1 && reportReplies.Last() == (reader,reader.Id,ReportBusyReply,Guid.Empty)
+            && sessions[reader.Id].NextRequest == staffDeadline
             && QueueStatus(reader) == sessionOff && AnswerStatus(reader) == answersOff
             && ResolutionStatus(reader) == "Resolution alerts on in French.",
-            "one throttled staff stop removes both channels silently without touching the personal subscription");
+            "a throttled staff stop removes both channels with one busy reply and preserves the personal subscription");
         Check(Subscribe(reader) == subscribed && AnswerAlerts(reader,true) == "Answer alerts on for this session.",
             "both streams active before the combined stop races a queue subscription");
         QueueAlert renewedQueue = null;
@@ -3909,7 +4084,6 @@ public sealed partial class GameManager
             {
                 SendReviewPause(who,Guid.Empty);
                 SendReviewPause(who,nonce);
-                SendReviewPause(who,Guid.NewGuid());
             }
             Check((seconds == null ? reviewPauseReplies.Count == previous :
                 reviewPauseReplies.Skip(previous).Single() == (who,who.Id,nonce,seconds.Value))

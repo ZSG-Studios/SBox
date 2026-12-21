@@ -65,6 +65,9 @@ namespace Sandbox.UI
 {
 	public static partial class Notices
 	{
+#if ENGINE
+		public static void AddNotice( string icon, Color color, string text, float seconds = 5 ) { }
+#endif
 		public static Color DefaultColor => default;
 		public static readonly List<(Connection Target, string Text)> Sent = new();
 		public static void SendNotice( Connection target, string icon, Color iconColor, string text, float seconds = 5 )
@@ -107,7 +110,13 @@ public static class TypeLibrary
 		public bool IsAbstract => TargetType.IsAbstract;
 		public bool IsGenericType => TargetType.IsGenericType;
 	}
-	public static Info GetType<T>( string name, bool exact ) => name == "Prop" ? GetType( name ) : name == "MotorEntity" ? new( typeof( MotorEntity ) ) : null;
+	public static Info GetType<T>( string name, bool exact ) => name switch
+	{
+		"Prop" => GetType( name ),
+		"MotorEntity" => new( typeof( MotorEntity ) ),
+		"thruster" => new( typeof( ThrusterEntity ) ), // ThrusterEntity's Sandbox alias in saved graphs.
+		_ => null
+	};
 	public static Info GetType( string name ) => new( name == "Prop" ? typeof( Prop ) : typeof( BuilderProp ) );
 }
 public static class TestLists

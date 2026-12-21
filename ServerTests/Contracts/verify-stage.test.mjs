@@ -125,18 +125,25 @@ for (const [label, pinned, change, rejection] of [
   ['string source flag', true, data => ({...data, IncludeSourceFiles:'false'}), /dedicated launch mode/]
 ]) test('StageDedicated ' + label, t => {
   let input;
-  const {path} = stage(t, (_, metadata) => {
+  const {folder, path} = stage(t, (_, metadata) => {
     input = change(pinned ? {...metadata, ...game} : metadata);
   });
   writeFileSync(path(project), JSON.stringify(input));
   mkdirSync(path('Tools'));
   const script = path('Tools/StageDedicated.ps1');
   copyFileSync(new URL('../../Tools/StageDedicated.ps1', import.meta.url), script);
+  const temp = join(folder, 'temp');
+  mkdirSync(temp);
   const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', script,
-    ...(pinned ? ['-ExpectedPackage', expected] : [])], {cwd:path(''), encoding:'utf8'});
+    ...(pinned ? ['-ExpectedPackage', expected] : [])], {
+    cwd:path(''),
+    encoding:'utf8',
+    env:{...process.env, TEMP:temp, TMP:temp, TMPDIR:temp}
+  });
   if (result.error?.code === 'ENOENT') return t.skip('PowerShell 7 required for staging integration');
   assert.ifError(result.error);
-  const output = path('.drn-data/dedicated');
+  const output = join(temp, 'drn-platform', 'dedicated');
+  assert.equal(existsSync(path('.drn-data')), false, 'staging wrote inside the project');
   if (rejection) {
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, rejection);

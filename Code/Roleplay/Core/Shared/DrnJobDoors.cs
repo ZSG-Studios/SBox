@@ -22,7 +22,7 @@ internal static class DrnJobDoors
 		if ( !scene.IsValid() || scene.IsEditor || !Networking.IsHost || !door.IsValid() ) return true;
 #if SERVER
 		if ( !Application.IsDedicatedServer || GameManager.Current is not { } manager ) return true;
-		var doorKey = door.GetComponent<PropertyDoorMarker>()?.DoorKey;
+		var doorKey = door.GetComponent<PropertyDoorMarker>()?.DoorKey ?? door.GetComponent<DowntownDoor>()?.JobDoorKey;
 		string groupId = null;
 		if ( PropertyTitleLookup.Get( scene ) is { } lookup && lookup.Lookup( door, out var title ) == PropertyLookupStatus.Found )
 			groupId = title.Door.Group.GroupId;

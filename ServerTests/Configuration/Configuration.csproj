@@ -10,6 +10,7 @@
     <Compile Include="../../Code/Roleplay/Extensions/AddonMetadata.cs" />
     <Compile Include="../../Code/Roleplay/Api/Jobs.cs" />
     <Compile Include="../../Code/Roleplay/Configuration/*.Server.cs" />
+    <Compile Include="../../Code/Roleplay/Configuration/PartyPolicy.cs;../../Code/Roleplay/Modules/Parties/Shared/DrnParty.cs" />
     <Compile Include="../../Code/Roleplay/Configuration/AddonSettingsResource.cs" />
     <Compile Include="../../Code/Roleplay/Modules/Production/Shared/DrnRecipe.cs" />
     <!-- Business (BusinessPolicy and CityBudgetPolicy) reads its shared types; pure, no Sandbox. -->
@@ -17,6 +18,7 @@
     <Compile Include="../../Code/Roleplay/Modules/Commerce/Server/ShopCatalog.Server.cs" />
     <Compile Include="../../Code/Roleplay/Extensions/ProductCatalog.cs" />
     <Compile Include="../../Code/Roleplay/Extensions/AddonReplacements.cs" />
+    <Compile Include="../../Code/Roleplay/Extensions/AddonReplacements.Server.cs" />
     <Compile Include="../../Code/Roleplay/Extensions/VendorResource.cs" />
     <Compile Include="../../Code/Roleplay/Extensions/ApprovedProducts.Server.cs" />
     <Compile Include="../../Code/Roleplay/Extensions/VendorCatalog.Server.cs" />
@@ -24,6 +26,8 @@
     <Compile Include="../../Code/Roleplay/Extensions/ProductResource.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(EngineDir)' == ''">
+    <Compile Include="../../Code/Roleplay/Client/Interface/Startup/DrnChangesNotice.Server.cs" />
+    <Compile Include="../../Code/Roleplay/Client/Interface/Startup/GameManager.Changes.Server.cs" />
     <Compile Include="../GuardedRunner.cs" />
     <Using Include="Sandbox" />
     <Compile Include="../../Code/Roleplay/Modules/Commerce/Server/ShopStartup.Server.cs" />
@@ -42,12 +46,12 @@
     <Compile Include="../../Code/Roleplay/Modules/Characters/Server/Profile*.Server.cs" />
     <Compile Include="../../Code/Roleplay/Core/Server/Accounts/Purchase.Server.cs" />
     <Compile Include="../../Code/Roleplay/Core/Server/Accounts/Transfer*.Server.cs" />
-    <Compile Include="../../Code/Roleplay/Modules/PhysicsSafety/Shared/DrnPhysicsSafetyRules.cs" />
-    <Compile Include="../../Code/Roleplay/Modules/PhysicsSafety/Server/PhysicsSafetyPolicy.Server.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/WorldPickups/Shared/WorldPickupRules.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/WorldPickups/Server/WorldPickupPolicy.Server.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(EngineDir)' != ''">
-    <Compile Remove="Program.cs;SandboxDouble.cs;ShopIntegration.cs;NeedsChecks.cs;SandboxUiChecks.cs;PhysicsSafetyChecks.cs;AddonSettingsChecks.cs;JobDoorChecks.cs;RecipeConfigChecks.cs" />
+    <Compile Remove="Program.cs;SandboxDouble.cs;ShopIntegration.cs;NeedsChecks.cs;SandboxUiChecks.cs;PhysicsSafetyChecks.cs;AddonSettingsChecks.cs;AddonReplacementChecks.cs;ChangesNoticeChecks.cs;ChangesDeliveryChecks.cs;JobDoorChecks.cs;RecipeConfigChecks.cs" />
     <Reference Include="$(EngineDir)/bin/managed/Sandbox.System.dll" />
     <Reference Include="$(EngineDir)/bin/managed/Sandbox.Engine.dll" />
     <Reference Include="$(EngineDir)/bin/managed/Sandbox.Filesystem.dll" />

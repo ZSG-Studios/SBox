@@ -36,7 +36,7 @@ public sealed partial class GameManager
 		var names = new Dictionary<long, string>();
 		var receipts = rows.Skip( page * DrnReceipts.PageSize ).Take( DrnReceipts.PageSize )
 			.Select( row => ReceiptFor( row, names ) ).Where( x => x is not null ).Select( x => x.Value ).ToArray();
-		SendMyReceipts( caller, request, DrnReceiptsStatus.Ok, page, rows.Count > wanted, DrnReceipts.Pack( receipts ) );
+		SendMyReceipts( caller, request, DrnReceiptsStatus.Ok, page, page < DrnReceipts.MaxPage && rows.Count > wanted, DrnReceipts.Pack( receipts ) );
 	}
 
 	private void SendMyReceipts( Connection caller, Guid request, DrnReceiptsStatus status, int page, bool more, string rows )

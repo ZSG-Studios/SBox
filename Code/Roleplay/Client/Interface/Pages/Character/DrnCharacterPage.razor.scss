@@ -15,6 +15,12 @@
 	flex-shrink: 0;
 	width: 100%;
 	min-width: 0;
+	> .drn-split.appearance-error {
+		flex-wrap: wrap;
+		> .drn-split-side { max-width: 100%; }
+		> .drn-split-main { flex-basis: $drn-setting-control; }
+		> .drn-split-main > .drn-actions { flex-wrap: wrap; }
+	}
 	> .drn-split > .drn-split-main {
 		flex-direction: column;
 		gap: $drn-section-gap;

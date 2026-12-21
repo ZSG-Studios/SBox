@@ -45,6 +45,42 @@ public partial class DrnJobsPage
 	private string refusedText;
 	private double refusedUntil;
 	private bool started;
+	private CityOverlay.Audience audience;
+	private long account;
+	private object listedRevision;
+
+	private bool Bound => audience?.IsBound == true && audience.Local.SteamId.Value == account;
+
+	private bool SyncAudience()
+	{
+		if ( Bound ) return true;
+		if ( started )
+		{
+			started = false;
+			audience = null;
+			Unsubscribe();
+			UnsubscribeOpenings();
+			UnsubscribeDetail();
+			CloseDetail();
+			jobs.Clear();
+			openings.Clear();
+			myApplications.Clear();
+			openingVersion++;
+			token = openingsRequest = myApplicationsRequest = openingAction = Guid.Empty;
+			openingKey = openingStatus = openingStatusKey = noteFor = null;
+			applyRevision = listedRevision = null;
+			applying = refusedId = refusedText = null;
+			noteText = filter = "";
+			lastInterval = retries = queuedPage = 0;
+			loading = failed = false;
+		}
+		if ( Connection.Local is not { } local || !CityOverlay.HasSession( GameManager.Current, local.Id ) ) return false;
+		audience = new( GameManager.Current, local, local.Id );
+		account = local.SteamId.Value;
+		started = true;
+		Reload();
+		return true;
+	}
 
 	public DrnJobsPage() => AddClass( "drn-jobs-page" );
 
@@ -118,7 +154,7 @@ public partial class DrnJobsPage
 			var term = filter?.Trim() ?? "";
 			var current = CurrentJobId;
 			return jobs.Where( j => term.Length == 0 || j.Name.Contains( term, StringComparison.OrdinalIgnoreCase ) )
-				.Select( j => j with { Current = j.Current || (current.Length > 0 && j.Id == current) } )
+				.Select( j => j with { Current = current.Length > 0 ? j.Id == current : j.Current } )
 				.OrderByDescending( j => j.Current ).ToList();
 		}
 	}
@@ -142,6 +178,10 @@ public partial class DrnJobsPage
 
 	private void Reload()
 	{
+		if ( !Bound ) return;
+		listedRevision = JobRevision;
+		token = Guid.Empty;
+		retries = 0;
 		LoadOpenings();
 		LoadDetail();
 		jobs.Clear();
@@ -172,7 +212,8 @@ public partial class DrnJobsPage
 
 	private void ReceivePage( Guid reply, int number, bool hasNext, string payload )
 	{
-		if ( reply != token || number != page ) return;
+		if ( !Bound || reply == Guid.Empty || reply != token || number != page ) return;
+		token = Guid.Empty;
 		retries = 0;
 		if ( number == 1 ) jobs.Clear();
 		foreach ( var job in Parse( payload ) )
@@ -199,7 +240,7 @@ public partial class DrnJobsPage
 
 	private void Apply( Job job )
 	{
-		if ( applying != null || job.Current || job.Full ) return;
+		if ( !Bound || applying != null || job.Id == CurrentJobId || job.Current || job.Full ) return;
 		refusedId = null;
 		// Capture first: the editor dev host changes the job inside the send call.
 		applyRevision = JobRevision;
@@ -243,12 +284,9 @@ public partial class DrnJobsPage
 	public override void Tick()
 	{
 		base.Tick();
+		if ( !SyncAudience() ) return;
 		TickForced();
-		if ( !started && GameManager.Current is not null && Connection.Local is not null )
-		{
-			started = true;
-			Reload();
-		}
+		if ( applying == null && !ReferenceEquals( listedRevision, JobRevision ) ) Reload();
 		TickOpenings();
 		TickDetail();
 		var now = RealTime.NowDouble;
@@ -261,6 +299,7 @@ public partial class DrnJobsPage
 			{
 				retries = 0;
 				loading = false;
+				token = Guid.Empty;
 				failed = jobs.Count == 0;
 			}
 		}

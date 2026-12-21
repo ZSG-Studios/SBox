@@ -20,9 +20,9 @@
 		</Toolbar>
 		<ChildContent>
 			@* Theme's fixed slot: always present at one minimum height, so picking an item never moves the grid. *@
-			<DrnDetailSlot Chosen=@(Selected != null) Placeholder="Pick an item" Icon="shopping_bag">
+			<DrnDetailSlot Chosen=@(SelectedProduct != null) Placeholder="Pick an item" Icon="shopping_bag">
 				<ChildContent>
-					@if ( Selected is { } item )
+					@if ( SelectedProduct is { } item )
 					{
 						var look = DrnItemLook.Product( item.Id );
 						<div class="drn-row-layout chosen">
@@ -35,22 +35,22 @@
 							@if ( ShowsStepper( item ) )
 							{
 								<div class="drn-row-layout">
-									<DrnButton Icon="remove" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="One less" Disabled=@(waiting || quantity <= 1) Pressed=@(() => StepQuantity( item, -1 )) />
+									<DrnButton Icon="remove" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="One less" Disabled=@(waiting || bought != null || quantity <= 1) Pressed=@(() => StepQuantity( item, -1 )) />
 									<Label class="drn-caption" Tokenize=@false Text=@QuantityLabel />
-									<DrnButton Icon="add" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="One more" Disabled=@(waiting || quantity >= quantityMax) Pressed=@(() => StepQuantity( item, 1 )) />
+									<DrnButton Icon="add" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="One more" Disabled=@(waiting || bought != null || quantity >= quantityMax) Pressed=@(() => StepQuantity( item, 1 )) />
 								</div>
 							}
 							@if ( review is { } quote && quote.Product == item.Id )
 							{
 								<div class="drn-row-layout">
-									<DrnButton Text="Cancel" Pressed=@CancelReview />
+									<DrnButton Text="Cancel" Pressed=@(() => { if ( ReferenceEquals( review, quote ) ) CancelReview(); }) />
 									<DrnButton Text=@ConfirmText( quote ) Icon="shopping_cart_checkout"
-										Variant=@DrnButton.Kind.Primary Pressed=@ConfirmReview />
+										Variant=@DrnButton.Kind.Primary Pressed=@(() => { if ( ReferenceEquals( review, quote ) ) ConfirmReview(); }) />
 								</div>
 							}
 							else
 							{
-								<DrnButton Text=@(waiting ? "Waiting…" : $"Buy for {DrnFormat.Money( item.Cost )}") Icon="shopping_cart"
+								<DrnButton Text=@(waiting ? "Waiting…" : $"Buy for {DrnFormat.Money( (long)item.Cost * QuantityFor( item ) )}") Icon="shopping_cart"
 									Variant=@DrnButton.Kind.Primary Disabled=@(!CanReview( item )) Pressed=@(() => RequestReview( item )) />
 							}
 						</div>

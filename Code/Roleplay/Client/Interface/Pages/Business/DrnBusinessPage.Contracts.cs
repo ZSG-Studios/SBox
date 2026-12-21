@@ -61,9 +61,26 @@ public partial class DrnBusinessPage
 
 	private string OfferTitleClean => DrnContractRules.CleanTitle( offerTitle );
 
-	private bool CanSendOffer => !Busy && offerAccount != 0 && OfferTitleClean is not null && OfferPayValue is > 0 && OfferMinutesValue is not null;
+	private bool CanSendOffer => !Busy && OfferTarget != null && OfferTitleClean is not null && OfferPayValue is > 0 && OfferMinutesValue is not null;
 
-	private string OfferName => candidates.FirstOrDefault( c => c.Account == offerAccount )?.Name;
+	private Candidate OfferTarget => offerAccount == 0 ? null
+		: candidates.FirstOrDefault( c => c.Account == offerAccount && CurrentContractor( c ) );
+
+	private bool CurrentContractor( Candidate who )
+	{
+		if ( section != Section.Contracts || !CanOfferContracts || Connection.Local is not { } local
+			|| staff.Any( s => s.Account == who.Account ) || !who.Name.Contains( filter?.Trim() ?? "", StringComparison.OrdinalIgnoreCase ) ) return false;
+#if !SERVER
+		if ( who.Account == DevCandidate && DrnDevSession.Active ) return true;
+#endif
+		return Connection.All.Any( player => player is not null && player != local && (long)player.SteamId.Value == who.Account );
+	}
+
+	private void SelectContractor( string business, Candidate who )
+	{
+		if ( Busy || business != businessId || !candidates.Contains( who ) || !CurrentContractor( who ) ) return;
+		offerAccount = offerAccount == who.Account ? 0 : who.Account;
+	}
 
 	private static string ContractIcon( DrnContractState state ) => state switch
 	{
@@ -148,11 +165,11 @@ public partial class DrnBusinessPage
 
 	// ------------------------------------------------------------------ actions
 
-	private void SendContractOffer()
+	private void SendContractOffer( string business, Candidate shown )
 	{
-		if ( !CanSendOffer ) return;
+		if ( business != businessId || shown == null || shown != OfferTarget || !CanSendOffer ) return;
 #if !SERVER
-		GameManager.RequestContractOffer( businessId, offerAccount, OfferTitleClean, OfferPayValue.Value, OfferMinutesValue.Value,
+		GameManager.RequestContractOffer( business, shown.Account, OfferTitleClean, OfferPayValue.Value, OfferMinutesValue.Value,
 			Begin( DrnBusinessAction.ContractOffer ) );
 #endif
 	}
@@ -208,6 +225,7 @@ public partial class DrnBusinessPage
 
 	private void TickContracts( double now )
 	{
+		if ( offerAccount != 0 && OfferTarget == null ) offerAccount = 0;
 		if ( DrnDevPageState.For( "business.contracts" ) == DrnDevPageState.Forced.Loading ) contractsSince = now;
 		if ( contractsState == Load.Loading && now - contractsSince > ReplySeconds ) contractsState = Load.Failed;
 	}
@@ -218,6 +236,7 @@ public partial class DrnBusinessPage
 		hash.Add( contractsState );
 		foreach ( var c in contracts ) hash.Add( c );
 		foreach ( var c in myContracts ) hash.Add( c );
+		if ( section == Section.Contracts ) foreach ( var candidate in candidates ) hash.Add( candidate );
 		hash.Add( offerAccount );
 		hash.Add( offerTitle );
 		hash.Add( offerPay );

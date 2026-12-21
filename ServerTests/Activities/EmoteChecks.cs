@@ -40,6 +40,15 @@ static partial class Checks
 			"wheel: client only, closed while emotes are off or the player is dead" );
 		Check( presenter.Contains( "if ( hovered >= 0 && hovered < list.Count ) DrnActivities.RequestEmote( list[hovered].Id );" )
 			&& presenter.Contains( "else if ( Posing( local ) ) DrnActivities.StopEmote();" ), "wheel: a slot asks the host; the middle stops a pose" );
+		var presentAt = presenter.IndexOf( "\tprivate void Present()", StringComparison.Ordinal );
+		var thirdPersonAt = presenter.IndexOf( "\tprivate void ThirdPerson(", StringComparison.Ordinal );
+		var present = presentAt >= 0 && thirdPersonAt > presentAt ? presenter[presentAt..thirdPersonAt] : "";
+		Check( present.Contains( "renderer.Animation.Parameters.TrySet( emote.Parameter, emote.Value );" )
+			&& present.Contains( "if ( emote.Parameter == \"sit\" ) renderer.Animation.Parameters.TrySet( \"sit_offset_height\", 0f );" )
+			&& !present.Contains( "renderer.Set(" ), "presenter: active emotes and sit offset tolerate missing animation parameters" );
+		var resetAt = present.IndexOf( "if ( applied[key] is { } renderer && renderer.IsValid() ) renderer.Animation.Parameters.TrySet( key.Parameter, 0 );", StringComparison.Ordinal );
+		Check( resetAt >= 0 && present.IndexOf( "applied.Remove( key );", resetAt, StringComparison.Ordinal ) > resetAt,
+			"presenter: an ended emote tries to reset a live renderer and forgets the tracked entry even if the parameter is missing" );
 		var wheel = Client( "DrnEmoteWheel.razor" );
 		Check( wheel.Contains( "@if ( Open && emotes.Count > 0 )" ) && wheel.Contains( "emotes = DrnActivities.Emotes;" ) && !wheel.Contains( "RequestEmote" ),
 			"wheel: lists only the server's allowed emotes, nothing when off, and only draws" );

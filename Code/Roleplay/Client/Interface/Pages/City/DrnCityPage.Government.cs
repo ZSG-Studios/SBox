@@ -27,8 +27,15 @@ public partial class DrnCityPage
 
 	private string announceDraft = "", emergencyReason = "", emergencyMinutes = "30";
 	private string emergencyKind = ((byte)DrnEmergencyKind.Lockdown).ToString( CultureInfo.InvariantCulture );
-	private bool confirmEndEmergency;
-	private string permitTarget, permitChoice;
+	private sealed record EmergencyReview( Guid Id );
+	private EmergencyReview confirmEndEmergency;
+	private CivicViewer governmentAudience;
+	private long targetAccount;
+	private Connection permitTarget;
+	private Guid targetId;
+	private string permitChoice;
+	private long checkedPermitExpiry;
+	private bool governmentReviewStale;
 	/// <summary>Law id whose Repeal waits for a second press.</summary>
 	private string confirmRepeal;
 
@@ -44,9 +51,45 @@ public partial class DrnCityPage
 		RequestGovernment( true );
 	}
 
+	private bool GovernmentBound => governmentAudience?.Current == true;
+
+	private void ClearPermitSelection()
+	{
+		permitChoice = null;
+		permitTarget = null;
+		targetId = Guid.Empty;
+		targetAccount = 0;
+	}
+
+	private void RetireGovernmentAudience()
+	{
+		governmentAudience = null;
+		confirmEndEmergency = null;
+		ClearPermitSelection();
+		checkedPermitExpiry = 0;
+		governmentReviewStale = false;
+		govNotes.Remove( "permits" );
+		govNotes.Remove( "issue" );
+		govNotes.Remove( "emergency" );
+		if ( govActionKey is "permits" or "issue" or "emergency" ) govActionToken = Guid.Empty;
+		// The shared status includes the previous reader's holdings and permissions.
+		gov = default;
+		govToken = Guid.Empty;
+		govLoad = GovLoad.NotRead;
+		Changed();
+	}
+
 	private void RequestGovernment( bool quiet )
 	{
-		if ( !Connected() ) { if ( !quiet ) govLoad = GovLoad.Error; Changed(); return; }
+		if ( governmentAudience is not null && !GovernmentBound ) RetireGovernmentAudience();
+		var viewer = governmentAudience ?? Viewer();
+		if ( !Connected() || viewer?.Current != true )
+		{
+			if ( !quiet ) govLoad = GovLoad.Error;
+			Changed();
+			return;
+		}
+		governmentAudience = viewer;
 		if ( !quiet ) govLoad = GovLoad.Loading;
 		govToken = Guid.NewGuid();
 		sinceGov = 0;
@@ -60,21 +103,35 @@ public partial class DrnCityPage
 		if ( DevHeld ) return;
 #endif
 		// The host also pushes status unasked (arrest, emergency, each demotion ballot) with its own id: take it once loaded.
-		if ( token != govToken && govLoad != GovLoad.Ready ) return;
-		if ( token == govToken ) govToken = Guid.Empty;
+		if ( token == Guid.Empty || !GovernmentBound || (token != govToken && govLoad != GovLoad.Ready) ) return;
+		if ( !status.CanIssuePermits ) ClearPermitSelection();
+		else if ( permitChoice is not null )
+		{
+			var previous = gov.Permits?.FirstOrDefault( p => p.Id == permitChoice );
+			if ( previous is not { } row || status.Permits?.Contains( row ) != true ) permitChoice = null;
+		}
+		if ( token == govToken )
+		{
+			govToken = Guid.Empty;
+			governmentReviewStale = false;
+		}
 		gov = status;
 		govLoad = GovLoad.Ready;
 		sinceGovReply = 0;
-		if ( gov.Emergency == DrnEmergencyKind.None ) confirmEndEmergency = false;
+		if ( !gov.IsMayor || !EmergencyActive || confirmEndEmergency?.Id != gov.EmergencyId ) confirmEndEmergency = null;
 		if ( gov.Demotion is null ) govNotes.Remove( DemoteCard );
 		if ( gov.IsMayor ) _ = RequestChoicesSoon();
 		else { enactable = Array.Empty<DrnMayorChoice>(); openable = Array.Empty<DrnMayorChoice>(); }
-		if ( permitChoice is not null && !(gov.Permits ?? Array.Empty<DrnPermitRow>()).Any( p => p.Id == permitChoice ) ) permitChoice = null;
 		Changed();
 	}
 
 	private void TickGovernment()
 	{
+		if ( governmentAudience is not null && !GovernmentBound )
+		{
+			RetireGovernmentAudience();
+			if ( tab is PermitsTab or GovernmentTab ) RequestGovernment( false );
+		}
 		if ( govToken != Guid.Empty && sinceGov > ReplyTimeout )
 		{
 			govToken = Guid.Empty;
@@ -87,7 +144,29 @@ public partial class DrnCityPage
 			GovNote( govActionKey, "The server didn't answer. Nothing changed.", true );
 		}
 		// Countdowns (term, emergency, permit expiry) redraw once a second from the last reply.
-		if ( tab is (GovernmentTab or PermitsTab) && govLoad == GovLoad.Ready && sinceGovClock > 1f ) { sinceGovClock = 0; Changed(); }
+		if ( tab is (GovernmentTab or PermitsTab) && govLoad == GovLoad.Ready && sinceGovClock > 1f )
+		{
+			sinceGovClock = 0;
+			if ( tab == PermitsTab && !governmentReviewStale && !GovBusy && govToken == Guid.Empty && Connected() )
+			{
+				// The local clock can trigger a read, but only a host reply can clear Held.
+				var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+				var expired = (gov.Permits ?? Array.Empty<DrnPermitRow>()).Where( p => p.Held && p.ExpiresUnix > 0 && p.ExpiresUnix <= now )
+					.Select( p => p.ExpiresUnix ).DefaultIfEmpty().Max();
+				var refresh = expired != 0 && expired != checkedPermitExpiry;
+				checkedPermitExpiry = expired;
+				if ( refresh ) RequestGovernment( true );
+			}
+			Changed();
+		}
+	}
+
+	private void RefreshGovernmentReview( CivicViewer reader )
+	{
+		if ( !governmentReviewStale || !ReferenceEquals( reader, governmentAudience ) || !GovernmentBound ||
+			!this.IsValid() || IsDeleting || !IsVisible || tab is not (GovernmentTab or PermitsTab) ||
+			GovBusy || govToken != Guid.Empty ) return;
+		RequestGovernment( true );
 	}
 
 	private bool GovBusy => govActionToken != Guid.Empty;
@@ -107,8 +186,20 @@ public partial class DrnCityPage
 
 	private void ReceiveGovernmentResult( Guid request, DrnGovernmentAction action, DrnGovernmentRefusal refusal, string message )
 	{
-		if ( request == Guid.Empty || request != govActionToken ) return;
+		if ( request == Guid.Empty || request != govActionToken || action != govActionKind ) return;
+		if ( (govActionKey is "permits" or "issue" or "emergency") && !GovernmentBound ) return;
 		govActionToken = Guid.Empty;
+		if ( refusal == DrnGovernmentRefusal.InvalidInput &&
+			action is (DrnGovernmentAction.ApplyPermit or DrnGovernmentAction.IssuePermit or DrnGovernmentAction.EndEmergency) )
+		{
+			// Keep the host's specific explanation. Only a new status read can reopen reviewed actions.
+			governmentReviewStale = true;
+			govToken = Guid.Empty;
+			confirmEndEmergency = null;
+			ClearPermitSelection();
+			GovNote( govActionKey, string.IsNullOrWhiteSpace( message ) ? DrnGovernmentText.Reason( refusal ) : message, true );
+			return;
+		}
 		var done = refusal == DrnGovernmentRefusal.None;
 		GovNote( govActionKey, done ? (string.IsNullOrWhiteSpace( message ) ? "Done." : message) : DrnGovernmentText.Reason( refusal ), !done );
 		if ( done )
@@ -181,10 +272,23 @@ public partial class DrnCityPage
 		Act( "emergency", DrnGovernmentAction.DeclareEmergency, text: emergencyReason.Trim(), number: kind, amount: Whole( emergencyMinutes ) ?? 0 );
 	}
 
-	private void EndEmergency()
+	private bool CanEndEmergency( Guid id ) =>
+		tab == GovernmentTab && this.IsValid() && !IsDeleting && IsVisible && GovernmentBound && !governmentReviewStale && govLoad == GovLoad.Ready &&
+		govToken == Guid.Empty && !GovBusy && gov.IsMayor && EmergencyActive && id != Guid.Empty && gov.EmergencyId == id;
+
+	private void ReviewEmergency( CivicViewer reader, Guid id )
 	{
-		confirmEndEmergency = false;
-		if ( gov.IsMayor && EmergencyActive ) Act( "emergency", DrnGovernmentAction.EndEmergency );
+		if ( !ReferenceEquals( reader, governmentAudience ) || !CanEndEmergency( id ) || confirmEndEmergency is not null ) return;
+		confirmEndEmergency = new( id );
+		Changed();
+	}
+
+	private void FinishEmergency( EmergencyReview review, bool end )
+	{
+		if ( !ReferenceEquals( review, confirmEndEmergency ) ) return;
+		confirmEndEmergency = null;
+		Changed();
+		if ( end && CanEndEmergency( review.Id ) ) Act( "emergency", DrnGovernmentAction.EndEmergency, target: review.Id );
 	}
 
 	private bool CanRepeal => gov.IsMayor && govLoad == GovLoad.Ready;
@@ -206,7 +310,25 @@ public partial class DrnCityPage
 		return string.Join( " · ", parts );
 	}
 
-	private void ApplyPermit( string id ) => Act( "permits", DrnGovernmentAction.ApplyPermit, text: id );
+	private bool PermitReady => tab == PermitsTab && this.IsValid() && !IsDeleting && IsVisible && GovernmentBound && !governmentReviewStale &&
+		govLoad == GovLoad.Ready && govToken == Guid.Empty && !GovBusy;
+
+	private static string IssueTerms( DrnPermitRow row )
+	{
+		var fee = row.Fee > 0 ? $"Holder pays {DrnFormat.Money( row.Fee )}" : "Free";
+		var duration = row.Minutes > 0 ? $"Lasts {DrnFormat.Duration( (long)row.Minutes * 60 )}" : "No expiry";
+		return $"{row.Name} · {fee} · {duration}";
+	}
+
+	private bool CurrentPermit( CivicViewer reader, DrnPermitRow row ) =>
+		PermitReady && ReferenceEquals( reader, governmentAudience ) && !string.IsNullOrEmpty( row.Id ) &&
+		gov.Permits?.Contains( row ) == true;
+
+	private void ApplyPermit( CivicViewer reader, DrnPermitRow row )
+	{
+		if ( !CurrentPermit( reader, row ) || row.Held || !row.SelfServiceNow ) return;
+		Act( "permits", DrnGovernmentAction.ApplyPermit, text: row.Id, number: row.Minutes, amount: row.Fee );
+	}
 
 	/// <summary>Players an issuer can pick: everyone else in the city, by name.</summary>
 	private static List<Connection> PermitPlayers() =>
@@ -216,18 +338,36 @@ public partial class DrnCityPage
 	private IReadOnlyList<DrnTabs.Tab> PermitChoices() =>
 		(gov.Permits ?? Array.Empty<DrnPermitRow>()).Select( p => new DrnTabs.Tab( p.Id, p.Name ) ).ToList();
 
-	private void ChoosePermitTarget( Guid id ) { permitTarget = id.ToString(); Changed(); }
+	private void ChoosePermitTarget( CivicViewer reader, Connection person, Guid id )
+	{
+		if ( !PermitReady || !gov.CanIssuePermits || !ReferenceEquals( reader, governmentAudience ) ||
+			!PermitPlayers().Any( c => ReferenceEquals( c, person ) && c.Id == id ) ) return;
+		permitTarget = person;
+		targetId = id;
+		targetAccount = permitTarget?.SteamId.Value ?? 0;
+		Changed();
+	}
 
-	private void ChoosePermit( string id ) { permitChoice = id; Changed(); }
+	private void ChoosePermit( CivicViewer reader, IReadOnlyList<DrnPermitRow> rows, string id )
+	{
+		if ( !gov.CanIssuePermits || !CurrentPermit( reader, rows.FirstOrDefault( p => p.Id == id ) ) ) return;
+		permitChoice = id;
+		Changed();
+	}
 
 	private Guid PermitTargetId() =>
-		Guid.TryParse( permitTarget, out var id ) && PermitPlayers().Any( c => c.Id == id ) ? id : Guid.Empty;
+		permitTarget is not null && PermitPlayers().Any( c => ReferenceEquals( c, permitTarget ) &&
+			c.Id == targetId && c.SteamId.Value == targetAccount ) ? targetId : Guid.Empty;
 
-	private bool CanIssue => gov.CanIssuePermits && !GovBusy && PermitTargetId() != Guid.Empty && !string.IsNullOrEmpty( permitChoice );
+	private bool CanIssue => PermitReady && gov.CanIssuePermits && PermitTargetId() != Guid.Empty &&
+		!string.IsNullOrEmpty( permitChoice ) && gov.Permits?.Any( p => p.Id == permitChoice ) == true;
 
-	private void Issue( bool grant )
+	private void Issue( CivicViewer reader, DrnPermitRow row, Connection person, Guid id, bool grant )
 	{
-		if ( CanIssue ) Act( "issue", grant ? DrnGovernmentAction.IssuePermit : DrnGovernmentAction.RevokePermit, PermitTargetId(), permitChoice );
+		if ( !CanIssue || !CurrentPermit( reader, row ) || row.Id != permitChoice ||
+			!ReferenceEquals( person, permitTarget ) || id != PermitTargetId() ) return;
+		if ( grant ) Act( "issue", DrnGovernmentAction.IssuePermit, id, row.Id, number: row.Minutes, amount: row.Fee );
+		else Act( "issue", DrnGovernmentAction.RevokePermit, id, row.Id );
 	}
 
 	// ---- state ----

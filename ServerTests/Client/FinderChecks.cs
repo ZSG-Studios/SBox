@@ -407,6 +407,8 @@ public partial class DrnMenuShell
 		Connection.Local = new( 702 );
 		Connection.All = [Connection.Local];
 		InputFocus.Current = InputFocus.Next = null;
+		// The previous private-reply fixture consumed its own input frame.
+		Input.Suppressed = false;
 		var requests = GameManager.Requests.Count;
 		Toggle();
 		var guide = scene.Guide;

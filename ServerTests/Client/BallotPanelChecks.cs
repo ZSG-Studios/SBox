@@ -5,6 +5,7 @@ static class RealTime { internal static double NowDouble; }
 enum NetFlags { HostOnly }
 static class Rpc
 {
+	internal static Connection Caller { get; set; }
 	internal sealed class HostAttribute : Attribute { }
 	internal sealed class BroadcastAttribute : Attribute { public BroadcastAttribute( NetFlags flags ) { } }
 }

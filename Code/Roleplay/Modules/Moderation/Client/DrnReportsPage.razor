@@ -107,6 +107,7 @@
 						<DrnPager Offset=@((minePage - 1) * 3) PageSize=@(3) HasMore=@(mineIds.Count >= 3) Busy=@mineLoading Changed=@(( int o ) => { MinePage( o > (minePage - 1) * 3 ? 1 : -1 ); }) />
 					</ChildContent>
 				</DrnCard>
+				@{ var shownReport = mineSelected; }
 				<DrnDetailSlot class="mine-detail drn-card" Chosen=@(mineSelected != null) Placeholder="Pick a report" Icon="flag" Tall=@true>
 					<ChildContent>
 						<div class="drn-stack detail">
@@ -131,11 +132,11 @@
 								<Label class=@(mineWarning ? "drn-caption drn-warning-text status" : "drn-caption status") Tokenize=@false Text=@(mineStatus ?? "") />
 								@if ( mineFilter == Mine.Details )
 								{
-									<DrnButton Icon="send" Text="Answer" Variant=@DrnButton.Kind.Primary Disabled=@(mineAction != Guid.Empty) Pressed=@(() => { Answer(); }) />
+									<DrnButton Icon="send" Text="Answer" Variant=@DrnButton.Kind.Primary Disabled=@(mineAction != Guid.Empty) Pressed=@(() => { Answer( shownReport ); }) />
 								}
 								@if ( canWithdraw )
 								{
-									<DrnButton Icon="undo" Text="Withdraw" Variant=@DrnButton.Kind.Ghost Disabled=@(mineAction != Guid.Empty) Pressed=@(() => { Withdraw(); }) />
+									<DrnButton Icon="undo" Text="Withdraw" Variant=@DrnButton.Kind.Ghost Disabled=@(mineAction != Guid.Empty) Pressed=@(() => { Withdraw( shownReport ); }) />
 								}
 							</div>
 						</div>

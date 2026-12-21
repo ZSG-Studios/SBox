@@ -30,24 +30,19 @@ static class ProtectionRowSourceChecks
 				"if ( Api.Rp.Government.LockdownBlocksSpawning( Scene ) && !Api.Rp.Government.IsPoliceOnDuty( e.Player )",
 				"&& !Api.Rp.CityOffice.IsMayor( e.Player ) )", "Refuse( e, DrnBuildRefusal.Lockdown );" ),
 			"R-48: after BuildingOff, a lockdown refuses spawning except for on-duty police and the Mayor" );
+		check( !DarkRPNext.DrnToolPolicy.Allows( "DuplicatorTool" )
+			&& InOrder( access, "void Global.ISpawnEvents.OnSpawn(", "var source = e.Spawner;",
+				"if ( source is DuplicatorSpawner && !DrnToolPolicy.Allows( \"DuplicatorTool\" ) )",
+				"Refuse( e, DrnBuildRefusal.ToolNotApproved );", "return;", "var model = source switch" ),
+			"U3-08: host spawn admission refuses a saved Duplicator paste before model checks even without a selected tool" );
 
-		var staff = Source( "DrnPropStaff.Server.cs" );
-		check( InOrder( staff, "internal static void NoteOverride( Connection admin, GameObject root, PropAction action, long owner )",
-				"if ( !Networking.IsHost || admin is null || !root.IsValid() ) return;", "var key = ((long)admin.SteamId, root, action);",
-				"since < 60 ) return;", "StaffAudit.Write( admin, \"prop.override\"" ),
-			"H2-05: an admin override is audited at most once a minute per admin, root and action" );
-		check( InOrder( staff, "[ConCmd( \"rp_prop_reassign\", ConVarFlags.Server | ConVarFlags.Admin,",
-				"if ( !caller.IsHost && !Permissions.Has( caller, Permissions.Admin ) )", "StaffAudit.Write( caller, \"prop.reassign\", \"\", \"not staff\", false );", "return;",
-				"var moved = protection.Reassign( target, to, out var previous );", "StaffAudit.Write( caller, \"prop.reassign\"", "moved > 0 );" ),
-			"H2-05: rp_prop_reassign refuses non-staff with an audit row, then audits each reassignment with its result" );
-		check( Source( "DrnBuildHooks.Server.cs" ).Contains( "PropProtection.AdminOverride = DrnPropStaff.NoteOverride;" ),
-			"H2-05: BuildAccess wires the ledger's admin override to the audit" );
+		check( !Source( "DrnBuildHooks.Server.cs" ).Contains( "AdminOverride" ), "no custom prop override hook" );
 
 		var damage = Source( "DrnPropDamage.Server.cs" );
 		check( InOrder( damage, "internal const string BreakableTag = \"drn_breakable\";",
-				"var breakable = !PropProtection.Enabled || RpConfig.Current.PropsTakeDamage;",
+				"var breakable = !BuildLedger.Enabled || RpConfig.Current.PropsTakeDamage;",
 				"if ( !breakable && !prop.GameObject.Root.Tags.Has( BreakableTag ) ) continue;", "if ( prop.Health <= 0 ) prop.Health = health;",
-				"if ( breakable || PropProtection.Get( Scene ) is not { } protection ) return;", "foreach ( var go in protection.TrackedObjects() )",
+				"if ( breakable || BuildLedger.Get( Scene ) is not { } protection ) return;", "foreach ( var go in protection.TrackedObjects() )",
 				"if ( go.Root.Tags.Has( BreakableTag ) || go.Root.Tags.Has( DrnCityLock.CityTag ) ) continue;",
 				"prop.Health <= 0 ) continue;", "held.TryAdd( prop, prop.Health );", "prop.Health = 0;" ),
 			"H2-06: tracked props are unbreakable while protection is on and PropsTakeDamage is off; breakable and city roots are skipped; health is restored only if still 0" );
@@ -68,10 +63,10 @@ static class ProtectionRowSourceChecks
 
 		var models = Source( "BuildingModels.Server.cs" );
 		check( InOrder( models, "internal static Burst Reserve( Player player, int roots, bool countRoots = true )",
-				"if ( countRoots && PropProtection.Get( player.Scene ) is { } protection )", "count = protection.ReserveRoots( actor, roots );",
+				"if ( countRoots && BuildLedger.Get( player.Scene ) is { } protection )", "count = protection.ReserveRoots( actor, roots );",
 				"Refused( actor, Refusal.PropLimit );", "var claim = system.budget.Reserve(", "count?.Dispose();", "Refused( actor, Refusal.BurstLimit );" ),
 			"H2-08: the prop count is reserved before the burst budget (PropLimit), and a burst refusal frees it" );
-		check( InOrder( Source( "DrnPropGuard.cs" ), "protected override void OnDestroy()", "#if SERVER", "protection.RootGone( GameObject );" ),
+		check( InOrder( Source( "DrnBuildLifetime.cs" ), "protected override void OnDestroy()", "#if SERVER", "protection.RootGone( GameObject );" ),
 			"H2-08: a guarded root going away leaves the count on the host" );
 	}
 }

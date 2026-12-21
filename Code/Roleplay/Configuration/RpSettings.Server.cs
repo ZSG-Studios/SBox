@@ -421,14 +421,11 @@ public sealed partial class RpSettings
 		}
 		if ( modules["Building"] )
 		{
-			Check( "New trusted builder grants", "Characters", "PropProtection" );
 			if ( !modules["PropProtection"] )
 				notes.Add( "MaxProps is inactive. Enable Modules.PropProtection to apply the server cap alongside sandbox limits." );
 			else if ( MaxProps == 0 )
 				notes.Add( "New props blocked by MaxProps. Raise it above zero to allow prop capacity." );
 		}
-		if ( modules["PropProtection"] && MaxPropRecipients == 0 )
-			notes.Add( "New prop shares and trusted builder grants blocked. Raise MaxPropRecipients above zero to allow recipients." );
 
 		return notes.AsReadOnly();
 	}

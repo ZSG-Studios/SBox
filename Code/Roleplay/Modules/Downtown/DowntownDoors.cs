@@ -37,7 +37,21 @@ internal static class DowntownDoors
 			// Each validated row is one finished leaf, including either half of a pair.
 			var closed = new Transform( opening.Center, opening.Rotation );
 			var right = opening.Hinge == DowntownHinge.Right;
-			var swing = ClearSwing( scene, opening, closed, right ? -1f : 1f, out var pivot );
+			var pivot = opening.Center;
+			// Fitting-backed slides travel into their map recess; a static-world trace
+			// reports the recess wall and would disable every roller and manhole.
+			float? swing = opening.SlideOffset == Vector3.Zero
+				? ClearSwing( scene, opening, closed, right ? -1f : 1f, out pivot )
+				: 0f;
+			// The fitting disables player-side swing only for pair018 and the nine sealed cells.
+			// Keep the initial direction if the other arc intersects static map geometry.
+			var playerSide = opening.SlideOffset == Vector3.Zero && swing.HasValue &&
+				!opening.Id.StartsWith( "downtown.pair018_", StringComparison.Ordinal ) &&
+				!DowntownCustody.CellDoors.Contains( opening.Id );
+			var alternate = playerSide
+				? ClearSwing( scene, opening, closed, right ? -1f : 1f, out _, swing ) : null;
+			var alternatePivot = alternate.HasValue
+				? DowntownFit.Pivot( closed, opening, right ? -1f : 1f, alternate.Value ) : pivot;
 
 			root = scene.CreateObject( false );
 			root.Name = swing.HasValue ? $"Downtown door {opening.Id}" : $"Downtown blocked door {opening.Id}";
@@ -56,15 +70,23 @@ internal static class DowntownDoors
 			}
 
 			var collider = root.AddComponent<BoxCollider>();
-			collider.Center = Vector3.Zero;
-			collider.Scale = opening.Size;
+			var sill = DowntownFit.SillAllowance( opening );
+			collider.Center = sill * .5f;
+			collider.Scale = opening.Size - sill;
 			collider.Static = true;
 
 			var presentation = root.AddComponent<DowntownDoorPresentation>();
 #if SANDBOX
-			presentation.Glazed = opening.Id is "downtown.single132" or "downtown.single148" or "downtown.single154";
+			if ( opening.SlideOffset == Vector3.Zero ) presentation.SetHinge( opening, closed );
+			// The fitted glass-panel family is confined to these seven basement leaves.
+			presentation.Glazed = opening.Id is "downtown.door141" or "downtown.door142" or "downtown.door143" or
+				"downtown.door144" or "downtown.door145" or "downtown.door148" or "downtown.door154";
 #endif
-			presentation.Configure( opening.Size, right, opening.Style == DowntownDoorStyle.Metal );
+			presentation.WoodPanel = FittedWoodPanel( opening.Id );
+			presentation.FivePanelWood = FittedFivePanelWood( opening.Id );
+			presentation.FlushSteel = FittedFlushSteel( opening.Id );
+			presentation.Configure( opening.Size, right, opening.Style == DowntownDoorStyle.Metal,
+				opening.SlideOffset != Vector3.Zero, opening.Id.StartsWith( "downtown.manhole", StringComparison.Ordinal ) );
 
 			// A door in a downtown building is a property door: Property binds it by this key after the batch installs.
 			string group = null;
@@ -75,8 +97,10 @@ internal static class DowntownDoors
 			}
 
 			var door = root.AddComponent<DowntownDoor>();
-			door.Configure( closed, pivot, swing.Value, group, DowntownCustody.CellDoors.Contains( opening.Id ),
-				DowntownCity.Doors.Contains( opening.Id ) );
+			var duration = TravelDurationFor( opening.Id );
+			door.Configure( closed, pivot, swing.Value, group, DowntownBuildings.DoorKey( opening.Id ),
+				DowntownCustody.CellDoors.Contains( opening.Id ), DowntownCity.Doors.Contains( opening.Id ), opening.SlideOffset,
+				duration, right, alternate, alternatePivot );
 
 			if ( !CurrentHostScene( scene ) || !root.NetworkSpawn( true, null ) ||
 				!CurrentInstance( root, scene ) || !door.IsValid() || !collider.IsValid() || !presentation.IsValid() )
@@ -96,13 +120,66 @@ internal static class DowntownDoors
 		}
 	}
 
-	private static float? ClearSwing( Scene scene, DowntownOpening opening, Transform closed, float side, out Vector3 pivot )
+	// The map-mountable 01d leaf is a plain two-panel wood door in these fitting roots.
+	private static bool FittedWoodPanel( string id ) =>
+		id is "downtown.door004" or "downtown.door005" or "downtown.door006" or
+			"downtown.door007" or "downtown.door008" ||
+		id.StartsWith( "downtown.pair016_", StringComparison.Ordinal ) ||
+		id.StartsWith( "downtown.pair017_", StringComparison.Ordinal ) ||
+		id.StartsWith( "downtown.pair031_", StringComparison.Ordinal ) ||
+		id.StartsWith( "downtown.pairsite443_", StringComparison.Ordinal ) ||
+		id.StartsWith( "downtown.pairsite450_", StringComparison.Ordinal ) ||
+		id.StartsWith( "downtown.pairsite451_", StringComparison.Ordinal ) ||
+		id.StartsWith( "downtown.pairsite452_", StringComparison.Ordinal );
+
+	private static bool FittedFivePanelWood( string id ) =>
+		id.StartsWith( "downtown.pair018_", StringComparison.Ordinal ) ||
+		id.StartsWith( "downtown.pair027_", StringComparison.Ordinal ) ||
+		id.StartsWith( "downtown.pair028_", StringComparison.Ordinal );
+
+	// Fitted 04a references: flush metal face and lower kick plate, 36 singles and seven pairs.
+	private static bool FittedFlushSteel( string id ) =>
+		id is "downtown.door019" or "downtown.door020" or "downtown.door021" or
+			"downtown.door022" or "downtown.door023" or "downtown.door024" or
+			"downtown.door050" or "downtown.door051" or "downtown.door052" or
+			"downtown.door053" or "downtown.door054" or "downtown.door055" or
+			"downtown.door056" or "downtown.door057" or "downtown.door058" or
+			"downtown.door059" or "downtown.door060" or "downtown.door061" or
+			"downtown.door062" or "downtown.door087" or "downtown.door091" or
+			"downtown.door092" or "downtown.door094" or "downtown.door146" or
+			"downtown.door147" or "downtown.door149" or "downtown.door150" or
+			"downtown.door151" or "downtown.door153" or
+			"downtown.singlesite258" or "downtown.singlesite259" or "downtown.singlesite260" or
+			"downtown.singlesite261" or "downtown.singlesite262" or "downtown.singlesite263" or
+			"downtown.singlesite304" ||
+		id.StartsWith( "downtown.pair001_", StringComparison.Ordinal ) ||
+		id.StartsWith( "downtown.pair002_", StringComparison.Ordinal ) ||
+		id.StartsWith( "downtown.pair003_", StringComparison.Ordinal ) ||
+		id.StartsWith( "downtown.pair004_", StringComparison.Ordinal ) ||
+		id.StartsWith( "downtown.pair008_", StringComparison.Ordinal ) ||
+		id.StartsWith( "downtown.pairsite182_", StringComparison.Ordinal ) ||
+		id.StartsWith( "downtown.pairsite305_", StringComparison.Ordinal );
+
+	// Fitting prefab timings: ordinary leaves .5s, vertical rollers 4.5s, four side-travel
+	// roller panels 2s, and the two manholes 1s.
+	private static float TravelDurationFor( string id ) => id switch
+	{
+		"downtown.roller004" or "downtown.roller005" or "downtown.roller006" or "downtown.roller007" => 2f,
+		"downtown.roller001" or "downtown.roller002" or "downtown.roller003" or
+		"downtown.roller008" or "downtown.roller009" => 4.5f,
+		"downtown.manhole001" or "downtown.manhole002" => 1f,
+		_ => 0.5f
+	};
+
+	private static float? ClearSwing( Scene scene, DowntownOpening opening, Transform closed, float side, out Vector3 pivot,
+		float? excludeAngle = null )
 	{
 		// Opposite hinges prefer the same world swing side for aligned leaves.
-		var box = BBox.FromPositionAndSize( Vector3.Zero, opening.Size );
+		var box = DowntownFit.SweepBox( opening );
 		pivot = default;
 		foreach ( var angle in DowntownFit.AllowedTurns( opening ) )
 		{
+			if ( excludeAngle.HasValue && angle == excludeAngle.Value ) continue;
 			// The pin sits on the face this direction swings toward (DowntownFit.Pivot).
 			pivot = DowntownFit.Pivot( closed, opening, side, angle );
 			var clear = true;
@@ -143,6 +220,8 @@ internal static class DowntownDoors
 		foreach ( var frame in DowntownDoubleFrameCandidates.InsetPairs )
 			if ( DowntownDoubleFrameCandidates.Closed( frame, frame.Left ) == opening ||
 				DowntownDoubleFrameCandidates.Closed( frame, frame.Right ) == opening ) return true;
+		foreach ( var slide in DowntownSlides.Rows )
+			if ( slide == opening ) return true;
 		return false;
 	}
 }
@@ -153,8 +232,10 @@ internal static class DowntownDoorModels
 	// Mounted fallback for slow or unavailable public packages. A hinge-origin leaf
 	// extends towards -Y. Mirroring turns the entire scaled child about its centre.
 	private const string Root = "models/props/trim_sheets/doors/";
-	private static readonly string[] Wood = { "wooden_doors/wooden_door_01c", "wooden_doors/wooden_door_01a", "wooden_doors/wooden_door_01d" };
-	private static readonly string[] Steel = { "metal_doors/metal_door_01a", "metal_doors/metal_door_04b" };
+	private static readonly string[] Wood = { "wooden_doors/wooden_door_01d", "wooden_doors/wooden_door_01c" };
+	private static readonly string[] Steel = { "metal_doors/metal_door_04b", "metal_doors/metal_door_01a" };
+	private static Model woodFromMap;
+	private static Model steelFromMap;
 
 #if SANDBOX
 	// One request per public asset, shared by every visible leaf. Keep the local
@@ -176,11 +257,7 @@ internal static class DowntownDoorModels
 			if ( !model.IsValid() || model.IsError ) return;
 			var box = model.Bounds;
 			if ( !box.Center.IsFinite || !box.Size.IsFinite ) return;
-			if ( id == "facepunch.door_handle_a" )
-			{
-				if ( box.Size.Distance( new Vector3( 8.45f, 2.72f, 2.96f ) ) > .1f ) return;
-			}
-			else if ( box.Size.Distance( new Vector3( 2, 48, 108 ) ) > .1f ||
+			if ( box.Size.Distance( new Vector3( 2, 48, 108 ) ) > .1f ||
 				box.Center.Distance( new Vector3( id.EndsWith( "01c" ) ? 1 : 0, -23, 54 ) ) > .1f ) return;
 			fetched[id] = model;
 		}
@@ -193,48 +270,55 @@ internal static class DowntownDoorModels
 
 	internal static Model Find( bool steel )
 	{
+		var cached = steel ? steelFromMap : woodFromMap;
+		if ( cached is not null && cached.IsValid() && !cached.IsError ) return cached;
 		foreach ( var leaf in steel ? Steel : Wood )
 		{
-			try
-			{
-				var file = Root + leaf + ".vmdl";
-				if ( !FileSystem.Mounted.FileExists( file + "_c" ) ) continue;
-				if ( leaf == "metal_doors/metal_door_04b" && !FileSystem.Mounted.FileExists(
-					"materials/trimsheets/metal/metal_trim_02_color_tga_a7db2101.generated.vtex_c" ) ) continue;
-				var model = Model.Load( file );
-				if ( !model.IsValid() || model.IsError ) continue;
-				var box = model.Bounds;
-				if ( !box.Center.IsFinite || !box.Size.IsFinite ||
-					box.Size.Distance( new Vector3( 2, 48, 108 ) ) > 0.1f ||
-					box.Center.Distance( new Vector3( leaf.EndsWith( "01c" ) ? 1 : 0, -23, 54 ) ) > 0.1f ) continue;
-				return model;
-			}
-			catch ( Exception ) { continue; }
+			var model = FindMounted( leaf );
+			if ( model is null ) continue;
+			if ( steel ) steelFromMap = model;
+			else woodFromMap = model;
+			return model;
 		}
 		return null;
+	}
+
+	internal static Model FindMounted( string leaf )
+	{
+		try
+		{
+			var file = Root + leaf + ".vmdl";
+			if ( !FileSystem.Mounted.FileExists( file + "_c" ) ) return null;
+			if ( leaf == "metal_doors/metal_door_04b" && !FileSystem.Mounted.FileExists(
+				"materials/trimsheets/metal/metal_trim_02_color_tga_a7db2101.generated.vtex_c" ) ) return null;
+			var model = Model.Load( file );
+			if ( !model.IsValid() || model.IsError ) return null;
+			var box = model.Bounds;
+			if ( !box.Center.IsFinite || !box.Size.IsFinite ||
+				box.Size.Distance( new Vector3( 2, 48, 108 ) ) > 0.1f ||
+				box.Center.Distance( new Vector3( leaf.EndsWith( "01c" ) ? 1 : 0, -23, 54 ) ) > 0.1f ) return null;
+			return model;
+		}
+		catch ( Exception ) { return null; }
 	}
 }
 #endif
 
 /// <summary>One client-local, nonblocking presentation for a networked door root.</summary>
-internal sealed class DowntownDoorPresentation : Component
+internal sealed partial class DowntownDoorPresentation : Component
 {
 #if SANDBOX
 	[Sync] internal bool Glazed { get; set; }
 #if !SERVER
 	private Model lastLeaf;
-	private Model lastHandle;
-	private readonly List<(GameObject Grip, Rotation Neutral)> levers = new();
-	private TimeSince turned = 1f;
-	private bool turning;
-	internal void Turn()
-	{
-		turned = 0;
-		turning = true;
-	}
 #endif
 #endif
 	[Sync] internal bool Steel { get; private set; }
+	[Sync] internal bool WoodPanel { get; set; }
+	[Sync] internal bool FivePanelWood { get; set; }
+	[Sync] internal bool FlushSteel { get; set; }
+	[Sync] internal bool Sliding { get; private set; }
+	[Sync] internal bool Manhole { get; private set; }
 	[Sync] internal bool RightHinged { get; private set; }
 	[Sync] internal Vector3 LeafSize { get; private set; }
 
@@ -243,23 +327,26 @@ internal sealed class DowntownDoorPresentation : Component
 	// Every leaf leaves 1.5 units at each jamb. The hinge pin sits on the swing face at the leaf's hinge edge
 	// (DowntownFit.Pivot), so the drawn leaf may cover that clearance right up to the jamb without its corner
 	// crossing the jamb line while it turns: no frame-side gap. .05 is left to keep the faces from fighting.
-	// The latch side stops at 1.4, leaving .2 between the two faces of a pair.
+	// Single latches stop at 1.4. TrimTransform extends paired latches to the meeting line.
 	private const float HingeReach = 1.45f;
 	private const float LatchReach = 1.4f;
-	private static readonly Dictionary<(Vector3, bool), Model> Models = new();
-	private static readonly HashSet<(Vector3, bool)> FailedModels = new();
+	private readonly record struct Shape( Vector3 Size, bool Steel, bool Sliding, bool Manhole, bool Flush, bool TwoPanel, bool FivePanel, bool Glazed );
+	private static readonly Dictionary<Shape, Model> Models = new();
+	private TimeSince lastAttempt;
 	private GameObject visual;
 	private bool hasTrim;
 	private Vector3 meshCenter;
 	private Vector3 meshScale;
 	private bool mirrored;
 	private bool attempted;
-	private (Vector3, bool) lastShape;
+	private Shape lastShape;
 #endif
 
-	internal void Configure( Vector3 leafSize, bool rightHinged, bool steel )
+	internal void Configure( Vector3 leafSize, bool rightHinged, bool steel, bool sliding = false, bool manhole = false )
 	{
 		Steel = steel;
+		Sliding = sliding;
+		Manhole = manhole;
 		RightHinged = rightHinged;
 		LeafSize = leafSize;
 	}
@@ -269,6 +356,9 @@ internal sealed class DowntownDoorPresentation : Component
 		base.OnStart();
 #if !SERVER
 		EnsureVisual();
+#if SANDBOX
+		AlignHinge();
+#endif
 #endif
 	}
 
@@ -278,11 +368,7 @@ internal sealed class DowntownDoorPresentation : Component
 #if !SERVER
 		EnsureVisual();
 #if SANDBOX
-		if ( !turning ) return;
-		turning = turned < .38f;
-		var angle = -30f * MathF.Sin( Math.Clamp( turned / .38f, 0f, 1f ) * MathF.PI );
-		foreach ( var lever in levers )
-			if ( lever.Grip.IsValid() ) lever.Grip.LocalRotation = Rotation.FromAxis( Vector3.Forward, angle ) * lever.Neutral;
+		AlignHinge();
 #endif
 #endif
 	}
@@ -291,29 +377,48 @@ internal sealed class DowntownDoorPresentation : Component
 	private global::Transform TrimTransform()
 	{
 		var turn = mirrored ? Rotation.FromYaw( 180f ) : Rotation.Identity;
-		var offset = new global::Transform( Vector3.Zero, turn ).PointToWorld( -meshCenter * meshScale );
-		return new global::Transform( offset, turn, meshScale );
+		var scale = meshScale;
+		var center = Vector3.Zero;
+#if SANDBOX
+		if ( PairClearance > 0 && !Sliding )
+		{
+			// Close the meeting seam without putting a stationary mullion across a double door.
+			var width = LeafSize.y + HingeReach + LatchReach;
+			var extra = 1.5f - LatchReach;
+			var ratio = (width + extra) / width;
+			scale *= new Vector3( 1, ratio, (LeafSize.z + PairClearance - .1f) / (LeafSize.z + .9f) );
+			center = new Vector3( 0, (LeafSize.y * .5f + HingeReach) * (1 - ratio), 0 );
+		}
+#endif
+		var offset = new global::Transform( Vector3.Zero, turn ).PointToWorld( center - meshCenter * scale );
+		return new global::Transform( offset, turn, scale );
 	}
 
 	private void EnsureVisual()
 	{
 		// A late style or dimension update must invalidate only this leaf's rendered copy.
-		var shape = (LeafSize, Steel);
+		var glazed = false;
+#if SANDBOX
+		glazed = Glazed;
+#endif
+		var shape = new Shape( LeafSize, Steel, Sliding, Manhole, FlushSteel, WoodPanel, FivePanelWood, glazed );
 		var changed = lastShape != shape;
 		Model preferred = null;
 #if SANDBOX
-		if ( LeafSize.z != 95 ) preferred = DowntownDoorModels.Fetch( Steel ? "facepunch.metal_door_01a" :
-			Glazed ? "facepunch.wooden_door_01a" : "facepunch.wooden_door_01c" );
-		var handle = DowntownDoorModels.Fetch( "facepunch.door_handle_a" );
-		changed |= lastLeaf != preferred || lastHandle != handle;
+		// A substitute 01a wood leaf would introduce a window into a solid door.
+		// Keep the fitted local model visible until the exact mounted or public asset is available.
+		if ( !Sliding && LeafSize.z != 95 && !FlushSteel )
+		{
+			var family = Steel ? "metal_door_01a" : glazed ? "wooden_door_01a" : FivePanelWood ? "wooden_door_01b" :
+				WoodPanel ? "wooden_door_01d" : "wooden_door_01c";
+			var folder = Steel ? "metal_doors" : "wooden_doors";
+			preferred = DowntownDoorModels.FindMounted( $"{folder}/{family}" ) ?? DowntownDoorModels.Fetch( $"facepunch.{family}" );
+		}
+		changed |= lastLeaf != preferred;
 		lastLeaf = preferred;
-		lastHandle = handle;
 #endif
 		if ( changed )
 		{
-			#if SANDBOX
-			levers.Clear();
-#endif
 			if ( visual.IsValid() ) visual.Destroy();
 			visual = null;
 			attempted = false;
@@ -322,22 +427,48 @@ internal sealed class DowntownDoorPresentation : Component
 		// Both faces share a mesh. Turn only the local trim, including on late hinge sync.
 		if ( visual.IsValid() )
 		{
-			if ( hasTrim && mirrored != RightHinged )
+			if ( mirrored != RightHinged )
 			{
 				mirrored = RightHinged;
 				visual.LocalTransform = TrimTransform();
 			}
 			return;
 		}
-		if ( attempted || !LeafSize.IsFinite ||
+		if ( (attempted && lastAttempt < 2f) || !LeafSize.IsFinite ||
 			LeafSize.x <= 0f || LeafSize.y <= 0f || LeafSize.z <= 0f )
 			return;
 		attempted = true;
+		lastAttempt = 0;
 
 		meshScale = new Vector3( 1, 1, 1 );
 		meshCenter = Vector3.Zero;
-		Model model = LeafSize.z == 95 ? null : preferred ?? DowntownDoorModels.Find( Steel );
-		if ( model is not null )
+		Model model = preferred;
+#if !SANDBOX
+		if ( !Sliding && LeafSize.z != 95 && !FlushSteel ) model = DowntownDoorModels.Find( Steel );
+#endif
+		var mounted = model is not null;
+		if ( model is null && (!Models.TryGetValue( shape, out model ) || !model.IsValid() || model.IsError) )
+		{
+			try
+			{
+				model = Manhole ? CreateManholeModel( LeafSize ) : Sliding ? CreateSlideModel( LeafSize ) :
+					CreateDoorModel( LeafSize + new Vector3( 0, HingeReach + LatchReach, 0 ), shape );
+				if ( model is not null && model.IsError ) model = null;
+			}
+			catch
+			{
+				model = null;
+			}
+
+			if ( model is not null ) Models[shape] = model;
+		}
+		// Prefer another solid leaf of the right material over the emergency box.
+		if ( model is null && !Sliding && LeafSize.z != 95 )
+		{
+			model = DowntownDoorModels.Find( Steel );
+			mounted = model is not null;
+		}
+		if ( mounted )
 		{
 			meshCenter = model.Bounds.Center;
 			var size = model.Bounds.Size;
@@ -349,23 +480,8 @@ internal sealed class DowntownDoorPresentation : Component
 #endif
 			meshScale = new Vector3( finish.x / size.x, finish.y / size.y, finish.z / size.z );
 		}
-		var mounted = model is not null;
-		if ( model is null && !FailedModels.Contains( shape ) && !Models.TryGetValue( shape, out model ) )
-		{
-			try
-			{
-				model = CreateDoorModel( LeafSize + new Vector3( 0, HingeReach + LatchReach, 0 ), Steel );
-			}
-			catch
-			{
-				model = null;
-			}
-
-			if ( model is null ) FailedModels.Add( shape );
-			else Models[shape] = model;
-		}
 		// The generated leaf is built at the finished width. Centre it the same way.
-		if ( !mounted && model is not null ) meshCenter = new Vector3( 0, (LatchReach - HingeReach) * 0.5f, 0 );
+		if ( !mounted && model is not null && !Sliding ) meshCenter = new Vector3( 0, (LatchReach - HingeReach) * 0.5f, 0 );
 
 		hasTrim = model is not null;
 		mirrored = RightHinged;
@@ -376,10 +492,13 @@ internal sealed class DowntownDoorPresentation : Component
 			{
 				model = Model.Load( FallbackModel );
 				var modelSize = model?.Bounds.Size ?? default;
-				if ( model is null || !modelSize.IsFinite || modelSize.x <= 0f || modelSize.y <= 0f || modelSize.z <= 0f )
+				if ( model is null || model.IsError || !modelSize.IsFinite || modelSize.x <= 0f || modelSize.y <= 0f || modelSize.z <= 0f )
 					return;
-				var scale = new Vector3( LeafSize.x / modelSize.x, LeafSize.y / modelSize.y, LeafSize.z / modelSize.z );
-				localTransform = new global::Transform( -model.Bounds.Center * scale, Rotation.Identity, scale );
+				var finish = Sliding ? LeafSize : LeafSize + new Vector3( 0, HingeReach + LatchReach, .9f );
+				meshScale = new Vector3( finish.x / modelSize.x, finish.y / modelSize.y, finish.z / modelSize.z );
+				meshCenter = model.Bounds.Center;
+				if ( !Sliding ) meshCenter += new Vector3( 0, (LatchReach - HingeReach) * .5f / meshScale.y, 0 );
+				localTransform = TrimTransform();
 			}
 			catch
 			{
@@ -396,19 +515,6 @@ internal sealed class DowntownDoorPresentation : Component
 			renderer.Model = model;
 #if SANDBOX
 			if ( renderer.SceneObject is { } obj ) obj.Batchable = false;
-			if ( preferred is not null && handle is not null )
-			{
-				foreach ( var side in new[] { -1f, 1f } )
-				{
-					var grip = new GameObject( visual, true, "Door handle" );
-					grip.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
-					var rest = Rotation.LookAt( Vector3.Left, Vector3.Forward * side );
-					grip.LocalTransform = new global::Transform( meshCenter + new Vector3( side, -19, -11 ),
-						rest, new Vector3( .82f, .82f, .82f ) );
-					grip.AddComponent<ModelRenderer>().Model = handle;
-					levers.Add( (grip, rest) );
-				}
-			}
 #endif
 			renderer.Tint = hasTrim ? new Color( 1f, 1f, 1f ) : Steel ? new Color( .28f, .32f, .36f ) : new Color( .42f, .25f, .13f );
 		}
@@ -419,108 +525,272 @@ internal sealed class DowntownDoorPresentation : Component
 		}
 	}
 
-	private static Model CreateDoorModel( Vector3 size, bool steel )
+	private static Model CreateSlideModel( Vector3 size )
 	{
-		// The material reads the baked vertex palette. No networked trim, secondary physics or map textures.
-		var material = Material.Load( "materials/dev/primary_white_vertexcolor.vmat" );
-		if ( material is null || material.IsError ) return null;
+		// The fitting's nine rollers all use the five-panel wood family. Four rotate
+		// local X into world height, while the other five keep local Z vertical.
+		var material = Material.Load( "materials/drn/door/roller_wood.vmat" );
+		var grooveMaterial = Material.Load( "materials/drn/door/roller_groove.vmat" );
+		if ( material is null || material.IsError || grooveMaterial is null || grooveMaterial.IsError ) return null;
 		var vertices = new List<Vertex>();
 		var indices = new List<int>();
-		void Paint( int start, Color32 paint )
+		var grooves = new List<Vertex>();
+		var grooveIndices = new List<int>();
+		AddBox( vertices, indices, Vector3.Zero, size );
+		var sideTravel = size.y < size.x;
+		// Roller004–007 travel on staggered tracks. Their 70.5-unit host boxes
+		// must stay separate, but the fitting's 72.973-unit edge laps seal the seam.
+		// Inset the lips slightly so the two top surfaces cannot fight.
+		var span = sideTravel ? 72.973f : size.z;
+		if ( sideTravel )
 		{
-			for ( var i = start; i < vertices.Count; i++ )
+			var lip = (span - size.z) * .5f;
+			foreach ( var edge in new[] { -1f, 1f } )
+				AddBox( grooves, grooveIndices, new Vector3( 0, 0, edge * (size.z + lip) * .5f ),
+					new Vector3( size.x - .1f, size.y - .2f, lip ) );
+		}
+		var height = sideTravel ? size.x : size.z;
+		var panelHeight = height / 5f;
+		for ( var panel = 0; panel < 5; ++panel )
+		{
+			var level = -height / 2f + (panel + .5f) * panelHeight;
+			foreach ( var side in new[] { -1f, 1f } )
 			{
-				var v = vertices[i];
-				v.Color = paint;
-				vertices[i] = v;
+				var center = sideTravel ? new Vector3( level, side * (size.y + .1f) / 2f, 0 ) :
+					new Vector3( side * (size.x + .1f) / 2f, 0, level );
+				var plate = sideTravel ? new Vector3( panelHeight - 2f, .1f, size.z - 5f ) :
+					new Vector3( .1f, size.y - 5f, panelHeight - 2f );
+				AddBox( vertices, indices, center, plate );
 			}
 		}
-		void Block( float x, float y, float z, float depth, float width, float height, Color32 paint )
+		// Four recessed-looking separators and narrow side rails stay legible in daylight
+		// even when the raised panel faces share the same normal and base color.
+		for ( var band = 1; band < 5; ++band )
 		{
-			var start = vertices.Count;
-			AddBox( vertices, indices, new Vector3( x, y, z ), new Vector3( depth, width, height ) );
-			Paint( start, paint );
-		}
-		var shadow = new Color32( 40, 37, 34 );
-		var baseColor = steel ? new Color32( 78, 92, 98 ) : new Color32( 124, 80, 51 );
-		var trim = steel ? new Color32( 99, 113, 119 ) : new Color32( 155, 104, 66 );
-		var metal = steel ? new Color32( 182, 190, 192 ) : new Color32( 188, 148, 80 );
-		var w = size.y;
-		var h = size.z;
-		if ( h == 95 )
-		{
-			foreach ( var edge in new[] { -1, 1 } )
+			var level = -height / 2f + band * panelHeight;
+			foreach ( var side in new[] { -1f, 1f } )
 			{
-				Block( 0, edge * (w / 2 - 1), 0, 2, 4, h + .8f, trim );
-				Block( 0, 0, edge * (h / 2 - 2), 2, w - 6, 4.8f, trim );
+				var center = sideTravel ? new Vector3( level, side * (size.y + .18f) / 2f, 0 ) :
+					new Vector3( side * (size.x + .18f) / 2f, 0, level );
+				var strip = sideTravel ? new Vector3( 1.15f, .08f, size.z - 3f ) :
+					new Vector3( .08f, size.y - 3f, 1.15f );
+				AddBox( grooves, grooveIndices, center, strip );
 			}
-			for ( var i = -7; i <= 7; i++ )
-				Block( 0, i * 5.5f, 0, 1.35f, 1.35f, h - 8, baseColor );
-			Block( 0, 0, -4, 1.8f, w - 6, 3, trim );
-			Block( 0, -w / 2 + 5, -4, 2.8f, 7, 10, shadow );
-			foreach ( var side in new[] { -1, 1 } )
-				Block( side * 1.5f, -w / 2 + 5, -4, .3f, 4, 6, metal );
 		}
-		else
-		{
-		Block( 0, 0, 0, size.x, w, h, baseColor );
+		foreach ( var edge in new[] { -1f, 1f } )
 		foreach ( var side in new[] { -1f, 1f } )
 		{
-			void Face( float y, float z, float inset, float depth, float width, float height, Color32 paint )
-				=> Block( side * (size.x / 2 + inset + depth / 2), y, z, depth, width, height, paint );
-
-			if ( steel )
-			{
-				// A pressed steel utility leaf with a recessed vent and stainless kick plate.
-				Face( 0, -h * .421f, 0, .09f, w - 3, h * .125f, metal );
-				Face( 0, h * .235f, 0, .12f, w * .61f, 17, trim );
-				Face( 0, h * .235f, .12f, .04f, w * .61f - 1.6f, 15.4f, shadow );
-				for ( var i = -4; i <= 4; i++ )
-					Face( 0, h * .235f + i * 1.65f, .16f, .33f, w * .61f - 2, 1.15f, trim );
-				foreach ( var end in new[] { -1, 1 } )
-					Face( end * (w / 2 - .68f), 0, 0, .09f, .52f, h - 1, trim );
-			}
-			else
-			{
-				// Two tall upper fields and four smaller panels with stepped mouldings.
-				foreach ( var column in new[] { -1f, 1f } )
-				foreach ( var row in new[] { (z: .245f, height: .38f), (z: -.104f, height: .209f), (z: -.338f, height: .158f) } )
-				{
-					var y = column * w * .197f;
-					var z = h * row.z;
-					var width = w * .322f;
-					var height = h * row.height;
-					Face( y, z, 0, .14f, width, height, trim );
-					Face( y, z, .14f, .045f, width - 1, height - 1, new Color32( 76, 45, 29 ) );
-					Face( y, z, .185f, .11f, width - 2, height - 2, new Color32( 143, 90, 54 ) );
-					Face( y, z, .295f, .13f, width - 3.4f, height - 3.4f, baseColor );
-				}
-			}
-
-			// Hardware is mirrored as one unit when the hinge is on the opposite jamb.
-			var latch = -w / 2 + 3.35f;
-			var grip = 46f - h / 2;
-			Face( latch, grip - 1, 0, .16f, 2.8f, 8, shadow );
-			Face( latch, grip - 1, .16f, .1f, 2.42f, 7.6f, metal );
-			Face( latch, grip - 3.2f, .26f, .15f, .33f, 1.22f, shadow );
-			Face( latch, grip, .26f, 1.52f, 1.25f, 1.25f, metal );
-			Face( latch + 2.55f, grip, 1.78f, .95f, 6.35f, 1.16f, metal );
-			Face( latch + 5.3f, grip, 1.08f, .7f, .85f, 1.16f, metal );
-			foreach ( var z in new[] { -h * .28f, h * .28f } )
-				Face( w / 2 - .67f, z, 0, .36f, 1.25f, 6, shadow );
+			var center = sideTravel ? new Vector3( 0, side * (size.y + .18f) / 2f, edge * (size.z / 2f - 1.5f) ) :
+				new Vector3( side * (size.x + .18f) / 2f, edge * (size.y / 2f - 1.5f), 0 );
+			var rail = sideTravel ? new Vector3( height - 2f, .08f, 1f ) :
+				new Vector3( .08f, 1f, height - 2f );
+			AddBox( grooves, grooveIndices, center, rail );
 		}
-		}
-		var bounds = BBox.FromPositionAndSize( Vector3.Zero, new Vector3( size.x + 5.5f, w + 2, h + 1 ) );
+		var bounds = BBox.FromPositionAndSize( Vector3.Zero, new Vector3( size.x + .3f, size.y + .3f, span ) );
 		var mesh = new Mesh( material );
 		mesh.CreateVertexBuffer( vertices.Count, vertices );
 		mesh.CreateIndexBuffer( indices.Count, indices );
 		mesh.Bounds = bounds;
-		var surface = steel ? "metal" : "wood";
-		return Model.Builder.AddMesh( mesh ).WithHullBounds( bounds ).WithViewBounds( bounds )
-			.WithName( $"downtown/door_{surface}_{size.x:0.##}x{w:0.##}x{h:0.##}" )
-			.WithSurface( surface ).Create();
+		var grooveMesh = new Mesh( grooveMaterial );
+		grooveMesh.CreateVertexBuffer( grooves.Count, grooves );
+		grooveMesh.CreateIndexBuffer( grooveIndices.Count, grooveIndices );
+		grooveMesh.Bounds = bounds;
+		return Model.Builder.AddMesh( mesh ).AddMesh( grooveMesh ).WithHullBounds( bounds ).WithViewBounds( bounds )
+			.WithName( $"downtown/wood_roller_grooved_{size.x:0.##}x{size.y:0.##}x{size.z:0.##}" ).WithSurface( "wood" ).Create();
 	}
 
+	private static Model CreateManholeModel( Vector3 size )
+	{
+		var material = Material.Load( "materials/drn/door/manhole.vmat" );
+		if ( material is null || material.IsError ) return null;
+		var vertices = new List<Vertex>();
+		var indices = new List<int>();
+		const int sides = 32;
+		// Circumscribe the aperture so even the midpoints of the faceted rim meet the lip.
+		var radius = MathF.Max( size.y, size.z ) * .5f / MathF.Cos( MathF.PI / sides );
+		var face = size.x * .5f;
+		void Point( Vector3 position, Vector3 normal, Color32 color )
+		{
+			var vertex = new Vertex( position, normal, new Vector3( 0, 1, 0 ), new Vector4( 0, 0, 0, 0 ) );
+			vertex.Color = color;
+			vertices.Add( vertex );
+		}
+		Vector3 Rim( float x, float r, int step )
+		{
+			var angle = step * MathF.Tau / sides;
+			return new Vector3( x, MathF.Cos( angle ) * r, MathF.Sin( angle ) * r );
+		}
+		void Disc( float x, bool front, Color32 color )
+		{
+			var start = vertices.Count;
+			var normal = front ? Vector3.Forward : Vector3.Backward;
+			Point( new Vector3( x, 0, 0 ), normal, color );
+			for ( var i = 0; i <= sides; ++i ) Point( Rim( x, radius, i ), normal, color );
+			for ( var i = 0; i < sides; ++i )
+			{
+				indices.Add( start );
+				indices.Add( start + 1 + (front ? i : i + 1) );
+				indices.Add( start + 1 + (front ? i + 1 : i) );
+			}
+		}
+		void Ring( float x, float inner, float outer, Color32 color )
+		{
+			for ( var i = 0; i < sides; ++i )
+			{
+				var start = vertices.Count;
+				Point( Rim( x, inner, i ), Vector3.Forward, color );
+				Point( Rim( x, outer, i ), Vector3.Forward, color );
+				Point( Rim( x, outer, i + 1 ), Vector3.Forward, color );
+				Point( Rim( x, inner, i + 1 ), Vector3.Forward, color );
+				indices.AddRange( new[] { start, start + 1, start + 2, start, start + 2, start + 3 } );
+			}
+		}
+		Disc( face, true, new Color32( 59, 54, 44 ) );
+		Disc( -face, false, new Color32( 39, 37, 33 ) );
+		for ( var i = 0; i < sides; ++i )
+		{
+			var start = vertices.Count;
+			var normal = (Rim( 0, 1, i ) + Rim( 0, 1, i + 1 )).Normal;
+			foreach ( var p in new[] { Rim( -face, radius, i ), Rim( -face, radius, i + 1 ),
+				Rim( face, radius, i + 1 ), Rim( face, radius, i ) } ) Point( p, normal, new Color32( 71, 65, 51 ) );
+			indices.AddRange( new[] { start, start + 1, start + 2, start, start + 2, start + 3 } );
+		}
+		Ring( face + .025f, radius - 3f, radius - .5f, new Color32( 88, 79, 60 ) );
+		Ring( face + .05f, radius - 5f, radius - 4f, new Color32( 29, 29, 25 ) );
+		Ring( face + .075f, radius * .42f, radius * .47f, new Color32( 78, 70, 54 ) );
+		var bounds = BBox.FromPositionAndSize( Vector3.Zero, new Vector3( size.x + .2f, radius * 2, radius * 2 ) );
+		var mesh = new Mesh( material );
+		mesh.CreateVertexBuffer( vertices.Count, vertices );
+		mesh.CreateIndexBuffer( indices.Count, indices );
+		mesh.Bounds = bounds;
+		return Model.Builder.AddMesh( mesh ).WithHullBounds( bounds ).WithViewBounds( bounds )
+			.WithName( $"downtown/manhole_{size.y:0.##}x{size.z:0.##}" ).WithSurface( "metal" ).Create();
+	}
+
+	private static Model CreateDoorModel( Vector3 size, Shape shape )
+	{
+		// Opaque painted surfaces, including the reverse and all four edges. Keep
+		// the finish, recessed outlines and hardware separate: vertex tint alone
+		// can disappear on procedural meshes with the stock white material.
+		var cell = size.z == 95;
+		var steel = shape.Steel || cell;
+		var body = Material.Load( cell ? "materials/drn/door/cell_bars.vmat" :
+			steel ? "materials/drn/door/flush_steel.vmat" : "materials/drn/door/roller_wood.vmat" );
+		if ( body is null || body.IsError ) body = Material.Load( "materials/dev/primary_white_vertexcolor.vmat" );
+		if ( body is null || body.IsError ) return null;
+		var reveal = Material.Load( steel && !cell ? "materials/drn/door/cell_bars.vmat" : "materials/drn/door/roller_groove.vmat" );
+		var hardware = Material.Load( steel && !cell ? "materials/drn/door/manhole.vmat" : "materials/drn/door/flush_steel.vmat" );
+
+		var w = size.y;
+		var h = size.z + (cell ? .8f : .9f);
+		var bounds = BBox.FromPositionAndSize( Vector3.Zero, new Vector3( size.x + 5.5f, w, h ) );
+		var surfaces = new Dictionary<Material, (List<Vertex> Vertices, List<int> Indices)>();
+		void Block( Material finish, float x, float y, float z, float depth, float width, float height )
+		{
+			if ( finish is null || finish.IsError ) finish = body;
+			if ( !surfaces.TryGetValue( finish, out var buffers ) )
+				surfaces[finish] = buffers = (new List<Vertex>(), new List<int>());
+			AddBox( buffers.Vertices, buffers.Indices, new Vector3( x, y, z ), new Vector3( depth, width, height ) );
+		}
+
+		if ( cell )
+		{
+			// Only the custody leaves are open grilles. Keep the perimeter inside
+			// the same finished width used by the pivot and stationary jamb.
+			foreach ( var edge in new[] { -1, 1 } )
+			{
+				Block( body, 0, edge * (w / 2 - 1.5f), 0, 2, 3, h );
+				Block( body, 0, 0, edge * (h / 2 - 2), 2, w - 6, 4 );
+			}
+			for ( var i = -7; i <= 7; i++ )
+				Block( body, 0, i * (w - 6) / 16, 0, 1.35f, 1.35f, h - 8 );
+			Block( body, 0, 0, -4, 1.8f, w - 6, 3 );
+			Block( reveal, 0, -w / 2 + 5, -4, 2.8f, 7, 10 );
+			foreach ( var side in new[] { -1, 1 } )
+				Block( hardware, side * 1.5f, -w / 2 + 5, -4, .3f, 4, 6 );
+		}
+		else
+		{
+			Block( body, 0, 0, 0, size.x, w, h );
+			foreach ( var side in new[] { -1f, 1f } )
+			{
+				void Face( Material finish, float y, float z, float inset, float depth, float width, float height )
+					=> Block( finish, side * (size.x / 2 + inset + depth / 2), y, z, depth, width, height );
+
+				void Panel( float y, float z, float width, float height )
+				{
+					Face( reveal, y, z, 0, .045f, width, height );
+					Face( body, y, z, .045f, .15f, width - .8f, height - .8f );
+					Face( reveal, y, z, .195f, .04f, width - 2.5f, height - 2.5f );
+					Face( body, y, z, .235f, .13f, width - 3.1f, height - 3.1f );
+				}
+
+				if ( steel )
+				{
+					Face( hardware, 0, -h * .415f, 0, .08f, w - 3f, h * .14f );
+					Face( reveal, 0, -h * .341f, 0, .03f, w - 3f, .45f );
+					foreach ( var edge in new[] { -1, 1 } )
+						Face( reveal, edge * (w / 2 - .68f), 0, 0, .025f, .52f, h - 1f );
+					if ( !shape.Flush )
+					{
+						Panel( 0, -h * .14f, w - 13, h * .3f );
+						Face( reveal, 0, h * .235f, 0, .13f, w * .61f, 17 );
+						for ( var i = -4; i <= 4; i++ )
+							Face( body, 0, h * .235f + i * 1.65f, .13f, .33f, w * .61f - 2, 1.15f );
+					}
+				}
+				else if ( shape.FivePanel )
+				{
+					for ( var i = -2; i <= 2; ++i ) Panel( 0, i * h * .178f, w * .7f, h * .15f );
+				}
+				else if ( shape.TwoPanel || shape.Glazed )
+				{
+					Panel( 0, -.26f * h, w * .7f, h * .33f );
+					Panel( 0, .21f * h, w * .7f, h * .44f );
+					// A backed light until the exact glazed asset arrives. Never cut a
+					// bare hole when a material or cloud package cannot be loaded.
+					if ( shape.Glazed )
+					{
+						Face( hardware, 0, .21f * h, .365f, .035f, w * .7f - 4, h * .44f - 4 );
+						Face( body, 0, .21f * h, .4f, .11f, 1.1f, h * .44f - 4 );
+						Face( body, 0, .21f * h, .4f, .11f, w * .7f - 4, 1.1f );
+					}
+				}
+				else
+				{
+					foreach ( var column in new[] { -1f, 1f } )
+					{
+						Panel( column * w * .197f, h * .245f, w * .322f, h * .38f );
+						Panel( column * w * .197f, -h * .104f, w * .322f, h * .209f );
+						Panel( column * w * .197f, -h * .338f, w * .322f, h * .158f );
+					}
+				}
+
+				// The presentation turns the complete model for right-hand leaves.
+				var latch = -w * .425f;
+				var level = -h * .085f;
+				Face( reveal, latch, level, 0, .15f, 2.8f, 7.5f );
+				Face( hardware, latch, level, .15f, .13f, 2.35f, 7 );
+				Face( reveal, latch, level - 1.9f, .28f, .12f, .55f, 1.3f );
+				Face( hardware, latch, level + 1, .28f, 1.45f, 1.2f, 1.2f );
+				Face( hardware, latch + 2.2f, level + 1, 1.73f, .8f, 5.6f, .95f );
+			}
+		}
+		var builder = Model.Builder;
+		foreach ( var pair in surfaces )
+		{
+			var mesh = new Mesh( pair.Key );
+			mesh.CreateVertexBuffer( pair.Value.Vertices.Count, pair.Value.Vertices );
+			mesh.CreateIndexBuffer( pair.Value.Indices.Count, pair.Value.Indices );
+			mesh.Bounds = bounds;
+			builder = builder.AddMesh( mesh );
+		}
+		var family = cell ? "cell" : shape.Flush ? "flush" : steel ? "vented" :
+			shape.Glazed ? "glazed" : shape.TwoPanel ? "two" : shape.FivePanel ? "five" : "six";
+		return builder.WithHullBounds( bounds ).WithViewBounds( bounds )
+			.WithName( $"downtown/door_{family}_{size.x:0.##}x{w:0.##}x{h:0.##}" )
+			.WithSurface( steel ? "metal" : "wood" ).Create();
+	}
 
 	internal static void AddBox( List<Vertex> vertices, List<int> indices, Vector3 center, Vector3 size )
 	{
@@ -570,31 +840,49 @@ internal sealed class DowntownDoorPresentation : Component
 /// </summary>
 internal sealed partial class DowntownDoor : Component, Component.IPressable
 {
-	private const float TravelSeconds = 0.6f;
 	private Transform closed;
 	private Vector3 pivot;
 	private float openAngle;
+	private Vector3 primaryPivot;
+	private float primaryAngle;
+	private Vector3 alternatePivot;
+	private float? alternateAngle;
+	private bool rightHinged;
+	private Vector3 slideOffset;
 	private TimeSince travel;
 	private bool opening;
 	// Host only: the property group this door belongs to, or null for a public door.
 	private string groupId;
+	// Host only: every fitted leaf has a stable key, including doors outside Property groups.
+	internal string JobDoorKey { get; private set; }
 	// Host only: a city-locked door (custody cells). It never opens and keys never change it.
 	private bool sealedShut;
 	// Host only: a city-owned door, shut to all but police on duty and the Mayor during a city-door lockdown.
 	private bool cityDoor;
+	private double nextKnock;
 
 	[Sync] internal int Revision { get; private set; } = 1;
 	[Sync] private bool IsOpen { get; set; }
 	[Sync] private bool IsMoving { get; set; }
+	[Sync] internal float TravelDuration { get; private set; } = 0.5f;
 	/// <summary>Set only by the host, after Property says the caller may lock. Shown in the tooltip.</summary>
 	[Sync] internal bool IsLocked { get; private set; }
 
-	internal void Configure( Transform closedTransform, Vector3 hinge, float angle, string group, bool cityLocked = false, bool cityOwned = false )
+	internal void Configure( Transform closedTransform, Vector3 hinge, float angle, string group, string jobDoorKey, bool cityLocked = false, bool cityOwned = false,
+		Vector3 travel = default, float duration = 0.5f, bool right = false, float? otherAngle = null, Vector3 otherPivot = default )
 	{
 		closed = closedTransform;
 		pivot = hinge;
 		openAngle = angle;
+		primaryPivot = hinge;
+		primaryAngle = angle;
+		alternateAngle = otherAngle;
+		alternatePivot = otherPivot;
+		rightHinged = right;
+		slideOffset = travel;
+		TravelDuration = MathF.Max( duration, 0.01f );
 		groupId = group;
+		JobDoorKey = jobDoorKey;
 		sealedShut = cityLocked;
 		cityDoor = cityOwned;
 		IsLocked = cityLocked;
@@ -610,8 +898,19 @@ internal sealed partial class DowntownDoor : Component, Component.IPressable
 		return true;
 	}
 
-	Component.IPressable.Tooltip? Component.IPressable.GetTooltip( Component.IPressable.Event e ) =>
-		IsMoving ? null : IsOpen ? new( "Close", "touch_app", "" ) : IsLocked ? new( "Locked", "lock", "" ) : new( "Open", "touch_app", "" );
+	Component.IPressable.Tooltip? Component.IPressable.GetTooltip( Component.IPressable.Event e )
+	{
+		if ( IsMoving ) return null;
+		var description = IsOpen ? "Door is open" : IsLocked ? "Door is locked" : "Door is closed";
+#if SANDBOX
+		// Only use a host-published title on this exact door. Public doors may have no property summary.
+		var summary = GameObject.Components.Get<PropertyDoorInteraction>();
+		if ( summary.IsValid() && summary.Active && summary.GameObject == GameObject && !string.IsNullOrWhiteSpace( summary.PropertyTitle ) )
+			description = summary.PropertyTitle.Trim();
+#endif
+		return IsOpen ? new( "Close", "touch_app", description )
+			: IsLocked ? new( "Locked", "lock", description ) : new( "Open", "touch_app", description );
+	}
 
 #if SANDBOX
 	/// <summary>Keys: on a property door, primary locks and secondary unlocks; on a public door they open and close.</summary>
@@ -620,16 +919,37 @@ internal sealed partial class DowntownDoor : Component, Component.IPressable
 		if ( !IsMoving ) RequestKeys( Revision, primary );
 	}
 
-	// 0 open, 1 close start, 2 close end, 3 locked (handle rattles), 4 lock or unlock.
+	internal void Knock() => RequestKnock( Revision );
+
+	// 0 open, 1 close start, 2 close end, 3 locked, 4 lock, 5 knock, 6 unlock.
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	private void Feedback( int stage )
 	{
 #if !SERVER
-		if ( stage is 0 or 1 or 3 ) GetComponent<DowntownDoorPresentation>()?.Turn();
+		var presentation = GetComponent<DowntownDoorPresentation>();
+		var sliding = presentation?.Sliding == true;
+		var manhole = presentation?.Manhole == true;
+		var steel = presentation?.Steel == true;
+		var steelSwing = steel && !sliding && presentation.LeafSize.z != 95;
+		// The fitted roller and manhole prefabs have movement cues, not a second wood latch at travel end.
+		if ( stage == 2 && sliding ) return;
 		var sound = stage switch
 		{
+			0 when manhole => "sounds/drn/door/manhole_open.sound",
+			0 when sliding => "sounds/drn/door/roller.sound",
+			0 when steelSwing => "sounds/drn/door/metal_open.sound",
 			0 => "sounds/sbox/doors/door-open-wood.sound",
+			1 when manhole => "sounds/drn/door/manhole_close.sound",
+			1 when sliding => "sounds/drn/door/roller.sound",
+			1 when steelSwing => "sounds/drn/door/metal_close.sound",
 			1 => "sounds/sbox/doors/door-wood-close-start.sound",
+			2 when steelSwing => "sounds/drn/door/metal_close_end.sound",
+			2 => "sounds/sbox/doors/door-wood-close-end.sound",
+			3 => "sounds/drn/door/locked.sound",
+			4 => "sounds/drn/door/lock.sound",
+			5 when steel => "sounds/drn/door/metal_knock.sound",
+			5 => "sounds/drn/door/knock.sound",
+			6 => "sounds/drn/door/unlock.sound",
 			_ => "sounds/sbox/doors/door-wood-close-end.sound"
 		};
 		Sound.Play( sound, WorldPosition );
@@ -673,7 +993,7 @@ internal sealed partial class DowntownDoor : Component, Component.IPressable
 #endif
 			return;
 		}
-		Move();
+		Move( caller );
 	}
 
 	[Rpc.Host]
@@ -683,6 +1003,29 @@ internal sealed partial class DowntownDoor : Component, Component.IPressable
 		HandleKeys( expectedRevision, primary );
 #else
 		DevKeys( expectedRevision, primary );
+#endif
+	}
+
+	[Rpc.Host]
+	private void RequestKnock( int expectedRevision )
+	{
+#if SERVER
+		HandleKnock( expectedRevision );
+#else
+		DevKnock( expectedRevision );
+#endif
+	}
+
+	private void HandleKnock( int expectedRevision )
+	{
+		if ( !DowntownHost.Active || expectedRevision != Revision || Revision is < 1 or int.MaxValue ||
+			!DowntownDoorUse.TryUse( Rpc.Caller, this, expectedRevision, Revision ) ) return;
+		Revision++;
+		var now = RealTime.NowDouble;
+		if ( now < nextKnock ) return;
+		nextKnock = now + 1.0;
+#if SANDBOX
+		Feedback( 5 );
 #endif
 	}
 
@@ -702,8 +1045,20 @@ internal sealed partial class DowntownDoor : Component, Component.IPressable
 #endif
 			return;
 		}
-		if ( groupId is not null && DrnPropertyDoors.TryGetDoorRights( Scene, caller, GameObject, out _, out var canLock ) )
+		// Keys still open a proven vacant door. An unreadable title must never be treated as vacant.
+		var vacant = groupId is not null &&
+			DrnPropertyDoors.TryGetOwner( Scene, DowntownOpenings.MapId, groupId, out var owner ) && owner == 0 &&
+			!DrnPropertyDoors.IsHeld( Scene, DowntownOpenings.MapId, groupId );
+		if ( groupId is not null && !vacant )
 		{
+			if ( !DrnPropertyDoors.TryGetDoorRights( Scene, caller, GameObject, out _, out var canLock ) )
+			{
+				Revision++;
+#if SANDBOX
+				Feedback( 3 );
+#endif
+				return;
+			}
 			// Lock or unlock a shut door. The revision moves so the next request is fresh.
 			Revision++;
 			ClearIfVacant();
@@ -716,7 +1071,7 @@ internal sealed partial class DowntownDoor : Component, Component.IPressable
 			}
 			IsLocked = primary;
 #if SANDBOX
-			Feedback( 4 );
+			Feedback( primary ? 4 : 6 );
 #endif
 			return;
 		}
@@ -727,7 +1082,7 @@ internal sealed partial class DowntownDoor : Component, Component.IPressable
 			Revision++;
 			return;
 		}
-		Move();
+		Move( caller );
 	}
 
 	// Host only: a city door shuts once when a city-door lockdown starts (Government R-48), then is left alone. A door
@@ -745,15 +1100,35 @@ internal sealed partial class DowntownDoor : Component, Component.IPressable
 		lockdownSeen = now;
 	}
 
-	private void Move()
+	private void Move( Connection caller = null )
 	{
 		Revision++;
 		opening = !IsOpen;
+		if ( opening && alternateAngle.HasValue && caller is not null &&
+			DowntownDoorUse.ActorPosition( caller, this ) is Vector3 actorPosition )
+		{
+			var local = closed.PointToLocal( actorPosition );
+			if ( local.IsFinite )
+			{
+				// The usual left/right hinge turn moves the leaf toward local +X.
+				// Choose the clear arc on the opposite side of the caller.
+				var towardPositive = rightHinged ? -MathF.Abs( primaryAngle ) : MathF.Abs( primaryAngle );
+				var desired = local.x > 0f ? -towardPositive : towardPositive;
+				var alternate = alternateAngle.Value == desired;
+				openAngle = alternate ? alternateAngle.Value : primaryAngle;
+				pivot = alternate ? alternatePivot : primaryPivot;
+			}
+		}
 		IsMoving = true;
 		travel = 0;
 #if SANDBOX
 		Feedback( opening ? 0 : 1 );
 #endif
+	}
+
+	internal void CloseLockedShutter()
+	{
+		if ( DowntownHost.Active && Networking.IsHost && !IsProxy && IsLocked && IsOpen && !IsMoving ) Move();
 	}
 
 	// The RPC caller; the editor's own connection in the dev session, where the host may call itself without one.
@@ -783,10 +1158,12 @@ internal sealed partial class DowntownDoor : Component, Component.IPressable
 		if ( cityDoor && DowntownHost.Active && !IsProxy ) CloseAtLockdown();
 		if ( !DowntownHost.Active || IsProxy || !IsMoving ) return;
 
-		var fraction = Math.Clamp( travel / TravelSeconds, 0f, 1f );
+		var fraction = Math.Clamp( travel / TravelDuration, 0f, 1f );
 		var eased = fraction * fraction * (3f - 2f * fraction);
 		var angle = opening ? openAngle * eased : openAngle * (1f - eased);
-		WorldTransform = closed.RotateAround( pivot, Rotation.FromAxis( closed.Rotation.Up, angle ) );
+		WorldTransform = slideOffset == Vector3.Zero
+			? closed.RotateAround( pivot, Rotation.FromAxis( closed.Rotation.Up, angle ) )
+			: new Transform( closed.Position + slideOffset * (opening ? eased : 1f - eased), closed.Rotation );
 		if ( fraction < 1f ) return;
 
 		IsOpen = opening;

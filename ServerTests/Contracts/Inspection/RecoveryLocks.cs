@@ -156,20 +156,22 @@ public sealed partial class GameManager
         PropertyDebitResult Recover() => locks.RecoverSettlement(Evidence(),paid,expected);
         bool Release(Func<PropertyDebit,PropertyDebitResult> read) =>
             locks.TryReleaseSettlement(Evidence(),paid,expected,read);
+        // The release hook requires an independent read of the same backing rows, outside the writer's warm index.
+        FreshDebitReader Readback(string fault = null) => new(journal.Data,journal.PropertyRoster,fault);
         bool Blocked() => Closed() && admission.IsPropertyBlocked(buyer) && !admission.Open(buyer,owner.Id,500);
         Check(locks.RecoverSettlement(beforeSettlement,paid,expected) == PropertyDebitResult.Rejected
             && locks.RecoverSettlement(Evidence(),paid,expected with { Price = 399 }) == PropertyDebitResult.Rejected
             && !admission.IsPropertyBlocked(buyer) && journal.Data.Count == 1,"reject stale and unapproved debit before block");
         journal.WriteOverride = (_,_) => throw new IOException("refused create");
         Check(Recover() == PropertyDebitResult.Unavailable && Blocked() && journal.Data.Count == 1
-            && !Release(journal.CheckPropertyDebit),"failed post and missing readback retain both exclusions");
+            && !Release(Readback().CheckPropertyDebit),"failed post and missing readback retain both exclusions");
         string postedPath = null;
         bool reentryDenied = false;
         journal.WriteOverride = (path,row) =>
         {
             journal.Data.Add(path,row);
             postedPath = path;
-            reentryDenied = Recover() == PropertyDebitResult.Unavailable && !Release(journal.CheckPropertyDebit);
+            reentryDenied = Recover() == PropertyDebitResult.Unavailable && !Release(Readback().CheckPropertyDebit);
             throw new IOException("lost reply");
         };
         Check(Recover() == PropertyDebitResult.Unavailable && reentryDenied && Blocked()
@@ -178,17 +180,21 @@ public sealed partial class GameManager
         Check(Recover() == PropertyDebitResult.Repeated && Recover() == PropertyDebitResult.Repeated
             && Blocked() && journal.Data.Count == 2 && journal.Load(buyer).Balance == 600,
             "repeated recovery leaves exactly one historical debit");
-        journal.FailReadAt = postedPath;
-        var beforeRead = journal.Reads;
-        Check(!Release(journal.CheckPropertyDebit) && journal.Reads > beforeRead && Blocked()
-            && journal.Data.Count == 2, "lost durable debit readback retains account and title exclusions");
-        journal.FailReadAt = null;
+        var faultedReadback = Readback(postedPath);
+        Check(!Release(faultedReadback.CheckPropertyDebit) && faultedReadback.Reads > 0 && faultedReadback.HitFault
+            && Blocked() && journal.Data.Count == 2, "lost durable debit readback retains account and title exclusions");
         Check(!Release(_ => PropertyDebitResult.Applied) && !Release(_ => PropertyDebitResult.Conflict)
             && !Release(_ => throw new IOException()) && Blocked(),"release requires exact independent historical repeat");
-        Check(!Release(request => { ReplayFunds(); return journal.CheckPropertyDebit(request); }) && Blocked(),
+        Check(!Release(request => { ReplayFunds(); return Readback().CheckPropertyDebit(request); }) && Blocked(),
             "funds generation changed during independent readback");
-        Check(Release(request => request == expected ? journal.CheckPropertyDebit(request) : PropertyDebitResult.Rejected)
-            && !Release(journal.CheckPropertyDebit) && !admission.IsPropertyBlocked(buyer) && Closed(),
+        var freshReadback = Readback();
+        var duplicateReadbackCalls = 0;
+        Check(Release(request => request == expected ? freshReadback.CheckPropertyDebit(request) : PropertyDebitResult.Rejected)
+            && freshReadback.Reads > 0 && !Release(request =>
+            {
+                duplicateReadbackCalls++;
+                return Readback().CheckPropertyDebit(request);
+            }) && duplicateReadbackCalls == 0 && !admission.IsPropertyBlocked(buyer) && Closed() && journal.Data.Count == 2,
             "release exactly once, keys remain closed until fresh sweep");
 
         bool Sweep(PropertyDebit[] approved, Func<PropertyDebit[],IReadOnlyList<PropertyDebitResult>> read) =>
@@ -231,5 +237,32 @@ public sealed partial class GameManager
             && admission.IsPropertyBlocked(buyer), "settlement never silently releases restored exclusion");
         lookup.Dispose();
         rows.Clear();
+    }
+
+    private sealed class FreshDebitReader(IReadOnlyDictionary<string,string> rows,
+        Func<IEnumerable<string>> roster, string failReadAt) : ProfileJournal
+    {
+        internal int Reads { get; private set; }
+        internal bool HitFault { get; private set; }
+
+        protected override IEnumerable<string> PropertyAccountDirectories() => roster();
+
+        protected override IEnumerable<string> Files(string directory) =>
+            rows.Keys.Where(path => path.StartsWith(directory + "/", StringComparison.Ordinal)
+                && path.EndsWith(".json", StringComparison.Ordinal)).Select(path => path[(directory.Length + 1)..]);
+
+        protected override string Read(string path)
+        {
+            Reads++;
+            if (path == failReadAt)
+            {
+                HitFault = true;
+                throw new IOException("independent debit readback interrupted");
+            }
+            return rows[path];
+        }
+
+        protected override void Create(string path, byte[] contents) =>
+            throw new InvalidOperationException("The independent debit reader is read-only");
     }
 }

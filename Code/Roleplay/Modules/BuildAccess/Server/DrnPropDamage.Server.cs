@@ -22,7 +22,7 @@ internal sealed class DrnPropDamage : GameObjectSystem<DrnPropDamage>
 	{
 		if ( !Networking.IsHost || sinceSweep < 1 || Scene is null || Scene.IsDestroyed || Scene.IsLoading ) return;
 		sinceSweep = 0;
-		var breakable = !PropProtection.Enabled || RpConfig.Current.PropsTakeDamage;
+		var breakable = !BuildLedger.Enabled || RpConfig.Current.PropsTakeDamage;
 
 		foreach ( var (prop, health) in held.ToArray() )
 		{
@@ -31,7 +31,7 @@ internal sealed class DrnPropDamage : GameObjectSystem<DrnPropDamage>
 			if ( prop.Health <= 0 ) prop.Health = health;
 			held.Remove( prop );
 		}
-		if ( breakable || PropProtection.Get( Scene ) is not { } protection ) return;
+		if ( breakable || BuildLedger.Get( Scene ) is not { } protection ) return;
 
 		foreach ( var go in protection.TrackedObjects() )
 		{

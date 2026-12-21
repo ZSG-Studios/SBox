@@ -20,7 +20,37 @@ internal static class DrnLoadout
     internal static bool ByQuantity { get; private set; }
     private static DrnShortcutStock.View?[] stock=[];
     internal static DrnShortcutStock.View? Stock(int slot) =>
-        revision>=0 && !Busy && slot>=0 && slot<stock.Length ? stock[slot] : null;
+        Ready && slot>=0 && slot<stock.Length ? stock[slot] : null;
+    // Host availability describes the acknowledged layout, independently of item counts.
+    private static string availability="";
+    internal static char Availability(int slot) =>
+        DrnLayout.Valid(slot) && availability.Length==DrnLayout.Size && Ready ? availability[slot] : '?';
+
+    // A push names a layout but carries no keys. Never apply its slots to an older layout.
+    private static long latestRevision=-1;
+    private static bool refreshQueued;
+    internal static void QueueRefresh()
+    {
+        if(Owner() && !(Busy && op=="read"))refreshQueued=true;
+    }
+
+    internal static void PushAvailability(GameManager source,long version,string projection)
+    {
+        if(!Owner() || !ReferenceEquals(source,manager) || version<0 || version<latestRevision ||
+           projection is not { Length: DrnLayout.Size })return;
+        if(version>latestRevision)
+        {
+            latestRevision=version;
+            availability="";
+            refreshQueued=true;
+            Generation++;
+            return;
+        }
+        if(version!=revision || projection==availability)return;
+        availability=projection;
+        Generation++;
+    }
+
     internal static string[] ToolNames { get; private set; } = [];
     private static string toolList = "";
     internal static int Generation { get; private set; }
@@ -54,18 +84,18 @@ internal static class DrnLoadout
             return new(FeedbackKind.Current,$"No change · {bar}");
         return new(FeedbackKind.Unconfirmed,"Save unconfirmed · Reload");
     }
-    internal static bool Ready=>revision>=0 && pending==Guid.Empty && Owner();
+    internal static bool Ready=>revision>=0 && revision==latestRevision && pending==Guid.Empty && Owner();
     internal static bool Busy=>pending!=Guid.Empty;
     internal static PlayerInventory Inventory {get;private set;}
     private static GameManager manager;
     private static Connection owner;
     private static Player pawn;
     private static Guid pending;
+    private static Action<string> editCompleted;
     private static long revision=-1;
     private static double deadline,nextRequest;
     private static string op,argument;
     private static int mode;
-    private static Action<string> after;
     #if !SERVER
     private static bool Owner()=>owner!=null && ReferenceEquals(Connection.Local,owner) &&
         ReferenceEquals(GameManager.Current,manager) && manager!=null && DrnHudMount.InSession(manager.Scene,owner) &&
@@ -79,9 +109,10 @@ internal static class DrnLoadout
     internal static void Detach(PlayerInventory expected)
     {
         if(!ReferenceEquals(Inventory,expected))return;
-        nextRequest=0;owner=null;manager=null;pawn=null;Inventory=null;pending=Guid.Empty;after=null;
+        latestRevision=-1;refreshQueued=false;
+        nextRequest=0;owner=null;manager=null;pawn=null;Inventory=null;pending=Guid.Empty;editCompleted=null;
         Layout=new();ClearPage();Query="";feedback=new(FeedbackKind.Unavailable,"");Meals=false;revision=-1;Generation++;
-        ToolNames=[];toolList="";stock=[];ByQuantity=false;
+        ToolNames=[];toolList="";stock=[];availability="";ByQuantity=false;
     }
 
     internal static void Tick(PlayerInventory bag)
@@ -94,18 +125,33 @@ internal static class DrnLoadout
         }
         if(Busy && RealTime.NowDouble>=deadline)
         {
-            pending=Guid.Empty;after=null;revision=-1;feedback=new(FeedbackKind.Unconfirmed,"No reply · Reload");Generation++;
+            revision=-1;availability="";feedback=new(FeedbackKind.Unconfirmed,"No reply · Reload");
+            FinishRequest();
         }
+        if(refreshQueued && !Busy && RealTime.NowDouble>=nextRequest)Read();
     }
     internal static bool Read(int start=0,string query="",bool meals=false,bool byQuantity=false) =>
         Send("read",start,(meals?1:0)|(byQuantity?2:0),query);
+    // Clear before notifying Inventory so a synchronous follow-up owns its own request.
+    private static void FinishRequest()
+    {
+        var notify=editCompleted;
+        editCompleted=null;
+        pending=Guid.Empty;
+        Generation++;
+        notify?.Invoke(feedback.Text);
+    }
+
     internal static bool Send(string operation,int a,int b=0,string id="",Action<string> completed=null)
     {
         if(!Owner() || Busy || (operation!="read" && !Ready))return false;
         if(RealTime.NowDouble<nextRequest){feedback=new(FeedbackKind.Retry,"Try again in a moment");Generation++;return false;}
+        // Any accepted read covers the queue. Consume before dispatch, including local replies.
+        if(operation=="read")refreshQueued=false;
         nextRequest=RealTime.NowDouble+0.12;
         completePage=false;
-        op=operation;argument=id;mode=b;after=completed;
+        op=operation;argument=id;mode=b;
+        editCompleted=operation is "assign" or "clear" or "swap" or "select" or "reset" or "reset-all" ? completed : null;
         pending=Guid.NewGuid();deadline=RealTime.NowDouble+6;
         target=a;
         feedback=new(FeedbackKind.Pending,operation switch
@@ -119,25 +165,38 @@ internal static class DrnLoadout
         manager.LayoutRequest(pending,revision,operation,a,b,id);
         return true;
     }
-    internal static void Receive(GameManager source,Guid token,long version,string raw,string status,string list,int offset,int count,string tools,string quantities)
+    internal static void Receive(GameManager source,Guid token,long version,string raw,string status,string list,int offset,int count,string tools,string quantities,string projection="")
     {
         if(!Owner() || !ReferenceEquals(source,manager) || !Busy || token!=pending || RealTime.NowDouble>=deadline)return;
         var next=DrnLayout.Decode(raw);
-        var callback=after;after=null;pending=Guid.Empty;Generation++;
         ClearPage();
         if(next==null || version<0 || version<revision)
         {
             revision=-1;
+            availability="";
             feedback=status switch
             {
                 "Storage unavailable" or "Unknown saved layout" => new(FeedbackKind.Unavailable,status+" · Reload"),
                 "Save unconfirmed · Reload before editing" => new(FeedbackKind.Unconfirmed,status),
                 _ => new(FeedbackKind.Unconfirmed,"No confirmation · Reload")
             };
+            FinishRequest();
             return;
         }
+        if(version<latestRevision)
+        {
+            // Resolve the pending edit once, without installing superseded keys or stock.
+            feedback=op is not ("read" or "use")
+                ? new(FeedbackKind.Conflict,"Layout changed · Review first")
+                : new(FeedbackKind.Unconfirmed,"Layout changed · Reload");
+            FinishRequest();
+            return;
+        }
+        latestRevision=version;
+        refreshQueued=false;
         feedback=Describe(next,version,status);
         Layout=next;revision=version;
+        availability=projection ?? "";
         stock=DrnShortcutStock.Decode(next,quantities);
         if(toolList!=tools)
         {
@@ -156,7 +215,7 @@ internal static class DrnLoadout
                 Items=rows;Offset=offset;Count=count;completePage=true;
             }
         }
-        if(op=="use" && status=="")callback?.Invoke(argument);
+        FinishRequest();
     }
 
     private static void ClearPage()
@@ -221,7 +280,7 @@ internal static class DrnLoadout
     {
         if(key=="")return "Empty";
         if(!DrnLayout.ReferenceValid(key))return "Unavailable";
-        if(key[0]=='i')return DrnItemPresentation.Name(key[2..]);
+        if(key[0] is 'i' or 'g')return DrnItemPresentation.Name(key[2..]);
         if(key[0]=='t')
         {
             var name=key[2..].Replace("Tool","").Replace("Inflator","Resize");

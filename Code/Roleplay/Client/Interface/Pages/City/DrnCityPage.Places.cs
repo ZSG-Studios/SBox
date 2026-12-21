@@ -23,6 +23,7 @@ public partial class DrnCityPage
 	private PlacesLoad placesLoad = PlacesLoad.NotRead;
 	private IReadOnlyList<DrnBusinessDirectoryRow> places = Array.Empty<DrnBusinessDirectoryRow>();
 	private Guid placesToken;
+	private CivicViewer placesViewer;
 	private RealTimeSince sincePlaces, sincePlacesReply, sinceWhere;
 	private string placesQuery = "";
 	private string placesGroup = AllGroups;
@@ -32,20 +33,36 @@ public partial class DrnCityPage
 	/// <summary>A row with its distance (metres, -1 when the place has no position yet) and direction.</summary>
 	private readonly record struct PlaceView( DrnBusinessDirectoryRow Row, int Metres, string DirectionIcon, string Direction );
 
+	private bool RetireStalePlaces()
+	{
+		if ( placesViewer is null || placesViewer.Current ) return false;
+		placesViewer = null;
+		placesToken = Guid.Empty;
+		places = Array.Empty<DrnBusinessDirectoryRow>();
+		placesGroup = AllGroups;
+		placesLoad = PlacesLoad.NotRead;
+		Changed();
+		return true;
+	}
+
 	private void OpenPlaces()
 	{
+		RetireStalePlaces();
 		if ( placesLoad is PlacesLoad.NotRead or PlacesLoad.Error ) RequestPlaces( false );
 	}
 
 	private void RequestPlaces( bool quiet )
 	{
-		if ( !Connected() )
+		if ( RetireStalePlaces() ) quiet = false;
+		var viewer = placesViewer ?? Viewer();
+		if ( !Connected() || viewer?.Current != true )
 		{
 			if ( !quiet ) placesLoad = PlacesLoad.Error;
 			Changed();
 			return;
 		}
 		if ( !quiet ) placesLoad = PlacesLoad.Loading;
+		placesViewer = viewer;
 		placesToken = Guid.NewGuid();
 		sincePlaces = 0;
 		AskDirectory( placesToken );
@@ -57,10 +74,12 @@ public partial class DrnCityPage
 #if !SERVER
 		if ( DevHeld ) return;
 #endif
+		if ( token == Guid.Empty ) return;
 		if ( token == budgetDirectoryToken ) { ReceiveBudgetTargets( rows ); return; }
-		if ( token != placesToken ) return;
+		if ( token != placesToken || placesViewer?.Current != true ) return;
 		placesToken = Guid.Empty;
 		places = WithStoreSites( rows ?? Array.Empty<DrnBusinessDirectoryRow>() );
+		if ( !HasPlaceGroup( placesGroup ) ) placesGroup = AllGroups;
 		placesLoad = PlacesLoad.Ready;
 		sincePlacesReply = 0;
 		Changed();
@@ -115,6 +134,7 @@ public partial class DrnCityPage
 
 	private void TickPlaces()
 	{
+		if ( RetireStalePlaces() && tab is (PlacesTab or MapTab) ) RequestPlaces( false );
 		if ( placesToken != Guid.Empty && sincePlaces > ReplyTimeout )
 		{
 			placesToken = Guid.Empty;
@@ -174,15 +194,21 @@ public partial class DrnCityPage
 		_ => "place",
 	};
 
+	private bool HasPlaceGroup( string id ) => id == AllGroups || places.Any( p => GroupId( p.Group ) == id );
+
+	private bool CanFilterPlaces => this.IsValid() && !IsDeleting && IsVisible &&
+		tab is (PlacesTab or MapTab) && placesLoad == PlacesLoad.Ready && placesViewer?.Current == true;
+
 	private void ChoosePlaceGroup( string id )
 	{
-		if ( id == placesGroup ) return;
+		if ( !CanFilterPlaces || id == placesGroup || !HasPlaceGroup( id ) ) return;
 		placesGroup = id;
 		Changed();
 	}
 
 	private void FilterPlaces( string query )
 	{
+		if ( !CanFilterPlaces ) return;
 		placesQuery = query ?? "";
 		Changed();
 	}

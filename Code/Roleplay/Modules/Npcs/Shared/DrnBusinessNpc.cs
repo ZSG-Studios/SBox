@@ -18,7 +18,7 @@ namespace DarkRPNext;
 [Title( "DarkRP Next Business NPC" ), Category( "DarkRP Next" ), Icon( "storefront" )]
 public sealed class DrnBusinessNpc : BaseNpc
 {
-	/// <summary>Physics Safety's fixture tag (DrnPhysicsSafety.FixtureTag).</summary>
+	/// <summary>City fixture tag (DrnWorldPickups.FixtureTag).</summary>
 	public const string FixtureTag = "drn_fixture";
 
 	/// <summary>The business role this NPC stands in for: a BusinessPolicy NpcOutfit id such as clerk or doctor. Synced, so clients can label the NPC (<see cref="DrnNpcLabels"/>).</summary>

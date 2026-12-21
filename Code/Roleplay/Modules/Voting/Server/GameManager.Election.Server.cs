@@ -28,7 +28,9 @@ public sealed partial class GameManager
 		var now = RealTime.NowDouble;
 		if ( !rules.Enabled || !double.IsFinite( now ) || now < 0 ) return;
 		nominationsEnd = now + rules.NominationSeconds;
+		nominationId = Guid.NewGuid();
 		electionReserved = true;
+		ReceiveNominationWindow( nominationId );
 		Notify( $"Mayor nominations open for {rules.NominationSeconds}s. Enter rp_candidate to stand." );
 		CivicEvent( "how_to_vote", "Mayor nominations open", $"Stand for Mayor within {rules.NominationSeconds}s with rp_candidate." );
 	}
@@ -54,6 +56,7 @@ public sealed partial class GameManager
 		var ballot = poll;
 		var closed = ballot?.Closed;
 		var end = nominationsEnd;
+		var window = nominationId;
 		var holder = officeHolder;
 		var term = termEnd;
 		var deadline = reserved ? (ballot?.ClosesAt ?? end) : holder != 0 ? term : 0;
@@ -62,7 +65,7 @@ public sealed partial class GameManager
 			var deliveredAt = RealTime.NowDouble;
 			return currentReader() && double.IsFinite( deliveredAt ) && deliveredAt >= now
 				&& reserved == electionReserved && ReferenceEquals( ballot, poll ) && closed == ballot?.Closed
-				&& end == nominationsEnd && holder == officeHolder && term == termEnd
+				&& window == nominationId && end == nominationsEnd && holder == officeHolder && term == termEnd
 				&& (now < deadline) == (deliveredAt < deadline)
 				&& caller.DisplayName == name && candidates.SequenceEqual( roster )
 				&& (!nominated.HasValue || candidates.Any( candidate => candidate.Account == account ) == nominated.Value);
@@ -70,7 +73,7 @@ public sealed partial class GameManager
 		ReplyIfCurrent( caller, message, CurrentPhase );
 	}
 
-	private void StandForOffice( Connection caller )
+	private void StandForOffice( Connection caller, Guid reviewed )
 	{
 		if ( !VotingEnabled() || !ProfileReady( caller ) || !Connection.All.Contains( caller ) ) return;
 		var session = sessions[caller.Id];
@@ -83,6 +86,13 @@ public sealed partial class GameManager
 		if ( !electionReserved || poll is not null || !(now < nominationsEnd) )
 		{
 			ReplyNomination( caller, currentReader, now, "Nominations are closed." );
+			return;
+		}
+		if ( reviewed == Guid.Empty || reviewed != nominationId )
+		{
+			// Late joiners may have missed the announcement. Refresh only, never retry the mutation.
+			using ( Rpc.FilterInclude( caller ) ) ReceiveNominationWindow( nominationId );
+			ReplyNomination( caller, currentReader, now, "Review the current nominations and stand again." );
 			return;
 		}
 		var account = caller.SteamId.Value;

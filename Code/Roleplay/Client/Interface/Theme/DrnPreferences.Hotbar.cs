@@ -23,6 +23,7 @@ public partial class DrnPreferences
 	private long barEpoch;
 	private bool bindBar, revealBar, enterBar, returnBar;
 	private string barNotice;
+	private DrnSettings hotbarTab;
 	private bool HotbarEnglish =>
 		string.Equals( Game.Language?.SelectedCode, "en", StringComparison.OrdinalIgnoreCase ) ||
 		Game.Language?.SelectedCode?.StartsWith( "en-", StringComparison.OrdinalIgnoreCase ) == true;
@@ -42,7 +43,8 @@ public partial class DrnPreferences
 	}
 
 	private bool BarCurrent( Bar.Snapshot value, long stamp ) =>
-		hotbarOpen && stamp == barEpoch && ReferenceEquals( barOwner, Parent ) &&
+		hotbarOpen && (!Embedded || hotbarTab is { ShowingHotbar: true }) &&
+		stamp == barEpoch && ReferenceEquals( barOwner, Parent ) &&
 		ReferenceEquals( barSource, Hotbar ) && ReferenceEquals( value, barSnapshot ) &&
 		Owned( barEditor ) && barEditor.IsVisible && ReferenceEquals( ReadHotbar(), value );
 
@@ -52,16 +54,22 @@ public partial class DrnPreferences
 			!ReferenceEquals( snapshot, barSnapshot ) || !ReferenceEquals( barSource, Hotbar ) ||
 			!ReferenceEquals( ReadHotbar(), snapshot ) || !Owned( barTrigger ) ||
 			(InputFocus.Next != null && InputFocus.Next != barTrigger) ) return;
+		BeginHotbar( (InputFocus.Next ?? InputFocus.Current) == barTrigger );
+	}
+
+	private void BeginHotbar( bool focusEditor )
+	{
 		barOwner = Parent;
 		hotbarOpen = bindBar = revealBar = true;
-		enterBar = (InputFocus.Next ?? InputFocus.Current) == barTrigger;
+		enterBar = focusEditor;
 		returnBar = false;
-		barNotice = null;
+		if ( hotbarTab == null ) barNotice = null;
 		cancelHotbar = () =>
 		{
 			if ( Finished != null && barTicket != null ) return;
 			backFrame = Application.FrameCount;
 			EndHotbar( Finished != null, null );
+			if ( Finished != null ) hotbarTab?.LeaveHotbar();
 		};
 		focusReturn = null;
 		manualReturn = null;
@@ -74,7 +82,7 @@ public partial class DrnPreferences
 	{
 		if ( !hotbarOpen ) return;
 		var focus = InputFocus.Current;
-		returnBar = restoreFocus && InputFocus.Next == null &&
+		returnBar = hotbarTab == null && restoreFocus && InputFocus.Next == null &&
 			(focus == null || !focus.IsValid() || Owned( focus ));
 		hotbarOpen = bindBar = revealBar = enterBar = false;
 		barEpoch++;
@@ -115,7 +123,7 @@ public partial class DrnPreferences
 					var confirmed = accepted && next != null && ReferenceEquals( barSource, Hotbar ) &&
 						ReferenceEquals( barOwner, Parent ) && ReferenceEquals( next.Identity, expected.Identity ) &&
 						next.Revision > expected.Revision && next.Saved == proposed;
-					EndHotbar( confirmed, confirmed ? "Hotbar settings saved." : "Hotbar settings changed. Reopen to review." );
+					EndHotbar( confirmed, confirmed ? "Hotbar settings saved." : BarChangedNotice );
 					if ( confirmed ) barSnapshot = next;
 					return;
 				}
@@ -131,11 +139,23 @@ public partial class DrnPreferences
 		} );
 	}
 
+	private string BarChangedNotice => hotbarTab == null
+		? "Hotbar settings changed. Reopen to review." : "Hotbar settings changed. Review the current values.";
+
 	public override void Tick()
 	{
 		base.Tick();
 		// The root class attribute is rebuilt on render, so the embedded mark is reapplied here.
 		SetClass( "embedded", Embedded );
+		// Appearance and Hotbar share this editor so switching tabs keeps the palette draft.
+		var tab = Embedded ? AncestorsAndSelf.OfType<DrnSettings>().FirstOrDefault( page => page.ShowingHotbar ) : null;
+		if ( !ReferenceEquals( tab, hotbarTab ) )
+		{
+			EndHotbar( false, null );
+			hotbarTab = tab;
+			barNotice = null;
+			barEpoch++;
+		}
 		var next = ReadHotbar();
 		var changed = !ReferenceEquals( barSource, Hotbar ) || !ReferenceEquals( next, barSnapshot );
 		if ( changed || (hotbarOpen && !ReferenceEquals( barOwner, Parent )) )
@@ -144,11 +164,13 @@ public partial class DrnPreferences
 			returnBar = false;
 			EndHotbar( false, null );
 			barNotice = replaced && next != null && ReferenceEquals( barSource, Hotbar ) &&
-				ReferenceEquals( barSnapshot?.Identity, next.Identity ) ? "Hotbar settings changed. Reopen to review." : null;
+				ReferenceEquals( barSnapshot?.Identity, next.Identity ) ? BarChangedNotice : null;
 			barSource = Hotbar;
 			barSnapshot = next;
 			barEpoch++;
 		}
+		if ( hotbarTab != null && !hotbarOpen && next != null )
+			BeginHotbar( false );
 		if ( hotbarOpen && Owned( barEditor ) && barEditor.IsVisible )
 		{
 			if ( bindBar ) BindHotbar();

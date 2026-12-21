@@ -41,9 +41,9 @@ public sealed partial class GameManager
                     return LayoutMeal(session,profile,target) ? '+' : profile.Inventory.GetValueOrDefault(target)>0 ? 'r' : '-';
                 case 'g':
                     if(!AddonMetadata.ValidId(target))return '?';
-                    if(profile.Inventory.GetValueOrDefault(target)<=0)return '-';
                     var item=ItemFor(session,profile,target);
                     if(!item.CanEquip)return '?';
+                    if(profile.Inventory.GetValueOrDefault(target)<=0)return '-';
                     if(ItemRestricted(owner,session,profile,item))return 'r';
                     return session.Equipment?.InSlot(item.Slot)?.Product==target ? 'e' : '+';
             }

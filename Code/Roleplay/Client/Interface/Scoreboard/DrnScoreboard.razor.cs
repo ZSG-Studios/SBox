@@ -22,7 +22,8 @@ public partial class DrnScoreboard
 	private Scope scope;
 	private SortKey sort = SortKey.Job;
 	private bool descending;
-	private (Guid Id, long Account)? expanded;
+	private (Guid Id, long Account, Connection Player)? expanded;
+	private Connection viewer;
 	private readonly HashSet<string> collapsedJobs = new( StringComparer.OrdinalIgnoreCase );
 	private Panel styledRoot;
 	private StyleSheet palette;
@@ -38,6 +39,7 @@ public partial class DrnScoreboard
 
 	internal void Present( bool pinned )
 	{
+		if ( !open ) viewer = Connection.Local;
 		Pinned = pinned;
 		open = true;
 		StartPolice();
@@ -94,7 +96,10 @@ public partial class DrnScoreboard
 	}
 
 	private void Pin() => Pinned = true;
-	private void Close() => CloseRequested?.Invoke();
+	private void Close()
+	{
+		if ( open ) CloseRequested?.Invoke();
+	}
 
 	// The configured server name (Settings), then the host's lobby name unless blank or the inherited Sandbox default, then DarkRP Next.
 	private static string ServerTitle => GameManager.ServerName is { Length: > 0 } configured ? configured : Networking.ServerName is { } name && !string.IsNullOrWhiteSpace( name ) &&
@@ -155,13 +160,21 @@ public partial class DrnScoreboard
 		if ( !collapsedJobs.Remove( title ) ) collapsedJobs.Add( title );
 	}
 
-	private bool IsExpanded( Row row ) => expanded is { } e && e.Id == row.Id && e.Account == row.Account;
+	private bool IsExpanded( Row row ) => expanded is { } e && e.Id == row.Id && e.Account == row.Account &&
+		ReferenceEquals( e.Player, row.Player );
+
+	private bool ViewerCurrent => ReferenceEquals( viewer, Connection.Local ) && DrnRosterModel.Active( viewer );
+	private bool ActionsOpen => open && ViewerCurrent && Panel.IsValid() && !Panel.IsDeleting;
+
+	// The card defaults to the viewer when the expanded row is filtered out.
+	private Connection ActionTarget( Row row ) =>
+		ActionsOpen && (row.Self || IsExpanded( row )) ? Current( row ) : null;
 
 	// Right-click a row: the same actions as the card, at the pointer (Theme's context menu). Picking one selects the row.
 	private void RowMenu( Row row )
 	{
-		if ( !open || !Panel.IsValid() || DrnMenuPopup.OpenAtMouse( Panel ) is not { } menu ) return;
-		expanded = (row.Id, row.Account);
+		if ( !ActionsOpen || Current( row ) is null || DrnMenuPopup.OpenAtMouse( Panel ) is not { } menu ) return;
+		expanded = (row.Id, row.Account, row.Player);
 		menu.AddHeading( row.Name );
 		if ( row.Individual )
 		{
@@ -184,24 +197,25 @@ public partial class DrnScoreboard
 
 	private void Expand( Row row )
 	{
-		expanded = IsExpanded( row ) ? null : (row.Id, row.Account);
+		if ( !ActionsOpen ) return;
+		expanded = IsExpanded( row ) ? null : (row.Id, row.Account, row.Player);
 	}
 
 	/// <summary>The exact connection behind a row, or null if it left or was replaced since render.</summary>
 	private static Connection Current( Row row ) =>
 		DrnRosterModel.Live( row.Player ) && row.Player.Id == row.Id && row.Player.SteamId.Value == row.Account ? row.Player : null;
 
-	private void Profile( Row row ) => Current( row )?.FriendInfo.OpenInOverlay();
+	private void Profile( Row row ) => ActionTarget( row )?.FriendInfo.OpenInOverlay();
 
 	// Games cannot mute directly. The Steam player card owns the mute control.
 	private void PlayerCard( Row row )
 	{
-		if ( Current( row ) is { } c ) Game.Overlay.ShowPlayerCard( c.SteamId );
+		if ( ActionTarget( row ) is { } c ) Game.Overlay.ShowPlayerCard( c.SteamId );
 	}
 
 	private void CopyId( Row row )
 	{
-		if ( Current( row ) is not { } c ) return;
+		if ( ActionTarget( row ) is not { } c ) return;
 		Clipboard.SetText( c.SteamId.ToString() );
 		Notices.AddNotice( "content_copy", $"Copied {row.Name}'s Steam ID", 4 );
 	}
@@ -209,22 +223,23 @@ public partial class DrnScoreboard
 	// Report this player: the roster closes and the M menu opens on Reports with them chosen.
 	private void Report( Row row )
 	{
-		if ( row.Self || row.Account <= 0 ) return;
+		if ( row.Self || row.Account <= 0 || ActionTarget( row ) is null ) return;
 		var (account, name) = (row.Account, row.Name);
 		Close();
-		DrnReportsPage.OpenForm( account, name );
+		if ( ViewerCurrent && Current( row ) is not null ) DrnReportsPage.OpenForm( account, name );
 	}
 
 	// Staff: the roster closes and the M menu opens on the Reports queue (the queue checks report access).
 	private void ReportsQueue()
 	{
+		if ( !ActionsOpen || !DrnRosterModel.ViewerIsStaff ) return;
 		Close();
-		DrnReportsPage.OpenQueue();
+		if ( ViewerCurrent && DrnRosterModel.ViewerIsStaff ) DrnReportsPage.OpenQueue();
 	}
 
 	// Staff actions: the host's RPCs recheck the caller's permission before acting.
 	// Staff sanctions (Staff Admin 318f294): the dialog asks for a reason and a length, the host checks rank and
-	// capability, audits it and enforces timed bans at join. A live player goes by connection, otherwise by SteamID64.
+	// capability, audits it and enforces timed bans at join. A departed row must never become an offline sanction.
 	private static bool CanSanction( DrnSanctionKind kind ) => DrnStaffSanctions.Can( kind );
 
 	private static bool AnySanction => CanSanction( DrnSanctionKind.Warn ) || CanSanction( DrnSanctionKind.Mute ) ||
@@ -235,14 +250,15 @@ public partial class DrnScoreboard
 
 	private void Sanction( Row row, DrnSanctionKind kind )
 	{
-		if ( !open || row.Self || !CanSanction( kind ) || !Panel.IsValid() ) return;
-		var target = Current( row ) is { } c ? c.Id.ToString() : row.Account > 0 ? row.Account.ToString( System.Globalization.CultureInfo.InvariantCulture ) : null;
-		if ( target is null ) return;
-		DrnStaffSanctions.Open( Panel, target, row.Name, kind, ( ok, message ) =>
+		if ( row.Self || ActionTarget( row ) is not { } target || !CanSanction( kind ) ) return;
+		DrnStaffSanctions.Open( Panel, target.Id.ToString(), row.Name, kind, ( ok, message ) =>
 		{
-			if ( !ok ) return;
+			if ( !ok || !ActionsOpen || !IsExpanded( row ) ) return;
+			// A successful removal can precede its reply. Never apply it to a replacement.
+			var removal = kind is DrnSanctionKind.Kick or DrnSanctionKind.Ban;
+			if ( Current( row ) is null && (!removal || Connection.Find( row.Id ) is not null) ) return;
 			if ( !string.IsNullOrWhiteSpace( message ) ) Notices.AddNotice( "gavel", message.Trim(), 5 );
-			if ( kind is DrnSanctionKind.Kick or DrnSanctionKind.Ban ) expanded = null;
+			if ( removal ) expanded = null;
 			StateHasChanged();
 		} );
 	}
@@ -275,7 +291,7 @@ public partial class DrnScoreboard
 		{
 			if ( !DrnRosterModel.Active( c ) ) continue;
 			count++;
-			sum = unchecked( sum + HashCode.Combine( c.Id, c.DisplayName, c.Ping.CeilToInt() / 5,
+			sum = unchecked( sum + HashCode.Combine( HashCode.Combine( c, c.Id, c.SteamId.Value ), c.DisplayName, c.Ping.CeilToInt() / 5,
 				VoiceChat.IsMuted( c ), speakers.Contains( c.Id ), DrnRosterModel.IsStaff( c ), DrnRosterJobs.For( c ).Title,
 				DrnRosterModel.InMyParty( c.SteamId.Value, ReferenceEquals( c, Connection.Local ) ) ) );
 		}

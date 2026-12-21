@@ -141,8 +141,11 @@ internal sealed partial class DrnHudMount
         catch { return default; }
     }
 
+    partial void ReleaseKills();
+
     private void ReleaseEliminations()
     {
+        ReleaseKills();
         var child = eliminationView;
         eliminationView = null;
         eliminationRoute = null;

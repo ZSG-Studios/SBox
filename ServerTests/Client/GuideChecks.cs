@@ -739,6 +739,129 @@ public sealed partial class GameManager
 	[System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
 	private void FetchOwnReportRoom( bool french, Guid request, bool capture = true ) => ownRoomReads.Add( (french,request) );
 
+	private readonly List<(Guid Report, bool French, Guid Request)> selectedProgressReads = [];
+	[System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+	private void RequestSelectedReportProgress( Guid report, bool french, Guid request, bool capture = true ) =>
+		selectedProgressReads.Add( (report,french,request) );
+
+	private void CheckSelectedReportProgress( Action<bool,string> check )
+	{
+		var local = Connection.Local;
+		var roster = Connection.All;
+		var report = Guid.NewGuid();
+		var first = Guid.NewGuid();
+		var second = Guid.NewGuid();
+		var retired = Guid.NewGuid();
+		var received = new List<(Guid Request,Guid Report,string Text,bool Withdraw)>();
+		void Observe( Guid request, Guid id, string text, bool withdraw ) => received.Add( (request,id,text,withdraw) );
+
+		var before = selectedProgressReads.Count;
+		OwnReportProgressReply += Observe;
+		try
+		{
+			check( ReportActions.TryRequestOwnProgress( report.ToString( "N" ), false, first )
+				&& ReportActions.TryRequestOwnProgress( report.ToString( "N" ), true, second )
+				&& selectedProgressReads.Skip( before ).SequenceEqual( [(report,false,first),(report,true,second)] ),
+				"personal progress sends a distinct request for each read of the same report" );
+			ReceiveOwnReportProgress( local.Id, first, report, "old", true );
+			ReceiveOwnReportProgress( Guid.NewGuid(), second, report, "foreign recipient", true );
+			ReceiveOwnReportProgress( local.Id, second, Guid.NewGuid(), "wrong report", true );
+			ReceiveOwnReportProgress( local.Id, second, report, "current", false );
+			ReceiveOwnReportProgress( local.Id, second, report, "duplicate", true );
+			check( received.SequenceEqual( [(second,report,"current",false)] ),
+				"only the exact current recipient, request and report can receive one atomic progress result" );
+
+			check( ReportActions.TryRequestOwnProgress( report.ToString( "N" ), false, retired ),
+				"progress request pending when the connection turns over" );
+			Connection.All = [Connection.Local = new Connection( local.SteamId.Value ) { Id = local.Id }];
+			ReceiveOwnReportProgress( local.Id, retired, report, "retired admission", true );
+			check( received.Count == 1, "replacement connection with identical IDs cannot inherit a progress reply" );
+		}
+		finally
+		{
+			Connection.Local = local;
+			Connection.All = roster;
+			progressReader = null;
+			progressReadRequest = progressReadReport = Guid.Empty;
+			OwnReportProgressReply -= Observe;
+		}
+	}
+
+	private static void CheckLegacyProgressBusy( Action<bool,string> check )
+	{
+		const string busy = "Busy. Wait a moment and send again.";
+		const string staffAnswer = "Report claimed.";
+		var priorScene = Game.ActiveScene;
+		var priorManager = Current;
+		var priorFocus = InputFocus.Current;
+		var priorNext = InputFocus.Next;
+		var priorRetry = DrnStaffReplies.BusyTaker;
+		var priorDraft = DrnReportsPage.FormTakesReplies;
+		var ownCount = DrnReportsPage.OwnSeen.Count;
+		var formCount = DrnReportsPage.RepliesOffered.Count;
+		var retried = new List<string>();
+		var staffPending = true;
+		var staffOffers = 0;
+		string staffResult = null;
+		Func<string,bool> retry = message =>
+		{
+			retried.Add( message );
+			return message == busy;
+		};
+
+		var scene = Game.ActiveScene = new();
+		var manager = Current = new();
+		InputFocus.Clear();
+		try
+		{
+			DrnStaffReplies.BusyTaker = retry;
+			DrnReportsPage.FormTakesReplies = false;
+			// A pending staff action accepts the next unkeyed reply, as the queue page does.
+			using var reply = DrnStaffReplies.Listen( (report,message) =>
+			{
+				staffOffers++;
+				if ( report != Guid.Empty || !staffPending ) return false;
+				staffPending = false;
+				staffResult = message;
+				return true;
+			} );
+
+			manager.ReceiveReportReply( Connection.Local.Id, busy, ownProgress: true );
+			var progress = scene.Report;
+			check( progress != null && retried.Count == 0 && staffOffers == 0 && staffPending
+				&& DrnReportsPage.RepliesOffered.Count == formCount
+				&& ReferenceEquals( DrnStaffReplies.BusyTaker, retry ),
+				"marked legacy Busy opens private progress without offering it to retry, draft or pending staff action" );
+			progress.RenderTree();
+			check( progress.Panel.Descendants.Single().ReportParts().OfType<Label>()
+				.Any( label => label.Selectable && label.Text == busy ),
+				"marked Busy text remains visible in the private progress panel" );
+
+			var markedOwnCount = DrnReportsPage.OwnSeen.Count;
+			manager.ReceiveReportReply( Connection.Local.Id, busy );
+			check( retried.SequenceEqual( [busy] ) && staffOffers == 0 && staffPending && scene.Report == progress
+				&& DrnReportsPage.OwnSeen.Count == markedOwnCount && DrnReportsPage.RepliesOffered.Count == formCount,
+				"unmarked Busy reaches the generic retry once without consuming the staff action or changing private progress" );
+
+			manager.ReceiveReportReply( Connection.Local.Id, staffAnswer );
+			check( retried.SequenceEqual( [busy,staffAnswer] ) && staffOffers == 1 && !staffPending
+				&& staffResult == staffAnswer && scene.Report == progress,
+				"the genuine staff answer resolves the still-pending action without replacing private progress" );
+		}
+		finally
+		{
+			scene.Report?.ForceDestroy();
+			Game.ActiveScene = priorScene;
+			Current = priorManager;
+			InputFocus.Current = priorFocus;
+			InputFocus.Next = priorNext;
+			DrnStaffReplies.BusyTaker = priorRetry;
+			DrnReportsPage.FormTakesReplies = priorDraft;
+			DrnReportsPage.OwnSeen.RemoveRange( ownCount, DrnReportsPage.OwnSeen.Count - ownCount );
+			DrnReportsPage.RepliesOffered.RemoveRange( formCount, DrnReportsPage.RepliesOffered.Count - formCount );
+		}
+	}
+
 	private void CheckOwnReportRoom( Action<bool,string> check )
 	{
 		var local = Connection.Local;
@@ -848,7 +971,7 @@ public sealed partial class GameManager
 	private void FetchLatestOwnOpenChoice( bool french, Guid request, bool capture = true ) =>
 		singleReportReads.Add( (false,french,request) );
 
-	internal long? ImmediateTrioSpace;
+	internal long? ImmediateTrioSpace { get; set; }
 	internal readonly List<(string First,string Second,string Third,Guid Request)> TrioSpaceReads = [];
 	[System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
 	private void RequestHeldTrioSpace(string first,string second,string third,Guid request,bool capture = true)
@@ -2068,6 +2191,8 @@ public sealed partial class GameManager
 			CheckClaimRoom( check );
 			CheckHistoryChoices( check );
 			CheckRetainedChoices( check );
+			CheckSelectedReportProgress( check );
+			CheckLegacyProgressBusy( check );
 			CheckOwnReportRoom( check );
 			CheckInventoryRoom( check );
 			CheckHeldRoom( check );

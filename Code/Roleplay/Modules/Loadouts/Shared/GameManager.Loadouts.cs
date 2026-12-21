@@ -29,8 +29,9 @@ public sealed partial class GameManager
 #if !SERVER
         if(HasLocalRecipient(recipient) && ReferenceEquals(Current,this))
         {
-            DarkRPNext.Client.DrnLoadout.Receive(this,request,revision,payload,result,items,offset,count,tools,stock);
-            LayoutAvailabilityReply?.Invoke(request,revision,ValidAvailability(availability) ? availability : "");
+            var projection=ValidAvailability(availability) ? availability : "";
+            DarkRPNext.Client.DrnLoadout.Receive(this,request,revision,payload,result,items,offset,count,tools,stock,projection);
+            LayoutAvailabilityReply?.Invoke(request,revision,projection);
         }
 #endif
     }
@@ -45,7 +46,10 @@ public sealed partial class GameManager
     {
 #if !SERVER
         if(HasLocalRecipient(recipient) && ReferenceEquals(Current,this) && revision>=0 && ValidAvailability(availability))
+        {
+            DarkRPNext.Client.DrnLoadout.PushAvailability(this,revision,availability);
             LayoutAvailabilityReply?.Invoke(Guid.Empty,revision,availability);
+        }
 #endif
     }
 }

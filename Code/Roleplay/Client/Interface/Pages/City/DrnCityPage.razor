@@ -17,9 +17,15 @@
 			{
 				<DrnButton Text="Edit budget" Icon="edit" Variant=@DrnButton.Kind.Primary Pressed=@(() => { StartBudgetEdit(); }) />
 			}
+			@if ( governmentReviewStale && tab is (GovernmentTab or PermitsTab) )
+			{
+				var refreshReader = governmentAudience;
+				<DrnButton Text=@(govToken == Guid.Empty ? "Refresh" : "Refreshing…") Icon="refresh"
+					Disabled=@(GovBusy || govToken != Guid.Empty) Pressed=@(() => { RefreshGovernmentReview( refreshReader ); }) />
+			}
 		</Actions>
 		<Toolbar>
-			<DrnTabs Items=@Tabs() Selected=@tab Changed=@((string id) => { SelectTab( id ); }) />
+			<DrnTabs Items=@Tabs() Selected=@tab Changed=@((string id) => { if ( id != tab ) standReview = null; SelectTab( id ); }) />
 			@if ( ShowNoticeSearch )
 			{
 				<DrnSearch Placeholder="Find a notice" Value=@noticeQuery MaxLength=@(80) Changed=@((string q) => { FilterNotices( q ); }) />
@@ -92,8 +98,9 @@
 			}
 			else if ( tab == MapTab )
 			{
-				var pins = MapPins();
+				var pins = MapPins( CourierMapDestination() );
 				var chosen = pins.FirstOrDefault( p => p.Id == mapChosen );
+				var courier = pins.FirstOrDefault( p => p.Kind == PinKind.Courier );
 				<DrnCard>
 					<ChildContent>
 						<div class="drn-city-map drn-surface drn-line-border" @ref="mapArea">
@@ -115,6 +122,10 @@
 							<div class="drn-meta"><IconPanel class="drn-icon" Text="place" /><Label class="drn-caption drn-muted" Text="Places" /></div>
 							<div class="drn-meta"><IconPanel class="drn-icon drn-success-text" Text="person" /><Label class="drn-caption drn-muted" Text="Party" /></div>
 							<div class="drn-meta"><IconPanel class="drn-icon drn-danger-text" Text="emergency" /><Label class="drn-caption drn-muted" Text="Emergency calls" /></div>
+							@if ( courier.Id is not null )
+							{
+								<div class="drn-meta"><IconPanel class=@PinTint( courier.Kind ) Text=@courier.Icon /><Label class="drn-caption drn-muted" Tokenize=@false Text=@courier.Title /></div>
+							}
 						</div>
 					</ChildContent>
 				</DrnCard>
@@ -336,6 +347,8 @@
 			}
 			else if ( tab == GovernmentTab )
 			{
+				var shownMayor = governmentAudience;
+				var shownEmergency = gov.EmergencyId;
 				@if ( Demotion is { } vote )
 				{
 					<DrnCard Title="Demotion vote">
@@ -389,10 +402,10 @@
 					<ChildContent>
 						<div class="drn-list">
 							<DrnListRow Icon="account_balance" Title=@MayorTitle() Detail=@MayorDetail() />
-							@if ( gov.IsMayor && EmergencyActive && confirmEndEmergency )
+							@if ( gov.IsMayor && EmergencyActive && confirmEndEmergency is { } reviewEnd )
 							{
 								<DrnConfirmRow Question=@($"End the {EmergencyTitle().ToLowerInvariant()} now?") ConfirmText="End now" Busy=@GovBusy
-									Confirmed=@(() => { EndEmergency(); }) Cancelled=@(() => { confirmEndEmergency = false; Changed(); }) />
+									Confirmed=@(() => { FinishEmergency( reviewEnd, true ); }) Cancelled=@(() => { FinishEmergency( reviewEnd, false ); }) />
 							}
 							else
 							{
@@ -405,7 +418,7 @@
 										}
 										@if ( gov.IsMayor && EmergencyActive )
 										{
-											<DrnButton Text="End" Compact=@true Disabled=@GovBusy Pressed=@(() => { confirmEndEmergency = true; Changed(); }) />
+											<DrnButton Text="End" Compact=@true Disabled=@(!CanEndEmergency( shownEmergency )) Pressed=@(() => { ReviewEmergency( shownMayor, shownEmergency ); }) />
 										}
 									</ChildContent>
 								</DrnListRow>
@@ -534,6 +547,7 @@
 			}
 			else if ( tab == PermitsTab )
 			{
+				var shownReader = governmentAudience;
 				<DrnCard Title="Permits">
 					<ChildContent>
 						@if ( gov.Permits is { Count: > 0 } )
@@ -551,7 +565,7 @@
 											else if ( permit.SelfServiceNow )
 											{
 												<DrnButton Text=@(Waiting( "permits" ) ? "Waiting…" : "Apply") Compact=@true Variant=@DrnButton.Kind.Primary
-													Disabled=@GovBusy Pressed=@(() => { ApplyPermit( id ); }) />
+													Disabled=@(!PermitReady) Pressed=@(() => { ApplyPermit( shownReader, permit ); }) />
 											}
 											else
 											{
@@ -577,9 +591,16 @@
 				{
 					var players = PermitPlayers();
 					var chosenPlayer = PermitTargetId();
+					var shownTarget = permitTarget;
+					var shownPermits = gov.Permits;
+					var shownPermit = shownPermits.FirstOrDefault( p => p.Id == permitChoice );
 					<DrnCard Title="Issue or revoke">
 						<ChildContent>
-							<DrnTabs Chips=@true Items=@PermitChoices() Selected=@permitChoice Changed=@((string choice) => { ChoosePermit( choice ); }) />
+							<DrnTabs Chips=@true Items=@PermitChoices() Selected=@permitChoice Changed=@((string choice) => { ChoosePermit( shownReader, shownPermits, choice ); }) />
+							@if ( !string.IsNullOrEmpty( shownPermit.Id ) )
+							{
+								<Label class="drn-caption drn-muted" Tokenize=@false Text=@IssueTerms( shownPermit ) />
+							}
 							@if ( players.Count > 0 )
 							{
 								<div class="drn-list">
@@ -587,7 +608,7 @@
 									{
 										var personId = person.Id;
 										<DrnListRow @key=@personId Icon="person" Title=@person.DisplayName Selectable=@true Selected=@(personId == chosenPlayer)
-											Pressed=@(() => { ChoosePermitTarget( personId ); }) />
+											Pressed=@(() => { ChoosePermitTarget( shownReader, person, personId ); }) />
 									}
 								</div>
 							}
@@ -597,9 +618,9 @@
 							}
 							<div class="drn-actions">
 								<Label class=@GovNoteClass( "issue" ) Tokenize=@false Text=@(GovNoteText( "issue" ) ?? "") />
-								<DrnButton Text="Revoke" Disabled=@(!CanIssue) Pressed=@(() => { Issue( false ); }) />
+								<DrnButton Text="Revoke" Disabled=@(!CanIssue) Pressed=@(() => { Issue( shownReader, shownPermit, shownTarget, chosenPlayer, false ); }) />
 								<DrnButton Text=@(Waiting( "issue" ) ? "Waiting…" : "Issue") Variant=@DrnButton.Kind.Primary
-									Disabled=@(!CanIssue) Pressed=@(() => { Issue( true ); }) />
+									Disabled=@(!CanIssue) Pressed=@(() => { Issue( shownReader, shownPermit, shownTarget, chosenPlayer, true ); }) />
 							</div>
 						</ChildContent>
 					</DrnCard>
@@ -626,14 +647,24 @@
 										}
 									</ChildContent>
 								</DrnListRow>
-								<DrnListRow Icon="groups" Title="Election" Detail=@ElectionDetail()>
-									<ChildContent>
-										@if ( summary.Phase == CityElectionPhase.Nominations )
-										{
-											<DrnButton Text="Stand" Compact=@true Pressed=@(() => { Stand(); }) />
-										}
-									</ChildContent>
-								</DrnListRow>
+								@if ( standReview is { } shownStand )
+								{
+									<DrnConfirmRow Question="Stand for Mayor?" ConfirmText="Stand" Danger=@false
+										Confirmed=@(() => { FinishStand( shownStand, true ); }) Cancelled=@(() => { FinishStand( shownStand, false ); }) />
+								}
+								else
+								{
+									<DrnListRow Icon="groups" Title="Election" Detail=@ElectionDetail()>
+										<ChildContent>
+											@if ( NominationsOpen )
+											{
+												var shownElection = summaryViewer;
+												var displayedNomination = summary.NominationId;
+												<DrnButton Text="Stand" Compact=@true Pressed=@(() => { ReviewStand( shownElection, displayedNomination ); }) />
+											}
+										</ChildContent>
+									</DrnListRow>
+								}
 								<DrnListRow Icon="poll" Title="Last poll result">
 									<ChildContent>
 										<DrnButton Text="Show" Compact=@true Pressed=@(() => { ReadPollResult(); }) />
@@ -760,18 +791,19 @@
 								</ChildContent>
 							</DrnListRow>
 							@* Confirming: Theme's inline confirmation takes the row's place. *@
-							@if ( confirmVolunteer )
+							@if ( confirmVolunteer && volunteerViewer is { } shownVolunteer )
 							{
 								<DrnConfirmRow Question="Volunteer? There's no prize or payment." ConfirmText="Volunteer" Danger=@false
-									Confirmed=@(() => { ConfirmVolunteer(); }) Cancelled=@(() => { CancelVolunteer(); }) />
+									Confirmed=@(() => { FinishVolunteer( shownVolunteer, true ); }) Cancelled=@(() => { FinishVolunteer( shownVolunteer, false ); }) />
 							}
 							else
 							{
+							var noticeViewer = Viewer();
 							<DrnListRow Icon="volunteer_activism" Title="Volunteer draw" Detail="Confirmed attendees only">
 								<ChildContent>
 									<DrnButton Text="My result" Compact=@true Pressed=@(() => { Ask( EventAsk.MyResult ); }) />
-									<DrnButton Text="Withdraw" Compact=@true Pressed=@(() => { WithdrawVolunteer(); }) />
-									<DrnButton Text="Volunteer" Compact=@true Pressed=@(() => { AskVolunteer(); }) />
+									<DrnButton Text="Withdraw" Compact=@true Pressed=@(() => { if ( !confirmVolunteer && VolunteerCurrent( noticeViewer ) ) WithdrawVolunteer(); }) />
+									<DrnButton Text="Volunteer" Compact=@true Pressed=@(() => { ReviewVolunteer( noticeViewer ); }) />
 								</ChildContent>
 							</DrnListRow>
 							}

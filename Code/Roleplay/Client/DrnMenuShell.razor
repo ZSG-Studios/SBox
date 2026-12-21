@@ -10,13 +10,6 @@
 	{
 		<div class="guide-frame construction-guide drn-surface" @key=@work @ref="work.Host"></div>
 	}
-	else if ( atHome && buildHelp != null )
-	{
-		var activeGuide = buildHelp;
-		<div class="guide-frame construction-guide drn-surface">
-			<DrnBuildGuide @key=@activeGuide @ref="guidePanel" ReadContext=@activeGuide.Read CanAct=@activeGuide.Current Dismissed=@activeGuide.Close />
-		</div>
-	}
 	else if ( atHome )
 	{
 		var shownColors = editingColors;

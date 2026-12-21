@@ -142,6 +142,7 @@ public sealed partial class GameManager
 		detail = "";
 		if ( parcels.Values.FirstOrDefault( p => p.Courier == caller ) is not { } parcel ) return DrnServiceRefusal.NoSuchJob;
 		if ( parcel.Shipment == Guid.Empty ) return CourierDeliverOnHost( caller, pawn, parcel.Recipient, now, out detail );
+		if ( now > parcel.Expires ) return DrnServiceRefusal.NoSuchJob;
 		if ( !shipments.TryGetValue( parcel.Shipment, out var shipment ) ) { parcels.Remove( parcel.Id ); return DrnServiceRefusal.NoSuchJob; }
 		if ( shipment.Door.Distance( pawn.WorldPosition ) > ServicesSettings.HandoverRange ) return DrnServiceRefusal.TooFar;
 		if ( now < parcel.ReadyAt ) return DrnServiceRefusal.TooSoon;

@@ -36,7 +36,7 @@ internal sealed class DrnRideVisit
 
     // Only call with current references from the HUD update, never from a delayed callback.
     // The return value is a measured visible reservation in canvas units, or null.
-    internal Band? Update(Panel canvas, Player pawn, Connection viewer, object entry, Band? free)
+    internal Band? Update(Panel canvas, Player pawn, Connection viewer, object entry, FourWheelVehicle car, Band? free, Func<bool> passengerCurrent = null)
     {
         var scene = Game.ActiveScene;
         if (entry == null || free == null || !scene.IsValid() || scene.IsDestroyed || scene.IsLoading ||
@@ -62,21 +62,21 @@ internal sealed class DrnRideVisit
         var occupant = seat.GetOccupant();
         var vehicleRoot = seat.GameObject.Root;
         if (!occupant.IsValid() || !vehicleRoot.IsValid() || vehicleRoot.IsDestroyed) return Hide();
-        FourWheelVehicle car = null;
-        foreach (var candidate in vehicleRoot.GetComponentsInChildren<FourWheelVehicle>(true))
-        {
-            if (!candidate.IsValid() || !ReferenceEquals(candidate.Seat,seat)) continue;
-            if (car != null) return Hide();
-            car = candidate;
-        }
+        var rider = occupant.GetComponent<Player>();
         if (!car.IsValid() || !car.Active || car.Scene != scene || car.GameObject.IsDestroyed ||
             !ReferenceEquals(car.GameObject.Root,vehicleRoot) ||
-            !Driver(pawn,occupant.GetComponent<Player>(),seat,car.Seat)) return Hide();
+            !ReferenceEquals(pawn,rider)) return Hide();
+        var role = Driver(pawn,rider,seat,car.Seat)
+            ? DrnRideStatus.LocalRole.Driver : DrnRideStatus.LocalRole.Passenger;
+        if (role == DrnRideStatus.LocalRole.Passenger && (passengerCurrent?.Invoke() != true || !PassengerSeat(vehicleRoot,car,seat))) return Hide();
 
         var scale = canvas.ScaleFromScreen;
         var bounds = canvas.Box.Rect;
         var top = (Hud.Margin + Notices.Height + 8f * Hud.Scale) * scale;
-        if (Plan(bounds.Width * scale,bounds.Height * scale,top,free) is not { } expected) return Hide();
+        var wear = DrnVehicleCondition.Of(vehicleRoot);
+        var gauges = wear.IsValid() && wear.Active;
+        var warning = gauges && wear.Limping;
+        if (Plan(bounds.Width * scale,bounds.Height * scale,top,free,gauges,warning) is not { } expected) return Hide();
 
         var next = new Assignment(entry,pawn,seat,car);
         var lights = FindLights(vehicleRoot,car);
@@ -87,7 +87,7 @@ internal sealed class DrnRideVisit
             !ReferenceEquals(child.Parent,canvas))
         {
             Retire();
-            child = DrnRideStatus.Mount(canvas,pawn,seat,car,DrnRideStatus.LocalRole.Driver,lights);
+            child = DrnRideStatus.Mount(canvas,pawn,seat,car,role,lights,passengerCurrent);
             if (!child.IsValid()) return null;
             assignment = next;
             recipient = viewer;
@@ -101,15 +101,59 @@ internal sealed class DrnRideVisit
         }
 
         if (!child.IsVisible) return null;
+        Band? pill = null, alert = null;
+        var pillHeight = expected.Height - (warning ? 6 + DrnRideStatus.WarningHeight : 0);
         foreach (var face in child.Children)
         {
-            if (!face.IsValid() || face.IsDeleting || !face.IsVisible || !face.HasClass("ride")) continue;
+            if (!face.IsValid() || face.IsDeleting || !face.IsVisible) continue;
             var rect = face.Box.Rect;
             var measured = new Band((rect.Left - bounds.Left) * scale,(rect.Top - bounds.Top) * scale,
                 rect.Width * scale,rect.Height * scale);
-            return Measure(expected,measured,free.Value);
+            if (face.HasClass("ride"))
+                pill = Measure(expected with { Height = pillHeight },measured,free.Value);
+            else if (face.HasClass("limp"))
+            {
+                if (!warning) return null;
+                alert = Measure(expected with { Top = expected.Top + pillHeight + 6, Height = DrnRideStatus.WarningHeight },
+                    measured,free.Value);
+            }
         }
-        return null;
+        if (!warning || pill is not { } card) return pill;
+        if (alert is not { } line) return null;
+        var left = MathF.Min(card.Left,line.Left);
+        return new Band(left,card.Top,MathF.Max(card.Left + card.Width,line.Left + line.Width) - left,
+            line.Top + line.Height - card.Top);
+    }
+
+    // A driver has an explicit binding. For a passenger require a chair on the vehicle's
+    // own network object, never a separately networked chair or a seated character's child.
+    internal static FourWheelVehicle ResolveVehicle(GameObject root, BaseChair seat)
+    {
+        FourWheelVehicle driver = null, vehicle = null;
+        var ambiguous = false;
+        foreach (var candidate in root.GetComponentsInChildren<FourWheelVehicle>(true))
+        {
+            if (!candidate.IsValid()) continue;
+            if (vehicle != null) ambiguous = true;
+            vehicle = candidate;
+            if (!ReferenceEquals(candidate.Seat,seat)) continue;
+            if (driver != null) return null;
+            driver = candidate;
+        }
+        if (driver != null) return driver;
+        return ambiguous ? null : vehicle;
+    }
+
+    internal static bool PassengerSeat(GameObject root, FourWheelVehicle vehicle, BaseChair seat)
+    {
+        if (!vehicle.IsValid() || !vehicle.Active || vehicle.GameObject.IsDestroyed || !ReferenceEquals(vehicle.GameObject,root) ||
+            seat is GarageDriverSeat || seat.GameObject.GetComponentInParent<Player>(true).IsValid() ||
+            !ReferenceEquals(seat.GameObject.Network?.RootGameObject,root)) return false;
+        var assigned = vehicle.Seat;
+        if (!assigned.IsValid() || !assigned.Active || assigned.GameObject.IsDestroyed ||
+            assigned.Scene != seat.Scene || !ReferenceEquals(assigned.GameObject.Root,root) ||
+            !ReferenceEquals(assigned.GameObject.Network?.RootGameObject,root)) return false;
+        return true;
     }
 
     internal static bool Driver(object pawn, object occupant, object seat, object assigned) =>
@@ -129,15 +173,17 @@ internal sealed class DrnRideVisit
     }
 
     // Mirror the pinned component's Read geometry. A proposed rectangle is never a reservation.
-    internal static Band? Plan(float width, float height, float inset, Band? free)
+    internal static Band? Plan(float width, float height, float inset, Band? free, bool gauges = false, bool warning = false)
     {
         if (!float.IsFinite(width) || !float.IsFinite(height) || !float.IsFinite(inset) ||
             width < 720 || height < 360 || free == null) return null;
         var top = MathF.Max(10f,inset);
         if (top + 46 > height * 0.35f) return null;
         var compact = height < 600 || width < 900;
-        var size = compact ? 180 : 212;
-        var proposed = new Band((int)((width - size) * 0.5f),MathF.Ceiling(top),size,compact ? 30 : 38);
+        var size = gauges ? (compact ? 330 : 400) : (compact ? 180 : 212);
+        var total = (compact ? 30 : 38) + (warning ? 6 + DrnRideStatus.WarningHeight : 0);
+        if (warning && (!gauges || MathF.Ceiling(top) + total > height * 0.35f)) return null;
+        var proposed = new Band((int)((width - size) * 0.5f),MathF.Ceiling(top),size,total);
         return free.Value.Contains(proposed) ? proposed : null;
     }
 

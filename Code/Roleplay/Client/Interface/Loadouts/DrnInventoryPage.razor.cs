@@ -31,8 +31,10 @@ public partial class DrnInventoryPage
 
 	private string query = "", category = "";
 	private DrnInventorySort sort;
-	private double queryEdited;
+	private double queryDue, retryAt;
+	private int queuedOffset = -1, failedGeneration = -1;
 	private bool itemsRequested;
+	private int inventorySession;
 
 	// Equipment mirror (GameManager.ReadEquipment / EquipmentReply).
 	private long equipRevision = -1;
@@ -45,7 +47,7 @@ public partial class DrnInventoryPage
 	private string dropNotice = "";
 	private bool dropFailed;
 	private DrnDragCell groundCell = null;
-	private bool rereadLayout;
+	private DrnLayout blockedLayout;
 
 	private Cell selected;
 	private string confirmClear = ""; // "", "bar" (Clear bar N) or "all" (Reset all): which destructive hotbar action waits for its confirm
@@ -66,18 +68,44 @@ public partial class DrnInventoryPage
 	public DrnInventoryPage()
 	{
 		AddClass( "drn-shell-page" );
+		DrnInventoryBrowser.BindSession();
+		inventorySession = DrnInventoryBrowser.Session;
 		query = DrnInventoryBrowser.Query;
 		category = DrnInventoryBrowser.Category;
 		if ( category == DrnInventoryFilters.Equippable || category.StartsWith( DrnInventoryFilters.SlotPrefix ) ) category = "";
 		sort = DrnInventoryBrowser.Sort;
 	}
 
-	private bool Allowed() => this.IsValid() && !IsDeleting && IsVisible && (CanAct?.Invoke() ?? true);
+	// Clear the page's own mirrors as well as the shared rows. An already mounted page must
+	// request the new owner's inventory even if both sessions used the default filter.
+	private bool SyncSession()
+	{
+		var ready = DrnInventoryBrowser.BindSession();
+		if ( inventorySession == DrnInventoryBrowser.Session ) return ready;
+		inventorySession = DrnInventoryBrowser.Session;
+		itemsRequested = equipStarted = swapEnds = dropFailed = false;
+		blockedLayout = null;
+		query = category = confirmClear = equipNotice = hotbarNotice = dropNotice = useNotice = "";
+		sort = default;
+		queuedOffset = failedGeneration = -1;
+		queryDue = retryAt = equipDeadline = capacityDeadline = nextCapacityRequest = consumeDeadline = 0;
+		selected = dragging = hover = null;
+		carry = pendingFirst = pendingLast = -1;
+		equipRevision = -1;
+		slots = Array.Empty<DrnEquipmentSlotView>();
+		equipPending = consumePending = capacityRequest = Guid.Empty;
+		capacityGeneration = capacityUsed = capacityLimit = -1;
+		return ready;
+	}
+
+	private bool Allowed() => this.IsValid() && !IsDeleting && IsVisible && (CanAct?.Invoke() ?? true)
+		&& DrnInventoryBrowser.BindSession() && inventorySession == DrnInventoryBrowser.Session;
 
 	public override void Tick()
 	{
 		base.Tick();
 		DrnInventoryBrowser.Tick();
+		if ( !SyncSession() ) return;
 		if ( !Allowed() ) { if ( dragging != null ) EndDrag( false ); return; }
 
 		if ( !equipStarted ) { equipStarted = true; SubscribeEquipment(); ReadEquipment(); }
@@ -89,17 +117,40 @@ public partial class DrnInventoryPage
 
 		if ( !DrnInventoryBrowser.Busy )
 		{
-			var foreign = itemsRequested && DrnInventoryBrowser.Available &&
-				(DrnInventoryBrowser.Category != category || DrnInventoryBrowser.Sort != sort);
-			if ( !itemsRequested || foreign ) { itemsRequested = true; DrnInventoryBrowser.Read( 0, query, category, sort ); }
-			else if ( queryEdited > 0 && RealTime.NowDouble - queryEdited > 0.4 )
+			// The host reports categories across the entire inventory, even for filtered pages.
+			if ( DrnInventoryBrowser.Available && DrnInventoryBrowser.Category == category
+				&& DrnItemCategories.All.Contains( category ) && !DrnInventoryBrowser.Categories.Contains( category ) )
 			{
-				queryEdited = 0;
-				if ( query.Trim() != DrnInventoryBrowser.Query ) DrnInventoryBrowser.Read( 0, query, category, sort );
+				category = "";
+				if ( queuedOffset > 0 ) queuedOffset = 0;
+				selected = null;
+			}
+			var foreign = DrnInventoryBrowser.Available &&
+				(DrnInventoryBrowser.Category != category || DrnInventoryBrowser.Sort != sort);
+			if ( queuedOffset >= 0 )
+			{
+				if ( RealTime.NowDouble >= retryAt ) RequestItems( queuedOffset );
+			}
+			else if ( queryDue > 0 )
+			{
+				if ( RealTime.NowDouble >= queryDue )
+				{
+					queryDue = 0;
+					if ( !itemsRequested || foreign || SearchChanged() ) RequestItems( 0 );
+				}
+			}
+			else if ( failedGeneration != DrnInventoryBrowser.Generation )
+			{
+				if ( !itemsRequested || foreign ) RequestItems( 0 );
+				else if ( DrnInventoryBrowser.Available && DrnInventoryBrowser.Offset > 0
+					&& DrnInventoryBrowser.Offset >= DrnInventoryBrowser.Total && DrnInventoryBrowser.Rows.Count == 0 )
+				{
+					var size = DrnInventoryBrowser.PageSize;
+					RequestItems( Math.Max( 0, DrnInventoryBrowser.Total - 1 ) / size * size );
+				}
 			}
 		}
 
-		if ( rereadLayout && !DrnLoadout.Busy ) { rereadLayout = false; DrnLoadout.Read(); }
 		FitTiles();
 		KeyboardEdit();
 		DrnItemDrops.Expire();
@@ -113,9 +164,37 @@ public partial class DrnInventoryPage
 	// shortcut, and pick puts it down on the cell under the cursor (move into an empty cell, swap with a full one).
 	private int carry = -1;
 
+	// Slot indices and destructive confirmations belong to the displayed layout.
+	private DrnLayout editorLayout;
+
+	private void SyncHotbarEditor()
+	{
+		var current = DrnLoadout.Ready ? DrnLoadout.Layout : null;
+		if ( current != null && ReferenceEquals( current, editorLayout ) ) return;
+		editorLayout = current;
+		carry = -1;
+		confirmClear = "";
+		if ( selected?.Zone == Zone.Hotbar ) selected = null;
+	}
+
+	private void ResetHotbars( DrnLayout shown, string scope, bool confirm )
+	{
+		if ( !Allowed() || !DrnLoadout.Ready || !ReferenceEquals( shown, DrnLoadout.Layout ) ) return;
+		if ( !confirm )
+		{
+			confirmClear = scope;
+			return;
+		}
+		if ( confirmClear != scope ) return;
+		confirmClear = "";
+		if ( scope == "bar" ) SendLayout( "reset", shown.Active );
+		else if ( scope == "all" ) SendLayout( "reset-all", 0 );
+	}
+
 	private void KeyboardEdit()
 	{
-		if ( dragging != null ) return;
+		SyncHotbarEditor();
+		if ( editorLayout == null || dragging != null ) return;
 		var left = DrnControls.Pressed( DrnControl.HotbarCursorLeft );
 		var right = DrnControls.Pressed( DrnControl.HotbarCursorRight );
 		var swap = DrnControls.Pressed( DrnControl.HotbarBarUp );
@@ -191,28 +270,39 @@ public partial class DrnInventoryPage
 		|| CellPending( index ) && (!swapEnds || index == pendingFirst || index == pendingLast);
 
 	private static bool Restricted( string key ) =>
-		key.Length > 2 && (key[0] == 'i' || key[0] == 'g') && DrnInventoryBrowser.Find( key[2..] ) is { } row && (row.Flags & DrnItemFlags.Restricted) != 0;
+		key.StartsWith( "i:", StringComparison.Ordinal ) && DrnInventoryBrowser.Find( key[2..] ) is { } row && (row.Flags & DrnItemFlags.Restricted) != 0;
 
-	// Gear on a hotbar that is worn right now shows Theme's equipped mark.
-	private static bool HotbarEquipped( string key ) =>
-		key.Length > 2 && key[0] == 'g' && DrnInventoryBrowser.Find( key[2..] ) is { Equipped: > 0 };
+	// Availability can change independently of the saved layout or the filtered inventory.
+	private static int GearHash()
+	{
+		var hash = 0;
+		var layout = DrnLoadout.Layout;
+		if ( !DrnLoadout.Ready ) return hash;
+		for ( var i = 0; i < DrnLayout.Size; i++ )
+			if ( layout[i].StartsWith( "g:", StringComparison.Ordinal ) )
+				hash = HashCode.Combine( hash, i, DrnLoadout.Availability( i ) );
+		return hash;
+	}
 
 	private static bool OutOfStock( int index, string key ) =>
 		ForcedSlot( index ) == "warning" || DrnLoadout.Stock( index ) is { } stock && (stock.Count == 0 || !stock.Usable);
 
-	private static DrnItemTile.State HotbarStatus( int index, string key ) =>
+	private static DrnItemTile.State HotbarStatus( int index, string key, char gear ) =>
 		key == "" ? DrnItemTile.State.None
-		: Restricted( key ) || ForcedSlot( index ) == "blocked" ? DrnItemTile.State.Blocked
-		: OutOfStock( index, key ) ? DrnItemTile.State.Warning
+		: gear == 'r' || Restricted( key ) || ForcedSlot( index ) == "blocked" ? DrnItemTile.State.Blocked
+		: gear == '-' || OutOfStock( index, key ) ? DrnItemTile.State.Warning
 		: DrnItemTile.State.None;
 
-	private string HotbarTooltip( int index, string key )
+	private string HotbarTooltip( int index, string key, char gear )
 	{
 		var text = SlotTooltip( index, key );
 		if ( key == "" ) return text;
 		if ( IsPending( index ) ) return text + " · Saving…";
 		if ( carry == index ) return text + " · Moving: pick a cell";
-		if ( Restricted( key ) || ForcedSlot( index ) == "blocked" ) return text + " · Restricted here";
+		if ( gear == 'r' || Restricted( key ) || ForcedSlot( index ) == "blocked" ) return text + " · Restricted here";
+		if ( gear == 'e' ) return text + " · Equipped";
+		if ( gear == '-' ) return text + " · Shortcut unavailable";
+		if ( gear == '?' ) return text + " · ?";
 		if ( !OutOfStock( index, key ) ) return text;
 		return DrnLoadout.Stock( index ) is { Hint: { Length: > 0 } hint } ? text + " · " + hint : text + " · None left";
 	}
@@ -269,9 +359,36 @@ public partial class DrnInventoryPage
 		var list = new List<DrnTabs.Tab> { new( "", "All", DrnInventoryBrowser.CategoryIcon( "" ) ),
 			new( DrnInventoryFilters.Favorites, DrnInventoryBrowser.CategoryLabel( DrnInventoryFilters.Favorites ), DrnInventoryBrowser.CategoryIcon( DrnInventoryFilters.Favorites ) ) };
 		foreach ( var id in DrnItemCategories.All )
-			if ( present.Contains( id ) || id == category )
+			if ( present.Contains( id ) )
 				list.Add( new( id, DrnInventoryBrowser.CategoryLabel( id ), DrnInventoryBrowser.CategoryIcon( id ) ) );
 		return list;
+	}
+
+	// Match the browser's wire query, including while a paced read is still queued.
+	private bool SearchChanged()
+	{
+		var term = query.Trim();
+		if ( term.Length > 64 ) term = term[..64];
+		return term != DrnInventoryBrowser.Query;
+	}
+
+	private void RequestItems( int offset )
+	{
+		// A new search always starts on page one, even when Reload or the pager beats debounce.
+		if ( SearchChanged() ) offset = 0;
+		queryDue = 0;
+		itemsRequested = true;
+		var generation = DrnInventoryBrowser.Generation;
+		var sent = DrnInventoryBrowser.Read( offset, query, category, sort );
+		if ( !sent && generation == DrnInventoryBrowser.Generation )
+		{
+			// Busy or inside the browser's 150 ms window. Keep only the latest intent.
+			queuedOffset = offset;
+			retryAt = RealTime.NowDouble + 0.16;
+			return;
+		}
+		queuedOffset = -1;
+		failedGeneration = sent ? -1 : DrnInventoryBrowser.Generation;
 	}
 
 	private void SetCategory( string id )
@@ -279,14 +396,15 @@ public partial class DrnInventoryPage
 		if ( !Allowed() || DrnInventoryBrowser.Busy || category == (id ?? "") ) return;
 		category = id ?? "";
 		selected = null;
-		DrnInventoryBrowser.Read( 0, query, category, sort );
+		RequestItems( 0 );
 	}
 
 	private void EditSearch( string value )
 	{
 		if ( !Allowed() ) return;
 		query = value ?? "";
-		queryEdited = RealTime.NowDouble;
+		queuedOffset = -1;
+		queryDue = RealTime.NowDouble + 0.4;
 	}
 
 	private void CycleSort()
@@ -298,7 +416,7 @@ public partial class DrnInventoryPage
 			DrnInventorySort.QuantityDescending => DrnInventorySort.Category,
 			_ => DrnInventorySort.Name,
 		};
-		DrnInventoryBrowser.Read( 0, query, category, sort );
+		RequestItems( 0 );
 	}
 
 	private static string SortLabel( DrnInventorySort value ) => value switch
@@ -311,16 +429,16 @@ public partial class DrnInventoryPage
 	private void GoToPage( int offset )
 	{
 		if ( !Allowed() || !DrnInventoryBrowser.Available ) return;
-		DrnInventoryBrowser.Read( Math.Max( 0, offset ), query, category, sort );
+		RequestItems( Math.Max( 0, offset ) );
 	}
 
 	private void Reload()
 	{
 		if ( !Allowed() ) return;
 		equipNotice = hotbarNotice = "";
-		DrnInventoryBrowser.Read( DrnInventoryBrowser.Offset, query, category, sort );
+		RequestItems( DrnInventoryBrowser.Offset );
 		ReadEquipment();
-		DrnLoadout.Read();
+		DrnLoadout.QueueRefresh();
 	}
 
 	private DrnPage.Status PageState => DrnInventoryBrowser.Available ? DrnPage.Status.Ready
@@ -443,6 +561,7 @@ public partial class DrnInventoryPage
 		IReadOnlyList<DrnTrackedUnitView> stored, string result )
 	{
 		if ( !this.IsValid() || IsDeleting ) return;
+		if ( !SyncSession() ) return;
 		// Guid.Empty is a host push after spawn, death, job or inventory change.
 		if ( request != Guid.Empty && request != equipPending ) return;
 		var answered = request != Guid.Empty;
@@ -453,7 +572,7 @@ public partial class DrnInventoryPage
 		var ok = revision >= 0 && result is "" or "Equipped" or "Unequipped";
 		if ( answered ) equipNotice = ok ? "" : result.Length > 0 ? result : "Equipment unavailable · Reload";
 		// Equipped counts changed: refresh the grid.
-		if ( answered && ok && result.Length > 0 && !DrnInventoryBrowser.Busy ) DrnInventoryBrowser.Reload();
+		if ( answered && ok && result.Length > 0 ) DrnInventoryBrowser.Reload();
 		StateHasChanged();
 	}
 
@@ -464,17 +583,28 @@ public partial class DrnInventoryPage
 		if ( !Allowed() ) return;
 		hotbarNotice = "";
 		if ( !DrnLoadout.Ready ) { hotbarNotice = DrnLoadout.Busy ? "Saving · Try again in a moment" : "Hotbars unavailable · Reload"; return; }
+		// A decoded reply replaces the layout even when its keys did not change.
+		if ( ReferenceEquals( blockedLayout, DrnLoadout.Layout ) ) return;
+		blockedLayout = null;
 		MarkPending( op, a, b );
-		if ( !DrnLoadout.Send( op, a, b, id, Answered ) )
+		var session = inventorySession;
+		var owner = DrnLoadout.Inventory;
+		if ( !DrnLoadout.Send( op, a, b, id, result => Answered( session, owner ) ) )
 			hotbarNotice = DrnLoadout.Presentation.Text is { Length: > 0 } text ? text : "Hotbars unavailable · Reload";
 	}
 
-	private void Answered( string result )
+	private void Answered( int session, PlayerInventory owner )
 	{
+		if ( !this.IsValid() || IsDeleting || !SyncSession() || session != inventorySession
+			|| !ReferenceEquals( owner, DrnLoadout.Inventory ) ) return;
 		var feedback = DrnLoadout.Presentation;
 		hotbarNotice = feedback.Kind is DrnLoadout.FeedbackKind.Confirmed or DrnLoadout.FeedbackKind.Current ? "" : feedback.Text;
 		// A conflict or an unconfirmed save: read the layout again before the next edit.
-		if ( feedback.Kind is DrnLoadout.FeedbackKind.Conflict or DrnLoadout.FeedbackKind.Unconfirmed ) rereadLayout = true;
+		if ( feedback.Kind is DrnLoadout.FeedbackKind.Conflict or DrnLoadout.FeedbackKind.Unconfirmed )
+		{
+			blockedLayout = DrnLoadout.Layout;
+			DrnLoadout.QueueRefresh();
+		}
 		StateHasChanged();
 	}
 
@@ -918,10 +1048,10 @@ public partial class DrnInventoryPage
 
 	private void ReceiveConsume( Guid request, string product, string status )
 	{
-		if ( !this.IsValid() || IsDeleting || request == Guid.Empty || request != consumePending ) return;
+		if ( !this.IsValid() || IsDeleting || !SyncSession() || request == Guid.Empty || request != consumePending ) return;
 		consumePending = Guid.Empty;
 		useNotice = status ?? "";
-		if ( !DrnInventoryBrowser.Busy ) DrnInventoryBrowser.Reload();
+		DrnInventoryBrowser.Reload();
 		StateHasChanged();
 	}
 }

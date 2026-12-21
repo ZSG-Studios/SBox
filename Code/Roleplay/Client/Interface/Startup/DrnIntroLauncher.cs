@@ -27,7 +27,7 @@ public sealed class DrnIntroLauncher : GameObjectSystem<DrnIntroLauncher>
         if ( Connection.Local is not { IsActive: true } ) return false;
         if ( Player.FindLocalPlayer() is not { } player || !player.IsValid() ) return false;
         if ( CityOverlay.ActiveOverlay( Scene ) != null || CityOverlay.ReportOpen( Scene ) ) return false;
-        return Sandbox.UI.InputFocus.Current is not Sandbox.UI.TextEntry;
+        return Sandbox.UI.InputFocus.Current == null && Sandbox.UI.InputFocus.Next == null;
     }
 
     private void Check()
@@ -43,14 +43,12 @@ public sealed class DrnIntroLauncher : GameObjectSystem<DrnIntroLauncher>
         {
             // A new player gets the introduction, which covers everything, so the server's current notice counts as
             // seen. A returning player (introduction already seen) gets the notice instead, once per notice id.
-            if ( !DrnIntro.Seen )
-            {
-                if ( !DrnIntro.Show() ) return;
-                DrnWhatsNew.SkipNext = true;
-            }
+            var firstVisit = !DrnIntro.Seen;
+            if ( firstVisit && !DrnIntro.Show() ) return;
+            DrnWhatsNew.BeginJoin( firstVisit );
             introChecked = true;
         }
-        if ( !asked ) { asked = true; GameManager.RequestChangesNotice(); return; }
+        if ( !asked ) { asked = GameManager.RequestChangesNotice(); return; }
         DrnWhatsNew.TryShowPending();
     }
 }

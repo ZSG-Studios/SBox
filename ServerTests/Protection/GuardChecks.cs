@@ -18,6 +18,7 @@ public sealed class PlayerInventory : Component
 public sealed class SpawnerTool : ToolMode { public ISpawner Spawner { get; set; } }
 public sealed class SelectTool : ToolMode { }
 public sealed class TrailTool : ToolMode { }
+public sealed class DuplicatorTool : ToolMode { }
 public partial class Scene
 {
 	internal readonly List<Component> Held = [];
@@ -81,7 +82,7 @@ internal static class GuardChecks
 			DrnBuildRefusals.Sent.Skip( from ).Where( s => s.Actor == owner ).Select( s => s.Reason ).ToList();
 
 		var from = DrnBuildRefusals.Sent.Count;
-		check( Kept( owner, new BuilderTool() ) && Kept( owner, new LightTool() ) && Told( from ).Count == 0,
+		check( Kept( owner, new BuilderTool() ) && Kept( owner, new RemoverTool() ) && Told( from ).Count == 0,
 			"guard: an approved mode held by its active owner is left enabled" );
 		RpConfig.Current.Building = false;
 		from = DrnBuildRefusals.Sent.Count;
@@ -92,6 +93,12 @@ internal static class GuardChecks
 		check( !Kept( owner, new SelectTool() ) && !Kept( owner, new TrailTool() )
 			&& Told( from ).SequenceEqual( [DrnBuildRefusal.ToolNotApproved, DrnBuildRefusal.ToolNotApproved] ),
 			"guard: a mode outside DrnToolPolicy (SelectTool, TrailTool) is switched off → ToolNotApproved" );
+		from = DrnBuildRefusals.Sent.Count;
+		check( !Kept( owner, new LightTool() ) && Told( from ).SequenceEqual( [DrnBuildRefusal.ToolNotApproved] ),
+			"guard: removed LightTool is switched off and reports ToolNotApproved exactly once" );
+		from = DrnBuildRefusals.Sent.Count;
+		check( !Kept( owner, new DuplicatorTool() ) && Told( from ).SequenceEqual( [DrnBuildRefusal.ToolNotApproved] ),
+			"guard: removed DuplicatorTool is switched off and reports ToolNotApproved exactly once" );
 		check( !Kept( owner, new SpawnerTool() ) && Kept( owner, new SpawnerTool { Spawner = new PropSpawner() } ),
 			"guard: SpawnerTool stays only while it carries an admitted payload" );
 		check( !Kept( owner, new BuilderTool(), held: false ),

@@ -524,6 +524,11 @@ public static partial class ReportActions
 		return true;
 	}
 
+	/// <summary>Correlate one Reports page read, including a paced retry, without opening a receipt.</summary>
+	internal static bool TryRequestOwnProgress( string id, bool french, Guid request ) =>
+		request != Guid.Empty && ValidReportId( id ) && CanReadOwnReports() &&
+		GameManager.ReadOwnReportProgress( id, french, request );
+
 	/// <summary>Request withdrawal of the caller's open, unclaimed report after confirmation.
 	/// True means local dispatch only. The host checks authorship and current status.</summary>
 	public static bool TryWithdrawOwnReport( string id, bool french )

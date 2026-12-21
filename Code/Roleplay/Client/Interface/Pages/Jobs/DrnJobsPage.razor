@@ -12,9 +12,14 @@
 			<DrnButton Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Reload />
 		</Actions>
 		<Toolbar>
-			<DrnSearch Placeholder="Find a job" Value=@filter Changed=@((string text) => { filter = text; }) />
+			<DrnSearch Placeholder="Find a job" Value=@filter Changed=@((string text) => { if ( filter != text ) { filter = text; openingVersion++; } }) />
 		</Toolbar>
 		<ChildContent>
+			@{ var version = openingVersion; }
+			@if ( OpeningDelayed )
+			{
+				<DrnButton Text="Retry openings and applications" Icon="refresh" Compact=@true Pressed=@(() => RetryOpenings( version )) />
+			}
 			@if ( MyApplicationRows.Count > 0 )
 			{
 				<DrnCard Title="Your applications" Subtitle="Businesses answer within a day">
@@ -28,7 +33,7 @@
 										@if ( a.State == DrnApplicationState.Pending )
 										{
 											<DrnButton Text=@(openingKey == $"{a.BusinessId}/{a.RoleId}" ? "Sending…" : "Withdraw") Compact=@true Variant=@DrnButton.Kind.Secondary
-												Disabled=@(openingKey != null) Pressed=@(() => WithdrawApplication( a )) />
+												Disabled=@OpeningBusy Pressed=@(() => WithdrawApplication( version, a )) />
 										}
 										else
 										{
@@ -49,25 +54,28 @@
 							@foreach ( var opening in VisibleOpenings )
 							{
 								var role = opening;
+								var pending = PendingFor( role );
+								var writing = pending == null && !role.Joinable && noteFor == OpeningKey( role );
+								var label = openingKey == OpeningKey( role ) ? "Sending…" : pending != null ? "Withdraw" : role.Joinable ? "Join" : "Apply";
 								<DrnListRow Icon=@OpeningIcon( role ) Title=@role.RoleName Detail=@OpeningDetail( role )>
 									<ChildContent>
-										@if ( noteFor == OpeningKey( role ) )
+										@if ( writing )
 										{
-											<DrnButton Text="Cancel" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { noteFor = null; }) />
+											<DrnButton Text="Cancel" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { if ( CurrentRole( version, role ) ) { noteFor = null; openingVersion++; } }) />
 											<DrnButton Text="Send application" Icon="send" Compact=@true Variant=@DrnButton.Kind.Primary
-												Disabled=@(openingKey != null || NoteError != null) Pressed=@(() => TakeOpening( role )) />
+												Disabled=@(OpeningBusy || NoteError != null) Pressed=@(() => TakeOpening( version, role, true )) />
 										}
 										else
 										{
-											<DrnButton Text=@OpeningButton( role ) Compact=@true Variant=@(role.Joinable ? DrnButton.Kind.Primary : DrnButton.Kind.Secondary)
-												Disabled=@(openingKey != null) Pressed=@(() => TakeOpening( role )) />
+											<DrnButton Text=@label Compact=@true Variant=@(role.Joinable ? DrnButton.Kind.Primary : DrnButton.Kind.Secondary)
+												Disabled=@OpeningBusy Pressed=@(() => { ChooseOpening( version, role, pending ); }) />
 										}
 									</ChildContent>
 								</DrnListRow>
-								@if ( noteFor == OpeningKey( role ) )
+								@if ( writing )
 								{
-									<DrnField Label=@($"A note for {role.BusinessName}") Placeholder="Optional: why you'd be good at it" MaxLength=@(DrnApplicationRules.MaxNoteLength + 1)
-										Value=@noteText Error=@NoteError Changed=@((string text) => { noteText = text; }) />
+									<DrnField Disabled=@OpeningBusy Label=@($"A note for {role.BusinessName}") Placeholder="Optional: why you'd be good at it" MaxLength=@(DrnApplicationRules.MaxNoteLength + 1)
+										Value=@noteText Error=@NoteError Changed=@((string text) => { if ( CurrentRole( version, role ) ) noteText = text; }) />
 								}
 							}
 						</div>

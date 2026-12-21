@@ -15,7 +15,7 @@ public sealed partial class GameManager
 	private PermitBook permitBook;
 	private double nextPermitPrune;
 
-	private (DrnEmergencyKind Kind, string Reason, double EndsAt, long DeclaredBy, string DeclaredByName)? emergency;
+	private (DrnEmergencyKind Kind, string Reason, double EndsAt, long DeclaredBy, string DeclaredByName, Guid Id)? emergency;
 	private double emergencyEndedAt = double.NegativeInfinity;
 	private readonly List<DrnCityAnnouncement> cityAnnouncements = new();
 	private double lastAnnouncement = double.NegativeInfinity;
@@ -127,7 +127,7 @@ public sealed partial class GameManager
 			e?.Kind ?? DrnEmergencyKind.None, e?.Reason ?? "", e is { } x ? (int)Math.Max( 0, Math.Ceiling( x.EndsAt - now ) ) : 0,
 			custody.Seconds, custody.Reason,
 			isMayor, isPolice, rules.Enabled && (isMayor || rules.Permits.Any( p => CanIssue( caller, p ) )), rules.FineMin, rules.FineMax,
-			permits, cityAnnouncements.ToArray(), WarrantRows(), DemotionFor( caller ) );
+			permits, cityAnnouncements.ToArray(), WarrantRows(), DemotionFor( caller ), e?.Id ?? Guid.Empty );
 	}
 
 	private void SendGovernmentStatus( Connection caller, Guid request )
@@ -219,9 +219,10 @@ public sealed partial class GameManager
 		if ( !governmentConfig.Current.Enabled ) refusal = DrnGovernmentRefusal.Disabled;
 		else
 		{
-			var target = targetId != Guid.Empty ? Connection.Find( targetId ) : name != "" ? FindCitizen( name ) : null;
+			var target = kind == DrnGovernmentAction.EndEmergency ? null
+				: targetId != Guid.Empty ? Connection.Find( targetId ) : name != "" ? FindCitizen( name ) : null;
 			if ( target is not null && !ProfileReady( target ) ) target = null;
-			try { refusal = RunGovernmentAction( caller, kind, target, text, number, amount, out message ); }
+			try { refusal = RunGovernmentAction( caller, kind, target, text, number, amount, targetId, out message ); }
 			catch ( Exception e )
 			{
 				Log.Warning( $"[drn.government] {kind} failed: {e.Message}" );
@@ -244,7 +245,7 @@ public sealed partial class GameManager
 	}
 
 	private DrnGovernmentRefusal RunGovernmentAction( Connection caller, DrnGovernmentAction action, Connection target, string text,
-		int number, int amount, out string message )
+		int number, int amount, Guid targetId, out string message )
 	{
 		message = null;
 		var rules = governmentConfig.Current;
@@ -272,7 +273,7 @@ public sealed partial class GameManager
 				if ( emergency is not null ) return DrnGovernmentRefusal.AlreadyActive;
 				if ( now - emergencyEndedAt < rules.EmergencyCooldownSeconds ) return DrnGovernmentRefusal.Cooldown;
 				var emergencyKind = (DrnEmergencyKind)number;
-				emergency = (emergencyKind, text, now + amount * 60.0, caller.SteamId.Value, caller.DisplayName);
+				emergency = (emergencyKind, text, now + amount * 60.0, caller.SteamId.Value, caller.DisplayName, Guid.NewGuid());
 				var line = $"{DrnGovernmentText.Emergency( emergencyKind )} declared by Mayor {caller.DisplayName} for {amount} min: {text}";
 				AddAnnouncement( "City Hall", line );
 				Notify( $"EMERGENCY · {line}" );
@@ -284,7 +285,12 @@ public sealed partial class GameManager
 			case DrnGovernmentAction.EndEmergency:
 			{
 				if ( !IsMayorNow( caller ) ) return DrnGovernmentRefusal.NotMayor;
-				if ( emergency is null ) return DrnGovernmentRefusal.NotActive;
+				if ( emergency is not { } active || now >= active.EndsAt ) return DrnGovernmentRefusal.NotActive;
+				if ( targetId == Guid.Empty || targetId != active.Id )
+				{
+					message = "The emergency changed. Review the current declaration.";
+					return DrnGovernmentRefusal.InvalidInput;
+				}
 				EndEmergencyNow( $"ended by Mayor {caller.DisplayName}" );
 				message = "Emergency ended.";
 				return DrnGovernmentRefusal.None;
@@ -299,6 +305,11 @@ public sealed partial class GameManager
 				var account = target.SteamId.Value;
 				if ( action == DrnGovernmentAction.IssuePermit )
 				{
+					if ( amount != permit.Fee || number != permit.Minutes )
+					{
+						message = "Permit terms changed. Review the fee and duration again.";
+						return DrnGovernmentRefusal.InvalidInput;
+					}
 					if ( permitBook.Has( account, permit.Id, unix ) ) return DrnGovernmentRefusal.AlreadyHeld;
 					if ( permit.Fee > 0 && target != caller )
 					{
@@ -326,6 +337,11 @@ public sealed partial class GameManager
 				if ( !permit.SelfService ) return DrnGovernmentRefusal.NotAuthorized;
 				if ( !SelfServiceOpen( permit ) ) return DrnGovernmentRefusal.IssuerOnDuty;
 				var unix = GovernmentUnix;
+				if ( amount != permit.Fee || number != permit.Minutes )
+				{
+					message = "Permit terms changed. Review the fee and duration again.";
+					return DrnGovernmentRefusal.InvalidInput;
+				}
 				if ( permitBook.Has( caller.SteamId.Value, permit.Id, unix ) ) return DrnGovernmentRefusal.AlreadyHeld;
 				if ( permit.Fee > 0 )
 				{
@@ -549,9 +565,10 @@ public sealed partial class GameManager
 	{
 		yield return s.Mayor != 0 ? $"Mayor: {(s.MayorName == "" ? "offline" : s.MayorName)}, {s.TermSecondsLeft}s left in term." : "No Mayor in office. The default city budget applies.";
 		if ( s.Emergency != DrnEmergencyKind.None )
-			yield return $"Emergency: {DrnGovernmentText.Emergency( s.Emergency )}, {s.EmergencySecondsLeft}s left. {s.EmergencyReason}";
+			yield return $"Emergency: {DrnGovernmentText.Emergency( s.Emergency )}, {s.EmergencySecondsLeft}s left. ID {s.EmergencyId}. {s.EmergencyReason}";
 		if ( s.CustodySecondsLeft > 0 ) yield return $"You are in custody for {s.CustodySecondsLeft}s more: {s.CustodyReason}";
 		var held = s.Permits.Where( p => p.Held ).Select( p => p.Name ).ToArray();
+		foreach ( var p in s.Permits ) yield return $"Permit {p.Id} · fee ${p.Fee}, minutes {p.Minutes} (0 = permanent)";
 		yield return held.Length == 0 ? "You hold no permits." : $"Your permits: {string.Join( ", ", held )}.";
 	}
 

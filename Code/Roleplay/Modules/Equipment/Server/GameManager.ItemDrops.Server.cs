@@ -158,7 +158,7 @@ public sealed partial class GameManager
 		var forward = eye.Forward.WithZ( 0 );
 		forward = forward.Length < 0.1f ? pawn.WorldRotation.Forward : forward.Normal;
 		var hit = Scene.Trace.Ray( eye.Position, eye.Position + forward * ItemDropReach )
-			.IgnoreGameObjectHierarchy( pawn.GameObject ).WithoutTags( "player", DrnPhysicsSafety.PickupTag, DrnPhysicsSafety.GhostTag ).Run();
+			.IgnoreGameObjectHierarchy( pawn.GameObject ).WithoutTags( "player", DrnWorldPickups.PickupTag, DrnWorldPickups.GhostTag ).Run();
 		if ( hit.StartedSolid ) return null;
 		return hit.Hit ? hit.HitPosition - forward * 12f : eye.Position + forward * ItemDropReach;
 	}

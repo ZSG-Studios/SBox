@@ -6,6 +6,8 @@ namespace DarkRPNext.Client
 	{
 		// 97f1fbb: menu openers call YieldToMenu first; like the real one, it closes the open introduction (seen-cookie not modelled).
 		internal static int Yields;
+		internal static bool Seen { get; set; }
+		internal static bool Show() => Switch<DrnIntro>( "DarkRP Next introduction", onlyIfIdle: true ) is not null;
 		internal static bool YieldToMenu( Scene scene )
 		{
 			Yields++;

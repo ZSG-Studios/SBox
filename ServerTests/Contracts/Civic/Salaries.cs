@@ -17,7 +17,7 @@ public sealed partial class GameManager
         if (!OpenProfile(peer)) throw new Exception("salary peer profile");
         var startup = JobCatalogStartup.For(Scene);
         var initial = startup.ActiveJobIds();
-        Check(initial.SetEquals(["drn.citizen","drn.courier",job]), "salary jobs exactly built-ins and approved Harbor");
+        Check(initial.SetEquals(["drn.citizen","drn.courier",CityJobs.Police,job]), "active jobs exactly built-ins and approved Harbor");
         bool Preview(Connection actor, string expected, double advance = 0.25, bool french = false)
         {
             var writes = LocalStore.Writes.Count;
@@ -81,7 +81,7 @@ public sealed partial class GameManager
         Check(Preview(owner,optional), "actual optional job uses its own rate");
         data[JobApprovals.Path] = "{}";
         JobCatalogStartup.RefreshCommand(host);
-        Check(startup.ActiveJobIds().SetEquals(["drn.citizen","drn.courier"]) && initial.Contains(job)
+        Check(startup.ActiveJobIds().SetEquals(["drn.citizen","drn.courier",CityJobs.Police]) && initial.Contains(job)
             && Preview(owner,null), "revoked optional job unavailable before reconciliation");
         Pair(rates,full);
         Check(Preview(peer,citizen), "stale optional rate cannot replace valid pair");

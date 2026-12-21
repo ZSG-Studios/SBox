@@ -1,7 +1,104 @@
 @import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
 
-// Theme's drn-sheet-host / drn-sheet place and size the ATM sheet; the recipient picker is Theme's drn-list short.
+// All colours, focus and hover states come from DrnThemeSheet.
+// Keep a large touch area even if the rest of the player's UI uses compact spacing.
 DrnAtmScreen {
 	width: 100%;
 	height: 100%;
+
+	&.dt-glass {
+		width: 800px;
+		height: 600px;
+		flex-shrink: 0;
+		transform-origin: 50% 50%;
+		pointer-events: all;
+		flex-direction: column;
+		overflow: hidden;
+		font-family: $drn-font;
+		font-size: 30px;
+		font-weight: $drn-weight-medium;
+		padding: 20px $drn-page-pad;
+
+		.dt-head {
+			height: 94px;
+			padding-bottom: 14px;
+			margin-bottom: $drn-section-gap;
+			gap: 14px;
+			flex-wrap: nowrap;
+			.drn-header-mark { width: 6px; }
+			.drn-title { font-size: 39px; font-weight: $drn-weight-heavy; }
+			.dt-name { font-size: 25px; font-weight: $drn-weight-regular; }
+		}
+		.drn-btn, .dt-action, .dt-row {
+			height: 72px;
+			font-size: 31px;
+			font-weight: $drn-weight-bold;
+			gap: $drn-inline-gap;
+			flex-shrink: 0;
+			white-space: nowrap;
+		}
+		.drn-icon { font-size: 36px; }
+		.dt-exit { height: 64px; font-size: 28px; }
+		.dt-name, .dt-person, .dt-major, .dt-row span, .dt-record span {
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+		.dt-balance {
+			height: 108px;
+			flex-shrink: 0;
+			margin-bottom: $drn-section-gap;
+			gap: $drn-section-gap;
+			.drn-stat { width: 368px; padding: 18px; gap: 18px; flex-direction: row; }
+			.drn-stat-icon { font-size: 48px; }
+			.drn-stat-value { font-size: 38px; }
+			.drn-stat-label { font-size: 25px; }
+		}
+		.dt-actions { flex-shrink: 0; flex-direction: column; gap: $drn-inline-gap; }
+		.dt-deposits {
+			gap: $drn-inline-gap;
+			.dt-action { flex-grow: 1; width: 0; }
+			.dt-quick { width: 326px; }
+		}
+		.dt-action {
+			width: 100%;
+			padding: 6px 18px;
+			gap: $drn-section-gap;
+			.drn-row-icon { width: 52px; height: 52px; border-radius: $drn-radius-md; }
+			.drn-row-mark { width: 36px; }
+			.drn-grow { text-align: left; }
+		}
+		.dt-body, .dt-summary, .dt-record { flex-direction: column; }
+		.dt-body, .dt-entry { height: 362px; flex-shrink: 0; }
+		.dt-body { gap: 6px; }
+		.dt-kicker { font-size: 28px; font-weight: $drn-weight-bold; height: 36px; flex-shrink: 0; }
+		.dt-major { font-size: 43px; font-weight: $drn-weight-heavy; max-width: 100%; }
+		.dt-entry { justify-content: space-between; }
+		.dt-summary { width: 378px; padding: $drn-card-pad; gap: 6px; }
+		.dt-pad { width: 358px; flex-wrap: wrap; justify-content: space-between; align-content: space-between; }
+		.dt-pad .drn-btn { width: 112px; height: 83px; padding: 0; font-size: 34px; }
+		.dt-person { height: 46px; font-size: 24px; }
+		.dt-number {
+			font-size: 38px;
+			font-weight: $drn-weight-bold;
+			height: 66px;
+			align-items: center;
+			border-radius: $drn-radius-md;
+			padding: 0 14px;
+			flex-shrink: 0;
+		}
+		.dt-message { flex-grow: 1; font-size: 24px; font-weight: $drn-weight-regular; overflow: hidden; }
+		.dt-fee { font-size: 22px; }
+		.dt-max { height: 58px; font-size: 26px; }
+		.dt-foot, .dt-line, .dt-row { align-items: center; justify-content: space-between; width: 100%; }
+		.dt-foot { margin-top: $drn-section-gap; gap: $drn-section-gap; }
+		.dt-foot .drn-btn { flex-grow: 1; }
+		.dt-line { height: 64px; font-size: 29px; }
+		.dt-row { padding: 0 $drn-card-pad; }
+		.dt-row span { max-width: 440px; }
+		.dt-row .dt-job { font-size: 24px; max-width: 250px; }
+		.dt-record { height: 74px; padding: 5px 16px; gap: 0; font-size: 28px; justify-content: center; }
+		.dt-detail { font-size: 23px; font-weight: $drn-weight-regular; }
+		.dt-empty { margin-top: 84px; justify-content: center; }
+	}
 }

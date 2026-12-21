@@ -18,12 +18,66 @@ internal sealed partial class DrnHudMount
 
     // A different reference is the opaque token. Nothing from the previous occupant is reused.
     private sealed record RideEntry(HudCanvas Canvas, CameraComponent Camera, Connection Viewer,
-        Player Pawn, BaseChair Seat, object Mode, GameObject Root);
+        Player Pawn, BaseChair Seat, object Mode, GameObject Root, FourWheelVehicle Car, BaseChair DriverSeat);
 
     internal Band? RideOccupied { get; private set; }
 
+    private Guid passengerRequest;
+    private double passengerSent, passengerApproved = double.NaN;
+    private Func<bool> passengerCurrent;
+    private double nextPassengerRequest;
+
+    private void EndProbe()
+    {
+        if (passengerRequest != Guid.Empty) GameManager.PassengerVisitReply -= ReceivePassenger;
+        passengerRequest = Guid.Empty;
+    }
+
+    private bool CurrentPassenger(RideEntry entry)
+    {
+        var age = RealTime.NowDouble - passengerApproved;
+        return ReferenceEquals(entry,rideEntry) && age >= 0 && age < GameManager.PassengerVisitLifetime &&
+            Networking.IsActive && recipient is { IsActive: true } && ReferenceEquals(entry.Viewer,Connection.Local) &&
+            ReferenceEquals(entry.Viewer,recipient) && recipient.Id == recipientId && recipient.SteamId.Value == account &&
+            ReferenceEquals(manager,GameManager.Current) && CityOverlay.HasLiveRecipient(manager,recipientId) &&
+            entry.Pawn.IsValid() && entry.Pawn.Controller.IsValid() && ReferenceEquals(entry.Mode,entry.Pawn.Controller.Mode);
+    }
+
+    private void ReceivePassenger(Guid token, Guid player, Guid root, Guid part, bool approved)
+    {
+        if (token == Guid.Empty || token != passengerRequest) return;
+        EndProbe();
+        passengerApproved = double.NaN;
+        var age = RealTime.NowDouble - passengerSent;
+        if (!approved || !(age >= 0 && age < GameManager.PassengerVisitLifetime) || rideEntry is not { } entry ||
+            !entry.Pawn.IsValid() || entry.Pawn.GameObject.Id != player || !entry.Root.IsValid() || entry.Root.Id != root ||
+            !entry.Seat.IsValid() || entry.Seat.GameObject.Id != part) return;
+        passengerApproved = passengerSent;
+        if (!CurrentPassenger(entry)) passengerApproved = double.NaN;
+    }
+
+    private void ProbePassenger(RideEntry entry)
+    {
+        var now = RealTime.NowDouble;
+        if (!double.IsFinite(now)) return;
+        if (passengerRequest != Guid.Empty)
+        {
+            if (now >= passengerSent && now - passengerSent < GameManager.PassengerVisitLifetime) return;
+            EndProbe();
+        }
+        if (now < nextPassengerRequest) return;
+        passengerSent = now;
+        nextPassengerRequest = now + GameManager.PassengerVisitLifetime / 2;
+        passengerRequest = Guid.NewGuid();
+        GameManager.PassengerVisitReply += ReceivePassenger;
+        GameManager.RequestPassengerVisit(passengerRequest,entry.Pawn.GameObject.Id,entry.Root.Id,entry.Seat.GameObject.Id);
+    }
+
     private void ReleaseDriving()
     {
+        EndProbe();
+        passengerApproved = double.NaN;
+        passengerCurrent = null;
         RideOccupied = null;
         offeredRideBand = null;
         rideEntry = null;
@@ -55,7 +109,8 @@ internal sealed partial class DrnHudMount
         }
 
         var root = seat.GameObject.Root;
-        if (!root.IsValid() || root.IsDestroyed || !TryDrivingBand(canvas, out var free))
+        if (!root.IsValid() || root.IsDestroyed || DrnRideVisit.ResolveVehicle(root, seat) is not { } car ||
+            !TryDrivingBand(canvas, root, out var free))
         {
             ReleaseDriving();
             return;
@@ -67,27 +122,40 @@ internal sealed partial class DrnHudMount
             !ReferenceEquals(prior.Canvas, canvas) || !ReferenceEquals(prior.Camera, camera) ||
             !ReferenceEquals(prior.Viewer, recipient) || !ReferenceEquals(prior.Pawn, pawn) ||
             !ReferenceEquals(prior.Seat, seat) || !ReferenceEquals(prior.Mode, mode) ||
-            !ReferenceEquals(prior.Root, root))
+            !ReferenceEquals(prior.Root, root) || !ReferenceEquals(prior.Car, car) ||
+            !ReferenceEquals(prior.DriverSeat, car.Seat))
         {
             ReleaseDriving();
-            rideEntry = new RideEntry(canvas, camera, recipient, pawn, seat, mode, root);
+            rideEntry = new RideEntry(canvas, camera, recipient, pawn, seat, mode, root, car, car.Seat);
         }
         else if (offeredRideBand != free)
         {
             // Do not carry a measured face across a resize or a changed notice inset.
             ride.Retire();
         }
+        if (!ReferenceEquals(seat,car.Seat))
+        {
+            if (!Networking.IsActive || recipient is not { IsActive: true } ||
+                !CityOverlay.HasLiveRecipient(manager,recipientId) || !DrnRideVisit.PassengerSeat(root,car,seat))
+            {
+                ReleaseDriving();
+                return;
+            }
+            var entry = rideEntry;
+            passengerCurrent ??= () => CurrentPassenger(entry);
+            ProbePassenger(entry);
+        }
         rideFrame = frame;
         offeredRideBand = free;
-        RideOccupied = ride.Update(canvas, pawn, recipient, rideEntry, free);
+        RideOccupied = ride.Update(canvas, pawn, recipient, rideEntry, car, free, passengerCurrent);
     }
 
     // The visit has a fixed position. Reserve room for its 1.5px measurement tolerance,
     // but publish only the measured face returned by Update.
-    internal static Band? RideOffer(float width, float height, float top)
+    internal static Band? RideOffer(float width, float height, float top, bool gauges = false, bool warning = false)
     {
         var canvas = new Band(0, 0, width, height);
-        if (DrnRideVisit.Plan(width, height, top, canvas) is not { } face) return null;
+        if (DrnRideVisit.Plan(width, height, top, canvas, gauges, warning) is not { } face) return null;
         var free = new Band(face.Left - 1.5f, face.Top - 1.5f, face.Width + 3, face.Height + 3);
         return canvas.Contains(free) ? free : null;
     }
@@ -98,7 +166,7 @@ internal sealed partial class DrnHudMount
         (used.Left + used.Width <= free.Left || used.Left >= free.Left + free.Width ||
          used.Top + used.Height <= free.Top || used.Top >= free.Top + free.Height);
 
-    private bool TryDrivingBand(HudCanvas canvas, out Band result)
+    private bool TryDrivingBand(HudCanvas canvas, GameObject root, out Band result)
     {
         result = default;
         var screenBox = canvas.Box.Rect;
@@ -108,7 +176,9 @@ internal sealed partial class DrnHudMount
             !float.IsFinite(screenBox.Top) || !float.IsFinite(height) || height < 0) return false;
         var width = screenBox.Width * scale;
         var top = (Hud.Margin + height + 8f * Hud.Scale) * scale;
-        if (RideOffer(width, screenBox.Height * scale, top) is not { } free) return false;
+        var wear = DrnVehicleCondition.Of(root);
+        var gauges = wear.IsValid() && wear.Active;
+        if (RideOffer(width, screenBox.Height * scale, top, gauges, gauges && wear.Limping) is not { } free) return false;
 
         bool Clear(Panel face, bool across = false)
         {

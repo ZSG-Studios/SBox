@@ -12,13 +12,14 @@ public sealed partial class GameManager
 	/// </summary>
 	public static void Spawn( string ident, string metadata = null, bool forceWorld = false )
 	{
-		if ( LimitsSystem.CanSpawn( ident ) )
+		if ( DarkRPNext.DrnSpawnPolicy.Allows( ident ) && LimitsSystem.CanSpawn( ident ) )
 			RequestSpawn( ident, metadata, forceWorld );
 	}
 
 	[Rpc.Broadcast]
 	private static async void RequestSpawn( string ident, string metadata, bool forceWorld )
 	{
+		if ( !DarkRPNext.DrnSpawnPolicy.Allows( ident ) ) return;
 		// if we're the person calling this, then we don't do anything but add the spawn stat
 		if ( Rpc.Caller == Connection.Local )
 		{
@@ -91,6 +92,11 @@ public sealed partial class GameManager
 		if ( !scene.IsValid() )
 			return false;
 
+		if ( !DarkRPNext.DrnSpawnPolicy.Allows( spawner switch
+		{
+			PropSpawner => "prop", EntitySpawner => "entity", BuilderSpawner => "builder", _ => null
+		}, spawner.Data ) ) return false;
+
 		var spawnData = new Global.ISpawnEvents.SpawnData
 		{
 			Spawner = spawner,
@@ -108,17 +114,8 @@ public sealed partial class GameManager
 		if ( spawnData.Cancelled || !player.IsValid() )
 			return false;
 
-		// If the prefab is a weapon, pick it up directly instead of spawning into the world
-		if ( !forceWorld )
-		{
-			var prefab = spawner.Prefab;
-			if ( prefab is not null && prefab.GetComponent<BaseCombatWeapon>( true ) is not null )
-			{
-				var inventory = player.GetComponent<PlayerInventory>();
-				inventory.Pickup( prefab, true );
-				return true;
-			}
-		}
+		// Weapons come from DarkRP loadouts and purchases, never from Q (including forceWorld).
+		if ( spawner.Prefab?.GetComponent<BaseCombatWeapon>( true ) is not null ) return false;
 
 		var objects = await spawner.Spawn( transform, player );
 

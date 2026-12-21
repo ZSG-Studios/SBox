@@ -22,10 +22,12 @@ public sealed partial class GameManager
                 replies.Single() == ReplyStatus(player) + expected && recipients.Single() == (player, player.Id))
                 && LocalStore.Writes.Count == writes, $"private activity sample {now} {action} {expected}");
         }
+        const string status = "Away reminders are handled by the Activities module.";
+        const string acknowledged = "Activity acknowledged.";
         if (!enabled)
         {
-            Expect(0.5, "activitystatus", "Activity reminders are disabled.");
-            Expect(1, "activity", "Activity reminders are disabled.");
+            Expect(0.5, "activitystatus", status);
+            Expect(1, "activity", acknowledged);
             Expect(2, "rest", "Rest is disabled.");
             Expect(3, "stoprest", "Rest is disabled.");
             Expect(4, "reststatus", "Rest is disabled.");
@@ -36,14 +38,14 @@ public sealed partial class GameManager
         {
             const string start = "Rest started. Stay still for 5 seconds.";
             const string idle = "You are not resting.";
-            Expect(1, "activity", "Activity acknowledged. Private reminder after 60 seconds without movement.");
+            Expect(1, "activity", acknowledged);
             var original = Accounts.Get(player.Id);
-            Expect(1.5, "activitystatus", "No activity reminder pending.");
+            Expect(1.5, "activitystatus", status);
             Expect(2, null, null);
-            Expect(61.5, "activitystatus", "Activity reminder in 1s if you stay still.");
-            Expect(62, "activitystatus", "Activity reminder due.");
-            Expect(62, null, "You have been stationary. Use rp activity to check in. Your job is unchanged.");
-            Expect(62.5, "activitystatus", "No activity reminder pending.");
+            Expect(61.5, "activitystatus", status);
+            Expect(62, "activitystatus", status);
+            Expect(62, null, null);
+            Expect(62.5, "activitystatus", status);
             Expect(63, null, null);
             Expect(123, null, null);
             Check(ReferenceEquals(original, Accounts.Get(player.Id)) && sessions[player.Id].CustomJob == null,
@@ -109,21 +111,19 @@ public sealed partial class GameManager
             Expect(190, "restbenefit", available);
             Expect(190.5, "needs", "Fullness: 100/100.");
             Expect(200.5, "needs", "Fullness: 99/100.");
-            FileSystem.Data[ActivityConfig.Path] = """{"Enabled":true,"ReminderSeconds":60,"FollowUpSeconds":60}""";
-            Check(activityPolicy.TryReload(out _), "enable private follow-up");
             Time.NowDouble = 200.75;
             RunRoleplay(player, "courier", sessions[player.Id].Route.Ticket);
             var enrolled = Accounts.Get(player.Id);
             Check(enrolled.Job == JobId.Courier, "active courier before idle reminders");
             writes = LocalStore.Writes.Count;
-            Expect(201, "activity", "Activity acknowledged. Private reminder after 60 seconds without movement.");
+            Expect(201, "activity", acknowledged);
             Expect(202, null, null);
-            Expect(280, null, "You have been stationary. Use rp activity to check in. Your job is unchanged.");
-            Expect(339.5, "activitystatus", "Follow-up reminder in 1s if you stay still.");
-            Expect(340, "activitystatus", "Follow-up reminder due.");
-            Expect(340, null, "Still away? Use rp activity to check in or rp citizen to leave your job and cancel your route. No change was made.");
+            Expect(280, null, null);
+            Expect(339.5, "activitystatus", status);
+            Expect(340, "activitystatus", status);
+            Expect(340, null, null);
             Expect(401, null, null);
-            Check(ReferenceEquals(enrolled, Accounts.Get(player.Id)) && enrolled.Job == JobId.Courier, "private follow-up preserves active Courier");
+            Check(ReferenceEquals(enrolled, Accounts.Get(player.Id)) && enrolled.Job == JobId.Courier, "legacy activity commands and rest ticks preserve active Courier");
 
             FileSystem.Data[RestConfig.Path] = """{"Enabled":true,"SecondsToRest":5,"RestBenefitSeconds":10,"RestBenefitCooldownSeconds":20}""";
             Check(restPolicy.TryReload(out _), "enable post-benefit wait");

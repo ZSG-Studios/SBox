@@ -200,8 +200,12 @@ return GuardedRunner.Run( () =>
 		&& host.Contains( "now < next ) return DrnPartyRefusal.Busy;" ) && host.Contains( "now + partyConfig.Current.RequestIntervalMs / 1000.0;" )
 		&& host.Contains( "if ( !partyConfig.Current.Enabled ) return DrnPartyRefusal.Disabled;" ), "every action: ready profile, rate limit, off switch" );
 	Check( host.Contains( "if ( PartyOnline( player ) is not { } target ) return DrnPartyRefusal.PlayerOffline;" ), "invites and friends need the target online" );
-	Check( host.Contains( "SetGrantRule( PartyPropGrant )" )
-		&& host.Contains( "action == PropAction.Edit && !viaTool ? DrnPartyPermission.Physgun : DrnPartyPermission.Tool" ), "Protection rule: physgun needs Physgun, tools need Tool" );
+	var bridge = Source( "DrnSafeguardBridge.Server.cs" );
+	var script = Source( "DrnBuildkit.server.csx" );
+	Check( bridge.Contains( "DrnParties.Allows( owner.SteamId.Value, actor.SteamId.Value, DrnPartyPermission.Tool )" )
+		&& script.Contains( "action == (int)SafeguardAction.AxisLocks || action == (int)SafeguardAction.Collisions" )
+		&& script.Contains( "DrnSafeguardBridge.GroupAllows( ledger.Owner( target ), caller, target )" ),
+		"Safeguard consults party Tool permission only for axis locks and collisions" );
 	Check( api.Contains( "if ( manager.PartyDamageAllowed( (long)source.SteamId, (long)hurt.SteamId ) ) return;" ) && api.Contains( "e.Cancelled = true;" )
 		&& host.Contains( "partyConfig.Current.FriendlyFire || !partyConfig.Current.Enabled" ), "friendly fire off cancels member-on-member damage" );
 	Check( api.Contains( "m.PartySettings.Enabled ? m.LoadedPartyBook : null" ), "DrnParties answers nothing while parties are off" );

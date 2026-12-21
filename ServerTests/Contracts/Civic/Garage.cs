@@ -179,12 +179,12 @@ public sealed partial class Scene
 {
     internal Scene Directory => this;
     internal GameObject FindByGuid(Guid id) => Components.OfType<GameObject>().SingleOrDefault(go => go.Id == id);
-    internal PropProtection Ledger { get; } = new();
+    internal BuildLedger Ledger { get; } = new();
 }
 static class LimitsSystem { internal static int MaxVehicles { get; set; } = 1; }
-sealed class PropProtection
+sealed class BuildLedger
 {
-    internal static PropProtection Get(Scene scene) => scene.Ledger;
+    internal static BuildLedger Get(Scene scene) => scene.Ledger;
     internal readonly Dictionary<GameObject,Connection> Owners = [];
     internal Connection AutomationOwner(GameObject go) => Owners.GetValueOrDefault(go);
     internal bool AttributedTo(GameObject go,long account) => AutomationOwner(go)?.SteamId == account;

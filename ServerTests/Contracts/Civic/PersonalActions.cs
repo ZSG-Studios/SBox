@@ -1103,10 +1103,11 @@ public sealed partial class GameManager
         disk.WriteOverride = (path,json) =>
         {
             disk.Data.Add(path,json);
-            if (disk.Data.Count == start+3) disk.FailReadAt = path;
+            // The writer delegates readback to rolling verification. Lose the create acknowledgement after persistence.
+            if (disk.Data.Count == start+3) throw new System.IO.IOException(path);
         };
         Send(3,null,3);
-        Check(!Connection.All.Contains(host.owner) && disk.Data.Count == start+3,"inventory discard lost second readback retires owner");
+        Check(!Connection.All.Contains(host.owner) && disk.Data.Count == start+3,"inventory discard lost second acknowledgement retires owner");
         var restored = new TestJournal();
         foreach (var row in disk.Data) restored.Data.Add(row.Key,row.Value);
         disk = restored;

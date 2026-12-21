@@ -11,7 +11,7 @@ public partial class GameObject
         Scene = parent.Scene;
         SetParent(parent);
     }
-    internal bool AccessDenied;
+    internal bool AccessDenied { get; set; }
     internal bool HasAccess(Connection caller) => caller != null && !AccessDenied;
     internal GameObject Network => this;
     internal T AddComponent<T>() where T : Component, new()

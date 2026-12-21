@@ -9,7 +9,8 @@
 @* Character · Appearance. Preview on the left, the server's permitted colours, strength, two saved favourites
    and the job's uniform on the right. Nothing changes until Apply; the host validates every change. *@
 <root>
-	<div class="drn-split">
+	@{ var shownVisit = visit; var shownUniform = uniform; var shownChoice = choice; }
+	<div class="@(State == View.Error ? "drn-split appearance-error" : "drn-split")">
 		<div class="drn-split-side">
 			<DrnCard Title="Preview">
 				<ChildContent>
@@ -31,11 +32,12 @@
 					}
 					else if ( State == View.Error )
 					{
-						<DrnListRow Icon="cloud_off" Title="Colours unavailable" Detail=@status>
+						<DrnListRow Icon="cloud_off" Title="Colours unavailable">
 							<ChildContent>
 								<DrnButton Text="Retry" Icon="refresh" Compact=@true Pressed=@(() => { Read(); }) />
 							</ChildContent>
 						</DrnListRow>
+						<Label class="drn-caption" Tokenize=@false Text=@status />
 					}
 					else
 					{
@@ -45,14 +47,14 @@
 						}
 						<div class="drn-section">
 							<DrnListRow Title=@HueName( Appearance.Original ) Selectable=@(!Locked) Selected=@(choice == Appearance.Original)
-								Pressed=@(() => { ChooseHue( Appearance.Original ); })>
+								Pressed=@(() => { if ( CurrentVisit( shownVisit ) ) ChooseHue( Appearance.Original ); })>
 								<ChildContent>
 									<div class="drn-swatch" style=@SwatchStyle( Appearance.Original )></div>
 								</ChildContent>
 							</DrnListRow>
 							@if ( HueHexes() is { Count: > 0 } hexes )
 							{
-								<DrnColorPicker Value=@ChosenHex Swatches=@hexes Names=@HueNames() Disabled=@Locked Changed=@((string hex) => { PickHex( hex ); }) />
+								<DrnColorPicker Value=@ChosenHex Swatches=@hexes Names=@HueNames() Disabled=@Locked Changed=@((string hex) => { if ( CurrentVisit( shownVisit ) ) PickHex( hex ); }) />
 							}
 						</div>
 
@@ -69,7 +71,7 @@
 										if ( Permitted( id ) )
 										{
 											<DrnListRow @key=@strength Title=@(strength ? "Light" : "Full") Selectable=@(!Locked)
-												Selected=@(Appearance.Light( choice ) == strength) Pressed=@(() => { Choose( id ); })>
+												Selected=@(Appearance.Light( choice ) == strength) Pressed=@(() => { if ( CurrentVisit( shownVisit ) ) Choose( id ); })>
 												<ChildContent>
 													<div class="drn-swatch" style=@SwatchStyle( id )></div>
 												</ChildContent>
@@ -101,9 +103,9 @@
 										<div class="drn-swatch" style=@SwatchStyle( saved )></div>
 									}
 									<DrnButton Text="Recall" Icon="history" Compact=@true Variant=@DrnButton.Kind.Ghost
-										Disabled=@(saved <= 0 || !Permitted( saved ) || saved == choice || Busy || !Allowed( saved )) Pressed=@(() => { Choose( saved ); }) />
+										Disabled=@(saved <= 0 || !Permitted( saved ) || saved == choice || Busy || !Allowed( saved )) Pressed=@(() => { if ( CurrentVisit( shownVisit ) ) Choose( saved ); }) />
 									<DrnButton Text="Save" Icon="bookmark_add" Compact=@true Variant=@DrnButton.Kind.Ghost
-										Disabled=@(choice <= 0 || choice == saved) Pressed=@(() => { SaveFavourite( second ); }) />
+										Disabled=@(choice <= 0 || choice == saved) Pressed=@(() => { if ( CurrentVisit( shownVisit ) && choice == shownChoice ) SaveFavourite( second ); }) />
 								</ChildContent>
 							</DrnListRow>
 						}
@@ -119,22 +121,25 @@
 							{
 								<div class="drn-swatch" style=@SwatchStyle( uniform )></div>
 								<DrnButton Text="Use" Icon="checkroom" Compact=@true Variant=@DrnButton.Kind.Ghost
-									Disabled=@(!Permitted( uniform ) || uniform == choice || Busy) Pressed=@(() => { Choose( uniform ); }) />
+									Disabled=@(!Permitted( uniform ) || uniform == choice || Busy) Pressed=@(() => { if ( CurrentVisit( shownVisit ) && uniform == shownUniform ) Choose( shownUniform ); }) />
 							}
 						</ChildContent>
 					</DrnListRow>
 				</ChildContent>
 			</DrnCard>
 
+			@if ( State != View.Error && !string.IsNullOrWhiteSpace( status ) )
+			{
+				<Label class="drn-caption" Tokenize=@false Text=@status />
+			}
 			<div class="drn-actions">
-				<Label class="drn-caption drn-grow" Tokenize=@false Text=@status />
-				<DrnButton Text="Undo" Icon="undo" Variant=@DrnButton.Kind.Ghost Disabled=@(!CanUndo) Pressed=@(() => { Undo(); }) />
+				<DrnButton Text="Undo" Icon="undo" Variant=@DrnButton.Kind.Ghost Disabled=@(!CanUndo) Pressed=@(() => { if ( CurrentVisit( shownVisit ) ) Undo(); }) />
 				<DrnButton Text="Reset" Icon="format_color_reset" Variant=@DrnButton.Kind.Ghost
-					Disabled=@(State != View.Ready || choice == Appearance.Original || Busy || Locked) Pressed=@(() => { Choose( Appearance.Original ); }) />
+					Disabled=@(State != View.Ready || choice == Appearance.Original || Busy || Locked) Pressed=@(() => { if ( CurrentVisit( shownVisit ) ) Choose( Appearance.Original ); }) />
 				<DrnButton Text="Cancel" Icon="close" Variant=@DrnButton.Kind.Ghost
-					Disabled=@(choice == Worn || Busy) Pressed=@(() => { CancelPick(); }) />
+					Disabled=@(choice == Worn || Busy) Pressed=@(() => { if ( CurrentVisit( shownVisit ) ) CancelPick(); }) />
 				<DrnButton Text="Apply" Icon="check" Variant=@DrnButton.Kind.Primary
-					Disabled=@(!CanApply) Pressed=@(() => { Apply(); }) />
+					Disabled=@(!CanApply) Pressed=@(() => { if ( CurrentVisit( shownVisit ) && choice == shownChoice ) Apply(); }) />
 			</div>
 		</div>
 	</div>
@@ -229,5 +234,5 @@
 	}
 
 	protected override int BuildHash() =>
-		HashCode.Combine( State, allowed, choice, Worn, status, Busy, HashCode.Combine( uniform, job, undoTint, FavouriteRevision, Locked ) );
+		HashCode.Combine( State, allowed, choice, Worn, status, Busy, HashCode.Combine( uniform, job, undoTint, FavouriteRevision, Locked, visit ) );
 }

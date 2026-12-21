@@ -7,6 +7,11 @@ namespace DarkRPNext
 {
 	internal static class DowntownDoorUse
 	{
+		// Direction only. The use/key handler has already run TryUse's current-pawn and aim checks.
+		internal static Vector3? ActorPosition( Connection caller, Component door ) =>
+			caller is not null && door.IsValid() && global::GameManager.Current is { } manager &&
+			manager.Scene == door.Scene ? manager.DowntownDoorActorPosition( caller ) : null;
+
 		// Called only by the door's host RPC. The current revision comes from the host component.
 		internal static bool TryUse( Connection caller, Component door, int expectedRevision, int currentRevision )
 		{
@@ -25,6 +30,14 @@ namespace DarkRPNext
 
 public sealed partial class GameManager
 {
+	internal Vector3? DowntownDoorActorPosition( Connection caller )
+	{
+		if ( caller is null ) return null;
+		var pawn = FindLivePlayer( caller );
+		return pawn.IsValid() && pawn.Active && pawn.Scene == Scene && pawn.Health > 0 &&
+			ReferenceEquals( pawn.Network.Owner, caller ) ? pawn.WorldPosition : null;
+	}
+
 	internal bool AimsAtDowntownDoor( Connection caller, GameObject target )
 	{
 		if ( !ProfileReady( caller ) || !caller.IsActive || caller.Id == Guid.Empty ||

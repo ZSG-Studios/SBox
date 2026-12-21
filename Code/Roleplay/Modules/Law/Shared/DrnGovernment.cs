@@ -16,13 +16,13 @@ public enum DrnGovernmentAction : byte
 	Announce = 1,
 	/// <summary>Mayor: declare an emergency. Number = kind, Amount = minutes, Text = reason.</summary>
 	DeclareEmergency = 2,
-	/// <summary>Mayor: end the current emergency early.</summary>
+	/// <summary>Mayor: end the reviewed emergency early. Target = EmergencyId.</summary>
 	EndEmergency = 3,
-	/// <summary>Mayor, City Hall staff on duty (or police for police-issued permits): grant Text permit to Target.</summary>
+	/// <summary>Mayor, City Hall staff on duty (or police for police-issued permits): grant Text permit to Target. Number = reviewed minutes, Amount = reviewed fee.</summary>
 	IssuePermit = 4,
 	/// <summary>As IssuePermit: revoke Text permit from Target.</summary>
 	RevokePermit = 5,
-	/// <summary>Any player: buy Text permit yourself, only while no issuer for it is on duty (City Hall's NPC desk).</summary>
+	/// <summary>Any player: buy Text permit yourself, only while no issuer for it is on duty (City Hall's NPC desk). Number = reviewed minutes, Amount = reviewed fee.</summary>
 	ApplyPermit = 6,
 	/// <summary>Police on duty: fine Target Amount dollars. Text = reason (or an active law id).</summary>
 	Fine = 7,
@@ -99,7 +99,7 @@ public readonly record struct DrnGovernmentStatus(
 	DrnEmergencyKind Emergency, string EmergencyReason, int EmergencySecondsLeft,
 	int CustodySecondsLeft, string CustodyReason,
 	bool IsMayor, bool IsPolice, bool CanIssuePermits, int FineMin, int FineMax,
-	IReadOnlyList<DrnPermitRow> Permits, IReadOnlyList<DrnCityAnnouncement> Announcements, IReadOnlyList<DrnWarrantRow> Warrants = null, DrnDemotionVote? Demotion = null )
+	IReadOnlyList<DrnPermitRow> Permits, IReadOnlyList<DrnCityAnnouncement> Announcements, IReadOnlyList<DrnWarrantRow> Warrants = null, DrnDemotionVote? Demotion = null, Guid EmergencyId = default )
 {
 	/// <summary>The public wanted list, soonest expiry first; never null (empty when nobody is wanted).</summary>
 	public IReadOnlyList<DrnWarrantRow> Warrants { get; init; } = Warrants ?? Array.Empty<DrnWarrantRow>();
@@ -177,7 +177,7 @@ public static class DrnGovernmentWire
 	public static string Pack( DrnGovernmentStatus s ) => string.Join( Section, new[]
 	{
 		Join( s.Mayor, s.MayorName, s.TermSecondsLeft, (byte)s.Emergency, s.EmergencyReason, s.EmergencySecondsLeft,
-			s.CustodySecondsLeft, s.CustodyReason, s.IsMayor, s.IsPolice, s.CanIssuePermits, s.FineMin, s.FineMax ),
+			s.CustodySecondsLeft, s.CustodyReason, s.IsMayor, s.IsPolice, s.CanIssuePermits, s.FineMin, s.FineMax, s.EmergencyId ),
 		string.Join( '\n', (s.Permits ?? Array.Empty<DrnPermitRow>()).Select( p =>
 			Join( p.Id, p.Name, p.Issuer, p.Fee, p.Minutes, p.Held, p.ExpiresUnix, p.SelfServiceNow ) ) ),
 		string.Join( '\n', (s.Announcements ?? Array.Empty<DrnCityAnnouncement>()).Select( a => Join( a.UnixSeconds, a.Author, a.Text ) ) ),
@@ -192,7 +192,9 @@ public static class DrnGovernmentWire
 			var parts = (packed ?? "").Split( Section );
 			if ( parts.Length != 5 ) return null;
 			var h = parts[0].Split( '\t' );
-			if ( h.Length != 13 ) return null;
+			if ( h.Length is not (13 or 14) ) return null;
+			var emergencyId = Guid.Empty;
+			if ( h.Length == 14 && !Guid.TryParseExact( h[13], "D", out emergencyId ) ) return null;
 			var kind = byte.Parse( h[3], Inv );
 			if ( !Enum.IsDefined( typeof( DrnEmergencyKind ), kind ) ) return null;
 			var permits = Rows( parts[1], 8, r => new DrnPermitRow( r[0], r[1], r[2], Math.Max( 0, I( r[3] ) ), Math.Max( 0, I( r[4] ) ),
@@ -209,7 +211,7 @@ public static class DrnGovernmentWire
 			}
 			return new DrnGovernmentStatus( long.Parse( h[0], Inv ), h[1], Math.Max( 0, I( h[2] ) ), (DrnEmergencyKind)kind, h[4],
 				Math.Max( 0, I( h[5] ) ), Math.Max( 0, I( h[6] ) ), h[7], h[8] == "1", h[9] == "1", h[10] == "1",
-				Math.Max( 0, I( h[11] ) ), Math.Max( 0, I( h[12] ) ), permits, news, wanted, demotion );
+				Math.Max( 0, I( h[11] ) ), Math.Max( 0, I( h[12] ) ), permits, news, wanted, demotion, emergencyId );
 		}
 		catch ( Exception ) { return null; }
 	}

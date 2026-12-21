@@ -27,6 +27,7 @@ public sealed partial class GameManager
 		var representative = "";
 		var phase = CityElectionPhase.None;
 		var phaseSeconds = 0;
+		var window = Guid.Empty;
 		var question = "";
 		var pollSeconds = 0;
 		if ( voting )
@@ -39,6 +40,7 @@ public sealed partial class GameManager
 			{
 				phase = CityElectionPhase.Nominations;
 				phaseSeconds = Seconds( nominationsEnd );
+				window = nominationId;
 			}
 			if ( phase == CityElectionPhase.None && officeHolder != 0 && Seconds( termEnd ) > 0 )
 			{
@@ -57,8 +59,14 @@ public sealed partial class GameManager
 
 		if ( !ProfileReady( caller ) || !ReferenceEquals( sessions[caller.Id], session ) || !Connection.All.Contains( caller ) ) return;
 		using ( Rpc.FilterInclude( caller ) )
+		{
+			if ( !ReferenceEquals( settings, RpConfig.Current ) || !ProfileReady( caller ) ||
+				!ReferenceEquals( sessions[caller.Id], session ) ) return;
+			if ( phase == CityElectionPhase.Nominations && (!electionReserved || poll is not null ||
+				window != nominationId || !(RealTime.NowDouble < nominationsEnd)) ) return;
 			ReceiveCitySummary( caller.Id, token, voting, law, ListingField( representative, 64 ), (int)phase, phaseSeconds,
-				ListingField( question, 256 ), pollSeconds, laws );
+				ListingField( question, 256 ), pollSeconds, laws, window );
+		}
 	}
 }
 #endif

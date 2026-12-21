@@ -1,17 +1,9 @@
 using DarkRPNext;
 
-// Store interiors on the dedicated host: Business's rule for Protection's prop checks (Api.Rp.Props.SetBusinessRule).
-// Protection asks only when the actor is not the prop's owner and holds no share; Paid props stay protected there.
 public sealed partial class GameManager
 {
-	/// <summary>Protection's handle for the rule; a later registration (a new GameManager) replaces it.</summary>
-	private IDisposable businessInteriorRule;
-
-	/// <summary>The scene's business system is going away: unregister from Protection and the Mayor's office.</summary>
 	internal void ReleaseBusinessHooks()
 	{
-		businessInteriorRule?.Dispose();
-		businessInteriorRule = null;
 		cityAppointments?.Dispose();
 		cityAppointments = null;
 	}
@@ -22,8 +14,9 @@ public sealed partial class GameManager
 	/// actor's role may build there (<see cref="DrnBusinessPermission.Build"/>; the rank-0 role always may).
 	/// Nothing outside a placed site is ever allowed.
 	/// </summary>
-	internal bool BusinessInteriorAllows( long propOwner, Connection actor, Vector3 position, PropAction action )
+	internal bool BusinessInteriorAllows( long propOwner, Connection actor, Vector3 position )
 	{
+		if ( !float.IsFinite( position.x ) || !float.IsFinite( position.y ) || !float.IsFinite( position.z ) ) return false;
 		if ( propOwner <= 0 || actor is null || !actor.IsActive || businessBook?.Loaded != true || !businessConfig.Current.Enabled ) return false;
 		var account = actor.SteamId.Value;
 		if ( account <= 0 || account == propOwner ) return false;

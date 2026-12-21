@@ -106,7 +106,18 @@
 		var nextTitle = Localize( nextHint.Title );
 		if ( string.IsNullOrWhiteSpace( nextTitle ) )
 			nextTitle = nextHint.Enabled ? "Interaction" : French ? "Interaction indisponible" : "Interaction unavailable";
-		var nextDescription = Localize( nextHint.Description );
+		var nextDescription = nextTarget is PropertyDoorInteraction property && !string.IsNullOrWhiteSpace( property.PropertyTitle ) &&
+			nextHint.Description == property.PropertyTitle.Trim() ? nextHint.Description : Localize( nextHint.Description );
+		if ( French && nextTarget is DowntownDoor )
+		{
+			nextDescription = nextDescription switch
+			{
+				"Door is open" => "Porte ouverte",
+				"Door is locked" => "Porte verrouillée",
+				"Door is closed" => "Porte fermée",
+				_ => nextDescription
+			};
+		}
 		if ( string.IsNullOrWhiteSpace( nextDescription ) && nextTarget.GameObject.GetComponentInParent<Ownable>( true ) is { Owner: not null } )
 			nextDescription = French ? "Description indisponible." : "Description unavailable.";
 

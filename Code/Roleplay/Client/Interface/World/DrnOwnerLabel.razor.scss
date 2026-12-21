@@ -23,7 +23,8 @@ DrnOwnerLabel
 		position: absolute;
 		left: $drn-hud-pad;
 		// Stays clear of the right-hand column ($drn-hud-owner-clear, or 70vw).
-		right: calc(min($drn-hud-owner-clear, 70vw) + #{$drn-hud-pad});
+		right: min($drn-hud-owner-clear, 70vw);
+		margin-right: $drn-hud-pad;
 		top: 38%;
 		display: flex;
 		width: auto;

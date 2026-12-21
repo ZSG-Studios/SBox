@@ -350,40 +350,97 @@ public sealed partial class DrnActivitiesHost : GameObjectSystem<DrnActivitiesHo
 		return visitor;
 	}
 
+	// Requests from players. The dedicated build runs the work (…OnHost); client builds only forward to the editor dev
+	// session's stand-ins (DrnActivitiesHost.Requests.Dev.cs), which do nothing unless DrnDevSession.Active.
+
 	[Rpc.Host]
 	internal static void RequestEmote( string id )
 	{
-		if ( Current is { } host && host.Caller( Rpc.Caller ) is { } visitor ) host.StartEmote( visitor, id );
+#if SERVER
+		RequestEmoteOnHost( Rpc.Caller, id );
+#else
+		DevRequestEmote( Rpc.Caller, id );
+#endif
 	}
 
 	[Rpc.Host]
 	internal static void StopEmote()
 	{
-		if ( Current is { } host && host.Caller( Rpc.Caller, 0.05 ) is { } visitor ) host.ClearEmotes( visitor );
+#if SERVER
+		StopEmoteOnHost( Rpc.Caller );
+#else
+		DevStopEmote( Rpc.Caller );
+#endif
 	}
 
 	[Rpc.Host]
 	internal static void EnterDraw( string id )
 	{
-		if ( Current is { } host && host.Caller( Rpc.Caller, 0.5 ) is { } visitor ) host.Enter( visitor, id );
+#if SERVER
+		EnterDrawOnHost( Rpc.Caller, id );
+#else
+		DevEnterDraw( Rpc.Caller, id );
+#endif
 	}
 
 	[Rpc.Host]
 	internal static void RegisterEvent( string id, long start )
 	{
-		if ( Current is { } host && host.Caller( Rpc.Caller, 0.5 ) is { } visitor ) host.Register( visitor, id, start );
+#if SERVER
+		RegisterEventOnHost( Rpc.Caller, id, start );
+#else
+		DevRegisterEvent( Rpc.Caller, id, start );
+#endif
 	}
 
 	[Rpc.Host]
 	internal static void CancelEvent( string id, long start )
 	{
-		if ( Current is { } host && host.Caller( Rpc.Caller, 0.5 ) is { } visitor ) host.Cancel( visitor, id, start );
+#if SERVER
+		CancelEventOnHost( Rpc.Caller, id, start );
+#else
+		DevCancelEvent( Rpc.Caller, id, start );
+#endif
 	}
 
 	[Rpc.Host]
 	internal static void RequestSnapshot()
 	{
-		if ( Current is { } host && host.Caller( Rpc.Caller, 1 ) is { } visitor ) visitor.LastSnapshot = null;
+#if SERVER
+		RequestSnapshotOnHost( Rpc.Caller );
+#else
+		DevRequestSnapshot( Rpc.Caller );
+#endif
+	}
+
+	private static void RequestEmoteOnHost( Connection caller, string id )
+	{
+		if ( Current is { } host && host.Caller( caller ) is { } visitor ) host.StartEmote( visitor, id );
+	}
+
+	private static void StopEmoteOnHost( Connection caller )
+	{
+		if ( Current is { } host && host.Caller( caller, 0.05 ) is { } visitor ) host.ClearEmotes( visitor );
+	}
+
+	private static void EnterDrawOnHost( Connection caller, string id )
+	{
+		if ( Current is { } host && host.Caller( caller, 0.5 ) is { } visitor ) host.Enter( visitor, id );
+	}
+
+	private static void RegisterEventOnHost( Connection caller, string id, long start )
+	{
+		if ( Current is { } host && host.Caller( caller, 0.5 ) is { } visitor ) host.Register( visitor, id, start );
+	}
+
+	private static void CancelEventOnHost( Connection caller, string id, long start )
+	{
+		if ( Current is { } host && host.Caller( caller, 0.5 ) is { } visitor ) host.Cancel( visitor, id, start );
+	}
+
+	private static void RequestSnapshotOnHost( Connection caller )
+	{
+		if ( Current is { } host && host.Caller( caller, 1 ) is { } visitor ) visitor.LastSnapshot = null;
 	}
 
 	// ---- Messages to clients ----

@@ -16,6 +16,7 @@
 			catch ( System.Exception ) { return false; }
 		}
 		var fraction = Fraction();
+		var shownRoot = Parent;
 	}
 	@if ( Available( "ui/drn/downtown.png" ) )
 	{
@@ -55,7 +56,7 @@
 			<label class="tip-title" style="color: @palette.Accent;">TIP</label>
 			<label class="tip-text">@Tips[tip % Tips.Length]</label>
 		</div>
-		<button class="cancel" style="background-color: @palette.Raised; color: @palette.Text;" @onclick=@Cancel>
+		<button class="cancel" style="background-color: @palette.Raised; color: @palette.Text;" @onclick=@(() => Cancel( shownRoot ))>
 			<IconPanel Text="close" /><label>Cancel</label>
 		</button>
 	</div>
@@ -78,6 +79,7 @@
 	private RealTimeSince tipShown = 0;
 	private bool shortView, cancelled;
 	internal bool UseWordmark { get; set; }
+	internal Func<DrnJoiningView, Panel, bool> ClaimCancel { get; set; }
 
 	private static string Stage()
 	{
@@ -104,9 +106,10 @@
 		return float.IsFinite( value ) && value > 0 ? Math.Clamp( value, 0f, 1f ) : -1;
 	}
 
-	private void Cancel()
+	private void Cancel( Panel shownRoot )
 	{
-		if ( cancelled || !Networking.IsConnecting ) return;
+		// A retained click must not disconnect a later join or interrupt the native loader.
+		if ( cancelled || !this.IsValid() || IsDeleting || ClaimCancel?.Invoke( this, shownRoot ) != true ) return;
 		cancelled = true;
 		MarkCancelled();
 		Networking.Disconnect();

@@ -3,6 +3,11 @@ using DarkRPNext.Api;
 
 public sealed partial class GameManager
 {
+	private sealed partial class Session
+	{
+		internal double NextUniformTintRead;
+	}
+
 	private void SendJobChoices( Connection caller, int page, Guid request, bool french, bool openOnly = false )
 	{
 		const int size = 3;
@@ -121,8 +126,10 @@ public sealed partial class GameManager
 
 		var session = sessions[caller.Id];
 		var now = Time.NowDouble;
-		if ( !double.IsFinite( now ) || now < session.NextRequest ) return;
-		session.NextRequest = now + 0.25;
+		ref var nextRead = ref ( currentUniform && applyUniform is null && request != Guid.Empty
+			? ref session.NextUniformTintRead : ref session.NextRequest );
+		if ( !double.IsFinite( now ) || now < nextRead ) return;
+		nextRead = now + 0.25;
 		ResolveJobBrief( caller, session, id, french, request, currentUniform, applyUniform );
 	}
 

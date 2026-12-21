@@ -384,7 +384,7 @@ internal static class BankingChecks
 		InOrder( Body( "private bool AtmInSight(" ), "the ATM sight trace: caller eye to ATM + Up*44, ignoring the pawn, the ATM root, players, pickups and ghosts",
 			"var eye = pawn.EyeTransform.Position;", "var target = atm.WorldPosition + Vector3.Up * BankRules.AtmSightHeight;",
 			".IgnoreGameObjectHierarchy( pawn.GameObject )", ".IgnoreGameObjectHierarchy( atm.GameObject.Root )",
-			".WithoutTags( \"player\", DrnPhysicsSafety.PickupTag, DrnPhysicsSafety.GhostTag )",
+			".WithoutTags( \"player\", DrnWorldPickups.PickupTag, DrnWorldPickups.GhostTag )",
 			"return !hit.Hit || hit.Distance >= distance - BankRules.AtmSightSlack;" );
 		InOrder( Body( "private void OpenAtmOnHost(" ), "the ATM screen gets the real transfer fee (c4e3901), not 0",
 			"ReceiveAtmOpened( caller.Id, atm,", "settings.BankDepositFeePercent, settings.BankWithdrawFeePercent, settings.BankTransferFeePercent," );

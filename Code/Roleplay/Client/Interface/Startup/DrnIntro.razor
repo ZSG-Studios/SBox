@@ -97,6 +97,14 @@
         } ),
     };
 
+    private sealed record IntroViewer( Connection Local, Guid Id, long Account, Player Pawn, GameManager Manager )
+    {
+        internal bool Current => Local is { IsActive: true } && ReferenceEquals( Local, Connection.Local ) &&
+            Local.Id == Id && Local.SteamId.Value == Account && ReferenceEquals( Manager, GameManager.Current ) &&
+            Pawn.IsValid() && ReferenceEquals( Pawn, Player.FindLocalPlayer() ) && ReferenceEquals( Pawn.Network.Owner, Local );
+    }
+
+    private IntroViewer viewer;
     private int page;
     private bool shortView, focusOnce = true;
     private Button nextButton;
@@ -110,10 +118,23 @@
     }
 
     /// <summary>Opens the introduction when no other city panel is up. Help can call this.</summary>
-    public static bool Show() => Switch<DrnIntro>( "DarkRP Next introduction", onlyIfIdle: true ) != null;
+    public static bool Show() => OpenIntro( true );
 
     /// <summary>Opens the introduction in place of the current city panel. For Help's "Replay introduction".</summary>
-    public static bool Replay() => Switch<DrnIntro>( "DarkRP Next introduction" ) != null;
+    public static bool Replay() => OpenIntro( false );
+
+    private static bool OpenIntro( bool onlyIfIdle )
+    {
+        if ( Connection.Local is not { } local ) return false;
+        var owner = new IntroViewer( local, local.Id, local.SteamId.Value, Player.FindLocalPlayer(), GameManager.Current );
+        if ( !owner.Current ) return false;
+        var intro = Switch<DrnIntro>( "DarkRP Next introduction", onlyIfIdle: onlyIfIdle );
+        if ( !intro.IsValid() ) return false;
+        intro.viewer = owner;
+        if ( owner.Current ) return true;
+        intro.Close();
+        return false;
+    }
 
     [ConCmd( "rp_intro", Help = "Open the DarkRP Next introduction" )]
     private static void OpenCommand() => Show();
@@ -145,7 +166,7 @@
         catch { return fallback; }
     }
 
-    private protected override bool SessionValid() => !Game.IsOnMenu && Connection.Local != null;
+    private protected override bool SessionValid() => !Game.IsOnMenu && viewer?.Current == true;
 
     protected override void OnTreeFirstBuilt()
     {
@@ -162,7 +183,10 @@
         var height = Panel.Box.Rect.Height;
         var compact = height > 0 && float.IsFinite( scale ) && height * scale < 600;
         if ( compact != shortView ) { shortView = compact; StateHasChanged(); }
-        if ( focusOnce && nextButton.IsValid() && nextButton.Box.Rect.Height > 0 && InputFocus.Current == null )
+        // Destruction is deferred. Never reclaim focus from the next overlay or a queued text field.
+        if ( focusOnce && nextButton.IsValid() && nextButton.Box.Rect.Height > 0 &&
+            InputFocus.Current == null && InputFocus.Next == null && CanInteract() &&
+            ReferenceEquals( ActiveOverlay( Scene ), this ) )
         {
             focusOnce = false;
             nextButton.Focus();
@@ -208,6 +232,7 @@
     internal static bool YieldToMenu( Scene scene )
     {
         if ( !scene.IsValid() || ActiveOverlay( scene ) is not DrnIntro intro ) return false;
+        if ( !intro.SessionValid() ) { intro.Close(); return false; }
         try { Game.Cookies.Set( SeenKey, true ); }
         catch { /* The introduction can show once more next session. */ }
         intro.Close();

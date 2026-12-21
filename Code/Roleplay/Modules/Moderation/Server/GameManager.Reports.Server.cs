@@ -1422,12 +1422,31 @@ public sealed partial class GameManager
 		}
 	}
 
-	private void ShowOwnReportProgress( Connection actor, string id, bool french )
+	private void ShowOwnReportProgress( Connection actor, string id, bool french, Guid request = default )
 	{
 		if ( actor is not { IsActive: true } || !ProfileReady( actor ) ) return;
 		var session = sessions[actor.Id];
 		var account = actor.SteamId.Value;
-		if ( !BeginReportLookup( actor ) ) return;
+		var requested = Guid.Empty;
+		if ( request != Guid.Empty && (!Guid.TryParseExact( id, "N", out requested ) || requested == Guid.Empty) ) return;
+
+		void Deliver( string text, Guid ownId, bool withdraw, Func<bool> current )
+		{
+			if ( request == Guid.Empty )
+			{
+				ReportReply( actor, text, ownId: ownId, canWithdraw: withdraw, current: current, ownProgress: true );
+				return;
+			}
+			// Even an unavailable result identifies the requested receipt, never an unrelated text reply.
+			using ( Rpc.FilterInclude( actor ) )
+			{
+				if ( Current != this || !CurrentReportAuthor( actor, session, account ) || !current() ) return;
+				ReceiveOwnReportProgress( actor.Id, request, requested, text, withdraw );
+			}
+		}
+		void Busy() => Deliver( ReportBusyReply, Guid.Empty, false,
+			() => Current == this && CurrentReportAuthor( actor, session, account ) );
+		if ( !BeginReportLookup( actor, Busy ) ) return;
 		if ( !reportPolicyAttempted ) LoadReportPolicy();
 
 		var settings = RpConfig.Current;
@@ -1471,7 +1490,7 @@ public sealed partial class GameManager
 				&& report.DetailsPending == pending && review?.Acknowledged == acknowledged
 				&& report.HelpNeeded == help && report.GuidanceTopic == guidance
 				&& reports.CanWithdraw( account, id, report ) == canWithdraw;
-			ReportReply( actor, message, ownId: report.Id, canWithdraw: canWithdraw, current: CurrentProgress );
+			Deliver( message, report.Id, canWithdraw, CurrentProgress );
 			return;
 		}
 		if ( report is not null ) return;
@@ -1479,8 +1498,8 @@ public sealed partial class GameManager
 		if ( receipt.ReportId != Guid.Empty )
 			message = receipt.Action == ReportChange.Withdrawn ? WithdrawalMessage( receipt.ReportId, french )
 				: ResolutionMessage( receipt.ReportId, receipt.Outcome, french );
-		ReportReply( actor, message, ownId: receipt.ReportId,
-			current: () => CurrentReader() && reports.FindOwnOpen( account, id ) is null && OwnClosure( account, id ) == receipt );
+		Deliver( message, receipt.ReportId, false,
+			() => CurrentReader() && reports.FindOwnOpen( account, id ) is null && OwnClosure( account, id ) == receipt );
 	}
 
 	private static Connection UniqueReportTarget( long account )
@@ -1512,12 +1531,12 @@ public sealed partial class GameManager
 
 	/// <summary>Pace for read-only lookups (lists, details, status): Server's read budget (TakeReadBudget, R-45) instead of the 0.25 s action pace.
 	/// Over budget: one "busy" reply per quarter second, like actions.</summary>
-	private bool BeginReportLookup( Connection actor )
+	private bool BeginReportLookup( Connection actor, Action busy = null )
 	{
 		if ( !ActiveReporter( actor ) ) return false;
 		if ( TakeReadBudget( actor ) ) return true;
 		var now = Time.NowDouble;
-		if ( double.IsFinite( now ) ) ReportBusy( actor, Math.Floor( now * 4 ) / 4 );
+		if ( double.IsFinite( now ) ) ReportBusy( actor, Math.Floor( now * 4 ) / 4, busy );
 		return false;
 	}
 
@@ -1527,24 +1546,25 @@ public sealed partial class GameManager
 
 	internal const string ReportBusyReply = "Busy. Wait a moment and send again.";
 
-	private void ReportBusy( Connection actor, double window )
+	private void ReportBusy( Connection actor, double window, Action busy = null )
 	{
 		if ( reportBusyReplied.TryGetValue( actor.Id, out var replied ) && replied == window ) return;
 		reportBusyReplied[actor.Id] = window;
 		if ( reportBusyReplied.Count > 512 )
 			foreach ( var stale in reportBusyReplied.Keys.Where( id => Connection.Find( id ) is null ).ToArray() )
 				reportBusyReplied.Remove( stale );
-		ReportReply( actor, ReportBusyReply );
+		if ( busy != null ) busy();
+		else ReportReply( actor, ReportBusyReply );
 	}
 
 	private void ReportReply( Connection actor, string message, Guid reportId = default, Guid ownId = default,
-		bool canWithdraw = false, Func<bool> current = null )
+		bool canWithdraw = false, Func<bool> current = null, bool ownProgress = false )
 	{
 		if ( !ActiveReporter( actor ) ) return;
 		using ( Rpc.FilterInclude( actor ) )
 		{
 			if ( current is not null && !current() ) return;
-			ReceiveReportReply( actor.Id, message, reportId, ownId, canWithdraw );
+			ReceiveReportReply( actor.Id, message, reportId, ownId, canWithdraw, ownProgress );
 		}
 	}
 

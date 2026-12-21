@@ -62,7 +62,17 @@ public partial class DrnPaymentsPage
 	private static readonly List<Result> sessionResults = new();
 	private readonly List<Result> results = sessionResults;
 	private Recipient selected;
-	private string filter = "";
+	private string searchText = "";
+	private string filter
+	{
+		get => searchText;
+		set
+		{
+			searchText = value ?? "";
+			if ( selected != null && !VisibleRecipients().Contains( selected ) ) selected = null;
+		}
+	}
+	private long requestedAccount;
 	private string amount = "";
 	private string problem;
 	private bool waiting;
@@ -143,10 +153,11 @@ public partial class DrnPaymentsPage
 	private int? ParsedAmount =>
 		int.TryParse( amount, NumberStyles.None, CultureInfo.InvariantCulture, out var value ) && value > 0 ? value : null;
 
-	private bool CanReview => !waiting && selected != null && ParsedAmount != null;
+	private bool CanReview => !waiting && review == null && selected != null && ParsedAmount != null && VisibleRecipients().Contains( selected );
 
 	private void Choose( Recipient person )
 	{
+		if ( review != null || person == null || !VisibleRecipients().Contains( person ) ) return;
 		selected = person;
 		problem = null;
 	}
@@ -189,13 +200,14 @@ public partial class DrnPaymentsPage
 			recipients.Add( new( DevRecipient, "Test recipient", "Editor dev session" ) );
 #endif
 		recipients.Sort( ( a, b ) => string.Compare( a.Name, b.Name, StringComparison.OrdinalIgnoreCase ) );
-		if ( selected != null && recipients.All( r => r.Account != selected.Account ) ) selected = null;
+		if ( selected != null ) selected = VisibleRecipients().FirstOrDefault( r => r.Account == selected.Account );
 		if ( prefill is { } handoff )
 		{
 			prefill = null;
 			if ( RealTime.NowDouble <= handoff.Until && review is null && !waiting
 				&& recipients.FirstOrDefault( r => r.Account == handoff.Account ) is { } match )
 			{
+				filter = "";
 				selected = match;
 				problem = null;
 			}
@@ -217,10 +229,11 @@ public partial class DrnPaymentsPage
 		}
 		problem = null;
 		waiting = true;
+		requestedAccount = selected.Account;
 		pendingRequest = Guid.NewGuid();
 		pendingSince = RealTime.NowDouble;
 		Subscribe();
-		GameManager.RequestPaymentReview( selected.Account.ToString( CultureInfo.InvariantCulture ),
+		GameManager.RequestPaymentReview( requestedAccount.ToString( CultureInfo.InvariantCulture ),
 			value.ToString( CultureInfo.InvariantCulture ), pendingRequest );
 	}
 
@@ -249,8 +262,14 @@ public partial class DrnPaymentsPage
 
 	private void ReceiveReview( Guid request, string account, int value, Guid code )
 	{
-		if ( !waiting || request != pendingRequest || selected is not { } person ) return;
+		if ( !waiting || request != pendingRequest ) return;
 		waiting = false;
+		// A search or a new selection can supersede the request while the host is quoting it.
+		if ( selected is not { } person || person.Account != requestedAccount )
+		{
+			GameManager.CancelPaymentReview( code );
+			return;
+		}
 		// The host quotes the account it resolved; show it only when it is the player we asked about.
 		if ( account != person.Account.ToString( CultureInfo.InvariantCulture ) )
 		{

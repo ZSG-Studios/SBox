@@ -10,7 +10,36 @@ public sealed class ConCmdAttribute( string name, ConVarFlags flags ) : Attribut
 	public ConVarFlags Flags => flags;
 	public string Help { get; set; }
 }
-public record Connection( bool IsHost );
+public record Connection( bool IsHost )
+{
+	public Guid Id { get; } = Guid.NewGuid();
+	public static List<Connection> All { get; } = new();
+}
+public static class RealTime
+{
+	public static double Now { get; set; }
+}
+public readonly record struct RealTimeSince( double Start )
+{
+	public static implicit operator RealTimeSince( float elapsed ) => new( RealTime.Now - elapsed );
+	public static implicit operator float( RealTimeSince since ) => (float)(RealTime.Now - since.Start);
+}
+public static class Rpc
+{
+	internal static Connection Included { get; private set; }
+
+	public static IDisposable FilterInclude( Connection caller )
+	{
+		var previous = Included;
+		Included = caller;
+		return new FilterScope( previous );
+	}
+
+	private sealed class FilterScope( Connection previous ) : IDisposable
+	{
+		public void Dispose() => Included = previous;
+	}
+}
 public static class Log
 {
 	public static readonly List<string> Messages = new();

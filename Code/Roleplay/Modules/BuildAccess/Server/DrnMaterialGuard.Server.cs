@@ -105,7 +105,7 @@ internal sealed class DrnMaterialGuard : GameObjectSystem<DrnMaterialGuard>, ITo
 
 	private bool ResetTracked()
 	{
-		if ( PropProtection.Get( Scene ) is not { } protection ) return false;
+		if ( BuildLedger.Get( Scene ) is not { } protection ) return false;
 		var changed = false;
 		foreach ( var go in protection.TrackedObjects() )
 			changed |= Reset( go );

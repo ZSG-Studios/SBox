@@ -2,7 +2,7 @@
 using DarkRPNext;
 
 // Rope components as Sandbox leaves them (moved from the retired RopeChecks.cs).
-public partial class GameObject { internal Transform LocalTransform; }
+public partial class GameObject { internal Transform LocalTransform { get; set; } }
 public sealed class SpringJoint : Joint { public float MinLength, MaxLength, RestLength; }
 internal sealed class ConstraintCleanup : Component
 {
@@ -14,8 +14,8 @@ public sealed class VerletRope : Component
 {
     internal GameObject Attachment;
     internal LineRenderer LinkedRenderer;
-    internal float LengthOverride;
-    internal int SegmentCount;
+    internal float LengthOverride { get; set; }
+    internal int SegmentCount { get; set; }
 }
 
 internal sealed class PointLight : Component { }
@@ -47,7 +47,7 @@ internal static class RopeToolChecks
     private static void Depart(Player player, Player peer, GameObject body, GameObject target, string name, Action<bool,string> check)
     {
         var scene = player.Scene;
-        var host = PropProtection.Get(scene);
+        var host = BuildLedger.Get(scene);
         Global.IConnectionEvents events = host;
         var owner = player.Owner;
         var anchor = target.Children.Single();
@@ -67,7 +67,7 @@ internal static class RopeToolChecks
         {
             var undo = new UndoEvent { Client = owner, Objects = [root] };
             ((Global.IUndoEvents)host).OnUndo(undo);
-            return undo.Cancelled && !host.Can(owner,root,PropAction.Delete);
+            return undo.Cancelled;
         }
         var parked = body.AddComponent<Rigidbody>();
         parked.MotionEnabled = false;
@@ -75,10 +75,7 @@ internal static class RopeToolChecks
         check(!motion.MotionEnabled,name + " intact pair freezes");
         Join(owner);
         check(motion.MotionEnabled && !parked.MotionEnabled,name + " immediate return restores prior motion only");
-        check(host.SetGrant(owner,body,peer.Owner,PropAction.AxisLocks,true)
-            && host.Can(peer.Owner,body,PropAction.AxisLocks)
-            && host.SetGrant(owner,body,peer.Owner,PropAction.AxisLocks,false)
-            && !host.Can(peer.Owner,body,PropAction.AxisLocks),name + " grant and revoke with creation disabled");
+
         var cleanup = body.GetComponent<ConstraintCleanup>();
         var other = new GameObject(scene,false);
         other.SetParent(scene);
@@ -90,7 +87,7 @@ internal static class RopeToolChecks
         other.Tags.Add("world");
         check(Denied(body),name + " world child blocks cleanup");
         other.Tags.Remove("world");
-        check(DarkRPNext.Api.Rp.Props.MarkPaid(other) && Denied(body),name + " paid child blocks cleanup");
+        check(host.MarkPaid(other) && Denied(body),name + " paid child blocks cleanup");
         other.SetParent(null);
         other.Destroy();
         var child = new GameObject(scene,false);
@@ -112,7 +109,7 @@ internal static class RopeToolChecks
             && child.Parent == anchor && anchor.Parent == target && Denied(body),
             name + " both departures past grace preserve foreign child and reconnect peer first");
         child.SetParent(scene);
-        check(host.Can(owner,body,PropAction.Delete),name + " detachment restores owner cleanup");
+        check(!Denied(body),name + " detachment restores owner cleanup");
         child.Destroy();
         UndoChecks.Run(owner,peer.Owner,body,anchor,name,check);
     }
@@ -139,7 +136,7 @@ internal static class RopeToolChecks
     internal static void Run(Player player, Player peer, Model model, Action<bool,string> check)
     {
         var scene = player.Scene;
-        var host = PropProtection.Get(scene);
+        var host = BuildLedger.Get(scene);
         foreach (var (name, balloon, rigid) in new[] { ("Balloon",true,false), ("Light",false,false), ("Rigid balloon",true,true) })
         {
             var target = new GameObject(scene,false);

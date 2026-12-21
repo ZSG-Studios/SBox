@@ -329,7 +329,8 @@
         if ( PanelSwitcher == null )
             return;
 
-        var modes = Game.TypeLibrary.GetTypesWithAttribute<SpawnMenuMode>();
+        var modes = Game.TypeLibrary.GetTypesWithAttribute<SpawnMenuMode>()
+            .Where( x => x.Type.TargetType == typeof( SpawnMenu ) || x.Type.TargetType == typeof( ContextMenuHost ) ).ToList();
 
         _modeChildren.Clear();
         for ( int i = 0; PanelSwitcher.ChildrenCount > i; i++ )

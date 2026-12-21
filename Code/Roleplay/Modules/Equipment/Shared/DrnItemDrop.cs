@@ -3,7 +3,7 @@ namespace DarkRPNext;
 /// <summary>
 /// An item a player dropped into the world (inventory Drop, drag off the Inventory page, or the drop key for the held
 /// weapon). Anyone nearby presses Use on it to pick it up; the host checks range and life, claims the drop before it
-/// writes and credits the units once. Prop safety (<see cref="DrnPhysicsSafety"/>) keeps it non-solid to players and
+/// writes and credits the units once. The pickup system (<see cref="DrnWorldPickups"/>) keeps it non-solid to players and
 /// despawns old ones; a despawned drop goes back to the player who dropped it when they are still online.
 /// </summary>
 [Title( "DarkRP Next Item Drop" ), Category( "DarkRP Next" ), Icon( "inventory_2" )]
@@ -77,7 +77,7 @@ public sealed class DrnItemDrop : Component, Component.IPressable, IDrnSafePicku
 	{
 		if ( !Networking.IsHost || scene is null || string.IsNullOrEmpty( product ) ) return null;
 		var ground = scene.Trace.Ray( at + Vector3.Up * 16f, at + Vector3.Down * 256f )
-			.WithoutTags( "player", DrnPhysicsSafety.PickupTag, DrnPhysicsSafety.GhostTag ).Run();
+			.WithoutTags( "player", DrnWorldPickups.PickupTag, DrnWorldPickups.GhostTag ).Run();
 		var position = (ground.Hit ? ground.HitPosition : at) + Vector3.Up * 2f;
 
 		var go = scene.CreateObject( false );
@@ -111,7 +111,7 @@ public sealed class DrnItemDrop : Component, Component.IPressable, IDrnSafePicku
 		published = true;
 		GameObject.Enabled = true;
 		GameObject.NetworkSpawn();
-		DrnPhysicsSafety.RegisterPickup( this );
+		DrnWorldPickups.RegisterPickup( this );
 	}
 
 	private bool published;

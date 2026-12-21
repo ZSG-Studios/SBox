@@ -25,15 +25,29 @@ internal static class LayoutStoreChecks
 		var data = FileSystem.Data;
 		var dedicated = Application.IsDedicatedServer;
 		var directories = data.AllowDirectories;
+		var write = data.OnWrite;
+		const long account = 0x0110_0000_0000_3535;
+		const long earlyAccount = 0x0110_0000_0000_3435;
+		string Slot( long owner, int slot ) => $"drn_layouts/{owner:X16}/{slot}.layout";
+		string[] paths = [Slot( account, 0 ), Slot( account, 1 ), Slot( earlyAccount, 0 ), Slot( earlyAccount, 1 )];
+		var previousRows = paths.Where( data.Rows.ContainsKey ).ToDictionary( path => path, path => data.Rows[path] );
 		// Off the dedicated host the writer lock always lets a commit through, so the lock's own state can't decide these.
 		Application.IsDedicatedServer = false;
 		data.AllowDirectories = true;
 		var torn = -1;
 		var failOpen = false;
-		data.OnWrite = ( path, mode ) => failOpen ? throw new IOException( "disk full" ) : new Landing( data, path, torn );
+		var opens = new List<(string Path, FileMode Mode)>();
+		data.OnWrite = ( path, mode ) =>
+		{
+			opens.Add( (path, mode) );
+			if ( failOpen ) throw new IOException( "disk full" );
+			if ( mode == FileMode.CreateNew && data.Rows.ContainsKey( path ) ) throw new IOException( "file exists" );
+			if ( mode != FileMode.CreateNew && mode != FileMode.Create ) throw new InvalidOperationException( "unexpected layout write mode" );
+			return new Landing( data, path, torn );
+		};
 		try
 		{
-			const long account = 0x0110_0000_0000_3535;
+			foreach ( var path in paths ) data.Rows.Remove( path );
 			var first = new DrnLayout().Edit( "assign", 0, 0, "t:weld", _ => true ).Encode();
 			var second = new DrnLayout().Edit( "assign", 1, 0, "t:rope", _ => true ).Encode();
 			var third = new DrnLayout().Edit( "assign", 2, 0, "t:balloon", _ => true ).Encode();
@@ -61,26 +75,71 @@ internal static class LayoutStoreChecks
 			Unchanged( "after the refused payloads" );
 
 			// A save torn part-way only ever hits the older slot (revision 1's), never the current one.
-			var currentSlot = data.Rows.Keys.Single( k => k.EndsWith( "/0.layout" ) );
+			var currentSlot = Slot( account, 0 );
+			var olderSlot = Slot( account, 1 );
 			var before = data.Rows[currentSlot];
+			var older = data.Rows[olderSlot];
 			torn = 40;
-			check( !DrnLayoutStore.TryCommit( account, 2, third, out _ ), "U2-35: a torn save is not acknowledged" );
-			check( data.Rows[currentSlot] == before, "U2-35: a torn save never touches the current slot" );
+			check( !DrnLayoutStore.TryCommit( account, 2, third, out var unconfirmed ) && unconfirmed == 0,
+				"U2-35: a torn save is not acknowledged" );
+			var damaged = data.Rows[olderSlot];
+			check( data.Rows[currentSlot] == before && damaged != older && damaged.Length == torn,
+				"U2-35: a torn save damages only the older slot" );
+			Unchanged( "after the torn save" );
 			torn = -1;
-			var readable = DrnLayoutStore.TryRead( account, out var tornRevision, out var tornPayload );
-			check( !readable || (tornRevision == 2 && tornPayload == second),
-				"U2-35: after a torn save the store reads the old layout or reports storage unavailable; it never serves the torn one" );
+			opens.Clear();
+			check( !DrnLayoutStore.TryCommit( account, 1, third, out var rejected ) && rejected == 0
+				&& opens.Count == 0 && data.Rows[currentSlot] == before && data.Rows[olderSlot] == damaged,
+				"U2-35: stale save after a torn write opens neither slot and changes neither row" );
+			check( DrnLayoutStore.TryCommit( account, 2, third, out var repaired ) && repaired == 3
+				&& opens.SequenceEqual( new[] { (olderSlot, FileMode.Create) } )
+				&& data.Rows[currentSlot] == before && data.Rows[olderSlot] != damaged
+				&& DrnLayoutStore.TryRead( account, out var repairedRevision, out var repairedPayload )
+				&& repairedRevision == 3 && repairedPayload == third,
+				"U2-35: retry repairs the torn slot and advances exactly one revision" );
+
+			opens.Clear();
+			var earlyCurrentSlot = Slot( earlyAccount, 1 );
+			var earlyNextSlot = Slot( earlyAccount, 0 );
+			check( DrnLayoutStore.TryCommit( earlyAccount, 0, first, out var earlyFirst ) && earlyFirst == 1
+				&& opens.SequenceEqual( new[] { (earlyCurrentSlot, FileMode.CreateNew) } ),
+				"U2-35: the first save creates a fresh odd slot" );
+			var earlyCurrent = data.Rows[earlyCurrentSlot];
+			opens.Clear();
+			torn = 40;
+			check( !DrnLayoutStore.TryCommit( earlyAccount, 1, second, out var earlyTorn ) && earlyTorn == 0
+				&& opens.SequenceEqual( new[] { (earlyNextSlot, FileMode.CreateNew) } )
+				&& data.Rows[earlyNextSlot].Length == torn && data.Rows[earlyCurrentSlot] == earlyCurrent
+				&& DrnLayoutStore.TryRead( earlyAccount, out var earlyIntact, out var earlyPayload )
+				&& earlyIntact == 1 && earlyPayload == first,
+				"U2-35: a torn second save leaves revision one intact and readable" );
+			opens.Clear();
+			torn = -1;
+			check( DrnLayoutStore.TryCommit( earlyAccount, 1, second, out var earlyRepair ) && earlyRepair == 2
+				&& opens.SequenceEqual( new[] { (earlyNextSlot, FileMode.Create) } )
+				&& data.Rows[earlyCurrentSlot] == earlyCurrent
+				&& DrnLayoutStore.TryRead( earlyAccount, out var earlySaved, out var earlySavedPayload )
+				&& earlySaved == 2 && earlySavedPayload == second,
+				"U2-35: retrying the second save overwrites the torn slot and advances to revision two" );
 		}
 		finally
 		{
-			data.OnWrite = null;
+			data.OnWrite = write;
 			data.AllowDirectories = directories;
 			Application.IsDedicatedServer = dedicated;
-			foreach ( var key in data.Rows.Keys.Where( k => k.StartsWith( "drn_layouts/" ) ).ToList() ) data.Rows.Remove( key );
+			foreach ( var path in paths )
+			{
+				if ( previousRows.TryGetValue( path, out var previous ) ) data.Rows[path] = previous;
+				else data.Rows.Remove( path );
+			}
 		}
 
 		// The host's callers: a failed commit answers "Save unconfirmed" and never adopts the unsaved layout or revision.
 		var host = source( "GameManager.Loadouts.Server" );
+		var stale = host.IndexOf( "if(expected!=current){Send(current,layout,\"Layout changed on another device\");return;}", StringComparison.Ordinal );
+		check( stale >= 0 && stale < host.IndexOf( "if(operation==\"use\")", StringComparison.Ordinal )
+			&& stale < host.IndexOf( "var edited=layout.Edit(", StringComparison.Ordinal ),
+			"U2-34: a stale request returns the current layout before using a shortcut or applying edits" );
 		check( host.Contains( "if(!DrnLayoutStore.TryCommit(account,current,edited.Encode(),out var saved))\n        {Send(-1,null,\"Save unconfirmed · Reload before editing\");return;}" )
 				&& host.Contains( "if(!DrnLayoutStore.TryCommit(account,current,retired.Encode(),out var saved))return;\n            current=saved;layout=retired;" )
 				&& host.Contains( "else {Send(-1,null,\"Save unconfirmed · Reload before editing\");return;}" ),

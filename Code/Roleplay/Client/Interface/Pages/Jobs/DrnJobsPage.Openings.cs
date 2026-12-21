@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Sandbox;
 
 namespace DarkRPNext.Client;
 
@@ -23,6 +24,11 @@ public partial class DrnJobsPage
 	private string openingStatusKey;
 	private List<DrnBusinessApplicationRow> myApplications = new();
 	private Guid myApplicationsRequest;
+	private int openingVersion;
+	private double openingReadAt;
+	private bool ReadingOpenings => openingsRequest != Guid.Empty || myApplicationsRequest != Guid.Empty;
+	private bool OpeningBusy => openingAction != Guid.Empty || ReadingOpenings;
+	private bool OpeningDelayed => ReadingOpenings && RealTime.NowDouble - openingReadAt > ReplySeconds;
 	private string noteFor;
 	private string noteText = "";
 
@@ -48,9 +54,12 @@ public partial class DrnJobsPage
 		_ => "handyman",
 	};
 
+	private string OpeningMessage( string key ) => openingStatusKey != key ? null :
+		openingStatus ?? (ReadingOpenings ? "No reply. Checking openings and applications…" : null);
+
 	private string OpeningDetail( DrnBusinessOpeningRow row )
 	{
-		if ( openingStatusKey == OpeningKey( row ) && !string.IsNullOrEmpty( openingStatus ) ) return openingStatus;
+		if ( OpeningMessage( OpeningKey( row ) ) is { } message ) return message;
 		if ( PendingFor( row ) is { } mine ) return $"{row.BusinessName} · applied {Ago( mine.Applied )} · waiting for an answer";
 		var parts = new List<string> { row.BusinessName };
 		if ( row.CutPercent > 0 ) parts.Add( $"{row.CutPercent}% cut" );
@@ -59,24 +68,43 @@ public partial class DrnJobsPage
 		return string.Join( " · ", parts );
 	}
 
-	private string OpeningButton( DrnBusinessOpeningRow row ) =>
-		openingKey == OpeningKey( row ) ? "Sending…" : PendingFor( row ) is not null ? "Withdraw" : row.Joinable ? "Join" : "Apply";
+	private bool CurrentOpening( int version ) =>
+		version == openingVersion && Bound && this.IsValid() && !IsDeleting && IsVisible && !OpeningBusy;
+
+	private bool CurrentRole( int version, DrnBusinessOpeningRow row ) =>
+		CurrentOpening( version ) && VisibleOpenings.Contains( row );
 
 	private void LoadOpenings()
 	{
+		openingVersion++;
 		SubscribeOpenings();
+		openingReadAt = RealTime.NowDouble;
+		// Arm both reads before either call. The editor can answer synchronously.
 		openingsRequest = Guid.NewGuid();
+		myApplicationsRequest = Guid.NewGuid();
 #if !SERVER
 		GameManager.RequestBusinessOpenings( openingsRequest );
+		GameManager.RequestBusinessApplications( "", myApplicationsRequest );
 #endif
-		LoadMyApplications();
 	}
 
-	private void TakeOpening( DrnBusinessOpeningRow row )
+	private void ChooseOpening( int version, DrnBusinessOpeningRow row, DrnBusinessApplicationRow? rendered )
 	{
-		if ( openingAction != Guid.Empty ) return;
-		// Apply opens the note row first; Send application there sends it.
-		if ( !row.Joinable && PendingFor( row ) is null && noteFor != OpeningKey( row ) )
+		if ( !CurrentRole( version, row ) ) return;
+		if ( rendered is { } mine )
+		{
+			if ( PendingFor( row ) == mine ) WithdrawApplication( version, mine );
+			return;
+		}
+		TakeOpening( version, row, false );
+	}
+
+	private void TakeOpening( int version, DrnBusinessOpeningRow row, bool sending )
+	{
+		if ( !CurrentRole( version, row ) || PendingFor( row ) != null ) return;
+		if ( sending != (noteFor == OpeningKey( row )) || (sending && (row.Joinable || NoteError != null)) ) return;
+		openingVersion++;
+		if ( !row.Joinable && !sending )
 		{
 			noteFor = OpeningKey( row );
 			noteText = "";
@@ -87,23 +115,27 @@ public partial class DrnJobsPage
 		openingAction = Guid.NewGuid();
 		openingKey = OpeningKey( row );
 		openingSince = RealTime.NowDouble;
-		openingStatus = null;
+		openingStatusKey = openingStatus = null;
 #if !SERVER
-		if ( PendingFor( row ) is { } mine ) GameManager.RequestApplicationWithdraw( mine.Id, openingAction );
-		else if ( row.Joinable ) GameManager.RequestBusinessJoin( row.BusinessId, openingAction );
+		if ( row.Joinable ) GameManager.RequestBusinessJoin( row.BusinessId, openingAction );
 		else GameManager.RequestBusinessApply( row.BusinessId, row.RoleId, openingAction, DrnApplicationRules.CleanNote( noteText ) ?? "" );
 #endif
 	}
 
 	private void ReceiveOpenings( Guid request, IReadOnlyList<DrnBusinessOpeningRow> rows )
 	{
-		if ( request != openingsRequest ) return;
+		if ( !Bound || request == Guid.Empty || request != openingsRequest ) return;
+		openingsRequest = Guid.Empty;
+		if ( !ReadingOpenings && openingStatus == null ) openingStatusKey = null;
+		openingVersion++;
 		openings = rows.OrderBy( r => r.BusinessName, StringComparer.OrdinalIgnoreCase ).ThenBy( r => r.RoleName, StringComparer.OrdinalIgnoreCase ).ToList();
 	}
 
 	private void ReceiveOpeningResult( Guid request, DrnBusinessAction action, DrnBusinessRefusal refusal, string business )
 	{
-		if ( request != openingAction ) return;
+		if ( !Bound || request == Guid.Empty || request != openingAction ) return;
+		if ( RecoverTimedOutOpening() ) return;
+		openingVersion++;
 		openingAction = Guid.Empty;
 		openingStatusKey = openingKey;
 		openingKey = null;
@@ -146,7 +178,7 @@ public partial class DrnJobsPage
 	private string MyApplicationDetail( DrnBusinessApplicationRow a )
 	{
 		var key = $"{a.BusinessId}/{a.RoleId}";
-		if ( openingStatusKey == key && !string.IsNullOrEmpty( openingStatus ) ) return openingStatus;
+		if ( OpeningMessage( key ) is { } message ) return message;
 		return a.State == DrnApplicationState.Pending
 			? $"{a.BusinessName} · applied {Ago( a.Applied )} · waiting for an answer"
 			: $"{a.BusinessName} · {DrnApplicationRules.StateText( a.State )}";
@@ -159,48 +191,58 @@ public partial class DrnJobsPage
 		_ => DrnBadge.Tone.Neutral,
 	};
 
-	private void LoadMyApplications()
-	{
-		SubscribeOpenings();
-		myApplicationsRequest = Guid.NewGuid();
-#if !SERVER
-		GameManager.RequestBusinessApplications( "", myApplicationsRequest );
-#endif
-	}
-
 	private void ReceiveMyApplications( Guid request, string business, IReadOnlyList<DrnBusinessApplicationRow> rows )
 	{
-		if ( request != myApplicationsRequest || !string.IsNullOrEmpty( business ) ) return;
+		if ( !Bound || request == Guid.Empty || request != myApplicationsRequest || !string.IsNullOrEmpty( business ) ) return;
 		myApplicationsRequest = Guid.Empty;
-		myApplications = rows?.ToList() ?? new();
+		if ( !ReadingOpenings && openingStatus == null ) openingStatusKey = null;
+		openingVersion++;
+		myApplications = rows?.Where( a => a.Applicant == account && a.Id != Guid.Empty ).ToList() ?? new();
+		if ( myApplications.Any( a => a.State == DrnApplicationState.Pending && noteFor == $"{a.BusinessId}/{a.RoleId}" ) )
+			noteFor = null;
 	}
 
-	private void WithdrawApplication( DrnBusinessApplicationRow a )
+	private void WithdrawApplication( int version, DrnBusinessApplicationRow a )
 	{
-		if ( openingAction != Guid.Empty || a.State != DrnApplicationState.Pending ) return;
+		if ( !CurrentOpening( version ) || a.Applicant != account || a.Id == Guid.Empty ||
+			a.State != DrnApplicationState.Pending || !myApplications.Contains( a ) ) return;
+		openingVersion++;
 		SubscribeOpenings();
 		openingAction = Guid.NewGuid();
 		openingKey = $"{a.BusinessId}/{a.RoleId}";
 		openingSince = RealTime.NowDouble;
-		openingStatus = null;
+		openingStatusKey = openingStatus = null;
 #if !SERVER
 		GameManager.RequestApplicationWithdraw( a.Id, openingAction );
 #endif
 	}
 
-	private void TickOpenings()
+	private void TickOpenings() => RecoverTimedOutOpening();
+
+	private bool RecoverTimedOutOpening()
 	{
-		if ( openingAction != Guid.Empty && RealTime.NowDouble - openingSince > ReplySeconds )
-		{
-			openingAction = Guid.Empty;
-			openingStatusKey = openingKey;
-			openingKey = null;
-			openingStatus = "No answer from the server. Try again.";
-		}
+		if ( openingAction == Guid.Empty || RealTime.NowDouble - openingSince <= ReplySeconds ) return false;
+		// The host may have committed the change. Retire the action before re-reading both lists.
+		openingAction = Guid.Empty;
+		openingStatusKey = openingKey;
+		openingKey = null;
+		openingStatus = null;
+		LoadOpenings();
+		return true;
+	}
+
+	private void RetryOpenings( int version )
+	{
+		if ( version != openingVersion || !Bound || !this.IsValid() || IsDeleting || !IsVisible ||
+			openingAction != Guid.Empty || !OpeningDelayed ) return;
+		LoadOpenings();
 	}
 
 	private void HashOpenings( ref HashCode hash )
 	{
+		hash.Add( openingVersion );
+		hash.Add( OpeningBusy );
+		hash.Add( OpeningDelayed );
 		hash.Add( openingKey );
 		hash.Add( noteFor );
 		hash.Add( noteText );

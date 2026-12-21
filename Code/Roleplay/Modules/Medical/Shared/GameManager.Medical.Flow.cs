@@ -797,8 +797,8 @@ public sealed partial class GameManager
 			go.WorldTransform = transform;
 			go.Components.Create<ModelRenderer>().Model = model;
 			go.Components.Create<ModelCollider>().Model = model;
-			// Scenery: a city fixture (Physics Safety: no damage, no physgun, props that push it are ghosted).
-			go.Tags.Add( DrnPhysicsSafety.FixtureTag );
+			// Tag this scenery as a fixture for the optional Safeguard adapter.
+			go.Tags.Add( DrnWorldPickups.FixtureTag );
 		}
 		go.Name = "drn_ambulance";
 		go.Flags |= GameObjectFlags.NotSaved;

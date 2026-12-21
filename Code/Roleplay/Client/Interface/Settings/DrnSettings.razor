@@ -8,7 +8,8 @@
 
 @* M menu · Settings. One page: Discard and Apply in the header, Undo and Reset beside the group tabs. *@
 <root>
-	<DrnPage Title="Settings"
+	@{ paletteDirty = Colors?.HasChanges == true; }
+	<DrnPage Title="Settings" Subtitle=@(Dirty ? "Unsaved changes" : null)
 		State=@(draft == null ? DrnPage.Status.Empty : DrnPage.Status.Ready)
 		StateTitle="Settings are not available yet" StateDetail="Join a city first." StateIcon="settings">
 		<Actions>
@@ -98,7 +99,7 @@
 				<Label class="drn-caption drn-grow" Tokenize=@false Text=@status />
 			</div>
 		}
-			@if ( group == DrnSettingGroup.Appearance || group == DrnSettingGroup.Hotbar )
+			@if ( ShowsEditor )
 			{
 				@Extra
 			}
@@ -120,6 +121,14 @@
 	private DrnSettingsDraft draft;
 	private DrnHudChoices.Draft hudDraft;
 	private DrnSettingGroup group = DrnSettingGroup.Appearance;
+	internal bool ShowingHotbar => group == DrnSettingGroup.Hotbar;
+
+	internal void LeaveHotbar()
+	{
+		if ( ShowingHotbar ) SelectGroup( GroupId( DrnSettingGroup.Appearance ) );
+	}
+
+	private const string PaletteReview = "Saved colors changed. Choose Load saved colors or Keep draft.";
 	private string status;
 	private string statusTitle;
 	private DrnBadge.Tone statusTone;
@@ -133,13 +142,27 @@
 	private bool Live() => this.IsValid() && !IsDeleting && Attached?.Invoke() != false;
 
 	// The colour editor in the Extra slot (Theme's DrnPreferences, Embedded): this page's Discard and Apply cover it too.
-	private DrnPreferences Colors => Descendants.OfType<DrnPreferences>().FirstOrDefault( p => p.Embedded );
+	// The previous group's children can still be present while the new header is built.
+	private bool ShowsEditor => draft != null && group is (DrnSettingGroup.Appearance or DrnSettingGroup.Hotbar);
+	private DrnPreferences Colors => !ShowsEditor || !Live() ? null :
+		Descendants.OfType<DrnPreferences>().FirstOrDefault( p => p.Embedded && p.IsValid() && !p.IsDeleting && !p.SessionRetired );
 
-	private bool Dirty => draft?.Dirty == true || hudDraft?.Dirty == true || Colors?.HasChanges == true;
+	private bool Dirty => draft?.Dirty == true || hudDraft?.Dirty == true || (ShowsEditor && paletteDirty);
+
+	// Embedded palette edits have no settings revision. Check them only while shown.
+	private double nextPaletteCheck;
+	private bool paletteDirty;
 
 	public override void Tick()
 	{
 		base.Tick();
+		if ( !ShowsEditor ) paletteDirty = false;
+		else if ( IsVisible && RealTime.NowDouble >= nextPaletteCheck )
+		{
+			nextPaletteCheck = RealTime.NowDouble + 0.2;
+			paletteDirty = Colors?.HasChanges == true;
+		}
+		if ( status == PaletteReview && Colors?.HasPaletteConflict != true ) status = null;
 		// Begin once a local player exists; a closed screen's draft detaches on its own through Live().
 		if ( draft == null && Live() )
 		{
@@ -240,8 +263,16 @@
 	private static bool IsSwitch( DrnSettingDefinition definition ) =>
 		definition.Choices.Count == 2 && definition.Choices.Contains( "on" ) && definition.Choices.Contains( "off" );
 
-	private static string Detail( DrnSettingDefinition definition, string value ) =>
-		value == definition.Default ? null : definition.WhenDisabled;
+	private string Detail( DrnSettingDefinition definition, string value )
+	{
+		var detail = value == definition.Default ? null : definition.WhenDisabled;
+		var changed = definition.Store == DrnSettingStore.HudChoices
+			? hudDraft is { Active: true } && DrnHudChoices.Current is { } saved && HudFlag( definition ) is { } flag &&
+				((hudDraft.Value ^ saved.Value) & flag) != 0
+			: draft.Changed( definition.Id );
+		if ( !changed ) return detail;
+		return string.IsNullOrEmpty( detail ) ? "Changed" : $"Changed · {detail}";
+	}
 
 	private static string ChoiceLabel( DrnSettingDefinition definition, string choice ) => choice switch
 	{
@@ -301,7 +332,17 @@
 		}
 
 		if ( !hudOk ) { Report( "Not saved", DrnBadge.Tone.Danger, "HUD choices could not be saved. Try again." ); return; }
-		if ( !colorsOk ) { group = DrnSettingGroup.Appearance; Report( "Not saved", DrnBadge.Tone.Danger, "These colours are hard to read. Adjust them, then apply." ); return; }
+		if ( !colorsOk )
+		{
+			group = DrnSettingGroup.Appearance;
+			if ( colors.HasPaletteConflict )
+				Report( "Review", DrnBadge.Tone.Warning, PaletteReview );
+			else if ( !colors.CanApplyChanges )
+				Report( "Not saved", DrnBadge.Tone.Danger, "These colours are hard to read. Adjust them, then apply." );
+			else
+				Report( "Not saved", DrnBadge.Tone.Danger, "Colors could not be saved. Try again." );
+			return;
+		}
 		switch ( result )
 		{
 			case DrnApplyResult.Conflict:
@@ -328,5 +369,5 @@
 	}
 
 	protected override int BuildHash() => HashCode.Combine( draft?.Revision, hudDraft?.Revision, hudDraft?.Active,
-		DrnPlayerSettings.Revision, DrnPlayerSettings.NeedsRepair, group, status );
+		DrnPlayerSettings.Revision, DrnPlayerSettings.NeedsRepair, group, status, paletteDirty );
 }

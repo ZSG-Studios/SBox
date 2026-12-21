@@ -47,6 +47,10 @@ public sealed partial class PlayerInventory : BaseInventoryComponent, Local.IPla
 	/// </summary>
 	public void SetToolMode( string name )
 	{
+		if ( DarkRPNext.DrnSpawnPolicy.ResolveTool( name ) is null ) return;
+#if SERVER
+		if ( !DarkRPNext.DrnBuildAccess.AdmitsActor( Scene, Network.Owner, Rpc.Caller, out var bag ) || !ReferenceEquals( bag, this ) ) return;
+#endif
 		if ( !Networking.IsHost )
 		{
 			HostSetToolMode( name );

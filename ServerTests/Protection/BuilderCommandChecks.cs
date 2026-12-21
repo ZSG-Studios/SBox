@@ -1,8 +1,19 @@
 #if !ENGINE
 using DarkRPNext;
-using DarkRPNext.Api;
 
-// Only the command transport, profile readiness and reply sink are simulated here.
+// Exercise the real command handlers with a recording stand-in for the host script.
+internal static class DrnSafeguardBridge
+{
+	internal static bool Online;
+	internal static readonly List<(Connection Owner, Connection Peer, string Key, bool Allow)> Calls = [];
+	internal static bool Ready( Scene scene ) => Online && scene == Game.ActiveScene;
+	internal static bool Change( Connection actor, GameObject target, Connection peer, string key, bool allow )
+	{
+		if ( !Online ) return false;
+		Calls.Add( (actor, peer, key, allow) );
+		return true;
+	}
+}
 internal static partial class Rpc
 {
 	internal sealed class HostAttribute : Attribute { }
@@ -30,113 +41,47 @@ public sealed partial class GameManager
 
 	private void ExerciseBuilders( Action<bool,string> check )
 	{
-		const long account = 76561198000000111, guest = 76561198000000112;
-		const string axis = "axis", collision = "collisions";
-		const PropAction locks = PropAction.AxisLocks;
-		var system = new PropProtection( Scene );
-		Global.IConnectionEvents events = system;
-		RealTime.NowDouble = 2000;
+		var actor = new Connection( 76561198000000111 );
+		Connection.All.Add( actor );
+		sessions.Add( actor.Id, new Session() );
 		Application.IsDedicatedServer = true;
-		var saved = RpConfig.Current;
-		Connection Join( long id )
-		{
-			var actor = new Connection( id );
-			Connection.All.Add( actor );
-			sessions.Add( actor.Id, new Session() );
-			events.OnPlayerJoined( new PlayerData { Owner = actor } );
-			return actor;
-		}
-		void Leave( Connection actor )
-		{
-			events.OnPlayerLeft( new PlayerData { Owner = actor } );
-			Connection.All.Remove( actor );
-			sessions.Remove( actor.Id );
-		}
-		var owner = Join( account );
-		var builder = Join( guest );
-		var observer = Join( guest + 1 );
-		var target = new GameObject { Scene = Scene };
-		var shared = new GameObject { Scene = Scene };
-		target.SetParent( Scene );
-		shared.SetParent( Scene );
-		system.TrackSpawn( target, owner );
-		system.TrackSpawn( shared, owner );
-		string Call( Connection caller, Action action, double advance = 0.25 )
-		{
-			Rpc.Caller = caller;
-			Time.NowDouble += advance;
-			messages.Clear();
-			action();
-			if ( messages.Count == 0 ) return null;
-			if ( messages.Single().Target != caller ) throw new Exception( "builder reply target" );
-			return messages.Single().Text;
-		}
-		bool Allowed( PropAction right = locks ) => Rp.Props.Can( builder, target, right );
-		string Offer( string action = axis )
-		{
-			var prompt = Call( owner, () => ManageBuilder( guest.ToString(), action, "grant" ) );
-			var code = prompt.Split( "rp_builder_confirm " ).Last().Split( ' ' )[0];
-			if ( !Guid.TryParseExact( code, "N", out _ ) || !prompt.Contains( guest.ToString() )
-				|| !prompt.Contains( "current and future" ) ) throw new Exception( "missing builder confirmation scope" );
-			return code;
-		}
-		string Confirm( Connection actor, string code ) => Call( actor, () => ConfirmBuilder( code ) );
-		bool Granted( string code ) => Confirm( owner, code ).StartsWith( "Builder right granted" );
-		string Revoke( Connection actor ) => Call( actor, () => ManageBuilder( guest.ToString(), axis, "revoke" ) );
-		string Clear( Connection actor ) => Call( actor, () => ManageBuilder( "clear" ) );
-
-		check( Call( owner, () => ManageBuilder( account.ToString(), axis, "grant" ) ).StartsWith( "Use " )
-			&& Call( owner, () => ManageBuilder( guest.ToString(), "delete", "grant" ) ).StartsWith( "Use " ),
-			"builder self and unsupported actions denied" );
-		var code = Offer();
-		check( !Allowed() && Call( owner, () => ConfirmBuilder( code ), 0 ) == null, "preview grants nothing and cooldown applies" );
-		check( Confirm( observer, code ).StartsWith( "No matching" ) && !Allowed(), "observer cannot consume private offer" );
-		var latest = Offer();
-		check( !Granted( code ) && Granted( latest ) && Allowed() && !Allowed( PropAction.Collisions ),
-			"old confirmation cannot consume replacement" );
-		check( !Granted( latest ) && Allowed(), "confirmed code cannot replay" );
-		check( !Revoke( observer ).StartsWith( "Builder right revoked" ) && Clear( observer ).StartsWith( "No builder" )
-			&& Allowed(), "nonowner cannot revoke or clear another ledger" );
-		check( Rp.Props.SetGrant( owner, shared, builder, locks, true ) && Granted( Offer( collision ) ),
-			"separate object share and second builder action" );
-		check( Revoke( owner ).StartsWith( "Builder right revoked" ) && !Allowed() && Allowed( PropAction.Collisions )
-			&& Rp.Props.Can( builder, shared, locks ), "owner revoke leaves other action and direct grant" );
-		check( Clear( owner ).StartsWith( "Builder grants cleared" ) && !Allowed( PropAction.Collisions )
-			&& Rp.Props.Can( builder, shared, locks ), "clear preserves direct grant" );
-		code = Offer();
-		RealTime.NowDouble += 30;
-		check( !Granted( code ) && !Allowed(), "exact thirty second confirmation expiry" );
-		code = Offer();
-		RpConfig.Current = new RpSettings();
-		check( !Granted( code ) && !Allowed(), "identical settings replacement invalidates offer" );
-		code = Offer();
-		sessions[builder.Id] = new Session();
-		check( !Granted( code ) && !Allowed(), "new recipient profile on same connection invalidates offer" );
-		code = Offer();
-		Leave( builder );
-		check( !Granted( code ) && Call( owner, () => ManageBuilder( guest.ToString(), axis, "grant" ) )
-			.StartsWith( "Builder grants require" ), "offline recipient cannot receive grant" );
-		builder = Join( guest );
-		check( !Granted( code ) && !Allowed(), "failed offer stays consumed after return" );
-		code = Offer();
-		Leave( builder );
-		builder = Join( guest );
-		check( !Granted( code ) && !Allowed(), "same account recipient reconnect rejects delayed confirm" );
-		code = Offer();
-		var old = owner;
-		Leave( old );
-		owner = Join( account );
-		check( Confirm( old, code ) == null && !Granted( code ) && !Allowed(), "former and replacement owner cannot redeem old offer" );
-		code = Offer();
-		RealTime.NowDouble += 29.99;
-		check( Granted( code ) && Allowed(), "fresh sessions confirm just before deadline" );
-		RpConfig.Current = new RpSettings { MaxPropRecipients = 0 };
-		check( Revoke( owner ).StartsWith( "Builder right revoked" ) && !Allowed(), "owner can revoke with grants disabled" );
-		RpConfig.Current = saved;
-		Leave( owner );
-		Leave( builder );
-		Leave( observer );
-		system.Dispose();
+		Rpc.Caller = actor;
+		Time.NowDouble = 1;
+		ManageBuilder( "76561198000000112", "axis", "grant" );
+		ConfirmBuilder( Guid.NewGuid().ToString( "N" ) );
+		check( messages.Count == 1 && messages[0] == (actor, "Safeguard is not ready."), "no grant, reply only to caller, throttled" );
+		Time.NowDouble = 2;
+		ConfirmBuilder( Guid.NewGuid().ToString( "N" ) );
+		check( messages.Count == 2 && messages[1] == (actor, "No matching builder request.") && DrnSafeguardBridge.Calls.Count == 0,
+			"confirmation cannot create access" );
+		var peer = new Connection( 76561198000000112 );
+		Connection.All.Add( peer );
+		sessions.Add( peer.Id, new Session() );
+		DrnSafeguardBridge.Online = true;
+		Time.NowDouble = 3;
+		ManageBuilder( "76561198000000112", "axis", "grant" );
+		var code = sessions[actor.Id].Builder.Code.ToString( "N" );
+		check( DrnSafeguardBridge.Calls.Count == 0, "preview grants nothing" );
+		Time.NowDouble = 4;
+		ConfirmBuilder( code );
+		check( DrnSafeguardBridge.Calls.Single() == (actor, peer, "axis", true), "confirmation grants the reviewed action only" );
+		ManageBuilder( "76561198000000112", "axis", "revoke" );
+		check( DrnSafeguardBridge.Calls.Last() == (actor, peer, "axis", false), "withdrawal bypasses ordinary cooldown" );
+		Time.NowDouble = 5;
+		ConfirmBuilder( code );
+		check( DrnSafeguardBridge.Calls.Count == 2, "replay cannot restore a revoked grant" );
+		Time.NowDouble = 6;
+		ManageBuilder( "76561198000000112", "collisions", "grant" );
+		code = sessions[actor.Id].Builder.Code.ToString( "N" );
+		sessions[peer.Id] = new Session();
+		Time.NowDouble = 7;
+		ConfirmBuilder( code );
+		check( DrnSafeguardBridge.Calls.Count == 2, "replacement session invalidates the offer" );
+		Connection.All.Remove( peer );
+		DrnSafeguardBridge.Online = false;
+		DrnSafeguardBridge.Calls.Clear();
+		Rpc.Caller = null;
+		Connection.All.Remove( actor );
 		Application.IsDedicatedServer = false;
 	}
 }

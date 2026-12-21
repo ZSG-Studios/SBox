@@ -150,8 +150,8 @@ internal sealed class DrnEmotePresenter : GameObjectSystem<DrnEmotePresenter>
 		{
 			if ( Scene.Directory.FindByGuid( pawn ) is not { } go || go.Components.Get<Player>() is not { } player
 				|| !player.Controller.IsValid() || player.Controller.Renderer is not { } renderer || !renderer.IsValid() ) continue;
-			renderer.Set( emote.Parameter, emote.Value );
-			if ( emote.Parameter == "sit" ) renderer.Set( "sit_offset_height", 0f );
+			renderer.Animation.Parameters.TrySet( emote.Parameter, emote.Value );
+			if ( emote.Parameter == "sit" ) renderer.Animation.Parameters.TrySet( "sit_offset_height", 0f );
 			applied[(pawn, emote.Parameter)] = renderer;
 			seen.Add( (pawn, emote.Parameter) );
 		}
@@ -159,7 +159,7 @@ internal sealed class DrnEmotePresenter : GameObjectSystem<DrnEmotePresenter>
 		foreach ( var key in applied.Keys.ToArray() )
 		{
 			if ( seen.Contains( key ) ) continue;
-			if ( applied[key] is { } renderer && renderer.IsValid() ) renderer.Set( key.Parameter, 0 );
+			if ( applied[key] is { } renderer && renderer.IsValid() ) renderer.Animation.Parameters.TrySet( key.Parameter, 0 );
 			applied.Remove( key );
 		}
 

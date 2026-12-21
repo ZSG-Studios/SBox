@@ -25,8 +25,9 @@
 						var value = Draft.Value( control.SettingId );
 						var own = conflicts.Where( c => c.Control == control.Id ).ToArray();
 						var listening = capturing == control.SettingId;
+						var hint = listening ? CaptureHint( control ) : control.Purpose;
 						<div @key=@control.SettingId class="control-entry">
-							<DrnSettingRow Label=@control.Label Hint=@(listening ? CaptureHint( control ) : control.Purpose)>
+							<DrnSettingRow Label=@control.Label Hint=@(Draft.Changed( control.SettingId ) ? $"Changed · {hint}" : hint)>
 							<ChildContent>
 								<DrnButton class="drn-key" Text=@(listening ? "Press a key" : KeyLabel( value ))
 									Icon=@(listening ? "keyboard" : null) Compact=@true

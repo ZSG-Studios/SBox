@@ -41,7 +41,7 @@ public static class Rpc
 
 namespace DarkRPNext
 {
-	// Stand-in for the PropProtection half of BuildingModels (not compiled here). Its Refusal enum is checked
+	// Stand-in for the BuildLedger half of BuildingModels (not compiled here). Its Refusal enum is checked
 	// name for name against BuildingModels.Server.cs, so a new production reason fails until mapped and tested.
 	internal sealed partial class BuildingModels
 	{

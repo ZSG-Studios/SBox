@@ -9,7 +9,7 @@ Stores role. Plan: [Docs/Business-Plan.md](../../../../Docs/Business-Plan.md), s
   - Rows come from the shop's approved listing (`ShopStartup.TryGet`: the base price and holding limit). They are filtered by the kind's item categories (`DrnStoreRules.Categories`), or by the site's own `Products` list.
   - Price = base + markup %, with the markup rounded half up. City stores use +25%; owner-away stores use the owner's markup (0–75, default 25).
 - **Buying.** The buyer reviews one unit and gets a single-use code. Confirming re-checks everything, then settles with `Accounts.TryPurchase` (one journal row, cash first then bank, like the Shop) and publishes `PurchaseEvents`.
-  - The markup is credited by the buyer's receipt through `IStoreBusiness`: to the city treasury (city store) or the business account (owner away). The base part is a wholesale sink.
+  - For new sales, `IStoreBusiness` credits the markup to the city treasury (city store) or business account (owner away) using a distinct settlement receipt reversibly derived from the buyer's purchase receipt. The base price is a wholesale sink. Never recredit an earlier sale under a derived receipt.
 - **Handover.** `DrnStoreRules.Next`:
   - Staff on duty → Staffed: the NPC leaves.
   - Last staff member off → Grace (`GraceSeconds`, default 60).
@@ -24,7 +24,7 @@ Stores role. Plan: [Docs/Business-Plan.md](../../../../Docs/Business-Plan.md), s
 - **A staffed sale.**
   1. The buyer pays and gets the item through `Accounts.TryPurchase`.
   2. One unit leaves the stock book.
-  3. Business credits the sale by the same receipt (`CreditSaleOnce`: tax to the city, the seller's cut, the rest to the business).
+  3. The stock book keeps the purchase receipt. `CreditSaleOnce` uses a separate, reversibly derived settlement receipt for the sale and all retries. The city receives tax, the seller gets a cut and the business receives the rest.
   - A credit that fails is retried every 10 s, up to 30 tries, even after the seller leaves (then without a cut). It stops when Business refuses, and anything that never lands is logged with the receipt.
 - **Restock.** Bought wholesale at the shop's base price from the business account (`PayWholesale`, Stock permission, on duty), then journaled by the same receipt. Up to 500 units per order.
 - **Shelves (`DrnStoreShelf`).** Staff with Stock permission place shelves for listed products within 600 units of their counter, up to 12 per store. Shelves are saved in the store file under the site's `Shelves`. Looking at one shows the product name, then "$price · n left" (NPC modes: "$price"; out of stock; "Not selling right now"). Using one opens the store; customers can open it from any of its shelves. Model: `models/drn/store/shelf.vmdl`.

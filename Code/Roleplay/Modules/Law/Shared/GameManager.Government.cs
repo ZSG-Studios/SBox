@@ -30,7 +30,7 @@ public sealed partial class GameManager
 	}
 
 	/// <summary>
-	/// Send one government action. <paramref name="target"/> is the target player's connection id (Guid.Empty when the
+	/// Send one government action. <paramref name="target"/> is the reviewed EmergencyId for EndEmergency or the target player's connection id (Guid.Empty when the
 	/// action has none); <paramref name="number"/> and <paramref name="amount"/> are per action (see
 	/// <see cref="DrnGovernmentAction"/>). Answered by <c>GovernmentResultReply</c> with the same request id.
 	/// </summary>
@@ -124,17 +124,19 @@ public sealed partial class GameManager
 		Current?.SendGovernmentAction( (byte)DrnGovernmentAction.DeclareEmergency, Guid.Empty, DrnGovernmentWire.Clean( reason, 256 ), value, minutes, ConsoleRequest() );
 	}
 
-	[ConCmd( "rp_emergency_end", Help = "Mayor: end the current emergency." )]
-	public static void GovEndEmergency() => GovCommand( DrnGovernmentAction.EndEmergency, "", "" );
+	[ConCmd( "rp_emergency_end", Help = "Mayor: rp_emergency_end <id from rp_gov>." )]
+	public static void GovEndEmergency( string id = "" ) =>
+		Current?.SendGovernmentAction( (byte)DrnGovernmentAction.EndEmergency, Guid.TryParse( id, out var reviewed ) ? reviewed : Guid.Empty,
+			"", 0, 0, ConsoleRequest() );
 
-	[ConCmd( "rp_permit", Help = "Grant a permit. rp_permit <player> <permit id>. Mayor, City Hall staff on duty, or police for police permits." )]
-	public static void GovIssuePermit( string player, string permit ) => GovCommand( DrnGovernmentAction.IssuePermit, player, permit );
+	[ConCmd( "rp_permit", Help = "Grant a permit. rp_permit <player> <permit id> <fee> <minutes>. See rp_gov. Mayor, City Hall staff on duty, or police for police permits." )]
+	public static void GovIssuePermit( string player, string permit, int fee = -1, int minutes = -1 ) => GovCommand( DrnGovernmentAction.IssuePermit, player, permit, fee, minutes );
 
 	[ConCmd( "rp_permit_revoke", Help = "Revoke a permit. rp_permit_revoke <player> <permit id>." )]
 	public static void GovRevokePermit( string player, string permit ) => GovCommand( DrnGovernmentAction.RevokePermit, player, permit );
 
-	[ConCmd( "rp_permit_apply", Help = "Buy a permit at the City Hall desk while no issuer is on duty. rp_permit_apply <permit id>." )]
-	public static void GovApplyPermit( string permit ) => GovCommand( DrnGovernmentAction.ApplyPermit, "", permit );
+	[ConCmd( "rp_permit_apply", Help = "Buy a permit at the City Hall desk while no issuer is on duty. rp_permit_apply <permit id> <fee> <minutes>. See rp_gov." )]
+	public static void GovApplyPermit( string permit, int fee = -1, int minutes = -1 ) => GovCommand( DrnGovernmentAction.ApplyPermit, "", permit, fee, minutes );
 
 	[ConCmd( "rp_fine", Help = "Police on duty: fine a nearby player. rp_fine <player> <amount> \"reason or law id\"" )]
 	public static void GovFine( string player, int amount, string reason = "" ) => GovCommand( DrnGovernmentAction.Fine, player, reason, amount );
@@ -169,9 +171,9 @@ public sealed partial class GameManager
 	public static void GovMayorOpenPoll( string id ) => GovCommand( DrnGovernmentAction.OpenPoll, "", id );
 
 	// Console form: the target travels as a name in text, "name\u001ftext"; the host resolves it to one online player.
-	private static void GovCommand( DrnGovernmentAction action, string player, string text, int amount = 0 ) =>
+	private static void GovCommand( DrnGovernmentAction action, string player, string text, int amount = 0, int number = 0 ) =>
 		Current?.SendGovernmentAction( (byte)action, Guid.Empty,
-			DrnGovernmentWire.Clean( string.IsNullOrEmpty( player ) ? text : $"{player}{GovernmentNameSeparator}{text}", 256 ), 0, amount, ConsoleRequest() );
+			DrnGovernmentWire.Clean( string.IsNullOrEmpty( player ) ? text : $"{player}{GovernmentNameSeparator}{text}", 256 ), number, amount, ConsoleRequest() );
 
 	/// <summary>Splits a console target name from the text when no target id is sent.</summary>
 	internal const char GovernmentNameSeparator = '\u001f';

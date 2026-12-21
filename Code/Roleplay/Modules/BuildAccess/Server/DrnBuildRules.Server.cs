@@ -2,8 +2,8 @@ namespace DarkRPNext;
 
 /// <summary>
 /// BuildAccess's entries in Protection's building registry, and the route from Protection's refusals to the refused
-/// player. Installed into PropProtection's hooks (BuildingTools.DeniesType/DeniesObject, BuildingModels.RefusalSink)
-/// when DrnBuildAccess starts for a scene, so the module dependency only runs BuildAccess → PropProtection.
+/// player. Installed into BuildLedger's hooks (BuildingTools.DeniesType/DeniesObject, BuildingModels.RefusalSink)
+/// when DrnBuildAccess starts for a scene, so the module dependency only runs BuildAccess → BuildLedger.
 /// </summary>
 internal static partial class DrnBuildRules
 {

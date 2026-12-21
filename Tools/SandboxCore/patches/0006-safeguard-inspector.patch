@@ -1,0 +1,42 @@
+diff --git a/Code/GameLoop/GameManager.ContextMenu.cs b/Code/GameLoop/GameManager.ContextMenu.cs
+index 908b5c2dcba65b654596484d2b93baa1918f7310..67b6e629b5839d4ede80e05c2041fa7f9d071c43 100644
+--- a/Code/GameLoop/GameManager.ContextMenu.cs
++++ b/Code/GameLoop/GameManager.ContextMenu.cs
+@@ -142,7 +142,11 @@ public sealed partial class GameManager
+ 	internal static void SetAxisLocks( GameObject go, bool pitch, bool yaw, bool roll )
+ 	{
+ 		if ( !go.IsValid() || go.IsProxy ) return;
++#if SERVER
++		if ( !DrnSafeguardBridge.Inspector( go, Rpc.Caller, "axis" ) ) return;
++#else
+ 		if ( !go.HasAccess( Rpc.Caller ) ) return;
++#endif
+ 
+ 		PhysicsLock Change( PhysicsLock locking )
+ 		{
+@@ -226,7 +230,11 @@ public sealed partial class GameManager
+ 	internal static void SetCollisions( GameObject go, bool props, bool world )
+ 	{
+ 		if ( !go.IsValid() || go.IsProxy ) return;
++#if SERVER
++		if ( !DrnSafeguardBridge.Inspector( go, Rpc.Caller, "collisions" ) ) return;
++#else
+ 		if ( !go.HasAccess( Rpc.Caller ) ) return;
++#endif
+ 
+ 		go.Tags.Set( NoPropCollisionsTag, !props );
+ 		go.Tags.Set( NoWorldCollisionsTag, !world );
+diff --git a/Code/UI/SpawnMenu/UtilityTab.razor b/Code/UI/SpawnMenu/UtilityTab.razor
+index 549151dfc244a04a90fd8d5d24237b95024153c1..3bc500f3dfdea69e8d07acba04ecfce7932abbe5 100644
+--- a/Code/UI/SpawnMenu/UtilityTab.razor
++++ b/Code/UI/SpawnMenu/UtilityTab.razor
+@@ -73,7 +73,8 @@
+         foreach ( var type in Game.TypeLibrary.GetTypes<UtilityPage>() )
+         {
+             if ( type.IsAbstract ) continue;
+-            if ( type.TargetType != typeof( CleanupPage ) && type.TargetType != typeof( UndoHistoryPage ) && type.TargetType.Name != "SafeguardUtilityPage" ) continue;
++            if ( type.TargetType != typeof( CleanupPage ) && type.TargetType != typeof( UndoHistoryPage ) &&
++                type.TargetType != typeof( DarkRPNext.Client.DrnBuildingUtility ) && type.TargetType.Name != "SafeguardUtilityPage" ) continue;
+             if ( !DarkRPNext.DrnSpawnHooks.Allows( "utility", type.TargetType.Name ) ) continue;
+             var instance = type.Create<UtilityPage>();
+             if ( instance is null ) continue;

@@ -1,5 +1,6 @@
 #if !SERVER
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Sandbox;
 using Sandbox.UI;
@@ -25,7 +26,7 @@ internal sealed partial class DrnHudMount
     private ulong? lastAction;
     private PlayerInventory inventory;
     private int generation=-1;
-    private BaseCombatWeapon priorWeapon;
+    private readonly List<BaseCombatWeapon> weaponHistory = new();
     private BaseCombatWeapon[] sources;
     private BaseCombatWeapon equipped;
     private int stamp, marked = -1, themeRevision;
@@ -124,7 +125,7 @@ internal sealed partial class DrnHudMount
         DetachBar();
         DrnLoadout.Detach(inventory);
         inventory = null;
-        priorWeapon=null;
+        weaponHistory.Clear();
         sources = null;
         equipped = null;
         awaitRelease = Mouse.Active || ManageHeld();
@@ -144,6 +145,7 @@ internal sealed partial class DrnHudMount
             sources = new BaseCombatWeapon[DrnLayout.Width];
         }
 
+        RememberActiveWeapon();
         DrnLoadout.Tick(current);
         if (!view.OwnsWeaponBar(pawn, recipient))
         {
@@ -362,7 +364,6 @@ internal sealed partial class DrnHudMount
     private void PresentBar()
     {
         generation=DrnLoadout.Generation;
-        if(equipped.IsValid() && !ReferenceEquals(equipped,inventory.ActiveWeapon)) priorWeapon=equipped;
         equipped = inventory.ActiveWeapon;
         locale = Game.Language?.SelectedCode;
         themeRevision = DrnTheme.Revision;
@@ -430,12 +431,43 @@ internal sealed partial class DrnHudMount
         Available() && DrnLoadout.Ready && !Scene.Get<Inventory>().IsValid() &&
         !Input.Down("attack1") && !Input.Down("attack2") && !Input.Down("use");
 
-    private void SelectWeapon(BaseCombatWeapon weapon)
+    // Track actual equips, including changes while the bar is hidden. A dropped weapon
+    // loses its place even if the same object is later picked up again.
+    private void RememberActiveWeapon()
     {
-        if(!weapon.IsValid() || !ReferenceEquals(weapon.Inventory,inventory) || !CanChoose() ||
-           ReferenceEquals(weapon,inventory.ActiveWeapon) || !inventory.CanSwitchTo(weapon))return;
-        if(CanChoose() && weapon.IsValid() && ReferenceEquals(weapon.Inventory,inventory) &&
-            inventory.Weapons.Any(w=>ReferenceEquals(w,weapon)))inventory.SwitchWeapon(weapon);
+        var active = inventory.ActiveWeapon;
+        for ( int i = weaponHistory.Count - 1; i >= 0; i-- )
+        {
+            var weapon = weaponHistory[i];
+            if ( !weapon.IsValid() || !ReferenceEquals( weapon.Inventory, inventory ) ||
+                 (i != weaponHistory.Count - 1 && ReferenceEquals( weapon, active )) )
+                weaponHistory.RemoveAt( i );
+        }
+        if ( active.IsValid() && ReferenceEquals( active.Inventory, inventory ) &&
+             (weaponHistory.Count == 0 || !ReferenceEquals( weaponHistory[^1], active )) )
+            weaponHistory.Add( active );
+    }
+
+    private bool OwnsWeapon( BaseCombatWeapon weapon ) =>
+        weapon.IsValid() && ReferenceEquals( weapon.Inventory, inventory ) &&
+        inventory.Weapons.Any( item => ReferenceEquals( item, weapon ) );
+
+    private bool TryRequestWeapon( BaseCombatWeapon weapon )
+    {
+        if ( !CanChoose() || !OwnsWeapon( weapon ) || ReferenceEquals( weapon, inventory.ActiveWeapon ) ) return false;
+        // True means a request was issued. The inventory owns the veto and may defer the switch.
+        inventory.SwitchWeapon( weapon );
+        return true;
+    }
+
+    private void SelectPreviousWeapon()
+    {
+        for ( int i = weaponHistory.Count - 1; i >= 0; i-- )
+        {
+            if ( ReferenceEquals( weaponHistory[i], equipped ) ) continue;
+            if ( TryRequestWeapon( weaponHistory[i] ) ) return;
+            if ( !CanChoose() || !SameItems() ) return;
+        }
     }
     private void Choose(int column)
     {
@@ -444,13 +476,10 @@ internal sealed partial class DrnHudMount
         var slot=state.Start+column;
         var key=state[slot];
         if(key=="")return;
-        if(key.StartsWith("w:",StringComparison.Ordinal))SelectWeapon(WeaponAt(column));
-        else if(key.StartsWith("t:",StringComparison.Ordinal))DrnLoadout.Send("use",slot,0,key);
-        else if(key.StartsWith("i:",StringComparison.Ordinal))
-            DrnLoadout.Send("use",slot,0,key,confirmed=>{
-                if(CanChoose() && DrnLoadout.Layout.Start==state.Start && DrnLoadout.Layout[slot]==confirmed)
-                    DrnMenu.OpenMealShortcut(confirmed[2..]);
-            });
+        if ( key.StartsWith( "w:", StringComparison.Ordinal ) ) TryRequestWeapon( WeaponAt( column ) );
+        else if ( key.StartsWith( "t:", StringComparison.Ordinal ) || key.StartsWith( "g:", StringComparison.Ordinal ) ||
+                  key.StartsWith( "i:", StringComparison.Ordinal ) )
+            DrnLoadout.Send( "use", slot, 0, key );
     }
     // Player controls (Settings · DrnControls) own the bar chords and the manage key.
     // A control that is off, conflicting or unavailable has no key here.
@@ -490,7 +519,7 @@ internal sealed partial class DrnHudMount
             RevealBar();
             Choose(i);return;
         }
-        if(Input.Pressed("invprev")) { RevealBar(); SelectWeapon(priorWeapon);return; }
+        if(Input.Pressed("invprev")) { RevealBar(); SelectPreviousWeapon();return; }
         int direction=Input.Pressed("SlotNext")?1:Input.Pressed("SlotPrev")?-1:0;
         if(direction==0)return;
         RevealBar();

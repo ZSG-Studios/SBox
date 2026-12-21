@@ -15,9 +15,10 @@
   <ItemGroup>
     <Compile Include="../GuardedRunner.cs" />
     <Compile Include="$(PartyBook);$(Rp)/Modules/Parties/Shared/DrnParty.cs;$(Rp)/Configuration/PartyPolicy.cs" />
+    <Compile Include="$(Rp)/Configuration/PartyConfig.Server.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../../Docs/Configuration/parties.example.json" Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(Rp)/Modules/Parties/Server/GameManager.Parties.Server.cs;$(Rp)/Modules/Parties/Server/DrnParties.Server.cs;$(Rp)/Modules/Parties/Shared/GameManager.Parties.cs;$(Rp)/Core/Shared/DrnPropertyDoors.cs;$(Rp)/Modules/Downtown/DowntownDoors.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Modules/BuildAccess/Server/DrnSafeguardBridge.Server.cs;../../Assets/drn/Server/DrnBuildkit.server.csx;$(Rp)/Modules/Parties/Server/GameManager.Parties.Server.cs;$(Rp)/Modules/Parties/Server/DrnParties.Server.cs;$(Rp)/Modules/Parties/Shared/GameManager.Parties.cs;$(Rp)/Core/Shared/DrnPropertyDoors.cs;$(Rp)/Modules/Downtown/DowntownDoors.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

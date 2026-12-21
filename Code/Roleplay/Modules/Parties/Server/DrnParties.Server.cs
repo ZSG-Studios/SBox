@@ -55,12 +55,6 @@ internal sealed class DrnPartySystem : GameObjectSystem<DrnPartySystem>, Compone
 		catch ( Exception e ) { Log.Warning( $"Party update skipped: {e.Message}" ); }
 	}
 
-	public override void Dispose()
-	{
-		if ( GameManager.Current is { } manager && manager.Scene == Scene ) manager.ReleasePartyHooks();
-		base.Dispose();
-	}
-
 	void Component.IDamageable.IEvents.OnDamaging( Component.IDamageable.DamageEvent e )
 	{
 		if ( e is null || e.Cancelled || !Networking.IsHost || !Application.IsDedicatedServer || !e.Victim.IsValid() ) return;

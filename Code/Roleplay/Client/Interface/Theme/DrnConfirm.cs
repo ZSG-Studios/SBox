@@ -56,12 +56,13 @@ public sealed class DrnConfirm : DrnOverlayHost
 		var cancel = actions.AddChild<DrnButton>();
 		cancel.Text = cancelText ?? "Cancel";
 		cancel.Variant = DrnButton.Kind.Ghost;
-		cancel.Pressed = dialog.Close;
+		cancel.Pressed = dialog.Cancel;
 		var ok = actions.AddChild<DrnButton>();
 		ok.Text = confirmText ?? "Confirm";
 		ok.Variant = danger ? DrnButton.Kind.Danger : DrnButton.Kind.Primary;
 		ok.Pressed = () =>
 		{
+			if ( done || !dialog.CurrentDialog ) return;
 			done = true;
 			dialog.Close();
 			confirmed?.Invoke();

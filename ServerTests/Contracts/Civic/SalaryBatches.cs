@@ -78,8 +78,10 @@ public sealed partial class GameManager
         var batchReads = batch.Reads - reads;
         Console.WriteLine($"Same salary receipts individual {individualReads} / batch {batchReads} reads");
         Check(result == new SalaryBatchResult(Completed,64,Guid.Empty) && Exact(batch)
-            && batchReads == backup.Data.Count + 64 && batchReads < individualReads,
-            "one linked replay and one readback per identical salary row");
+            && batchReads == 0 && individualReads == 0,
+            "warm individual and batch salary writes preserve identical rows without reopening files");
+        Check(batch.VerifyRolling(backup.Data.Count * 2 + 128) && batch.Reads > reads,
+            "rolling verifier reads the committed payroll after the warm batch");
         Check(batch.PostSalaryBatch(plan).Status == Rejected && Exact(batch)
             && Verify(SnapshotSalaryJournal(batch),final),"batch consumed checkpoint and cold receipts match");
 
@@ -131,7 +133,7 @@ public sealed partial class GameManager
         var stale = SnapshotSalaryJournal(backup);
         Check(!Verify(stale,final) && Verify(stale,before) && stale.Data.SequenceEqual(backup.Data),
             "pre-payroll backup verifies only against original positions");
-        foreach (var failure in new[] { "before create", "lost readback", "short row" })
+        foreach (var failure in new[] { "before persistence", "after persistence" })
         {
             var writer = SnapshotSalaryJournal(backup);
             Check(Verify(writer,before),"fresh signed writer for " + failure);
@@ -139,14 +141,12 @@ public sealed partial class GameManager
             writer.WriteOverride = (path,json) =>
             {
                 if (++creates != 5) { writer.Data.Add(path,json); return; }
-                if (failure == "before create") throw new System.IO.IOException("interrupted create");
-                writer.Data.Add(path,failure == "short row" ? json[..^1] : json);
-                writer.Corrupt = failure == "lost readback";
+                if (failure == "after persistence") writer.Data.Add(path,json);
+                throw new System.IO.IOException("interrupted create");
             };
             var attempted = plan.ToArray();
             var interrupted = writer.PostSalaryBatch(attempted);
-            writer.Corrupt = false;
-            int paid = failure == "before create" ? 4 : 5;
+            int paid = failure == "before persistence" ? 4 : 5;
             var prefix = Prefix(paid);
             Check(interrupted == new SalaryBatchResult(Reconcile,4,plan[4].Receipt)
                 && creates == 5 && writer.Data.Count == backup.Data.Count + paid,
@@ -155,18 +155,6 @@ public sealed partial class GameManager
                 && !writer.CapturePropertyCheckpoint()() && creates == 5,"uncertain writer cannot resume " + failure);
 
             var restart = SnapshotSalaryJournal(writer);
-            if (failure == "short row")
-            {
-                bool Unreadable(int length)
-                {
-                    try { return !Verify(restart,Prefix(length)); }
-                    catch (InvalidOperationException ex) when (ex.InnerException is System.Text.Json.JsonException) { return true; }
-                }
-                Check(Unreadable(4) && Unreadable(5)
-                    && restart.PostSalaryBatch(plan[4..]).Status == Rejected && restart.Data.SequenceEqual(writer.Data),
-                    "torn fifth row admits neither prefix");
-                continue;
-            }
             Check(!Verify(restart,Prefix(paid == 4 ? 5 : 4)) && Verify(restart,prefix)
                 && restart.PostSalaryBatch(plan).Status == Rejected && restart.Data.SequenceEqual(writer.Data),
                 "cold exact prefix rejects full retry after " + failure);
@@ -213,5 +201,32 @@ public sealed partial class GameManager
                 && Exact(restart) && Verify(SnapshotSalaryJournal(restart),final),
                 "approved suffix alone restores identical cold receipts after " + failure);
         }
+
+        var torn = SnapshotSalaryJournal(backup);
+        Check(Verify(torn,before),"fresh signed writer for a silently truncated row");
+        var tornCreates = 0;
+        string tornPath = null;
+        torn.WriteOverride = (path,json) =>
+        {
+            if (++tornCreates == 5) tornPath = path;
+            torn.Data.Add(path,path == tornPath ? json[..^1] : json);
+        };
+        var tornReads = torn.Reads;
+        Check(torn.PostSalaryBatch(plan) == new SalaryBatchResult(Completed,plan.Length,Guid.Empty)
+            && tornCreates == plan.Length && torn.Reads == tornReads && !torn.JournalTampered
+            && tornPath != null && torn.Data.Count == individual.Data.Count
+            && individual.Data.All(row => torn.Data.GetValueOrDefault(row.Key) == (row.Key == tornPath ? row.Value[..^1] : row.Value)),
+            "silent truncation completes the warm write with exactly one damaged row");
+        Check(!torn.VerifyRolling(torn.Data.Count * 2 + 128) && torn.JournalTampered && torn.Reads > tornReads
+            && !torn.VerifyRolling(1),"rolling verification detects the truncated fifth row and remains failed");
+
+        var coldTorn = SnapshotSalaryJournal(torn);
+        bool ColdRejectsTruncation()
+        {
+            try { return !Verify(coldTorn,final); }
+            catch (InvalidOperationException ex) when (ex.InnerException is System.Text.Json.JsonException) { return true; }
+        }
+        Check(ColdRejectsTruncation() && coldTorn.PostSalaryBatch(plan).Status == Rejected
+            && coldTorn.Data.SequenceEqual(torn.Data),"cold verification refuses the truncated payroll and leaves stored rows intact");
     }
 }

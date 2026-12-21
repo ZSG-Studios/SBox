@@ -2,10 +2,10 @@
 @namespace DarkRPNext.Client
 @inherits CityOverlay
 
-@* The ATM's overlay host: CityOverlay gives it the menu's lifetime, scale, Escape and input rules; the screen is DrnAtmScreen. *@
-<root>
+@* The same banking session runs on the physical glass or at the model-less teller. *@
+<root class="@(Terminal ? "dt-terminal" : "")">
 	@if ( snapshot is { } atm )
 	{
-		<DrnAtmScreen Snapshot=@atm Closed=@Dismiss />
+		<DrnAtmScreen Snapshot=@atm Closed=@Dismiss Terminal=@Terminal CanTouch=@CanInteract />
 	}
 </root>

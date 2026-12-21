@@ -74,7 +74,7 @@
     }
     void Rebuild()
     {
-        Entries = BuilderCatalog.All.Where( x => (Category == "All" || x.Category == Category)
+        Entries = BuilderCatalog.All.Where( x => DarkRPNext.DrnSpawnPolicy.AllowsBuilder( x.Id ) && (Category == "All" || x.Category == Category)
             && (string.IsNullOrWhiteSpace( Filter ) || x.Id.Contains( Filter, StringComparison.OrdinalIgnoreCase )
                 || x.DisplayName.Contains( Filter, StringComparison.OrdinalIgnoreCase )) )
             .OrderBy( x => Array.IndexOf( BuilderCatalog.Categories, x.Category ) )
@@ -87,10 +87,10 @@
             .ToList();
         StateHasChanged();
     }
-    void PickMaterial() => ResourceSelectPopup.Open( this, "material", MaterialPath, SelectMaterial, allowPackages: true );
+    void PickMaterial() => ResourceSelectPopup.Open( this, "material", MaterialPath, SelectMaterial, allowPackages: false );
     async void SelectMaterial( string path )
     {
-        path = string.IsNullOrWhiteSpace( path ) ? BuilderCatalog.DefaultMaterial : path;
+        path = string.IsNullOrWhiteSpace( path ) || !DarkRPNext.DrnMaterialPolicy.Allows( path ) ? BuilderCatalog.DefaultMaterial : path;
         int request = ++materialRequest;
         MaterialStatus = "Loading material…";
         materialRevision++;

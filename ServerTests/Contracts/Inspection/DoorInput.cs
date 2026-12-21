@@ -28,6 +28,7 @@ sealed partial class DoorPlayer : PlayerController.IEvents
     private Actor EyeTransform { get; } = new();
     internal bool IsProxy { get; set; }
     internal object _cachedSeat { get; set; }
+    internal bool IsSeated => _cachedSeat is not null;
     internal static DoorPlayer Local { get; set; }
     internal static DoorPlayer FindLocalPlayer() => Local;
     internal bool Active => true;
@@ -71,6 +72,11 @@ public sealed partial class GameManager
             player.IsProxy = false;
             if (nativeFirst)
             {
+                player._cachedSeat = new object();
+                events.FailPressing();
+                Check(player.IsSeated && door.Toggles.Count == before + 1,
+                    "native-first fallback cannot toggle a door while the local player is seated");
+                player._cachedSeat = null;
                 Scene.Trace.OnHit = () => DoorPlayer.Local = new DoorPlayer();
                 events.FailPressing();
                 Check(DoorPlayer.Local != player && door.Toggles.Count == before + 1,"local replacement during fallback trace");
@@ -150,5 +156,15 @@ public sealed partial class GameManager
         DoorPlayer.Local = null;
         parts.Remove(direct);
         parts.Insert(0,host);
+    }
+}
+
+namespace DarkRPNext.DoorClient
+{
+    // CheckInspection recompiles the adapter in this namespace to exercise its client input path.
+    // The host status partial stays in DarkRPNext; these input tests start with an unpublished title.
+    public sealed partial class PropertyDoorInteraction
+    {
+        public string PropertyTitle { get; private set; } = "";
     }
 }

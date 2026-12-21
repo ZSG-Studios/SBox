@@ -22,22 +22,26 @@ public partial class DrnObjectCard
 	private Sandbox.UI.Menu built;
 	private GameObject builtFor;
 	private RealTimeSince builtAt;
+	private int actionRevision;
 
 
 	private static SpawnMenuHost Host => Game.ActiveScene?.Get<SpawnMenuHost>();
 
-	internal int Count => Host?.SelectedObjects.Count(o => o.IsValid()) ?? 0;
+	private static bool Live( GameObject obj ) =>
+		obj.IsValid() && !obj.IsDestroyed && obj.Scene == Game.ActiveScene;
+
+	internal int Count => Host?.SelectedObjects.Count( Live ) ?? 0;
 
 	internal bool Hovering => Count == 0 && Hovered.IsValid();
 
 	// Sandbox's pips are hidden, so hover comes from DarkRP Next's own pick layer.
-	private GameObject Hovered => DrnPickLayer.Hovered;
+	private GameObject Hovered => Live( DrnPickLayer.Hovered ) ? DrnPickLayer.Hovered : null;
 
 	internal GameObject Target
 	{
 		get
 		{
-			var selected = Host?.SelectedObjects.LastOrDefault( o => o.IsValid() );
+			var selected = Host?.SelectedObjects.LastOrDefault( Live );
 			return selected.IsValid() ? selected : Hovered;
 		}
 	}
@@ -88,7 +92,9 @@ public partial class DrnObjectCard
 		if ( offered == 0 ) return "View only";
 		if ( IsCity( target ) ) return "City object";
 		var owner = target.GetComponent<Ownable>()?.Owner;
-		return owner == Connection.Local ? "Yours" : owner == null ? "View only" : "Shared with you";
+		// Stock providers can offer actions such as Delete without checking a prop grant.
+		if ( owner == null ) return "View only";
+		return owner == Connection.Local ? "Yours" : "Server checks access";
 	}
 
 	internal static string Model( GameObject target ) => target.GetComponent<Prop>()?.Model?.ResourceName;
@@ -100,6 +106,8 @@ public partial class DrnObjectCard
 		built = null;
 		builtFor = target;
 		builtAt = 0;
+		// Even identical labels and counts now have new provider callbacks.
+		actionRevision++;
 		actions.Clear();
 		if ( !target.IsValid() ) return;
 		// City objects: only admins may tool or move them, so everyone else gets the facts and no actions.
@@ -127,7 +135,11 @@ public partial class DrnObjectCard
 
 	private void Run( Row row )
 	{
-		if ( row?.Source == null || !row.Enabled || row.Header ) return;
+		// A provider closes over its original target. A hover or a replacement selection cannot authorize that click.
+		if ( !this.IsValid() || IsDeleting || !IsVisible || row?.Source == null || !row.Enabled || row.Header ) return;
+		if ( !Live( builtFor ) || !ReferenceEquals( Host?.SelectedObjects.LastOrDefault( Live ), builtFor ) ||
+			!actions.Any( current => ReferenceEquals( current, row ) ) || !row.Source.Enabled ||
+			(IsCity( builtFor ) && !LocalIsAdmin) ) return;
 		if ( row.Toggle )
 		{
 			// Like the stock menu: flip Checked first, since providers read sibling toggles' Checked in their callback.
@@ -158,6 +170,9 @@ public partial class DrnObjectCard
 	{
 		base.Tick();
 		MountMarkers();
+		// Changing targets is intentional when linking. Only retire a lost source.
+		if ( DrnWireLinks.Pending is { } output && (!output.Component.IsValid() || !Live( output.Component.GameObject )) )
+			DrnWireLinks.Cancel();
 		if ( Target.IsValid() ) DrnWireLinks.Refresh();
 		var target = Count > 0 ? Target : null;
 		// Refresh on a selection change, and once a second for state such as frozen or ownership.
@@ -188,6 +203,6 @@ public partial class DrnObjectCard
 	private void Touch() => StateHasChanged();
 
 	protected override int BuildHash() => HashCode.Combine( Target, Count, Hovering, actions.Count,
-		actions.Count( r => r.Checked ), DrnTheme.Revision, Target.IsValid() ? State( Target ) + Owner( Target ) : "",
+		actionRevision, DrnTheme.Revision, Target.IsValid() ? State( Target ) + Owner( Target ) : "",
 		HashCode.Combine( DrnWireLinks.Revision, DrnWireLinks.Recent, Target.IsValid() ? DrnWireLinks.Wires( Target ).Count : 0 ) );
 }

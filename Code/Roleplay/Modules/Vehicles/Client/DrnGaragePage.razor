@@ -12,7 +12,7 @@
 	<DrnPage Title="Garage" State=@PageState() StateIcon=@StateIcon() StateTitle=@StateTitle() StateDetail=@StateDetail()
 		Retry=@RetryAction()>
 		<Actions>
-			<DrnButton Icon="refresh" Tooltip="Reload" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => { RequestList(); }) />
+			<DrnButton Icon="refresh" Tooltip="Reload" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => { ReloadGarage(); }) />
 		</Actions>
 		<Toolbar>
 			<DrnTabs Items=@Tabs Selected=@tab Changed=@((string id) => { SelectTab( id ); }) />
@@ -88,7 +88,7 @@
 								@foreach ( var row in active )
 								{
 									<DrnListRow @key=@row.Id Icon="directions_car" Title=@NameOf( row ) Detail=@DetailOf( row ) Selectable=@true
-										Selected=@(row.Id == lendId) Pressed=@(() => { lendId = row.Id; guestNote = null; }) />
+										Selected=@(row.Id == lendId) Pressed=@(() => { if ( !Listed( row ) ) return; if ( lendId != row.Id ) CancelLendReview(); lendId = row.Id; guestNote = null; }) />
 								}
 							</div>
 							var players = Players();
@@ -102,7 +102,7 @@
 									@foreach ( var player in players )
 									{
 										<DrnListRow @key=@player.Account Icon="person" Title=@player.Name Selectable=@true Selected=@(player.Account == lendAccount)
-											Pressed=@(() => { lendAccount = player.Account; guestNote = null; }) />
+											Pressed=@(() => { if ( lendAccount != player.Account ) CancelLendReview(); lendAccount = player.Account; guestNote = null; }) />
 									}
 								</div>
 							}
@@ -111,7 +111,7 @@
 								{
 									<DrnButton Text=@length.Label Compact=@true Disabled=@(players.Count == 0)
 										Variant=@(length.Minutes == lendMinutes ? DrnButton.Kind.Secondary : DrnButton.Kind.Ghost)
-										Pressed=@(() => { lendMinutes = length.Minutes; }) />
+										Pressed=@(() => { if ( lendMinutes != length.Minutes ) CancelLendReview(); lendMinutes = length.Minutes; }) />
 								}
 								<div class="drn-grow"></div>
 								<DrnButton Text="Give pass" Icon="key" Variant=@DrnButton.Kind.Primary Disabled=@(!CanLend) Pressed=@(() => { Lend(); }) />
@@ -135,9 +135,10 @@
 						<div class="drn-row-layout">
 							@if ( issuedToken != Guid.Empty )
 							{
+								var shownIssued = issuedToken;
 								<Label class="drn-grow" Tokenize=@false Text=@($"Take back {issuedCount} {(issuedCount == 1 ? "pass" : "passes")}?") />
-								<DrnButton Text="Cancel" Compact=@true Pressed=@(() => { AbandonIssued(); }) />
-								<DrnButton Text="Take back" Variant=@DrnButton.Kind.Danger Compact=@true Disabled=@Busy Pressed=@(() => { ConfirmIssued(); }) />
+								<DrnButton Text="Cancel" Compact=@true Pressed=@(() => { if ( CurrentFleet() && shownIssued == issuedToken ) AbandonIssued(); }) />
+								<DrnButton Text="Take back" Variant=@DrnButton.Kind.Danger Compact=@true Disabled=@Busy Pressed=@(() => { ConfirmIssued( shownIssued ); }) />
 							}
 							else
 							{
@@ -162,9 +163,10 @@
 						<div class="drn-row-layout">
 							@if ( borrowedToken != Guid.Empty )
 							{
+								var shownBorrowed = borrowedToken;
 								<Label class="drn-grow" Tokenize=@false Text=@($"Return {borrowedCount} borrowed {(borrowedCount == 1 ? "vehicle" : "vehicles")}?") />
-								<DrnButton Text="Cancel" Compact=@true Pressed=@(() => { AbandonBorrowed(); }) />
-								<DrnButton Text="Return" Variant=@DrnButton.Kind.Primary Compact=@true Disabled=@Busy Pressed=@(() => { ConfirmBorrowed(); }) />
+								<DrnButton Text="Cancel" Compact=@true Pressed=@(() => { if ( CurrentFleet() && shownBorrowed == borrowedToken ) AbandonBorrowed(); }) />
+								<DrnButton Text="Return" Variant=@DrnButton.Kind.Primary Compact=@true Disabled=@Busy Pressed=@(() => { ConfirmBorrowed( shownBorrowed ); }) />
 							}
 							else
 							{

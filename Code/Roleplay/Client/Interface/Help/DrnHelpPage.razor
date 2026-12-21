@@ -78,7 +78,7 @@
 								}
 								@if ( section.Title == "First steps" && introRefused )
 								{
-									<DrnListRow Icon="info" Title="The introduction can't open right now" Detail="Close the menu and run rp_intro in the console." />
+									<DrnListRow Icon="info" Title="The introduction can't open right now" Detail="Close the menu, then reopen Help and select Replay introduction under Basics." />
 								}
 								@if ( section.Title == "Building guide" && buildRefused )
 								{
@@ -138,18 +138,18 @@
 			] ),
 			new( "The menu",
 			[
-				new( "menu", "Open it", "Press {menu}. Every page sits on the left rail; Esc closes the menu." ),
+				new( "menu", "Open it", "{menu}. Choose a page from the menu. Esc dismisses a dialog, goes back, or closes the menu." ),
 				new( "person", "Character", "Your name, job and clothing colour. Pick a colour, preview it, then Apply. Gear lives in Inventory." ),
-				new( "view_week", "Hotbars", "You have three hotbars. Switch with {hotbars}; arrange them in Inventory or by holding the manage key." ),
-				new( "sentiment_satisfied", "Emotes", "Hold {emotes} to open the emote wheel, aim at an emote and let go. Move to stand up again." ),
+				new( "view_week", "Hotbars", "You have three hotbars. {hotbars}. Arrange them in Inventory." ),
+				new( "sentiment_satisfied", "Emotes", "{emotes}. Aim at an emote and release to perform it. Move to stand up again." ),
 			] ),
 			new( "Messages and letters",
 			[
 				new( "mail", "Messages", "Open Messages ({messages}) to write to anyone in the city. Mute a conversation to stop its alerts, or Block a player so they can no longer reach you." ),
-				new( "forum", "Channels", "Messages also has a channel for your party, each business you work for and your job. Lines are not saved; you see what was said since you joined." ),
-				new( "markunread_mailbox", "Letters", "Write a letter, then press {use} on a mailbox to post it. It arrives a couple of minutes later, even if the other player is offline. Collect yours at any mailbox, or hand one to a player next to you." ),
-				new( "push_pin", "Bulletin boards", "Press {use} on a board to read its notices. You can pin up to two of your own on each board; they stay up for two days." ),
-				new( "record_voice_over", "Voice", "Voice chat reaches players near you; the server sets how far. Dead or spectating players can't be heard." ),
+				new( "forum", "Channels", "If enabled, open Channels in Messages for your party, business or job. You may see recent messages sent before you joined a channel if you have access to its history." ),
+				new( "markunread_mailbox", "Letters", "Write a letter, then interact with a mailbox ({use}) to post it. It arrives a couple of minutes later, even if the other player is offline. Collect yours at any mailbox, or hand one to a player next to you." ),
+				new( "push_pin", "Bulletin boards", "Interact with a board ({use}) to read its notices. You can pin up to two of your own on each board; they stay up for two days." ),
+				new( "record_voice_over", "Voice", "The server sets how far your voice carries. A range of zero allows voice chat across the map. Proximity voice excludes dead players and spectators." ),
 			] ),
 			new( "City events",
 			[
@@ -164,19 +164,19 @@
 				new( "payments", "Two balances", "Cash is what you carry. Bank money is safe: salary goes there and it is never dropped." ),
 				new( "shopping_cart", "Paying", "The Shop and stores take your cash first, then your bank. Payments to other players come from your bank." ),
 				new( "back_hand", "Giving cash", "Hand cash to a player standing near you from Payments." ),
-				new( "warning", "Dropped cash", "If you are killed, the cash you carry drops where you fell. Anyone can press {use} on it to pick it up. Left alone, it disappears after a while." ),
+				new( "warning", "Dropped cash", "If you are killed, the cash you carry drops where you fell. Anyone can interact with it ({use}) to pick it up. Left alone, it disappears after a while." ),
 			] ),
 			new( "ATMs",
 			[
-				new( "local_atm", "Using one", "Press {use} on an ATM to deposit, withdraw, send money to another player or see your last 10 movements." ),
+				new( "local_atm", "Using one", "Interact with an ATM ({use}) to deposit, withdraw, send money to another player or see your last 10 movements." ),
 				new( "check_circle", "Sending money", "You see what the transfer will cost first. Nothing moves until you confirm, within 30 seconds; the other player gets the full amount." ),
-				new( "percent", "Fees and limits", "The server may charge a small fee and limits how much you can withdraw and send each day. When it refuses, the ATM tells you why." ),
+				new( "percent", "Fees and limits", "The server can set fees and a limit per transaction. If the server sets a daily limit, withdrawals and transfers count toward the same total. The ATM explains any refusal." ),
 			] ),
 			new( "Stores",
 			[
-				new( "storefront", "Buying", "Press {use} on a store's counter or one of its shelves to see what it sells. Review an item, then confirm to buy it." ),
+				new( "storefront", "Buying", "Interact with a store's counter or shelf ({use}) to see what it sells. Review an item, then confirm to buy it." ),
 				new( "person", "Who serves you", "When no staff are on duty, an NPC clerk sells at the base price plus a markup. When staff are on duty, they run the store with their own stock and prices." ),
-				new( "directions_car", "Car dealer", "Cars you buy go straight to your garage. Your garage holds up to 10 cars." ),
+				new( "directions_car", "Car dealer", "Cars you buy are delivered to your garage. Your garage holds up to 10 cars." ),
 				new( "verified", "Gun permit", "Some servers ask for a gun permit at gun stores. See the City tab." ),
 			] ),
 			new( "Businesses",
@@ -195,7 +195,7 @@
 				new( "how_to_vote", "The Mayor", "Elected by the city. The Mayor makes announcements, enacts or repeals approved laws, sets the city budget and can declare a lockdown, curfew or state of disaster for a limited time." ),
 				new( "account_balance", "City Hall", "City Hall staff on duty issue City Hall permits. Fines and permit fees go to the city treasury, which pays for public services." ),
 				new( "campaign", "News", "Announcements and any emergency in effect show on Home and on the City page." ),
-				new( "thumb_down", "Demotion vote", "Start one from a player's card on the scoreboard, with a reason. Everyone else votes on the City page; with enough voters and more yes than no, that player goes back to Citizen." ),
+				new( "thumb_down", "Demotion vote", "On a player's scoreboard card, choose Start demotion vote, give a reason and select Start vote. Eligible players vote under Government in City. The vote needs enough voters and more Yes than No votes. Even if it passes, the server can refuse the change to Citizen." ),
 				new( "door_front", "Job doors", "Some doors open only for certain jobs. Other players can't open them." ),
 			] ),
 			new( "Police and custody",
@@ -216,14 +216,14 @@
 		[
 			new( "When you go down",
 			[
-				new( "emergency", "Call EMS or respawn", "When you are killed you can call EMS from the death screen, or wait out the respawn timer. Respawning always works." ),
+				new( "emergency", "Call EMS or respawn", "While downed, choose Call EMS if available or wait for the respawn timer. Respawn now ends any active call and requests a normal respawn." ),
 				new( "call", "Calling for someone else", "Near a downed player? Use Call EMS on Home to call EMS for them." ),
-				new( "ambulance", "Revive", "A paramedic revives you where you fell. If none answers, a slower NPC ambulance crew comes instead. You pay the call-out fee, cash first, then bank." ),
+				new( "ambulance", "Revive", "A paramedic revives you where you fell. If no paramedic answers, an NPC ambulance crew may come instead. You pay the call-out fee, cash first, then bank." ),
 			] ),
 			new( "Hospital",
 			[
-				new( "local_hospital", "NPC doctor", "When no hospital staff are on duty, press {use} on the doctor at the hospital to buy Heal or Treatment (full health)." ),
-				new( "medical_services", "Care offers", "Doctors and nurses on duty can offer you a heal, treatment or a revive. Press {accept} to accept or {decline} to decline while the offer is shown." ),
+				new( "local_hospital", "NPC doctor", "When no hospital staff are on duty, talk to the hospital doctor ({use}) to buy Heal or Treatment (full health)." ),
+				new( "medical_services", "Care offers", "Doctors and nurses on duty can offer you a heal, treatment or a revive. While the offer is shown, {accept} to accept or {decline} to decline." ),
 				new( "payments", "Fees", "The hospital CEO and the EMS chief set the prices." ),
 			] ),
 			new( "Working in medicine",
@@ -238,7 +238,7 @@
 			new( "Finding services",
 			[
 				new( "explore", "Where to look", "The Services page lists taxis, garages and courier runs, and every service place with its distance and direction. There are no world markers." ),
-				new( "back_hand", "Talking to staff", "Press {use} on an NPC to talk to them. Everything else is in the menu." ),
+				new( "back_hand", "Talking to staff", "Talk to an NPC by interacting with them ({use}). Everything else is in the menu." ),
 			] ),
 			new( "Taxi",
 			[
@@ -248,40 +248,39 @@
 			new( "Your vehicles",
 			[
 				new( "local_parking", "Garage", "Open Garage in the menu to take a car out, park it again or locate it." ),
-				new( "key", "Lending a car", "Give another player a driver pass for one of your cars that is out: 2 minutes, 10 minutes or the whole session. Take passes back any time from the Guests tab." ),
-				new( "airline_seat_recline_normal", "Driving and passengers", "Only you, and players your party lets use your vehicles, can drive your car. Passenger seats are open to everyone." ),
+				new( "key", "Lending a car", "Lend a car you have out by issuing a driver pass for 2 minutes, 10 minutes or the session. To end every pass you issued, open Garage, select Guest drivers and choose Take back all." ),
+				new( "airline_seat_recline_normal", "Driving and passengers", "You can drive your car, as can players with a driver pass or your party's Vehicles permission. Passenger seats are open to everyone." ),
 				new( "push_pin", "Pinning", "Pin a car in Garage to keep it at the top of your list." ),
 			] ),
 			new( "Mechanic",
 			[
 				new( "car_crash", "Wear and fuel", "Vehicles wear down in crashes and use fuel while driving. A broken or empty vehicle can only limp along slowly." ),
-				new( "build", "Repair and refuel", "Bring a vehicle you own or drive to a garage and press {use} on the mechanic. You see its condition, fuel and the price of Repair and Refuel; you only pay for what is missing." ),
+				new( "build", "Repair and refuel", "Bring a vehicle you own or drive to a garage and talk to the mechanic ({use}). You see its condition, fuel and the price of Repair and Refuel; you only pay for what is missing." ),
 				new( "engineering", "Who does the work", "With no mechanic on duty, the NPC mechanic does it at once at the base price. A mechanic on duty takes your job and you pay when it is done; you can cancel before that." ),
 			] ),
 			new( "Courier",
 			[
-				new( "inventory", "Taking a parcel", "Couriers on duty take a parcel from the dispatcher at the depot (press {use}, or Services, Courier, Take). The address and directions are in Services." ),
-				new( "door_front", "Delivering", "The recipient waits at their door; press {use} on them to hand it over. Pay depends on the distance. Too fast won't count, too slow and it expires. You can hand it back unpaid." ),
+				new( "inventory", "Taking a parcel", "Couriers on duty take a parcel from the dispatcher at the depot ({use}) or choose Take under Courier in Services. Look for Parcel drop on the City map. If the marker is unavailable, check Services for directions." ),
+				new( "door_front", "Delivering", "For a regular parcel, interact with the recipient ({use}). Pay depends on distance. For a shipment, stand at the delivery door and choose Hand over under Courier in Services. Arrive after the minimum travel time and before expiry. Hand back returns the parcel unpaid." ),
 			] ),
 			new( "Working in services",
 			[
 				new( "work", "Getting hired", "Taxi driver, mechanic and courier are roles at the taxi, garage and courier companies. Join an open role on the Jobs page, then go on duty. Drivers can go on duty anywhere from a driver's seat." ),
 				new( "percent", "Pay", "The company owner sets fees within the server's limits. Staff get their role's cut and the rest goes to the business." ),
-				new( "airport_shuttle", "Company vans", "A company van drives only for that company's staff on duty." ),
+				new( "airport_shuttle", "Company vans", "To drive a company van, go on duty for that company. Your role also needs permission to provide the service." ),
 			] ),
 		] ),
 		new( "building",
 		[
 			new( "Building guide",
 			[
-				new( "add_box", "Spawn menu", "Hold {q} to spawn props and entities, and to pick tools." ),
-				new( "touch_app", "Object menu", "Hold {c} and look at an object to see its owner and what you can do with it." ),
+				new( "add_box", "Spawn menu", "{q}. You can spawn props and entities and pick tools there." ),
+				new( "touch_app", "Object card", "{c}. The card shows who owns the object you're looking at and what you can do with it." ),
 				new( "lock", "Ownership", "You can only move and change what you own, or what its owner shared with you." ),
 				new( "block", "Refusals", "When the server refuses a build it tells you why: a limit, a banned model or building being off." ),
 				new( "straighten", "Size limit", "The server may set a largest prop size. Anything bigger is removed and you see why." ),
 				new( "gpp_bad", "Lockdown", "During a city lockdown, spawning can be suspended for everyone except police on duty and the Mayor." ),
-				new( "payments", "Prop costs", "The server may charge for each prop you spawn or paste, cash first, then bank. If you can't pay, it is removed and you see why." ),
-				new( "cable", "Wiring", "The server limits how many wire links you can make (30 unless it sets another number)." ),
+				new( "payments", "Prop costs", "The server may charge per prop you spawn. You pay for the whole batch in cash if you have enough, otherwise from your bank. If neither balance covers the total, the whole batch is removed." ),
 			] ),
 			new( "Parties",
 			[
@@ -300,11 +299,11 @@
 			[
 				new( "restaurant", "Food and water", "Both drop slowly over time. Eat and drink to refill them; running low has real effects on you." ),
 				new( "directions_run", "Stamina", "Sprinting and jumping use stamina; it comes back while you rest. With none left you can't sprint." ),
-				new( "monitor_heart", "Where to see them", "All three are on your vitals card in the corner of the screen." ),
+				new( "monitor_heart", "Where to see them", "Your vitals card shows only the food, water and stamina meters enabled on this server." ),
 			] ),
 			new( "Cooking",
 			[
-				new( "restaurant_menu", "Using a stove", "Press {use} on a stove to see what you can make and what it needs. Stay near it until the food is ready." ),
+				new( "restaurant_menu", "Using a stove", "Interact with a stove ({use}) to see what you can make and what it needs. Stay near it until the food is ready." ),
 			] ),
 		] ),
 	];
@@ -312,20 +311,20 @@
 	// The player's own binding; "Off" when unset, off, in conflict or on a controller.
 	private static string KeyText( DrnControl control ) => DrnControls.Label( control ) is { Length: > 0 } label ? label : "Off";
 
-	private static string KeyOr( string label, string fallback ) => label.Length > 0 ? label : fallback;
+	private static string KeyOr( string label, string fallback, string prefix = "", string suffix = "" ) => label.Length > 0 ? prefix + label + suffix : fallback;
 
 	private static string WithKeys( string text ) => text
-		.Replace( "{menu}", KeyOr( DrnControls.Labels( DrnControl.City, DrnControl.CityAlternate ), "the menu key (set it in Settings)" ) )
-		.Replace( "{inventory}", KeyOr( DrnControls.Label( DrnControl.Inventory ), "no key set" ) )
-		.Replace( "{replies}", KeyOr( DrnControls.Labels( DrnControl.PrivateReplies, DrnControl.PrivateRepliesAlternate ), "no key set" ) )
-		.Replace( "{hotbars}", KeyOr( DrnControls.Labels( DrnControl.HotbarSelect1, DrnControl.HotbarSelect2, DrnControl.HotbarSelect3 ), "the hotbar keys" ) )
-		.Replace( "{q}", KeyText( DrnControl.SpawnMenu ) )
-		.Replace( "{c}", KeyText( DrnControl.InspectMenu ) )
-		.Replace( "{use}", KeyText( DrnControl.Use ) )
-		.Replace( "{emotes}", KeyText( DrnControl.Emotes ) )
+		.Replace( "{menu}", KeyOr( DrnControls.Labels( DrnControl.City, DrnControl.CityAlternate ), "Check the menu shortcut in Settings under Controls", "Press " ) )
+		.Replace( "{inventory}", KeyOr( DrnControls.Label( DrnControl.Inventory ), "open it from the menu" ) )
+		.Replace( "{replies}", KeyOr( DrnControls.Labels( DrnControl.PrivateReplies, DrnControl.PrivateRepliesAlternate ), "check Settings under Controls" ) )
+		.Replace( "{hotbars}", KeyOr( DrnControls.Labels( DrnControl.HotbarSelect1, DrnControl.HotbarSelect2, DrnControl.HotbarSelect3 ), "Check the hotbar shortcuts in Settings under Controls", "Switch with " ) )
+		.Replace( "{q}", KeyOr( DrnControls.Label( DrnControl.SpawnMenu ), "Check Spawn menu in Settings under Controls", "Hold ", " to open the spawn menu" ) )
+		.Replace( "{c}", KeyOr( DrnControls.Label( DrnControl.InspectMenu ), "Check Object card in Settings under Controls", "Hold ", " to open the object card" ) )
+		.Replace( "{use}", KeyOr( DrnControls.Label( DrnControl.Use ), "check Use in Settings under Controls" ) )
+		.Replace( "{emotes}", KeyOr( DrnControls.Label( DrnControl.Emotes ), "Check Emotes in Settings under Controls", "Hold ", " to open the emote wheel" ) )
 		.Replace( "{messages}", KeyOr( DrnControls.Label( DrnControl.Messages ), "in the menu" ) )
-		.Replace( "{accept}", KeyText( DrnControl.MedicalAccept ) )
-		.Replace( "{decline}", KeyText( DrnControl.MedicalDecline ) );
+		.Replace( "{accept}", KeyOr( DrnControls.Label( DrnControl.MedicalAccept ), "run rp_medical_accept in the console", "press " ) )
+		.Replace( "{decline}", KeyOr( DrnControls.Label( DrnControl.MedicalDecline ), "run rp_medical_decline in the console", "press " ) );
 
 	protected override int BuildHash() => HashCode.Combine( topic, introRefused, buildRefused, Navigate != null,
 		string.Join( "|", DrnControlCatalog.All.Select( c => KeyText( c.Id ) ) ),

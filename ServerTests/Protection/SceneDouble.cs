@@ -20,7 +20,7 @@ public class Ownable : Component
 {
 	public static Ownable Set( GameObject go, Connection actor ) {
 		var item = go.Item ??= new() { GameObject = go };
-		DarkRPNext.PropProtection.Get( go.Scene )?.Register( item, actor );
+		DarkRPNext.BuildLedger.Get( go.Scene )?.Register( item, actor );
 		return item;
 	}
 }

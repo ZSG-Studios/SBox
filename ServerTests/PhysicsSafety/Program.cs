@@ -14,16 +14,15 @@ void RunChecks()
 	}
 	var root = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>().Single( a => a.Key == "DrnRoot" ).Value;
 	// Run from a HEAD export (or a mutant copy), the checks read that tree, not the shared working tree.
-	if ( File.Exists( Path.Combine( Environment.CurrentDirectory, "Code/Roleplay/Modules/PhysicsSafety/Shared/DrnPhysicsSafety.cs" ) ) )
+	if ( File.Exists( Path.Combine( Environment.CurrentDirectory, "Code/Roleplay/Modules/WorldPickups/Shared/DrnWorldPickups.cs" ) ) )
 		root = Environment.CurrentDirectory;
 	var src = new Sources( root );
 	Rules.Run( Check );
+	var drop = src.Module( "DrnWorldPickups.cs" );
+	Check( drop.Contains( "new CollisionRules.Pair( tag, PickupTag )] = CollisionRules.Result.Trigger" ) &&
+		drop.Contains( "new CollisionRules.Pair( PickupTag, PickupTag )] = CollisionRules.Result.Ignore" ), "pickup contacts preserved" );
+	Check( !drop.Contains( "GhostOpacity" ) && !drop.Contains( "CollisionRules.Pair( tag, GhostTag" ) && !drop.Contains( "ISpawnEvents" ), "no prop adoption, ghost look or collision listener" );
 	OptIn.Run( Check, src, root );
-	Skips.Run( Check, src );
-	Damage.Run( Check, src );
-	GrabTag.Run( Check, src );
-	VehiclePass.Run( Check, src );
-	DevGate.Run( Check, src );
 	Console.WriteLine( $"PhysicsSafety passed {checks} checks" );
 }
 
@@ -35,7 +34,7 @@ sealed class Sources( string root )
 	public string Read( string relative ) =>
 		Regex.Replace( File.ReadAllText( Path.Combine( Root, relative ) ).Replace( "\r\n", "\n" ), @"(?m)(?<!:)//.*$", "" );
 
-	public string Module( string file ) => Read( $"Code/Roleplay/Modules/PhysicsSafety/Shared/{file}" );
+	public string Module( string file ) => Read( $"Code/Roleplay/Modules/WorldPickups/Shared/{file}" );
 
 	/// <summary>The body of the member whose declaration starts with <paramref name="signature"/>: from it to its closing brace, or an expression body to ';'.</summary>
 	public static string Body( string text, string signature )
@@ -70,23 +69,18 @@ sealed class Sources( string root )
 		Regex.Match( text, $@"const\s+string\s+{name}\s*=\s*""(?<v>[^""]*)""" ) is { Success: true } m ? m.Groups["v"].Value : null;
 }
 
-// The record compiled as it is: ProtectFixtures is on by default and FixturesOn needs both switches.
+// World drop lifecycle settings remain independent of prop protection.
 static class Rules
 {
 	internal static void Run( Action<bool, string> check )
 	{
-		var on = typeof( DrnPhysicsSafetyRules ).GetProperty( "FixturesOn", BindingFlags.Instance | BindingFlags.NonPublic );
-		check( on is not null, "DrnPhysicsSafetyRules.FixturesOn exists" );
-		bool FixturesOn( DrnPhysicsSafetyRules r ) => (bool)on.GetValue( r );
-		var d = DrnPhysicsSafetyRules.Defaults;
-		check( d.ProtectFixtures && d.Enabled && FixturesOn( d ), "fixture protection is on by default" );
-		check( !FixturesOn( d with { ProtectFixtures = false } ), "ProtectFixtures false turns fixture protection off" );
-		check( !FixturesOn( d with { Enabled = false } ), "the master switch Enabled false turns fixture protection off" );
-		check( FixturesOn( d with { AntiPush = false, Ghosting = false, Guards = false } ), "fixture protection does not hang on AntiPush, Ghosting or Guards" );
+		var rules = WorldPickupRules.Defaults;
+		check( rules.PickupsOn && !(rules with { Enabled = false }).PickupsOn, "pickup master switch" );
+		check( !(rules with { Pickups = false }).PickupsOn, "pickup switch" );
+		check( typeof(WorldPickupRules).GetProperties().All( p => p.Name is "Defaults" or "Enabled" || p.Name.Contains("Pickup") ), "no prop controls in pickup settings" );
 	}
 }
 
-// 1–3. Every way a city NPC, counter or shelf comes into the world carries drn_fixture.
 static class OptIn
 {
 	const string Tag = "drn_fixture";
@@ -101,7 +95,7 @@ static class OptIn
 
 	internal static void Run( Action<bool, string> check, Sources src, string root )
 	{
-		check( Sources.Const( src.Module( "DrnPhysicsSafety.Fixtures.cs" ), "FixtureTag" ) == Tag, "DrnPhysicsSafety.FixtureTag is \"drn_fixture\"" );
+		check( Sources.Const( src.Module( "DrnWorldPickups.cs" ), "FixtureTag" ) == Tag, "DrnWorldPickups.FixtureTag is \"drn_fixture\"" );
 
 		// 1. Every outfit prefab.
 		var outfits = Directory.EnumerateFiles( Path.Combine( root, "Assets/prefabs/drn/npc" ), "outfit_*.prefab" ).ToList();
@@ -133,93 +127,8 @@ static class OptIn
 		// Services 6cd5107: the static fallback van is scenery (a fixture); the drivable van is a vehicle, never a fixture
 		// (moving cars pass through fixtures), so it only refuses the physgun.
 		var van = Sources.Body( services, "private GameObject SpawnServiceVan(" );
-		check( Sources.InOrder( van, "collider.Static = true;", "go.Tags.Add( DrnPhysicsSafety.FixtureTag );", "go.Tags.Add( \"physgun_disabled\" );" )
-			&& Regex.Matches( van, @"Tags\.Add\(\s*(?:DrnPhysicsSafety\.FixtureTag|""drn_fixture"")\s*\)" ).Count == 1,
+		check( Sources.InOrder( van, "collider.Static = true;", "go.Tags.Add( DrnWorldPickups.FixtureTag );", "go.Tags.Add( \"physgun_disabled\" );" )
+			&& Regex.Matches( van, @"Tags\.Add\(\s*(?:DrnWorldPickups\.FixtureTag|""drn_fixture"")\s*\)" ).Count == 1,
 			"the static fallback service van is a fixture; the drivable van is not, and refuses the physgun instead" );
-	}
-}
-
-// 4. Fixtures and city-locked roots are never adopted as player props; city roots are never player-made.
-static class Skips
-{
-	internal static void Run( Action<bool, string> check, Sources src )
-	{
-		var system = src.Module( "DrnPhysicsSafety.cs" );
-		var adopt = Sources.Body( system, "private DrnPropSafety Adopt( GameObject root )" );
-		check( Sources.InOrder( adopt, "if ( root.Tags.Has( FixtureTag ) ) return null;", "if ( IsCityRoot( root ) )", "return null;", "root.Components.Create<DrnPropSafety>()" ),
-			"Adopt returns null for a fixture and for a city-locked root before it creates DrnPropSafety" );
-		var city = Sources.Body( system, "internal static bool IsCityRoot( GameObject root )" );
-		check( city.Contains( "DrnCityLock" ) && city.Contains( ".Locked" ) && !city.Contains( "Connection.Host" ) && !city.Contains( "IsCity(" ),
-			"IsCityRoot reads the host-only DrnCityLock marker and Locked, never owner == host (editor and listen hosts are players)" );
-		var damage = src.Module( "DrnPhysicsSafety.Damage.cs" );
-		check( Sources.Body( damage, "private static bool IsPlayerMade(" ).Contains( "!IsCityRoot( root )" ), "IsPlayerMade excludes city-locked roots" );
-		var fixtures = src.Module( "DrnPhysicsSafety.Fixtures.cs" );
-		check( Sources.Body( fixtures, "public static bool Protect( GameObject go )" ).Contains( "root.Components.Get<DrnPropSafety>()?.Destroy();" )
-			&& Sources.Body( fixtures, "private void FixtureTick(" ).Contains( "root.Components.Get<DrnPropSafety>()?.Destroy();" ),
-			"Protect and the fixture scan drop prop tracking from a root that becomes a fixture" );
-	}
-}
-
-// 5. Damage to a fixture is cancelled first, before the player-only path.
-static class Damage
-{
-	internal static void Run( Action<bool, string> check, Sources src )
-	{
-		var damaging = Sources.Body( src.Module( "DrnPhysicsSafety.Damage.cs" ), "void Component.IDamageable.IEvents.OnDamaging(" );
-		check( Sources.InOrder( damaging, "if ( current.FixturesOn && e.Victim.Root.Tags.Has( FixtureTag )", "e.Cancelled = true;", "e.AcceptedDamage = 0;", "return;",
-				"e.Victim.Components.Get<Player>() is not { } victim" ),
-			"OnDamaging cancels every hit on a fixture (FixturesOn) before the player-only path" );
-		check( damaging.IndexOf( "!Networking.IsHost", StringComparison.Ordinal ) is >= 0 and var host && host < damaging.IndexOf( "FixtureTag", StringComparison.Ordinal ),
-			"the fixture damage decision runs on the host only" );
-	}
-}
-
-// 6. physgun_disabled: added to fixtures, removed only where this module added it.
-static class GrabTag
-{
-	internal static void Run( Action<bool, string> check, Sources src )
-	{
-		var module = Directory.EnumerateFiles( Path.Combine( src.Root, "Code/Roleplay/Modules/PhysicsSafety" ), "*.cs", SearchOption.AllDirectories )
-			.Select( f => (File: Path.GetFileName( f ), Text: src.Read( Path.GetRelativePath( src.Root, f ) )) ).ToList();
-		var fixtures = module.Single( x => x.File == "DrnPhysicsSafety.Fixtures.cs" ).Text;
-		check( Sources.Const( fixtures, "NoPhysgunTag" ) == "physgun_disabled", "the grab refusal uses Sandbox's own physgun_disabled tag" );
-		var apply = Sources.Body( fixtures, "private void ApplyFixture(" );
-		check( Sources.InOrder( apply, "go.Tags.Add( NoPhysgunTag );", "noGrabTagged.Add( go );" ), "every physgun_disabled it adds is remembered" );
-		var removes = module.Sum( x => Regex.Matches( x.Text, @"Tags\.Remove\(\s*(?:NoPhysgunTag|""physgun_disabled"")\s*\)" ).Count );
-		check( removes == 1 && apply.Contains( "else if ( !on && noGrabTagged.Remove( go ) ) go.Tags.Remove( NoPhysgunTag );" ),
-			"physgun_disabled is removed in one place only, and only from objects this module tagged" );
-	}
-}
-
-// Vehicles pass through fixtures only: never through players.
-static class VehiclePass
-{
-	internal static void Run( Action<bool, string> check, Sources src )
-	{
-		var fixtures = src.Module( "DrnPhysicsSafety.Fixtures.cs" );
-		check( Sources.Const( fixtures, "VehicleGhostTag" ) == "drn_fixture_pass", "the vehicle pass tag is drn_fixture_pass" );
-		var system = src.Module( "DrnPhysicsSafety.cs" );
-		check( system.Contains( "next.Pairs[new CollisionRules.Pair( FixtureTag, VehicleGhostTag )] = CollisionRules.Result.Ignore;" )
-			&& system.Contains( "world.GetCollisionRule( FixtureTag, VehicleGhostTag ) != CollisionRules.Result.Ignore" ),
-			"drn_fixture x drn_fixture_pass = Ignore, and the rule is re-added when missing" );
-		var pairs = Regex.Matches( system, @"CollisionRules\.Pair\((?<a>[^)]*)\)" ).Select( m => m.Groups["a"].Value ).Where( a => a.Contains( "VehicleGhostTag" ) ).ToList();
-		check( pairs.Count == 1 && pairs[0].Contains( "FixtureTag" ), "drn_fixture_pass pairs with nothing but drn_fixture (a passing car still hits players)" );
-		check( Sources.Body( fixtures, "private void VehicleFixtureTick(" ).Contains( "if ( !current.FixturesOn ||" ), "vehicle passing is released when fixture protection is off" );
-	}
-}
-
-// 7. rp_dev_physics only exists outside SERVER builds and only acts in the editor dev session.
-static class DevGate
-{
-	internal static void Run( Action<bool, string> check, Sources src )
-	{
-		var dev = src.Module( "DrnPhysicsSafety.Dev.cs" );
-		var cmd = dev.IndexOf( "[ConCmd( \"rp_dev_physics\"", StringComparison.Ordinal );
-		var ifNot = dev.IndexOf( "#if !SERVER", StringComparison.Ordinal );
-		var endif = dev.LastIndexOf( "#endif", StringComparison.Ordinal );
-		check( cmd > 0 && ifNot >= 0 && ifNot < cmd && endif > cmd && !dev[..ifNot].Contains( "ConCmd" ) && !dev[endif..].Contains( "ConCmd" ),
-			"rp_dev_physics sits inside #if !SERVER" );
-		var body = Sources.Body( dev, "internal static void DevCommand(" );
-		check( Sources.InOrder( body, "if ( !DrnDevSession.Active", "return;", "Player.FindLocalPlayer()" ), "rp_dev_physics returns unless DrnDevSession.Active, before it touches the world" );
 	}
 }

@@ -27,6 +27,7 @@ public sealed partial class GameManager
 		new( 76561190000000002, "Dev Robber", "Armed robbery at the bank", "Officer Dev", 1766000000 + 3600L * 24 * 3650 ),
 		new( 76561190000000003, "Dev Driver", "Hit and run on the main avenue", "Mayor Dev", 1766000000 + 3600L * 24 * 3650 ),
 	};
+	private static Guid devGovEmergencyId;
 	private double devGovCustodyEnds, devGovEmergencyEnds;
 
 	[ConCmd( "rp_dev_gov", Help = "Editor dev session: rp_dev_gov <mayor|police|custody|emergency|wanted|demote> <0|1>, or no arguments to list." )]
@@ -39,7 +40,7 @@ public sealed partial class GameManager
 			case "mayor": devGovMayor = on; break;
 			case "police": devGovPolice = on; break;
 			case "custody": Current?.DevCustody( on ); break;
-			case "emergency": devGovEmergency = on; if ( Current is { } e ) e.devGovEmergencyEnds = RealTime.NowDouble + 600; break;
+			case "emergency": devGovEmergency = on; devGovEmergencyId = on ? Guid.NewGuid() : Guid.Empty; if ( Current is { } e ) e.devGovEmergencyEnds = RealTime.NowDouble + 600; break;
 			case "wanted": devGovWanted = on; devGovWantedUntil = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 1800; break;
 			case "demote": devGovDemote = on; devGovDemoteEnds = RealTime.NowDouble + 60; devGovMyVote = -1; break;
 			case "": break;
@@ -69,7 +70,7 @@ public sealed partial class GameManager
 			devGovMayor, devGovPolice, devGovMayor || devGovPolice, 10, 2000,
 			DevGovPermitTypes.Select( p => new DrnPermitRow( p.Id, p.Name, p.Issuer, p.Fee, p.Minutes, devGovPermits.Contains( p.Id ),
 				0, true ) ).ToArray(),
-			devGovNews.ToArray(), DevGovWarrants( local ), DevGovDemotion( now ) );
+			devGovNews.ToArray(), DevGovWarrants( local ), DevGovDemotion( now ), devGovEmergency ? devGovEmergencyId : Guid.Empty );
 	}
 
 	private static DrnDemotionVote? DevGovDemotion( double now )
@@ -113,7 +114,9 @@ public sealed partial class GameManager
 		if ( action == 0 )
 		{
 			var s = DevGovStatus();
-			Sandbox.Platform.Chat.AddText( s.Emergency != DrnEmergencyKind.None ? $"Emergency: {s.EmergencyReason}" : $"Mayor: {s.MayorName}" );
+			Sandbox.Platform.Chat.AddText( s.Emergency != DrnEmergencyKind.None ? $"Emergency {s.EmergencyId}: {s.EmergencyReason}" : $"Mayor: {s.MayorName}" );
+			foreach ( var p in s.Permits )
+				Sandbox.Platform.Chat.AddText( $"Permit {p.Id} · fee ${p.Fee}, minutes {p.Minutes} (0 = permanent)" );
 			return;
 		}
 		var cut = (text ?? "").IndexOf( GovernmentNameSeparator );
@@ -121,11 +124,15 @@ public sealed partial class GameManager
 		var kind = (DrnGovernmentAction)action;
 		var refusal = kind switch
 		{
-			DrnGovernmentAction.Announce or DrnGovernmentAction.DeclareEmergency or DrnGovernmentAction.EndEmergency
+			DrnGovernmentAction.EndEmergency => !devGovMayor ? DrnGovernmentRefusal.NotMayor
+				: !devGovEmergency || RealTime.NowDouble >= devGovEmergencyEnds ? DrnGovernmentRefusal.NotActive
+				: target == Guid.Empty || target != devGovEmergencyId ? DrnGovernmentRefusal.InvalidInput : DrnGovernmentRefusal.None,
+			DrnGovernmentAction.Announce or DrnGovernmentAction.DeclareEmergency
 				or DrnGovernmentAction.EnactLaw or DrnGovernmentAction.RepealLaw or DrnGovernmentAction.OpenPoll
 				=> devGovMayor ? DrnGovernmentRefusal.None : DrnGovernmentRefusal.NotMayor,
 			DrnGovernmentAction.Fine or DrnGovernmentAction.Arrest or DrnGovernmentAction.Release or DrnGovernmentAction.Stun
 				=> devGovPolice ? DrnGovernmentRefusal.NotOnline : DrnGovernmentRefusal.NotAuthorized,
+			DrnGovernmentAction.ApplyPermit when DevGovPermitTypes.Any( p => p.Id == text && (p.Minutes != number || p.Fee != amount) ) => DrnGovernmentRefusal.InvalidInput,
 			DrnGovernmentAction.ApplyPermit => DevGovPermitTypes.Any( p => p.Id == text )
 				? devGovPermits.Add( text ) ? DrnGovernmentRefusal.None : DrnGovernmentRefusal.AlreadyHeld
 				: DrnGovernmentRefusal.UnknownPermit,
@@ -143,7 +150,7 @@ public sealed partial class GameManager
 		if ( refusal == DrnGovernmentRefusal.None )
 		{
 			if ( kind == DrnGovernmentAction.Announce ) devGovNews.Insert( 0, new( DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "Mayor Dev", text ) );
-			if ( kind == DrnGovernmentAction.DeclareEmergency ) { devGovEmergency = true; devGovEmergencyEnds = RealTime.NowDouble + Math.Max( 1, amount ) * 60; }
+			if ( kind == DrnGovernmentAction.DeclareEmergency ) { devGovEmergency = true; devGovEmergencyId = Guid.NewGuid(); devGovEmergencyEnds = RealTime.NowDouble + Math.Max( 1, amount ) * 60; }
 			if ( kind == DrnGovernmentAction.EndEmergency ) devGovEmergency = false;
 			if ( kind == DrnGovernmentAction.Demote ) { devGovDemote = true; devGovDemoteEnds = RealTime.NowDouble + 60; devGovMyVote = -1; }
 			if ( kind == DrnGovernmentAction.DemoteVote ) devGovMyVote = number;

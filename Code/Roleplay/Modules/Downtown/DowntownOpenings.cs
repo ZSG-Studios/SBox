@@ -14,6 +14,8 @@ internal readonly record struct DowntownOpening( string Id, Vector3 Center, Rota
 	Vector3 Size, DowntownHinge Hinge, DowntownOpeningKind Kind )
 {
 	internal DowntownDoorStyle Style { get; init; }
+	// A nonzero world-space offset selects the fitted sliding-door path.
+	internal Vector3 SlideOffset { get; init; }
 	// Default to the finished leaf edge unless a measured pivot is supplied.
 	private readonly float? measuredPivot;
 	internal float PivotOffset
@@ -27,7 +29,7 @@ internal static class DowntownOpenings
 {
 	internal const string MapId = "thieves.rpdowntown3t";
 
-	// MAIN door-passable and window-clear rows only. Gaps preserve original survey IDs.
+	// Surveyed single doors. Gaps preserve original survey IDs.
 	internal static IReadOnlyList<DowntownOpening> All { get; } =
 		Array.AsReadOnly( new DowntownOpening[]
 	{
@@ -47,7 +49,6 @@ internal static class DowntownOpenings
 		Door( "downtown.door015", -2384f, 1340f, 198f, 90f, 48f, 108f ),
 		Door( "downtown.door016", -2384f, 1340f, 334f, 90f, 48f, 108f ),
 		Door( "downtown.door017", -2176f, 1060f, 334f, 90f, 48f, 108f ),
-		Door( "downtown.door018", 1124f, 1408f, 54f, 0f, 48f, 108f ),
 		Door( "downtown.door019", 1440f, 1916f, 54f, 90f, 48f, 108f ),
 		Door( "downtown.door020", 1148f, 1792f, 54f, 0f, 48f, 108f ),
 		Door( "downtown.door021", 1508f, 1712f, 54f, 0f, 48f, 108f ),
@@ -55,7 +56,6 @@ internal static class DowntownOpenings
 		Door( "downtown.door023", 1492f, 1696f, 198f, 0f, 48f, 108f ),
 		Door( "downtown.door024", 1492f, 1784f, 198f, 0f, 48f, 108f ),
 		Door( "downtown.door028", -1508f, 3664f, 54f, 0f, 48f, 108f ),
-		Door( "downtown.door029", -1884f, 3776f, -82f, 0f, 48f, 108f ),
 		Door( "downtown.door030", -1872f, -892f, -106f, 90f, 48f, 108f ),
 		Door( "downtown.door031", -1728f, -892f, -106f, 90f, 48f, 108f ),
 		Door( "downtown.door032", -2016f, -892f, -106f, 90f, 48f, 108f ),
@@ -67,8 +67,6 @@ internal static class DowntownOpenings
 		Door( "downtown.door038", -1620f, -1248f, -106f, 0f, 48f, 108f ),
 		Door( "downtown.door039", -1664f, -756f, -106f, 90f, 48f, 108f ),
 		Door( "downtown.door040", -1872f, -756f, -106f, 90f, 48f, 108f ),
-		Door( "downtown.door041", -944f, -1667.5f, 341f, 90f, 52f, 106f ),
-		Door( "downtown.door042", -1360f, -1508f, 342f, 90f, 48f, 108f ),
 		Door( "downtown.door043", -6336f, 6404f, 86f, 90f, 48f, 108f ),
 		Door( "downtown.door044", -6628f, 6864f, 86f, 0f, 48f, 108f ),
 		Door( "downtown.door045", -6844f, 6864f, 86f, 0f, 48f, 108f ),
@@ -157,58 +155,26 @@ internal static class DowntownOpenings
 		Door( "downtown.door152", -2004f, 2484f, -235f, 0f, 52f, 106f ),
 		Door( "downtown.door153", -3080f, 2340f, -203f, 90f, 52f, 106f ),
 		Door( "downtown.door154", -2656f, 1468f, -203f, 90f, 52f, 106f ),
-		Door( "downtown.door156", -952f, 2108f, -283f, 90f, 52f, 106f ),
 
-		Window( "downtown.window007", -3288f, 1323.5f, 208f, 90f, 48f, 80f ),
-		Window( "downtown.window008", -3192f, 1323.5f, 208f, 90f, 48f, 80f ),
-		Window( "downtown.window009", -3096f, 1323.5f, 208f, 90f, 48f, 80f ),
-		Window( "downtown.window010", -3336f, 1832f, 66f, 0f, 160f, 44f ),
-		Window( "downtown.window011", -3780f, 2566.5f, 72f, 90f, 40f, 80f ),
-		Window( "downtown.window012", -3724f, 2566.5f, 72f, 90f, 40f, 80f ),
-		Window( "downtown.window013", -3668f, 2566.5f, 72f, 90f, 40f, 80f ),
-		Window( "downtown.window014", -3612f, 2566.5f, 72f, 90f, 40f, 80f ),
-		Window( "downtown.window015", -1277.5f, -1672f, 80f, 0f, 24f, 88f ),
-		Window( "downtown.window016", -1277.5f, -1512f, 80f, 0f, 24f, 88f ),
-		Window( "downtown.window017", -1010f, -1672f, 80f, 0f, 24f, 88f ),
-		Window( "downtown.window018", -1010f, -1512f, 80f, 0f, 24f, 88f ),
-		Window( "downtown.window019", 194f, 964f, 72f, 90f, 163.25f, 72f ),
-		Window( "downtown.window020", 478f, 964f, 72f, 90f, 163.25f, 72f ),
-		Window( "downtown.window021", -796f, 1386f, 314f, 90f, 128f, 76f ),
-		Window( "downtown.window022", -853.5f, 1298.5f, 464f, 0f, 100f, 96f ),
-		Window( "downtown.window023", -853.5f, 1298.5f, 608f, 0f, 100f, 96f ),
-		Window( "downtown.window024", -616f, 1386f, 314f, 90f, 128f, 76f ),
-		Window( "downtown.window025", -436f, 1386f, 314f, 90f, 128f, 76f ),
-		Window( "downtown.window026", 176f, 1899.5f, 64f, 90f, 56f, 96f ),
-		Window( "downtown.window027", 1516.5f, 28f, 288f, 0f, 48f, 64f ),
-		Window( "downtown.window028", 1516.5f, 156f, 288f, 0f, 48f, 64f ),
-		Window( "downtown.window029", 1516.5f, 28f, 448f, 0f, 48f, 64f ),
-		Window( "downtown.window030", 1516.5f, 156f, 448f, 0f, 48f, 64f ),
-		Window( "downtown.window031", 1924f, -48f, 64f, 0f, 24f, 88f ),
-		Window( "downtown.window032", 1924f, 112f, 64f, 0f, 24f, 88f ),
-		Window( "downtown.window033", -5652.5f, 4556f, 122f, 0f, 184f, 76f ),
-		Window( "downtown.window034", -5652.5f, 4772f, 122f, 0f, 184f, 76f ),
-		Window( "downtown.window035", -5404f, 5020.5f, 122f, 90f, 184f, 76f ),
-		Window( "downtown.window036", -5188f, 5020.5f, 122f, 90f, 184f, 76f ),
-		Window( "downtown.window037", -4284.5f, 4484f, 76f, 0f, 32f, 64f ),
-		Window( "downtown.window038", -4284.5f, 4520f, 76f, 0f, 32f, 64f ),
-		Window( "downtown.window039", -4284.5f, 4556f, 76f, 0f, 32f, 64f ),
-		Window( "downtown.window040", -4284f, 4636f, 76f, 0f, 48f, 64f ),
-		Window( "downtown.window041", -4284f, 4868f, 76f, 0f, 48f, 64f ),
-		Window( "downtown.window042", -4284.5f, 4948f, 76f, 0f, 32f, 64f ),
-		Window( "downtown.window043", -4284.5f, 4984f, 76f, 0f, 32f, 64f ),
-		Window( "downtown.window044", -4284.5f, 5020f, 76f, 0f, 32f, 64f ),
-		Window( "downtown.window045", -4236f, 5067.5f, 76f, 90f, 32f, 64f ),
-		Window( "downtown.window046", -4164f, 5067.5f, 76f, 90f, 32f, 64f ),
-		Window( "downtown.window047", -4092f, 5067.5f, 76f, 90f, 32f, 64f ),
-		Window( "downtown.window048", -4020f, 5067.5f, 76f, 90f, 32f, 64f ),
-		Window( "downtown.window049", -3300f, 2818f, 78f, 90f, 176f, 60f ),
-		Window( "downtown.window050", -78f, -2134.5f, 81f, 90f, 60f, 68f ),
-		Window( "downtown.window051", 78f, -2134.5f, 81f, 90f, 60f, 68f ),
-		Window( "downtown.window052", 306f, -2134.5f, 81f, 90f, 60f, 68f ),
-		Window( "downtown.window053", 462f, -2134.5f, 81f, 90f, 60f, 68f ),
-		Window( "downtown.window054", -4200f, 5067.5f, 76f, 90f, 32f, 64f ),
-		Window( "downtown.window055", -4056f, 5067.5f, 76f, 90f, 32f, 64f ),
 	} );
+
+	// Fitting leaf renderer families, matched one-to-one to the surveyed single-door roots.
+	private static readonly HashSet<string> MetalDoorIds = new( StringComparer.Ordinal )
+	{
+		"downtown.door010", "downtown.door011", "downtown.door019", "downtown.door020",
+		"downtown.door021", "downtown.door022", "downtown.door023", "downtown.door024",
+		"downtown.door030", "downtown.door031", "downtown.door032", "downtown.door033",
+		"downtown.door034", "downtown.door035", "downtown.door036", "downtown.door037",
+		"downtown.door038", "downtown.door039", "downtown.door040", "downtown.door050",
+		"downtown.door051", "downtown.door052", "downtown.door053", "downtown.door054",
+		"downtown.door055", "downtown.door056", "downtown.door057", "downtown.door058",
+		"downtown.door059", "downtown.door060", "downtown.door061", "downtown.door062",
+		"downtown.door065", "downtown.door066", "downtown.door067", "downtown.door068",
+		"downtown.door069", "downtown.door070", "downtown.door071", "downtown.door087",
+		"downtown.door091", "downtown.door092", "downtown.door094", "downtown.door146",
+		"downtown.door147", "downtown.door149", "downtown.door150", "downtown.door151",
+		"downtown.door153"
+	};
 
 	internal static IReadOnlyList<DowntownOpening> Surveyed { get; } = BuildSurveyed();
 
@@ -220,8 +186,7 @@ internal static class DowntownOpenings
 		var rows = new List<DowntownOpening>( All.Count + 24 + 2 * DowntownDoubleFrameCandidates.Measured.Count );
 		foreach ( var opening in All )
 		{
-			// Metal jambs in single-material.csv. Ignore threshold-only samples.
-			rows.Add( opening.Id is "downtown.door018" or "downtown.door020" or "downtown.door043" or "downtown.door045"
+			rows.Add( MetalDoorIds.Contains( opening.Id )
 				? opening with { Style = DowntownDoorStyle.Metal } : opening );
 		}
 
@@ -233,7 +198,6 @@ internal static class DowntownOpenings
 			Single( "downtown.single132", -4732f, 6256f, 16f, 0f, DowntownHinge.Left, DowntownDoorStyle.Wood ),
 			Single( "downtown.single133", -4688f, 6572f, 16f, 90f, DowntownHinge.Left, DowntownDoorStyle.Wood ),
 			Single( "downtown.single135", -4592f, 6572f, 16f, 90f, DowntownHinge.Left, DowntownDoorStyle.Wood ),
-			Single( "downtown.single136", -4640f, 6572f, 16f, 90f, DowntownHinge.Right, DowntownDoorStyle.Wood ),
 			Single( "downtown.single137", -4532f, 6616f, 16f, 0f, DowntownHinge.Right, DowntownDoorStyle.Wood ),
 			Single( "downtown.single139", -4532f, 6856f, 16f, 0f, DowntownHinge.Right, DowntownDoorStyle.Wood ),
 			Single( "downtown.single141", -4344f, 6652f, 16f, 90f, DowntownHinge.Left, DowntownDoorStyle.Wood ),
@@ -244,14 +208,11 @@ internal static class DowntownOpenings
 			Single( "downtown.single154", -3224f, 6444f, 16f, 90f, DowntownHinge.Right, DowntownDoorStyle.Wood ),
 			Single( "downtown.single156", -3224f, 6444f, 160f, 90f, DowntownHinge.Right, DowntownDoorStyle.Wood ),
 			Single( "downtown.single158", -3224f, 6572f, 16f, 90f, DowntownHinge.Right, DowntownDoorStyle.Wood ),
-			Single( "downtown.single159", -2720f, 420f, 0f, 90f, DowntownHinge.Left, DowntownDoorStyle.Metal ),
 			Single( "downtown.single194", -696f, -2756f, 16f, 90f, DowntownHinge.Right, DowntownDoorStyle.Wood ),
 			Single( "downtown.single236", 1092f, 1024f, 0f, 0f, DowntownHinge.Left, DowntownDoorStyle.Wood ),
 			Single( "downtown.single237", 1144f, 1148f, 0f, 90f, DowntownHinge.Left, DowntownDoorStyle.Wood ),
 			Single( "downtown.single239", 1472f, 1116f, 160f, 90f, DowntownHinge.Left, DowntownDoorStyle.Wood ),
 			Single( "downtown.single242", 1508f, 944f, 0f, 0f, DowntownHinge.Left, DowntownDoorStyle.Wood ),
-			Single( "downtown.single243", 1660f, 2732f, 432f, 90f, DowntownHinge.Left, DowntownDoorStyle.Metal ),
-			Single( "downtown.single252", 2308f, 980f, -32f, 0f, DowntownHinge.Left, DowntownDoorStyle.Metal ),
 		} );
 		DowntownDoubleFrameCandidates.AppendLeaves( rows );
 		return rows.AsReadOnly();
@@ -284,12 +245,6 @@ internal static class DowntownOpenings
 			new Vector3( 2f, width - 3f, height - 1f ), DowntownHinge.Left, DowntownOpeningKind.Door );
 	}
 
-	private static DowntownOpening Window( string id, float x, float y, float z, float yaw, float width, float height )
-	{
-		return new DowntownOpening( id, new Vector3( x, y, z ), Rotation.FromYaw( yaw ),
-			new Vector3( 1f, width - 1f, height - 1f ), DowntownHinge.None, DowntownOpeningKind.Window );
-	}
-
 	/// <summary>Validate the complete authored set before placing any objects.</summary>
 	internal static bool TryValidate( IReadOnlyList<DowntownOpening> openings, out string error )
 	{
@@ -313,7 +268,8 @@ internal static class DowntownOpenings
 
 			error = $"Invalid dimensions for {opening.Id}.";
 			var size = opening.Size;
-			if ( !size.IsFinite || size.x <= 0 || size.y <= 0 || size.z <= 0 ) return false;
+			if ( !size.IsFinite || size.x <= 0 || size.y <= 0 || size.z <= 0 || !opening.SlideOffset.IsFinite ||
+				opening.Kind == DowntownOpeningKind.Window && opening.SlideOffset != Vector3.Zero ) return false;
 
 			error = $"Invalid kind or hinge for {opening.Id}.";
 			if ( opening.Style is not (DowntownDoorStyle.Unspecified or DowntownDoorStyle.Wood or DowntownDoorStyle.Metal)
@@ -369,7 +325,7 @@ internal static class DowntownDoubleFrameCandidates
 		new Frame( "downtown.pair015", new Vector3( -960f, 444f, 0f ), 90f, 473 ),
 		new Frame( "downtown.pair016", new Vector3( 684f, -2383.90f, 0f ), 0f, 463 ),
 		new Frame( "downtown.pair017", new Vector3( 996f, -1951.90f, 0f ), 0f, 463 ),
-		new Frame( "downtown.pair018", new Vector3( 1820f, -180f, 224f ), 0f, 479 ),
+		new Frame( "downtown.pair018", new Vector3( -1122f, -2368f, 168f ), 180f, 0 ),
 		new Frame( "downtown.pair019", new Vector3( 1924f, -640f, 384f ), 0f, 483 ),
 		new Frame( "downtown.pair020", new Vector3( 1924f, 32f, 0f ), 0f, 470 ),
 		new Frame( "downtown.pair021", new Vector3( 1956f, -180f, 224f ), 0f, 479 ),
@@ -412,7 +368,7 @@ internal static class DowntownDoubleFrameCandidates
 	{
 		var pose = new Transform( frame.FloorMidpoint, Rotation.FromYaw( frame.NormalYaw ) );
 		return new DowntownOpening( leaf.Id, pose.PointToWorld( leaf.CenterFromFloorMidpoint ),
-			pose.Rotation, leaf.FinishedSize, leaf.Hinge, DowntownOpeningKind.Door ) { Style = frame.Style };
+			pose.Rotation, leaf.FinishedSize, leaf.Hinge, DowntownOpeningKind.Door ) { Style = DowntownPairStyles.For( frame.Id ) };
 	}
 
 	internal static void AppendFrame( List<DowntownOpening> rows, Frame frame )

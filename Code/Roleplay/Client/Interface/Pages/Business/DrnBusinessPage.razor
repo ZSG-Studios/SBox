@@ -539,6 +539,8 @@
 					</DrnCard>
 					@if ( CanOfferContracts )
 					{
+						var offerBusiness = businessId;
+						var shownTarget = OfferTarget;
 						<DrnCard Title="Offer a contract" Subtitle="Paid from the business account when you mark it done">
 							<ChildContent>
 								<div class="drn-stack">
@@ -554,7 +556,7 @@
 											{
 												var who = person;
 												<DrnListRow Dense=@true Icon="person" Title=@who.Name Detail=@who.Detail Selectable=@true Selected=@(offerAccount == who.Account)
-													Pressed=@(() => { offerAccount = offerAccount == who.Account ? 0 : who.Account; }) />
+													Pressed=@(() => SelectContractor( offerBusiness, who )) />
 											}
 										</div>
 									}
@@ -566,8 +568,8 @@
 										Hint=@($"{DrnContractRules.MinMinutes} to {DrnFormat.Number( DrnContractRules.MaxMinutes )}")
 										Changed=@((string text) => { offerMinutes = text; }) />
 									<DrnTabs Chips=@true Items=@OfferTimeTabs Selected=@offerMinutes Changed=@((string id) => { offerMinutes = id; }) />
-									<DrnButton Text=@(OfferName is { } name ? $"Offer to {name}" : "Offer contract") Icon="send" Variant=@DrnButton.Kind.Primary
-										Disabled=@(!CanSendOffer) Pressed=@SendContractOffer />
+									<DrnButton Text=@(shownTarget?.Name is { } name ? $"Offer to {name}" : "Offer contract") Icon="send" Variant=@DrnButton.Kind.Primary
+										Disabled=@(!CanSendOffer) Pressed=@(() => SendContractOffer( offerBusiness, shownTarget )) />
 								</div>
 							</ChildContent>
 						</DrnCard>

@@ -11,7 +11,9 @@ internal static class SpawnMenuTabs
 		tabs.TabBar.AutoHideText = false;
 
 		var pageTypes = Game.TypeLibrary.GetTypes<T>()
-			.Where( type => !type.IsAbstract && type.TargetType != typeof( BaseSpawnMenu ) )
+			.Where( type => !type.IsAbstract && (type.TargetType == typeof( PropsPage ) || type.TargetType == typeof( EntityPage ) ||
+				type.TargetType == typeof( ToolsTab ) || type.TargetType == typeof( UtilityTab ) || type.TargetType.Name == "CircuitTab") &&
+				DarkRPNext.DrnSpawnHooks.Allows( "tab", type.TargetType.Name ) )
 			.OrderBy( type => type.Order )
 			.ThenBy( type => LocalizedText.Resolve( type.Title ), StringComparer.CurrentCultureIgnoreCase );
 

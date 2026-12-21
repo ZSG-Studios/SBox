@@ -39,9 +39,18 @@
     /// <summary>The builder tool whose wheel is open for the local player, or null.</summary>
     internal static BuilderTool OpenBuilder()
     {
-        var tool = Player.FindLocalPlayer()?.GetComponent<PlayerInventory>()?.ActiveWeapon is Toolgun gun
-            ? gun.GetCurrentMode() as BuilderTool : null;
-        return tool is { ShapeMenu.IsOpen: true } && Hud.IsVisible( HudElement.ToolMenu ) ? tool : null;
+        // FindLocalPlayer can still point at a retiring pawn until OnDestroy.
+        var player = Player.FindLocalPlayer();
+        if ( Connection.Local is not { IsActive: true } local || !player.IsValid() || !player.Active ||
+             player.GameObject.IsDestroyed || player.Scene != Game.ActiveScene || player.Health <= 0 ||
+             !ReferenceEquals( player.Network.Owner, local ) ) return null;
+
+        var bag = player.GetComponent<PlayerInventory>();
+        if ( !bag.IsValid() || !bag.Active || !ReferenceEquals( bag.Network.Owner, local ) ||
+             bag.ActiveWeapon is not Toolgun gun || !gun.IsValid() || !ReferenceEquals( gun.Inventory, bag ) ) return null;
+
+        var tool = gun.GetCurrentMode() as BuilderTool;
+        return tool.IsValid() && tool.Active && tool.ShapeMenu.IsOpen && Hud.IsVisible( HudElement.ToolMenu ) ? tool : null;
     }
 
     public override void Tick()

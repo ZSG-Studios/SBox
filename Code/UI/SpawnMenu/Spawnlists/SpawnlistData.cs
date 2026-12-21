@@ -231,58 +231,9 @@ public class SpawnlistData
 	/// </summary>
 	public static void PopulateContextMenu( Sandbox.UI.Menu menu, Panel sourcePanel, SpawnlistItem item, Storage.Entry skipEntry = null, bool allowCreateSpawnlist = true )
 	{
-		var entries = GetAll()
-			.Where( e => skipEntry is null || e.Id != skipEntry.Id )
-			.ToList();
-
+		if ( !DarkRPNext.DrnSpawnPolicy.Allows( item.Ident ) ) return;
 		var (type, path, source) = SpawnlistItem.ParseIdent( item.Ident );
-
-		if ( type != "dupe" )
-		{
-			menu.AddOption( "#spawnmenu.spawn_with_toolgun", "my_location", async () =>
-			{
-				// Work out what we can locally first, the host might not have this content (e.g. mounts)
-				var metadata = await ISpawner.ResolveMetadata( type, path );
-				Toolgun.SetSpawner( type, path, metadata );
-			} );
-		}
-
 		menu.AddOption( "#spawnmenu.copy", "content_copy", () => Clipboard.SetText( item.Ident ) );
-
-		if ( entries.Count > 0 )
-		{
-			menu.AddSeparator();
-			var sub = menu.AddMenu( "#spawnmenu.spawnlist.add_to_submenu", "playlist_add" );
-			foreach ( var entry in entries )
-			{
-				var data = Load( entry );
-				var capturedEntry = entry;
-				var option = sub.AddOption( null, "collections_bookmark", () => AddItem( capturedEntry, item ) );
-
-				// List names are authored content, even when they begin with a phrase prefix.
-				foreach ( var label in option.Children.OfType<Label>() )
-				{
-					label.Tokenize = false;
-				}
-
-				option.Text = data.Name;
-			}
-
-		}
-
-		if ( allowCreateSpawnlist )
-		{
-			menu.AddSeparator();
-			menu.AddOption( "#spawnmenu.spawnlist.create_new_option", "add", () =>
-			{
-				var name = (type == "dupe" ? item.Title : LocalizedText.Resolve( item.Title ))
-					?? Game.Language.GetPhrase( "spawnmenu.spawnlist.new_button" );
-
-				Create( name, out var entry, item );
-				sourcePanel.Ancestors.OfType<SpawnMenu>().FirstOrDefault()?.OpenSpawnlist( entry );
-			} );
-		}
-
 		var spawner = ISpawner.Create( type, path, source );
 		var fullIdent = spawner?.FullIdent;
 

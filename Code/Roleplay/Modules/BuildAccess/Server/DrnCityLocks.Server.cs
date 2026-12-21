@@ -12,7 +12,7 @@ namespace DarkRPNext;
 /// </para>
 /// City-placed means a root with something to aim at (a collider or a model) that is not the world or terrain, not a
 /// player or carried by one, not debris, not in Protection's ledger, and whose owner record is missing or empty.
-/// Player builds are attributed when they spawn; one swept in between is handed back by PropProtection.Register, and
+/// Player builds are attributed when they spawn; one swept in between is handed back by BuildLedger.Register, and
 /// DrnCityLock stands down once the owner is not the host. Checked every two seconds; each root once.
 /// </summary>
 internal sealed class DrnCityLocks : GameObjectSystem<DrnCityLocks>
@@ -35,8 +35,8 @@ internal sealed class DrnCityLocks : GameObjectSystem<DrnCityLocks>
 	{
 		if ( !Armed || !Networking.IsHost || sinceSweep < 2 || Scene is null || Scene.IsDestroyed || Scene.IsLoading ) return;
 		sinceSweep = 0;
-		if ( !PropProtection.Enabled || Connection.Host is not { } city || Connection.Find( city.Id ) != city ) return;
-		var protection = PropProtection.Get( Scene );
+		if ( !BuildLedger.Enabled || Connection.Host is not { } city || Connection.Find( city.Id ) != city ) return;
+		var protection = BuildLedger.Get( Scene );
 		if ( seen.Count > 8192 ) seen.RemoveWhere( go => !go.IsValid() );
 		foreach ( var root in Scene.Children.ToArray() )
 		{
@@ -45,7 +45,7 @@ internal sealed class DrnCityLocks : GameObjectSystem<DrnCityLocks>
 		}
 	}
 
-	internal static bool CityPlaced( GameObject root, PropProtection protection )
+	internal static bool CityPlaced( GameObject root, BuildLedger protection )
 	{
 		if ( root.Tags.Has( "world" ) || root.Tags.Has( "player" ) || root.Tags.Has( "debris" ) ) return false;
 		if ( root.Components.Get<Terrain>( FindMode.EverythingInSelfAndDescendants ).IsValid() ) return false;
