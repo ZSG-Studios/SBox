@@ -39,6 +39,15 @@ public sealed partial class GameManager
     private static bool ValidAvailability(string availability)=>
         availability is { Length: DrnLayout.Size } && availability.All(c=>c is '.' or '+' or 'e' or '-' or 'r' or '?');
 
+    // Host push when a job change opened or closed building tools for this player.
+    [Rpc.Broadcast(NetFlags.HostOnly)]
+    private void ReceiveLayoutTools(Guid recipient, string tools)
+    {
+#if !SERVER
+        if(HasLocalRecipient(recipient) && ReferenceEquals(Current,this))DarkRPNext.Client.DrnLoadout.PushTools(this,tools);
+#endif
+    }
+
     // Host push after spawn, death, job or inventory change. Raised with request Guid.Empty.
     // The revision names the saved layout the projection describes; ignore it if it differs from yours.
     [Rpc.Broadcast(NetFlags.HostOnly)]

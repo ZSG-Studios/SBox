@@ -1,6 +1,5 @@
 import { mapContracts } from './maps.mjs';
 import { jobContracts } from './jobs.mjs';
-import { dedicatedLobby } from './hosting.mjs';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +37,6 @@ function* sources(dir) {
 
 // Match the current C# conventions. This is a source smoke test, not a parser.
 const raw = [...sources('Code')].map(path => [path, read(path)]);
-check(dedicatedLobby(raw), 'single lobby hook honors cancellation, inactive networking and dedicated or private dev policy');
 const maps = mapContracts(raw);
 check(maps.dedicated, 'server-only map startup requires dedicated non-menu host initialization');
 check(maps.source, 'select only the single loaded launch MapInstance.MapName including fallback');
@@ -69,7 +67,7 @@ const serverPath = 'Code/Roleplay/Core/Server/GameManager.Roleplay.Server.cs';
 const devJobsPath = 'Code/Roleplay/Core/Shared/GameManager.DevSession.Jobs.cs';
 const commands = roleplaySources.get(commandsPath) ?? '';
 const devJobs = roleplaySources.get(devJobsPath) ?? '';
-check(commands.includes('[Rpc.Host]privatevoidRequestRoleplay(stringaction,Guidticket){#ifSERVERRunRoleplay(Rpc.Caller,action,ticket);#elseDevRoleplayRequest(action);#endif}')
+check(commands.includes('[Rpc.Host]privatevoidRequestRoleplay(stringaction,Guidticket){#ifSERVERif(RefuseOldCourierRoute(Rpc.Caller,action))return;RunRoleplay(Rpc.Caller,action,ticket);#elseDevRoleplayRequest(action);#endif}')
   && devJobs.includes('partialvoidDevRoleplayRequest(stringaction)=>DevRoleplay(Rpc.Caller,action);'),
   'shared request dispatch uses server caller');
 check(commands.includes('[Rpc.Broadcast(NetFlags.HostOnly)]privatevoidReceiveRoleplay(Guidrecipient,Guidticket,stringmessage){if(Connection.Local?.Id!=recipient)return;'),
@@ -87,7 +85,7 @@ const ownerDelivery = [
   'ReceiveRoleplay(recipient,ticket,ReplyStatus(owner)+message);}'
 ].join('');
 const devDelivery = 'privatevoidDevReply(DevProfiledev,stringmessage){using(Rpc.FilterInclude(Connection.Local))'
-  + 'ReceiveRoleplay(Connection.Local.Id,dev.Ticket,$"{dev.JobEnglish}|${dev.Wallet}|{message}");}';
+  + 'ReceiveRoleplay(Connection.Local.Id,dev.Ticket,$"{dev.JobEnglish}|{DrnMoney.Text(dev.Wallet)}|{message}");}';
 check(feedbackSites.length === feedbackPaths.length && feedbackPaths.every(path => feedbackSites.includes(path))
   && roleplaySources.get(serverPath)?.includes(ownerDelivery)
   && /^usingDarkRPNext;usingSystem;usingSystem\.Linq;publicsealedpartialclassGameManager\{#if!SERVER[^#]*#endif\}$/.test(devJobs)

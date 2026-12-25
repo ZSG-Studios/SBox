@@ -12,7 +12,7 @@ namespace DarkRPNext;
 /// pace, and the staff capability (rechecked on every call), then runs the handler and sends its reply privately to the
 /// caller. A handler that throws is logged and answered "Command failed." Dedicated host only.
 /// </summary>
-internal static class DrnCommandRegistry
+internal static partial class DrnCommandRegistry
 {
 	internal const int MaxArguments = 8;
 	internal const int MaxArgumentLength = 128;
@@ -22,6 +22,7 @@ internal static class DrnCommandRegistry
 	/// <summary>Run one command. Return the private reply, or null for none.</summary>
 	internal delegate string Handler( Connection caller, IReadOnlyList<string> arguments );
 
+	static partial void LogCommand( Connection caller, string name, IReadOnlyList<string> arguments );
 	private static readonly Regex NamePattern = new( "^rp_[a-z0-9]+_[a-z0-9_]+$", RegexOptions.CultureInvariant );
 	private static readonly Dictionary<string, Registration> commands = new( StringComparer.Ordinal );
 
@@ -80,6 +81,7 @@ internal static class DrnCommandRegistry
 			total += argument.Length;
 		}
 		if ( total > MaxTotalLength ) return "The arguments are too long.";
+		LogCommand( caller, name, arguments );
 		if ( paced is not null && !paced( caller ) ) return "Slow down.";
 		if ( entry.Capability is { } capability && !DarkRPNext.Api.Rp.Server.HasStaffCapability( caller, capability ) )
 			return "You do not have permission to run this command.";

@@ -9,8 +9,8 @@ namespace DarkRPNext;
 /// living player steps up in front of it (within <see cref="GreetDistance"/>), it turns to face them and says its
 /// <see cref="Greeting"/> once to that player only (<see cref="Greeted"/>; HUD draws it in our own look-at style, never the
 /// engine subtitle panel), again only after <see cref="RegreetSeconds"/>; when they leave it turns back to its post.
-/// It is a city fixture (<c>drn_fixture</c>), so Physics Safety makes it unkillable and unpushable (its
-/// <c>ProtectFixtures</c> setting, on by default). Owners add their own <c>IPressable</c> beside it (Stores' counter
+/// It takes no damage and refuses the physgun. It is also a city fixture (<c>drn_fixture</c>), so Physics Safety ghosts
+/// pushing props and vehicles around it (its <c>ProtectFixtures</c> setting, on by default). Owners add their own <c>IPressable</c> beside it (Stores' counter
 /// use, Places' DrnNpcPost). Put it on a prefab with Sandbox's NPC rig (NavMeshAgent, Senses/Navigation/Animation/Speech
 /// layers, CitizenNpcAnimator, citizen renderer, NpcOutfits) in place of the rig's own NPC component; Assets ships one
 /// prefab per role under <c>prefabs/drn/npc/outfit_&lt;role&gt;.prefab</c>.
@@ -51,6 +51,7 @@ public sealed class DrnBusinessNpc : BaseNpc
 	{
 		"greeter" => "Welcome! Ask me if you're looking for somewhere.",
 		"teller" => "Hello. How can I help with your account?",
+		"permits" => "Hello. Need a permit or licence?",
 		"clerk" => "Hi there. Take a look.",
 		"mechanic" => "Here for your car?",
 		"dispatcher" => "Got parcels waiting, if you're working.",
@@ -63,10 +64,18 @@ public sealed class DrnBusinessNpc : BaseNpc
 	// Peaceful and fearless: it never reacts to threats, so it never leaves its post.
 	protected override void SetupRelationships() { }
 
+	// A business NPC takes no damage of any kind. Safeguard does the same on a dedicated server; this also holds where
+	// its server scripts don't run, and whatever its fixture setting says (Business-Plan §5: invulnerable).
+	protected override void OnDamaging( IDamageable.DamageEvent damage ) => damage.Cancelled = true;
+
 	protected override void OnStart()
 	{
 		base.OnStart();
 		GameObject.Tags.Add( FixtureTag );
+		GameObject.Tags.Add( "physgun_disabled" ); // Sandbox's physgun refusal tag
+		// The engine knocks an NPC down when something shoves or strikes it hard enough for its mass, damage or not. A very
+		// heavy body is never that, so no car, prop or push moves it. Walking sets its velocity, so mass doesn't change that.
+		if ( GetComponent<Rigidbody>() is { } body && body.IsValid() ) body.MassOverride = 1_000_000f;
 		FacePost();
 	}
 

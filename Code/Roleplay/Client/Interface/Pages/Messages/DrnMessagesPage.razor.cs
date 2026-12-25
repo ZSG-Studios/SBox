@@ -28,8 +28,6 @@ public partial class DrnMessagesPage
 	private Guid pending;
 	private double pendingSince;
 	private DrnCommsAction pendingAction;
-	private string status;
-	private bool statusGood;
 	private bool started;
 	private double requestedAt;
 	private int devRevision;
@@ -49,7 +47,8 @@ public partial class DrnMessagesPage
 	private static DrnDevPageState.Forced ForcedBoard => DrnDevPageState.For( "messages.board" );
 
 	private DrnPage.Status PageState =>
-		ForcedPage == DrnDevPageState.Forced.Loading ? DrnPage.Status.Loading
+		showReplies ? DrnPage.Status.Ready
+		: ForcedPage == DrnDevPageState.Forced.Loading ? DrnPage.Status.Loading
 		: ForcedPage == DrnDevPageState.Forced.Error ? DrnPage.Status.Error
 		: Connection.Local is null ? DrnPage.Status.Error
 		: State is null ? (RealTime.NowDouble - requestedAt < ReplySeconds ? DrnPage.Status.Loading : DrnPage.Status.Error)
@@ -75,7 +74,12 @@ public partial class DrnMessagesPage
 			+ (s.LettersWaiting > 0 ? $" · {s.LettersWaiting} at a mailbox" : "")
 		: null;
 
-	private string ViewId => view.ToString();
+	// The city's private replies, the "Replies" tab. They are local, so the tab works whatever messaging is doing.
+	private const string RepliesId = "replies";
+	private bool showReplies;
+	private static PrivateReplies Replies => PrivateReplies.For( Game.ActiveScene );
+
+	private string ViewId => showReplies ? RepliesId : view.ToString();
 
 	private IReadOnlyList<DrnTabs.Tab> Tabs
 	{
@@ -83,7 +87,8 @@ public partial class DrnMessagesPage
 		{
 			var s = State;
 			var list = new List<DrnTabs.Tab>();
-			if ( s is null ) return list;
+			var replies = new DrnTabs.Tab( RepliesId, "Replies", "notifications", Replies?.Entries.Count( r => r.Unread ) is > 0 and var unread ? unread.ToString() : null );
+			if ( s is null || !s.Enabled ) { list.Add( replies ); return list; }
 			int Unread( DrnMailKind kind ) => s.Mail.Count( m => m.Kind == kind && !m.Outgoing && !m.Read );
 			string Badge( int n ) => n > 0 ? n.ToString() : null;
 			if ( s.MessagesOn ) list.Add( new DrnTabs.Tab( nameof( DrnCommsView.Inbox ), "Inbox", "forum", Badge( Unread( DrnMailKind.Message ) ) ) );
@@ -92,6 +97,7 @@ public partial class DrnMessagesPage
 			if ( s.BoardsOn && (DrnComms.Board is not null || DrnComms.BoardRequested != Guid.Empty || ForcedBoard != DrnDevPageState.Forced.None) ) list.Add( new DrnTabs.Tab( nameof( DrnCommsView.Board ), "Board", "push_pin" ) );
 			list.Add( new DrnTabs.Tab( nameof( DrnCommsView.Events ), "Events", "campaign", Badge( Unread( DrnMailKind.Event ) ) ) );
 			list.Add( new DrnTabs.Tab( nameof( DrnCommsView.Blocked ), "Blocked", "block" ) );
+			list.Add( replies );
 			return list;
 		}
 	}
@@ -221,16 +227,17 @@ public partial class DrnMessagesPage
 	private void Refresh()
 	{
 		requestedAt = RealTime.NowDouble;
-		status = null;
 		DrnComms.RequestState();
 	}
 
 	private void SelectView( string id )
 	{
-		if ( !Enum.TryParse<DrnCommsView>( id, out var next ) || next == view ) return;
+		if ( id == RepliesId ) { showReplies = true; StateHasChanged(); return; }
+		if ( !Enum.TryParse<DrnCommsView>( id, out var next ) ) return;
+		if ( showReplies ) { showReplies = false; StateHasChanged(); }
+		if ( next == view ) return;
 		view = next;
 		openEntry = null;
-		status = null;
 		draft = "";
 		subject = "";
 		if ( view != DrnCommsView.Inbox ) composing = false;
@@ -297,9 +304,11 @@ public partial class DrnMessagesPage
 	{
 		if ( request != pending ) return;
 		pending = Guid.Empty;
-		statusGood = refusal == DrnCommsRefusal.None;
-		status = statusGood ? Done( action ) : DrnCommsText.Reason( refusal );
-		if ( !statusGood ) return;
+		var good = refusal == DrnCommsRefusal.None;
+		// Sending, saying and deleting show in the list itself.
+		if ( (good ? Done( action ) : DrnCommsText.Reason( refusal )) is { } text )
+			DrnNotify.Show( good ? DrnNotifyKind.Success : DrnNotifyKind.Warning, text, key: "messages" );
+		if ( !good ) return;
 		if ( action is DrnCommsAction.Send or DrnCommsAction.Channel or DrnCommsAction.LetterPost or DrnCommsAction.LetterHand or DrnCommsAction.BoardPost )
 		{
 			draft = "";
@@ -338,6 +347,11 @@ public partial class DrnMessagesPage
 			Subscribe();
 			Refresh();
 		}
+		if ( PrivateReplies.RepliesRequested )
+		{
+			PrivateReplies.RepliesRequested = false;
+			SelectView( RepliesId );
+		}
 		if ( DrnComms.TakeRequestedView() is { } requested )
 		{
 			SelectView( requested.ToString() );
@@ -346,8 +360,7 @@ public partial class DrnMessagesPage
 		if ( Busy && RealTime.NowDouble - pendingSince > ReplySeconds )
 		{
 			pending = Guid.Empty;
-			status = "No answer from the server. Refresh before trying again.";
-			statusGood = false;
+			DrnNotify.Show( DrnNotifyKind.Error, "No answer from the server. Refresh before trying again.", key: "messages" );
 		}
 		atMailbox = DrnComms.AtMailbox();
 		atBoard = DrnComms.AtBoard();
@@ -367,6 +380,9 @@ public partial class DrnMessagesPage
 		var hash = new HashCode();
 		hash.Add( PageState );
 		hash.Add( view );
+		hash.Add( showReplies );
+		hash.Add( Replies?.Revision );
+		hash.Add( Replies?.Entries.Count( r => r.Unread ) );
 		hash.Add( selected );
 		hash.Add( composing );
 		hash.Add( recipient );
@@ -375,7 +391,6 @@ public partial class DrnMessagesPage
 		hash.Add( openEntry );
 		hash.Add( channelKey );
 		hash.Add( pending );
-		hash.Add( status );
 		hash.Add( revision );
 		hash.Add( DrnComms.Revision );
 		hash.Add( atMailbox );

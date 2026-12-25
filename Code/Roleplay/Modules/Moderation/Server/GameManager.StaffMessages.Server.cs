@@ -1162,6 +1162,7 @@ public sealed partial class GameManager
 	private void SendStaffMessage( Connection actor, string text, bool french = false ) =>
 		TrySendStaffMessage( actor, text, french );
 
+	partial void LogStaffMessage( Connection sender, string text );
 	private bool TrySendStaffMessage( Connection actor, string text, bool french, Action registerDraft = null )
 	{
 		if ( actor is not { IsActive: true } || !ProfileReady( actor ) ) return false;
@@ -1200,6 +1201,7 @@ public sealed partial class GameManager
 				&& CurrentReportAuthor( actor, session, account ) && CurrentReportAuthor( recipient, target, targetAccount )
 				&& ReferenceEquals( policy, staffMessages.Current ) ) ) delivered = true;
 		}
+		if ( delivered ) LogStaffMessage( actor, text );
 		return delivered;
 	}
 }

@@ -21,8 +21,8 @@ public partial class DrnStaffAdminPage
 	private string tab = "overview";
 	private int revision, seenAccess = -1;
 	private bool busy, started;
+	// Form validation only; the host's answers go to DrnNotify.
 	private string notice;
-	private bool noticeOk;
 	private Guid reading, acting, groupPlayers;
 	private bool checkingAccess;
 	private bool CurrentAccess => this.IsValid() && !IsDeleting && seenAccess == DrnStaffAdminAccess.Revision;
@@ -68,8 +68,10 @@ public partial class DrnStaffAdminPage
 			list.Add( new( "players", "Players", "group" ) );
 		if ( access.Has( DrnStaffCapability.Lookup ) ) list.Add( new( "lookup", "Lookup", "person_search" ) );
 		if ( access.Has( DrnStaffCapability.Audit ) ) list.Add( new( "audit", "Audit", "history" ) );
+		if ( access.Has( DrnStaffCapability.Logs ) ) list.Add( new( "logs", "Logs", "receipt_long" ) );
 		if ( access.Has( DrnStaffCapability.Groups ) ) list.Add( new( "groups", "Groups", "admin_panel_settings" ) );
 		if ( access.Has( DrnStaffCapability.Settings ) ) list.Add( new( "settings", "Settings", "tune" ) );
+		if ( access.Has( DrnStaffCapability.Settings ) ) list.Add( new( "safeguard", "Prop safety", "shield" ) );
 		if ( access.Has( DrnStaffCapability.Maps ) || access.Has( DrnStaffCapability.Cleanup ) ) list.Add( new( "map", "Map", "map" ) );
 		if ( access.Has( DrnStaffCapability.Diagnostics ) ) list.Add( new( "diagnostics", "Diagnostics", "monitoring" ) );
 		list.Add( new( "addons", "Addons", "extension" ) );
@@ -106,9 +108,11 @@ public partial class DrnStaffAdminPage
 		groups = null;
 		settings = null;
 		settingsText = null;
+		safeguard = null;
 		maps = null;
 		lookups = null;
 		addons = null;
+		logPlayer = "";
 		playerQuery = auditFilter = lookupQuery = "";
 		lookupSelected = null;
 		if ( !next.Has( DrnStaffCapability.Groups ) || access.Rank > next.Rank )
@@ -164,6 +168,12 @@ public partial class DrnStaffAdminPage
 				return;
 			}
 			if ( !TabItems().Any( t => t.Id == tab ) ) tab = "overview";
+			if ( !historyOpened && !string.IsNullOrEmpty( HistoryOf ) && access.Has( DrnStaffCapability.Logs ) )
+			{
+				historyOpened = true;
+				logPlayer = HistoryOf;
+				tab = "logs";
+			}
 			// Drafts are kept only while you still hold the permission behind them.
 			if ( !access.Has( DrnStaffCapability.Groups ) ) { edit = null; groups = null; }
 			if ( !access.Has( DrnStaffCapability.Settings ) ) drafts.Clear();
@@ -175,11 +185,25 @@ public partial class DrnStaffAdminPage
 	{
 		state = DrnPage.Status.Error;
 		stateIcon = "cloud_off";
-		stateTitle = "Staff admin couldn't load";
+		stateTitle = "Staff admin didn't load";
 		stateDetail = message;
 		revision++;
 	}
 
+	/// <summary>An account whose history to open first (from a report); taken once, after access is known.</summary>
+	[Parameter] public string HistoryOf { get; set; }
+	private bool historyOpened;
+
+	/// <summary>Player the Logs tab opens on; empty for everything.</summary>
+	private string logPlayer = "";
+
+	/// <summary>"Show this player's history": the Logs tab, filtered to the account.</summary>
+	private void ShowHistory( string account )
+	{
+		if ( !access.Has( DrnStaffCapability.Logs ) ) return;
+		logPlayer = account ?? "";
+		Switch( "logs" );
+	}
 	/// <summary>Switch to a tab you hold (dev probe and staff desk deep links). Unknown or unheld ids are ignored.</summary>
 	internal void ShowTab( string id )
 	{
@@ -225,6 +249,7 @@ public partial class DrnStaffAdminPage
 				groupPlayers = DrnStaffAdminLink.Send( DrnStaffOp.Players, r => { if ( CanRead && r.Ok && forTab == tab ) { players = r.Read<DrnStaffPlayer[]>() ?? []; revision++; } } );
 				break;
 			case "settings": Read( DrnStaffOp.Settings, r => settings = r.Read<DrnStaffSettings>() ); break;
+			case "safeguard": Read( DrnStaffOp.Safeguard, r => safeguard = r.Read<DrnStaffSafeguard>() ); break;
 			case "lookup":
 				if ( lookupQuery.Trim().Length >= 2 ) Read( DrnStaffOp.Lookup, ApplyLookup, lookupQuery.Trim() );
 				else { state = DrnPage.Status.Ready; revision++; }
@@ -234,6 +259,7 @@ public partial class DrnStaffAdminPage
 				if ( access.Has( DrnStaffCapability.Maps ) ) Read( DrnStaffOp.Maps, r => { maps = r.Read<DrnStaffMaps>(); mapSelected ??= maps?.Current; mapDraft = null; } );
 				else { state = DrnPage.Status.Ready; revision++; }
 				break;
+			case "logs": state = DrnPage.Status.Ready; revision++; break;
 			case "diagnostics": state = DrnPage.Status.Ready; revision++; break;
 			default: Read( DrnStaffOp.Overview, r => overview = r.Read<DrnStaffOverview>() ); break;
 		}
@@ -251,24 +277,27 @@ public partial class DrnStaffAdminPage
 			acting = Guid.Empty;
 			busy = false;
 			if ( !CanRead || forTab != tab ) return;
-			notice = r.Message.Length > 0 ? r.Message : r.Ok ? "Done." : "Refused.";
-			noticeOk = r.Ok;
+			var preview = op == DrnStaffOp.SettingsPreview || op == DrnStaffOp.SettingsStatus;
+			if ( !preview || !r.Ok || r.Message.Length > 0 ) Result( r.Ok, r.Message );
 			if ( r.Ok && op == DrnStaffOp.Assign ) memberAccount = "";
 			if ( r.Ok && op == DrnStaffOp.SetSetting ) drafts.Remove( first );
+			if ( r.Ok && op == DrnStaffOp.SetSafeguard ) drafts.Remove( "safeguard." + first );
 			if ( r.Ok && op == DrnStaffOp.SaveGroup && editNew ) { editNew = false; groupSelected = TryReadId( first ); }
 			if ( r.Ok && op == DrnStaffOp.DeleteGroup ) { edit = null; groupSelected = null; }
 			if ( r.Ok && op == DrnStaffOp.SaveMaps ) { mapDraft = null; mapAdd = ""; }
 			// Preview and status answer with text to show; nothing to reload.
-			if ( op == DrnStaffOp.SettingsPreview || op == DrnStaffOp.SettingsStatus )
+			if ( preview )
 			{
 				settingsText = r.Read<DrnStaffSettingsText>();
-				if ( r.Ok && r.Message.Length == 0 ) notice = null;
 				revision++;
 				return;
 			}
 			ReadTab();
 		}, first, second, value );
 	}
+
+	private static void Result( bool ok, string message ) => DrnNotify.Show( ok ? DrnNotifyKind.Success : DrnNotifyKind.Warning,
+		message.Length > 0 ? message : ok ? "Done." : "Refused.", key: "staff-admin" );
 
 	private static string TryReadId( string json )
 	{
@@ -441,8 +470,8 @@ public partial class DrnStaffAdminPage
 	private void SaveGroup()
 	{
 		var title = (editTitle ?? "").Trim();
-		if ( title.Length == 0 ) { notice = "Give the group a name."; noticeOk = false; return; }
-		if ( !int.TryParse( editRank, out var rank ) ) { notice = "Rank is a number."; noticeOk = false; return; }
+		if ( title.Length == 0 ) { notice = "Give the group a name."; return; }
+		if ( !int.TryParse( editRank, out var rank ) ) { notice = "Rank is a number."; return; }
 		var id = editNew ? MakeId( title ) : edit.Id;
 		var json = JsonSerializer.Serialize( new DrnStaffGroupEdit( id, title, rank, editInherits, editCaps.ToArray() ) );
 		Act( DrnStaffOp.SaveGroup, json );
@@ -490,8 +519,8 @@ public partial class DrnStaffAdminPage
 
 	private void SaveSetting( DrnStaffSetting s )
 	{
-		if ( !int.TryParse( SettingDraft( s ), out var v ) ) { notice = "Enter a whole number."; noticeOk = false; return; }
-		if ( v < s.Min || v > s.Max ) { notice = $"{s.Label}: use {DrnFormat.Number( s.Min )}–{DrnFormat.Number( s.Max )}."; noticeOk = false; return; }
+		if ( !int.TryParse( SettingDraft( s ), out var v ) ) { notice = "Enter a whole number."; return; }
+		if ( v < s.Min || v > s.Max ) { notice = $"{s.Label}: use {DrnFormat.Number( s.Min )}–{DrnFormat.Number( s.Max )}."; return; }
 		Act( DrnStaffOp.SetSetting, s.Key, value: v );
 	}
 
@@ -522,9 +551,9 @@ public partial class DrnStaffAdminPage
 	{
 		var id = (mapAdd ?? "").Trim().ToLowerInvariant();
 		if ( id.Length == 0 ) return;
-		if ( id.Split( '.' ) is not { Length: 2 } parts || parts[0].Length < 2 || parts[1].Length < 2 ) { notice = "Map ids look like org.map (for example facepunch.flatgrass)."; noticeOk = false; return; }
-		if ( MapDraft.Contains( id ) ) { notice = $"{id} is already on the list."; noticeOk = false; return; }
-		if ( MapDraft.Count >= 32 ) { notice = "At most 32 maps."; noticeOk = false; return; }
+		if ( id.Split( '.' ) is not { Length: 2 } parts || parts[0].Length < 2 || parts[1].Length < 2 ) { notice = "Map ids look like org.map (for example facepunch.flatgrass)."; return; }
+		if ( MapDraft.Contains( id ) ) { notice = $"{id} is already on the list."; return; }
+		if ( MapDraft.Count >= 32 ) { notice = "At most 32 maps."; return; }
 		EditMaps( list => list.Add( id ) );
 		mapAdd = "";
 	}
@@ -563,8 +592,7 @@ public partial class DrnStaffAdminPage
 		DrnStaffSanctionDialog.Open( from, target, name, kind, ( ok, message ) =>
 		{
 			if ( !CanRead || openedAt != seenAccess || openedTab != tab ) return;
-			notice = message.Length > 0 ? message : ok ? "Done." : "Refused.";
-			noticeOk = ok;
+			Result( ok, message );
 			ReadTab();
 		} );
 	}

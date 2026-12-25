@@ -3,7 +3,7 @@
 // server's tick rate, and reports DarkRP Next's server work per tick and per operation. No engine, physics or network.
 //
 //   dotnet run --project Tools/Ops/Load/Economy -c Release -- --data <empty folder> --out <result.json>
-//     [--players 64] [--minutes 120] [--tickrate 50] [--seed 1] [--workload <json>] [--no-restart]
+//     [--players 64] [--minutes 120] [--tickrate 50] [--seed 1] [--workload <json>] [--no-restart] [--trace-ticks]
 //   ... -- --verify --data <existing folder> [--out <json>]   cold-open every account found and report (rehearsals)
 //   ... --pace 1                                                 real time (for live-backup tests; 0 = as fast as possible)
 //   ... -- --continue --data <existing folder> ...             keep writing to data an earlier run (or build) left
@@ -43,6 +43,9 @@ OpStats Op( string name ) => stats.TryGetValue( name, out var s ) ? s : stats[na
 var errors = new List<string>();
 var clock = Stopwatch.StartNew();
 long transfers = 0;
+// Optional diagnostics. Keep first calls in the measured distribution. Stream lifetimes can overlap GC pauses.
+var traceTicks = arg.ContainsKey( "trace-ticks" );
+OperationSample slowest = default;
 
 T Timed<T>( string name, Func<T> work, Func<T, bool> ok )
 {
@@ -56,7 +59,12 @@ T Timed<T>( string name, Func<T> work, Func<T, bool> ok )
 	try { result = work(); }
 	catch ( Exception e ) { errors.Add( $"{name}: {e.GetType().Name}: {e.Message}" ); }
 	var ms = clock.Elapsed.TotalMilliseconds - t0;
-	Op( name ).Add( ms, FileSystem.Data.Reads - reads, GC.GetAllocatedBytesForCurrentThread() - alloc, result is not null && ok( result ) );
+	var allocated = GC.GetAllocatedBytesForCurrentThread() - alloc;
+	if ( traceTicks && ms > slowest.Ms )
+		slowest = new OperationSample( name, !stats.ContainsKey( name ), ms, allocated,
+			GC.GetTotalPauseDuration().TotalMilliseconds - gc0, disk.WriteMs - writeMs0,
+			disk.ReadMs - readMs0, disk.ListingMs - listMs0, disk.ProbeMs - probeMs0 );
+	Op( name ).Add( ms, FileSystem.Data.Reads - reads, allocated, result is not null && ok( result ) );
 	Op( name ).Listings += FileSystem.Data.Listings - listings;
 	Op( name ).ListingMs += disk.ListingMs - listMs0; Op( name ).WriteMs += disk.WriteMs - writeMs0;
 	Op( name ).Probes += disk.Probes - probes0; Op( name ).ProbeMs += disk.ProbeMs - probeMs0;
@@ -74,6 +82,11 @@ void OpenAll( string opName )
 		else { sessions[p] = Guid.Empty; errors.Add( $"{opName}: player {p} not opened" ); }
 	}
 }
+
+var layouts = new DrnRevisionStore( "drn_layouts", "DRN1", ".layout" );
+var equipment = new DrnRevisionStore( "drn_equipment", "DRE1", ".equipment" );
+bool Save( DrnRevisionStore saves, long account, int length ) =>
+	saves.TryRead( account, out var revision, out _ ) && saves.TryCommit( account, revision, new string( (char)('a' + rng.Next( 26 )), length ), out _ );
 
 // Event queue: (due tick, player, action). Player -1 is a server-wide event.
 var queue = new PriorityQueue<(long Tick, int Player, string Action), long>();
@@ -104,7 +117,23 @@ double restartMs = double.NaN;
 var products = new[] { "drn.coffee", "drn.water", "drn.bread", "drn.apple", "drn.medkit", "drn.notebook" };
 
 long currentTick = -1; double tickStart = 0;
-void CloseTick() { if ( currentTick >= 0 ) tickCosts.Add( clock.Elapsed.TotalMilliseconds - tickStart ); }
+var slowTicks = new List<TickSample>();
+TickSample worst = default;
+long tickAlloc = 0;
+double tickGc = 0;
+void CloseTick()
+{
+	if ( currentTick < 0 ) return;
+	var ms = clock.Elapsed.TotalMilliseconds - tickStart;
+	if ( traceTicks && (ms > worst.Ms || ms > 1000.0 / w.TickRate) )
+	{
+		var sample = new TickSample( currentTick, ms, GC.GetAllocatedBytesForCurrentThread() - tickAlloc,
+			GC.GetTotalPauseDuration().TotalMilliseconds - tickGc, slowest );
+		if ( ms > worst.Ms ) worst = sample;
+		if ( ms > 1000.0 / w.TickRate && slowTicks.Count < 64 ) slowTicks.Add( sample );
+	}
+	tickCosts.Add( ms );
+}
 
 while ( queue.TryDequeue( out var ev, out _ ) )
 {
@@ -112,6 +141,12 @@ while ( queue.TryDequeue( out var ev, out _ ) )
 	{
 		CloseTick();
 		if ( pace > 0 ) { var due = ev.Tick * 1000.0 / w.TickRate / pace - clock.Elapsed.TotalMilliseconds; if ( due > 1 ) Thread.Sleep( (int)due ); }   // --pace: behave like a running server
+		if ( traceTicks )
+		{
+			slowest = default;
+			tickAlloc = GC.GetAllocatedBytesForCurrentThread();
+			tickGc = GC.GetTotalPauseDuration().TotalMilliseconds;
+		}
 		currentTick = ev.Tick; tickStart = clock.Elapsed.TotalMilliseconds;
 	}
 	var p = ev.Player;
@@ -160,6 +195,14 @@ while ( queue.TryDequeue( out var ev, out _ ) )
 			if ( Timed( "givecash", () => ledger.GiveCash( sessions[p], from, sessions[q], to, rng.Next( 1, Math.Min( cash, 30 ) + 1 ), Guid.NewGuid() ), r => r is BankPostResult.Applied ) is BankPostResult.Applied ) transfers++;
 			break;
 		}
+		// Hotbar layout and equipment saves go through the production two-slot revision store, as the RPCs do: read, then
+		// commit over the revision read.
+		case "layout-save":
+			Timed( "layout-save", () => Save( layouts, AccountOf( p ), 600 ), r => r );
+			break;
+		case "equipment-save":
+			Timed( "equipment-save", () => Save( equipment, AccountOf( p ), 300 ), r => r );
+			break;
 		case "delivery":
 			Credit( p, "delivery", w.DeliveryPay );
 			break;
@@ -307,6 +350,7 @@ var result = new Dictionary<string, object>
 	["errorCount"] = errors.Count,
 	["limits"] = "Not a substitute for the real 64-client run. Engine-free: no scene, physics, networking or RPC layer; one thread stands in for the main thread; local disk, not s&box FileSystem.Data.",
 };
+if ( traceTicks ) result["tickTrace"] = new { worst, first64OverBudget = slowTicks };
 var json = JsonSerializer.Serialize( result, new JsonSerializerOptions { WriteIndented = true, NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals } );
 if ( outPath is not null ) File.WriteAllText( outPath, json );
 Console.WriteLine( $"ticks with work {tickCosts.Count:N0}/{totalTicks:N0}; tick p50 {Pct( sortedTicks, 50 ):F3} p99 {Pct( sortedTicks, 99 ):F3} max {sortedTicks.LastOrDefault():F3} ms; over {budgetTickMs} ms: {tickCosts.Count( x => x > budgetTickMs )}" );
@@ -342,8 +386,12 @@ int Verify()
 	return failures.Count == 0 && accounts.Length > 0 ? 0 : 1;
 }
 
-// Evidence files are committed: show temp paths as %TEMP%, never the user's profile path.
-static string Shown( string path ) => path.Replace( Path.GetTempPath().TrimEnd( Path.DirectorySeparatorChar ), "%TEMP%", StringComparison.OrdinalIgnoreCase );
+// Evidence files are committed: start paths at .data_drn or %TEMP%, never the user's profile path.
+static string Shown( string path )
+{
+	var at = path.IndexOf( ".data_drn", StringComparison.OrdinalIgnoreCase );
+	return at >= 0 ? path[at..] : path.Replace( Path.GetTempPath().TrimEnd( Path.DirectorySeparatorChar ), "%TEMP%", StringComparison.OrdinalIgnoreCase );
+}
 
 static Dictionary<string, string> ParseArgs( string[] a )
 {
@@ -370,7 +418,7 @@ sealed class Workload
 	public Dictionary<string, double> Rates { get; set; } = new()
 	{
 		["pay"] = 0.33, ["purchase"] = 0.2, ["pickup"] = 0.1, ["delivery"] = 0.25, ["reconnect"] = 1.0 / 30,
-		["withdraw"] = 0.1, ["givecash"] = 0.1,
+		["withdraw"] = 0.1, ["givecash"] = 0.1, ["layout-save"] = 0.25, ["equipment-save"] = 0.25,
 	};
 	public double FeeShare { get; set; } = 0.3;
 	public int DeliveryPay { get; set; } = 75;
@@ -382,6 +430,10 @@ sealed class Workload
 	internal static Workload Load( string path ) => path is null ? new Workload()
 		: JsonSerializer.Deserialize<Workload>( File.ReadAllText( path ) ) ?? new Workload();
 }
+
+readonly record struct OperationSample( string Name, bool FirstCall, double Ms, long ThreadAllocatedBytes,
+	double GcPauseMs, double WriteStreamMs, double ReadMs, double ListingMs, double ProbeMs );
+readonly record struct TickSample( long Tick, double Ms, long ThreadAllocatedBytes, double GcPauseMs, OperationSample Slowest );
 
 sealed class OpStats
 {

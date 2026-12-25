@@ -1,4 +1,6 @@
 # Serialized files only. No scene loading or runtime placement checks.
+. (Join-Path $PSScriptRoot '..\DataFolder.ps1')
+try {
 $ErrorActionPreference = 'Stop'
 $inspect = "$PSScriptRoot/../../Docs/Configuration/Inspect-CustodyScene.ps1"
 $file = Join-Path ([IO.Path]::GetTempPath()) ("qa-custody-" + [guid]::NewGuid() + ".scene")
@@ -70,3 +72,4 @@ try {
 } finally {
     if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
 }
+} finally { Restore-DrnTemp $drnTempOld }

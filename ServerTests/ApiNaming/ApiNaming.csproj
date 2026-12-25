@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- H2-18: the public API's naming rules (Docs/Addons/Api.md, "Naming"). Names are read from source; the ID rule is compiled. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Rp)/Extensions/AddonMetadata.cs" />
+    <None Include="$(Rp)/Api/*.cs;$(Rp)/Extensions/*.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

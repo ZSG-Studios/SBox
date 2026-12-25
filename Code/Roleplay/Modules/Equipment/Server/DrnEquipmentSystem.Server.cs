@@ -14,7 +14,27 @@ internal sealed class DrnEquipmentSystem : GameObjectSystem<DrnEquipmentSystem>,
 
 	public DrnEquipmentSystem( Scene scene ) : base( scene )
 	{
-		if ( Application.IsDedicatedServer ) Listen( Stage.StartUpdate, 1, () => Manager()?.AdvanceEquipment(), "Equipment" );
+		if ( Application.IsDedicatedServer ) Listen( Stage.StartUpdate, 1, () => Advance(), "Equipment" );
+	}
+
+	// Kept for Dispose: by then GameManager.Current may already be gone.
+	private GameManager served;
+
+	private void Advance()
+	{
+		if ( Manager() is not { } manager ) return;
+		served = manager;
+		manager.AdvanceEquipment();
+	}
+
+	public override void Dispose()
+	{
+		try { served?.SaveWearOnShutdown(); }
+		catch ( System.Exception e ) { Log.Warning( $"Equipment wear not saved at shutdown: {e.Message}" ); }
+		served = null;
+		// The wear above is the last save of a scene.
+		DrnWriterLock.Release();
+		base.Dispose();
 	}
 
 	private GameManager Manager() => GameManager.Current is { } manager && manager.Scene == Scene ? manager : null;

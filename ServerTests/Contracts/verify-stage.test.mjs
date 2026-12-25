@@ -1,3 +1,4 @@
+import '../data-folder.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -60,7 +61,15 @@ for (const [label, change, error] of [
   ['case collision', f => { f.lines.push(f.lines[0].replace('test map', 'TEST MAP')); f.save(); }, /Duplicate manifest/],
   ['invalid digest', f => { f.lines[0] = 'bad'; f.save(); }, /Malformed manifest/],
   ['noncanonical path', f => { f.lines.push(hash('') + '  Code/../other'); f.save(); }, /Invalid staged path/],
-  ['linked directory', f => symlinkSync(f.folder, f.path('linked'), 'junction'), /Linked or non-regular/],
+  ['linked directory', f => {
+    // Keep the directory outside the snapshot without linking back to an ancestor.
+    const target = join(f.folder, 'outside');
+    mkdirSync(target);
+    symlinkSync(target, f.path('linked'), process.platform === 'win32' ? 'junction' : 'dir');
+    const link = readdirSync(f.path(''), {withFileTypes:true}).find(entry => entry.name === 'linked');
+    assert.ok(link?.isSymbolicLink());
+    assert.ok(statSync(f.path('linked')).isDirectory());
+  }, /Linked or non-regular/],
 ]) test(label, t => {
   const fixture = stage(t);
   change(fixture);
@@ -132,6 +141,7 @@ for (const [label, pinned, change, rejection] of [
   mkdirSync(path('Tools'));
   const script = path('Tools/StageDedicated.ps1');
   copyFileSync(new URL('../../Tools/StageDedicated.ps1', import.meta.url), script);
+  writeFileSync(path('Tools/DataRoot.ps1'), 'function Get-DrnData { Join-Path $env:TEMP drn-platform/dedicated }');
   const temp = join(folder, 'temp');
   mkdirSync(temp);
   const result = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', script,
@@ -151,9 +161,8 @@ for (const [label, pinned, change, rejection] of [
     return;
   }
   assert.equal(result.status, 0, result.stderr);
-  const snapshots = readdirSync(output).filter(name => !name.endsWith('.sha256'));
-  assert.equal(snapshots.length, 1);
-  const verified = spawnSync(process.execPath, [cli, join(output, snapshots[0]),
+  // One fixed folder, replaced by each run, with its manifest beside it.
+  const verified = spawnSync(process.execPath, [cli, output,
     ...(pinned ? [flag, expected] : [])], {encoding:'utf8'});
   assert.equal(verified.status, 0, verified.stderr);
   assert.match(verified.stdout, /PASS 5 files verified/);

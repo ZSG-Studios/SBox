@@ -15,6 +15,7 @@ void RunChecks()
 	BookChecks.Run( Check );
 	PolicyChecks.Run( Check );
 	DriverChecks.Run( Check );
+	RowChecks.Run( Check );
 	Console.WriteLine( $"Medical passed {checks} checks" );
 }
 
@@ -171,11 +172,19 @@ static class BookChecks
 			&& offers.Offer( A, "Doc", B, "", "", DrnMedicalService.Heal, -1, 0, 0, 30 ) is null && offers.Offer( A, "Doc", B, "", "", DrnMedicalService.Heal, 5, 0, 0, 0 ) is null,
 			"no offer to yourself, with a negative fee or no time" );
 		var first = offers.Offer( A, "Doc", B, "drn.hospital", "Hospital", DrnMedicalService.Heal, 50, 0, 1_000, 30 );
+		var firstRequest = Guid.NewGuid();
+		first.Request = firstRequest;
+		check( offers.OfferFor( B, 0 )?.Request == firstRequest, "the initial offer retains the staff request ID" );
 		var second = offers.Offer( C, "Nurse", B, "drn.hospital", "Hospital", DrnMedicalService.Treat, 80, 1, 1_001, 30.2 );
+		var secondRequest = Guid.NewGuid();
+		second.Request = secondRequest;
 		check( first is not null && second is { ExpiresUnix: 1_032 } && offers.OfferFor( B, 2 ) == second && offers.TakeOffer( first.Id, B, 2 ) is null,
 			"a new offer to the same patient replaces the earlier one" );
 		check( offers.TakeOffer( second.Id, A, 2 ) is null && offers.OfferFor( B, 2 ) == second, "only the patient may take their offer" );
-		check( offers.TakeOffer( second.Id, B, 2 ) == second && offers.OfferFor( B, 2 ) is null, "taking an offer removes it" );
+		var answered = offers.TakeOffer( second.Id, B, 2 );
+		check( answered == second && offers.OfferFor( B, 2 ) is null, "taking an offer removes it" );
+		check( answered?.Request == secondRequest && answered.Request != firstRequest && answered.Request != answered.Id,
+			"the answer retains the replacement staff request ID separately from the patient-facing offer ID" );
 		var stale = offers.Offer( A, "Doc", B, "", "", DrnMedicalService.Heal, 5, 10, 0, 5 );
 		check( offers.OfferFor( B, 15 ) is null && offers.TakeOffer( stale.Id, B, 15 ) is null && offers.TakeOffer( stale.Id, B, 11 ) is null,
 			"an expired offer can't be taken and is removed" );

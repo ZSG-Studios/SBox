@@ -166,13 +166,13 @@ function Read-DrnRestPolicy([string] $Path) {
 }
 
 function Get-DrnNeedsDefaults {
-    return [ordered]@{ Enabled = $true; SecondsPerPoint = 60 }
+    return [ordered]@{ Enabled = $true; SecondsPerPoint = 120 }
 }
 
 function Read-DrnNeedsPolicy([string] $Path, [string] $Label) {
     $fields = Read-DrnPolicyObject $Path $Label
     $policy = Get-DrnNeedsDefaults
-    $survivalRanges = [ordered]@{ WaterSecondsPerPoint = 1, 3600; LowLevel = 0, 99; LowStaminaRegenPercent = 0, 100; LowMoveSpeedPercent = 25, 100; EmptyMoveSpeedPercent = 25, 100; StarveDamage = 0, 100; StarveIntervalSeconds = 1, 600; StarveMinHealth = 0, 99; SprintDrainPerSecond = 0, 100; JumpCost = 0, 100; StaminaRegenPerSecond = 0, 100; StaminaRegenDelayMs = 0, 30000; StaminaRecoverAt = 0, 100; RespawnLevel = 0, 100; RememberMinutes = 0, 1440 }
+    $survivalRanges = [ordered]@{ WaterSecondsPerPoint = 1, 3600; LowLevel = 0, 99; LowStaminaRegenPercent = 0, 100; LowMoveSpeedPercent = 25, 100; EmptyMoveSpeedPercent = 25, 100; StarveDamage = 0, 100; StarveIntervalSeconds = 1, 600; StarveMinHealth = 0, 99; SprintDrainPerSecond = 0, 100; JumpCost = 0, 100; StaminaRegenPerSecond = 0, 100; StaminaRegenDelayMs = 0, 30000; StaminaRecoverAt = 0, 100; RespawnLevel = 0, 100; RememberMinutes = 0, 1440; ExertionFoodPercent = 100, 500; ExertionWaterPercent = 100, 500 }
     foreach ($key in $fields.Keys) {
         $value = $fields[$key]
         if ($key.Equals('Enabled') -or $key.Equals('AllowV4FoodDebits') -or $key.Equals('AllowLowFullnessReminder') -or $key.Equals('ShowLowFullnessDistance') -or $key.Equals('ShowFoodPicker') -or $key.Equals('ShowFoodSuggestion') -or $key.Equals('AvoidFoodWaste') -or $key.Equals('ShowFoodInfo') -or $key.Equals('ShowFoodCapacity') -or $key.Equals('FoodEnabled') -or $key.Equals('WaterEnabled') -or $key.Equals('StaminaEnabled')) {

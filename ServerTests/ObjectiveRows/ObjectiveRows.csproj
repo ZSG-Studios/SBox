@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U3-47: job objectives and courier directions. GameManager.Objective.Server is compiled as it is; the request and
+       receive members, the HUD card's @code and reply wiring, and the Services objective text and sync are copied
+       unchanged at build time, so one call goes from the job to the card's text. Nothing here draws or uses a network. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Rp)/Core/Server/GameManager.Objective.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Shared>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Core/Shared/GameManager.Objective.cs'))</Shared>
+      <Card>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/HUD/DrnObjective.razor'))</Card>
+      <Replies>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/HUD/DrnObjective.Replies.cs'))</Replies>
+      <Services>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Services/Server/GameManager.Services.Server.cs'))</Services>
+      <Max>$([System.Text.RegularExpressions.Regex]::Match($(Shared), 'public const int ObjectiveMaxLength = \d+%3B').Value)</Max>
+      <Held>$([System.Text.RegularExpressions.Regex]::Match($(Shared), 'internal static \(string Text, string Source\) CurrentObjective [^\r\n]*').Value)</Held>
+      <Event>$([System.Text.RegularExpressions.Regex]::Match($(Shared), 'internal static event Action&lt;Guid, string, string&gt; ObjectiveReply%3B').Value)</Event>
+      <Ask>$([System.Text.RegularExpressions.Regex]::Match($(Shared), '(?s)\tinternal static bool RequestObjective\(.*?#endif\r?\n\t\}').Value)</Ask>
+      <Receive>$([System.Text.RegularExpressions.Regex]::Match($(Shared), '(?s)private void ReceiveObjective\(.*?\r?\n\t\}').Value)</Receive>
+      <CardCode>$([System.Text.RegularExpressions.Regex]::Match($(Card), '(?s)@code \{\r?\n.*\r?\n\}').Value)</CardCode>
+      <For>$([System.Text.RegularExpressions.Regex]::Match($(Services), '(?s)\tprivate string ServiceObjectiveFor\(.*?\r?\n\t\}').Value)</For>
+      <Sync>$([System.Text.RegularExpressions.Regex]::Match($(Services), '(?s)\tprivate void SyncServiceObjectives\(\).*?\r?\n\t\}').Value)</Sync>
+    </PropertyGroup>
+    <Error Condition="'$(Max)' == '' or '$(Held)' == '' or '$(Event)' == '' or '$(Ask)' == '' or '$(Receive)' == '' or '$(CardCode)' == '' or '$(For)' == '' or '$(Sync)' == ''" Text="A copied member was not found" />
+    <PropertyGroup>
+      <ReceiveClient>$([System.Text.RegularExpressions.Regex]::Replace($(Receive), '(?m)^#(if !SERVER|endif)\r?$', ''))</ReceiveClient>
+      <RepliesClient>$([System.Text.RegularExpressions.Regex]::Replace($(Replies), '(?m)^#(if !SERVER|endif)\r?$', ''))</RepliesClient>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Manager.g.cs" Overwrite="true" Lines="public sealed partial class GameManager {%0A$([MSBuild]::Escape($(Max)))%0A$([MSBuild]::Escape($(Held)))%0A$([MSBuild]::Escape($(Event)))%0A$([MSBuild]::Escape($(Ask)))%0A$([MSBuild]::Escape($(ReceiveClient)))%0A$([MSBuild]::Escape($(For)))%0A$([MSBuild]::Escape($(Sync)))%0A}" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Card.g.cs" Overwrite="true" Lines="namespace DarkRPNext.Client%3B%0Apublic partial class DrnObjective : Panel {$([MSBuild]::Escape($(CardCode.Substring(7))))" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Replies.g.cs" Overwrite="true" Lines="$([MSBuild]::Escape($(RepliesClient)))" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Manager.g.cs;$(IntermediateOutputPath)Card.g.cs;$(IntermediateOutputPath)Replies.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

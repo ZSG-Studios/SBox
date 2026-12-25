@@ -9,7 +9,7 @@
 <root>
 	@if ( section == "queue" )
 	{
-		<DrnStaffQueuePage @key=@focusCase Switcher=@Sections FocusCase=@focusCase />
+		<DrnStaffQueuePage @key=@focusCase Switcher=@Sections FocusCase=@focusCase HistoryRequested=@ShowHistory />
 	}
 	else if ( section == "updates" )
 	{
@@ -22,16 +22,17 @@
 	else if ( section == "admin" && DrnStaffAdminAccess.CanOpen )
 	{
 		@* Staff admin (Staff Admin 82e2d48, 7b438fd) puts the section tabs in its own toolbar, above its tabs: one header. *@
-		<DrnStaffAdminPage Switcher=@Sections />
+		<DrnStaffAdminPage @key=@historyOf Switcher=@Sections HistoryOf=@historyOf />
 	}
 	else
 	{
-	<DrnPage Title="Reports" Subtitle="Private to you and staff." State=@state StateTitle=@stateTitle StateDetail=@stateDetail
+	<DrnPage Columns=@true Title="Reports" Subtitle="Private to you and staff." State=@(WaitingReply != null ? DrnPage.Status.Ready : state) StateTitle=@stateTitle StateDetail=@stateDetail
 		StateIcon="cloud_off" Toolbar=@(staff ? Sections : null) Retry=@(() => { Read(); })>
 		<Actions>
 			<DrnButton Icon="refresh" Tooltip="Reload" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { Read(); }) />
 		</Actions>
 		<ChildContent>
+			<div class="report-reply-host" @ref="replyHost"></div>
 			@if ( composing )
 			{
 				<div class="report-form">
@@ -89,7 +90,7 @@
 							@foreach ( var id in mineIds )
 							{
 								var pick = id;
-								<DrnListRow @key=@id Icon="flag" Title=@($"#{id[..Math.Min( 8, id.Length )]}") Selectable=@true Selected=@(id == mineSelected) Pressed=@(() => { PickMine( pick ); }) />
+								<DrnListRow @key=@id Icon="flag" Title=@RowTitle( id ) Detail=@RowDetail( id ) Selectable=@true Selected=@(id == mineSelected) Pressed=@(() => { PickMine( pick ); }) />
 							}
 							@if ( mineLoading )
 							{
@@ -111,7 +112,11 @@
 				<DrnDetailSlot class="mine-detail drn-card" Chosen=@(mineSelected != null) Placeholder="Pick a report" Icon="flag" Tall=@true>
 					<ChildContent>
 						<div class="drn-stack detail">
-							<Label class="drn-heading" Tokenize=@false Text=@($"#{(mineSelected ?? "")[..Math.Min( 8, (mineSelected ?? "").Length )]}") />
+							<Label class="drn-heading" Tokenize=@false Text=@RowTitle( mineSelected ) />
+							@if ( RowDetail( mineSelected ) is { } about )
+							{
+								<Label class="drn-caption" Tokenize=@false Text=@about />
+							}
 							@if ( progressLoading )
 							{
 								<DrnEmptyState Loading=@true Title="Loading…" />
@@ -168,8 +173,17 @@
 		StyleSheet.Load( "/Roleplay/Modules/Moderation/Client/DrnReportsPage.razor.scss" );
 	}
 
+	// A player's activity log, opened from a report: the Logs tab of staff admin, on that account.
+	private string historyOf = "";
+	private void ShowHistory( string account )
+	{
+		historyOf = account;
+		section = "admin";
+		StateHasChanged();
+	}
+
 	// Staff see their sections as tabs above the page; players see only their own reports.
-	private RenderFragment Sections => @<DrnTabs Selected=@section Changed=@((string id) => { section = id; focusCase = null; StateHasChanged(); }) Items=@VisibleSections />;
+	private RenderFragment Sections => @<DrnTabs Selected=@section Changed=@((string id) => { section = id; focusCase = null; historyOf = ""; StateHasChanged(); }) Items=@VisibleSections />;
 
 	private static readonly DrnTabs.Tab[] MineTabs =
 	[
@@ -191,5 +205,5 @@
 	private static readonly DrnTabs.Tab AdminTab = new( "admin", "Staff admin", "admin_panel_settings" );
 	private static DrnTabs.Tab[] VisibleSections => DrnStaffAdminAccess.CanOpen ? [.. SectionTabs, AdminTab] : SectionTabs;
 
-	protected override int BuildHash() => HashCode.Combine( HashCode.Combine( state, unclaimed, claimed, enabled, slots, wait, stateDetail ), composing, targetAccount, reasonIndex, playerQuery, sending, statusText, HashCode.Combine( DrnRosterModel.Snapshot().Count(), staff, section, MineHash(), DrnStaffAdminAccess.CanOpen ) );
+	protected override int BuildHash() => HashCode.Combine( HashCode.Combine( state, unclaimed, claimed, enabled, slots, wait, stateDetail ), composing, targetAccount, reasonIndex, playerQuery, sending, statusText, HashCode.Combine( DrnRosterModel.Snapshot().Count(), staff, section, MineHash(), DrnStaffAdminAccess.CanOpen, WaitingReply ) );
 }

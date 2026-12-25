@@ -75,6 +75,10 @@ public sealed partial class GameManager
 	private static string SessionJobId( Profile profile, Session session ) =>
 		session.CustomJob ?? Rp.Jobs.GetCanonicalId( profile.Job );
 
+	/// <summary>The job the host has this player in, null when not known (the activity log).</summary>
+	internal string LoggedJob( Connection who ) =>
+		sessions.TryGetValue( who.Id, out var session ) && Accounts.Get( who.Id ) is { } profile ? SessionJobId( profile, session ) : null;
+
 	partial void ReadDeliverySeconds( ref int seconds );
 	partial void CourierWatchCommand( Connection owner, string action, bool french, ref string message );
 	partial void ReadJobWatch( Connection owner, ref string message );
@@ -120,12 +124,17 @@ public sealed partial class GameManager
 				sessions.TryAdd( owner.Id, new() { Owner = owner } );
 				var admitted = sessions[owner.Id];
 				JoinNeeds( owner, admitted );
-				Reply( owner, "Welcome! Enter rp_help in the console for the city guide, rp_menu for jobs or rp_notices for local notices." );
+				Reply( owner, "Welcome! Open the city menu (M by default) for jobs, the shop, property and notices." );
 
 				// A welcome callback can retire this manager or replace the admission.
 				if ( !sessions.TryGetValue( owner.Id, out var current ) || !ReferenceEquals( current, admitted ) )
 					return false;
-				if ( ProfileReady( owner ) && Connection.All.Contains( owner ) ) return true;
+				if ( ProfileReady( owner ) && Connection.All.Contains( owner ) )
+				{
+					JoinItemDrops( owner );
+					// An interrupted return closes the profile for recovery.
+					return ProfileReady( owner );
+				}
 				CloseProfile( owner );
 				return false;
 			}
@@ -138,6 +147,7 @@ public sealed partial class GameManager
 	partial void JoinNeeds( Connection owner, Session admitted );
 	partial void LeaveNeeds( Connection owner, Session departing );
 	partial void LeaveEquipment( Connection owner, Session departing );
+	partial void JoinItemDrops( Connection owner );
 	partial void PublishCourierGuide( Connection owner );
 	partial void SendHeldItems( Connection owner, string argument, bool foodOnly );
 	partial void ReadFoodInfoFrench( Connection owner, string productId, ref string message );
@@ -210,7 +220,7 @@ public sealed partial class GameManager
 		var profile = profiles.Get( owner.Id );
 		var route = sessions[owner.Id].Route;
 		var target = route.Active ? $" | Drop at {route.Destination}" : "";
-		return $"{sessions[owner.Id].ActiveCustomJob ?? profile.Job.ToString()} | ${profile.Balance}{target} | ";
+		return $"{sessions[owner.Id].ActiveCustomJob ?? profile.Job.ToString()} | {DrnMoney.Text( profile.Balance )}{target} | ";
 	}
 
 	private void Reply( Connection owner, string message ) =>
@@ -223,6 +233,7 @@ public sealed partial class GameManager
 	private void ReplyDeferredIfCurrent( Connection owner, Func<string> render, Func<bool> current )
 	{
 		if ( current is null || !ProfileReady( owner ) || !owner.IsActive || !Connection.All.Contains( owner ) ) return;
+		if ( screenReplies > 0 ) render = ScreenSafe( render );
 		var recipient = owner.Id;
 		var account = owner.SteamId.Value;
 		var admission = sessions[recipient];
@@ -570,7 +581,7 @@ public sealed partial class GameManager
 		}
 		if ( action == "status" ) return route.Active ? "Aim at the drop and use rp deliver." : "Use rp help for commands.";
 		if ( action == "help" )
-			return "rp status | rp shift | rp name | rp needs | rp citizen | rp courier | Aim at ground 300-900 units away and enter rp start. Walk there, aim at the same spot and enter rp deliver. Use rp cancel to reset.";
+			return "rp status | rp shift | rp name | rp needs | rp citizen | rp courier | Courier parcels: talk to a dispatcher on the city map.";
 		if ( action is "courierwatch" or "courierwatchstatus" or "courierunwatch"
 			or "courierwatch fr" or "courierwatchstatus fr" or "courierunwatch fr" )
 		{
@@ -648,7 +659,7 @@ public sealed partial class GameManager
 			var progress = goal is int target
 				? route.CompletedCount >= target ? $" Goal reached ({target})." : $" Goal: {route.CompletedCount}/{target}."
 				: "";
-			return $"Courier this session | Deliveries: {route.CompletedCount} | Earned: ${route.EarnedTotal}.{progress}";
+			return $"Courier this session | Deliveries: {route.CompletedCount} | Earned: {DrnMoney.Text( route.EarnedTotal )}.{progress}";
 		}
 		if ( route.Ticket != ticket ) return "Your status changed. Check it and try again.";
 
@@ -709,7 +720,7 @@ public sealed partial class GameManager
 			return "No payment. Aim within 40 units of the drop at close range.";
 
 		// The ordinary delivery has committed. Optional progress cannot change its payment or suppress observers.
-		var deliveryReply = $"Delivered! Earned ${pay}.";
+		var deliveryReply = $"Delivered! Earned {DrnMoney.Text( pay )}.";
 		try
 		{
 			var attempt = sessions.GetValueOrDefault( caller.Id )?.Challenge;

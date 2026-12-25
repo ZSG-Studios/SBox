@@ -26,7 +26,7 @@ public sealed partial class GameManager
 
 	// ------------------------------------------------------------------ client API
 
-	/// <summary>Ask the host to push <see cref="LocalServices"/> now.</summary>
+	/// <summary>Ask the host to refresh <c>LocalServices</c> on the client.</summary>
 	internal static void RequestServices() => Act( DrnServiceAction.None, "", Guid.Empty, "", Guid.Empty );
 
 	/// <summary>Call a taxi from <paramref name="business"/> (empty: any taxi company) to where you stand.</summary>
@@ -74,11 +74,14 @@ public sealed partial class GameManager
 	private static void Act( DrnServiceAction action, string business, Guid target, string text, Guid request ) =>
 		Current?.RequestServiceAct( (byte)action, business ?? "", target, text ?? "", request );
 
+	private static bool ValidServiceRequest( byte action, string business, string text ) =>
+		Enum.IsDefined( typeof( DrnServiceAction ), action ) && business is { Length: <= 48 } && text is { Length: <= 48 };
+
 	[Rpc.Host]
 	private void RequestServiceAct( byte action, string business, Guid target, string text, Guid request )
 	{
-		if ( !Enum.IsDefined( typeof( DrnServiceAction ), action ) || business is not { Length: <= 48 } || text is not { Length: <= 48 } ) return;
 #if SERVER
+		if ( !ValidServiceRequest( action, business, text ) ) return;
 		ServiceActOnHost( Rpc.Caller, (DrnServiceAction)action, business, target, text, request );
 #else
 		DevServiceAct( Rpc.Caller, (DrnServiceAction)action, business, target, text, request );
@@ -239,9 +242,9 @@ public sealed partial class GameManager
 	[Rpc.Host]
 	private void RequestServicesEdit( string action, string kind, string id, string business, string title, string address )
 	{
+#if SERVER
 		if ( action is not ("place" or "remove" or "list" or "reload") || kind is not { Length: <= 16 } || id is not { Length: <= 49 }
 			|| business is not { Length: <= 48 } || title is not { Length: <= 48 } || address is not { Length: <= 48 } ) return;
-#if SERVER
 		ServicesEditOnHost( Rpc.Caller, action, kind, id, business, title, address );
 #endif
 	}

@@ -11,6 +11,12 @@ public sealed partial class GameManager
 	internal static List<DrnBusinessInvite> InviteRows = new();
 	internal static IReadOnlyList<DrnBusinessInvite> LocalBusinessInvites => InviteRows;
 	internal static void RequestMyBusinesses() => BusinessRequests++;
+	// The host's switched-off rail systems (GameManager.MenuSystems.cs).
+	internal static int MenuSystemsOff, MenuSystemRequests;
+	// -1: the host has not answered yet.
+	internal static bool MenuSystemPending( string id ) => MenuSystemsOff < 0 && id is ("business" or "services" or "party");
+	internal static bool MenuSystemOff( string id ) => MenuSystemsOff > 0 && (MenuSystemsOff & id switch { "business" => 1, "services" => 2, "party" => 4, _ => 0 }) != 0;
+	internal static void RequestMenuSystems() => MenuSystemRequests++;
 }
 
 namespace DarkRPNext.Client

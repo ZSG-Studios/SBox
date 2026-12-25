@@ -1,4 +1,5 @@
 #if !SERVER
+using System;
 using Sandbox;
 using Sandbox.UI;
 
@@ -6,16 +7,15 @@ namespace DarkRPNext.Client;
 
 internal sealed partial class DrnHudMount
 {
-    private DrnOwnerLabel ownerLabel;
     private DrnDoorLabel doorLabel;
     private DrnUsePrompt usePrompt;
     private DrnToolGuide toolGuide;
     private DrnAmmo ammo;
     private DrnPickups pickups;
+    private GameObject noticeLayer;
     private DrnNotices notices;
     private DrnTopStack topStack;
     private DrnEmergencyBanner emergency;
-    private DrnJobAlert jobAlert;
     private DrnWantedCard wanted;
     private DrnCustodyCard custody;
     private DrnDownedCard downedCard;
@@ -41,25 +41,23 @@ internal sealed partial class DrnHudMount
             return;
         }
 
+        ScaleCanvas(layer);
         ReconcileHint(ref usePrompt, canvas, !Scene.Get<PressableHud>().IsValid());
-        ReconcileHint(ref ownerLabel, canvas, true); // Sandbox's OwnerLabel is vetoed (DrnHudVeto); ours covers select tools
         ReconcileHint(ref doorLabel, canvas, true);
         ReconcileHint(ref toolGuide, canvas, !Scene.Get<ToolInfoPanel>().IsValid());
         var ownsReadouts = !Scene.Get<Vitals>().IsValid();
         ReconcileHint(ref ammo, canvas, ownsReadouts);
         ReconcileHint(ref pickups, canvas, ownsReadouts);
-        ReconcileHint(ref notices, canvas, true);
+        ReconcileNotices();
         // The top-centre column: emergency banner (R-39), wanted (R-47), then custody.
         ReconcileHint(ref topStack, canvas, true);
         ReconcileHint(ref emergency, topStack, true);
-        ReconcileHint(ref jobAlert, topStack, true);
         ReconcileHint(ref wanted, topStack, true);
         ReconcileHint(ref custody, topStack, true);
         ReconcileHint(ref downedCard, canvas, true);
-        ReconcileHint(ref careOffer, canvas, true);
+        ReconcileHint(ref careOffer, topStack, true); // below the banner and cards, never over them
         // The left column holds the objective (with Activities' chips) and the party card in flow (R-38).
         ReconcileHint(ref leftStack, canvas, true);
-        leftStack?.ReserveGuideSpace(canvas);
         ReconcileHint(ref objective, leftStack, true);
         ReconcileHint(ref mailMark, leftStack, true);
         ReconcileHint(ref party, leftStack, true);
@@ -68,6 +66,7 @@ internal sealed partial class DrnHudMount
         HearNpcRefusals();
         HearChannelLines();
         HearJobNotices();
+        HearPartyInvites();
         HearProcessing();
         ReconcileHint(ref crosshair, canvas, true);
         if (ammo.IsValid()) ammo.Pawn = pawn;
@@ -83,29 +82,55 @@ internal sealed partial class DrnHudMount
         if (toolGuide.IsValid()) toolGuide.PickupClearance = pickups.IsValid() ? pickups.GuideClearance() : 0;
         UpdateDriving(canvas);
         DriveDamage(canvas);
-        DriveKills(canvas);
-        UpdateEliminations(canvas);
         UpdateAddons();
         CoverUnderMenus();
     }
 
-    // The M menu, roster, inventory and spawn menu own the screen: HUD readouts and the
-    // notice stack fade out under them (the look-at hints already yield via OtherUiOwnsHint).
+    // The M menu, roster, inventory and spawn menu own the screen: HUD readouts fade out
+    // under them; notifications have their own layer above (the look-at hints already yield via OtherUiOwnsHint).
     // Opacity keeps layout and timers, so a notice that is still current comes back afterwards.
     private void CoverUnderMenus()
     {
         var opacity = DrnPlayerHud.MenuCovers(Scene) ? 0f : 1f;
-        Fade(notices, opacity);
         Fade(topStack, opacity);
         Fade(downedCard, opacity);
         Fade(careOffer, opacity);
-        Fade(leftStack, opacity);
+        // Also under the C menu, whose object card has this corner (DrnLeftStack): an inline opacity beats its class.
+        Fade(leftStack, leftStack?.HasClass("covered") == true || leftStack?.HasClass("chatting") == true ? 0f : opacity);
         // The AFK warning stays over menus: a player idling in a menu must still see it.
         Fade(crosshair, opacity);
         Fade(ammo, opacity);
         Fade(pickups, opacity);
         Fade(toolGuide, opacity);
-        Fade(ownerLabel, opacity);
+    }
+
+    // Notifications sit above the menus (250) and private replies (275), below loading (500): a result of something
+    // done in a menu has to be seen there.
+    private void ReconcileNotices()
+    {
+        if (!noticeLayer.IsValid())
+        {
+            noticeLayer = new GameObject(true, "DarkRP Next notifications")
+            {
+                Flags = GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked
+            };
+            noticeLayer.AddComponent<ScreenPanel>().ZIndex = 400;
+            noticeLayer.AddComponent<DrnNotifyLayer>();
+        }
+        ScaleScreen(noticeLayer.GetComponent<ScreenPanel>(), SharedScale());
+        var root = noticeLayer.GetComponent<DrnNotifyLayer>()?.Panel;
+        if (root.IsValid()) ReconcileHint(ref notices, root, true);
+        ReconcileChat();
+    }
+
+    // Not part of the world hints: the cards stay while the player is dead or the HUD is rebuilt, until the session ends.
+    partial void ReleaseNotices()
+    {
+        RemoveHint(ref notices);
+        if (noticeLayer.IsValid()) noticeLayer.Destroy();
+        noticeLayer = null;
+        ReleaseChat();
+        MenuCanvas();
     }
 
     private static void Fade(Panel target, float opacity)
@@ -134,17 +159,13 @@ internal sealed partial class DrnHudMount
     partial void ReleaseWorldHints()
     {
         ReleaseDamage();
-        ReleaseEliminations();
         ReleaseDriving();
         RemoveHint(ref usePrompt);
-        RemoveHint(ref ownerLabel);
         RemoveHint(ref doorLabel);
         RemoveHint(ref toolGuide);
         RemoveHint(ref pickups);
-        RemoveHint(ref notices);
         ReleaseAddons();
         RemoveHint(ref emergency);
-        RemoveHint(ref jobAlert);
         RemoveHint(ref wanted);
         RemoveHint(ref custody);
         RemoveHint(ref topStack);

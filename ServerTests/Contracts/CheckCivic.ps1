@@ -1,5 +1,7 @@
 # Windows PowerShell 5.1 (ruling R-52): both halves compile as net11.0 projects through Invoke-Contract.ps1 instead of
 # Add-Type. The spawn fixture keeps its own engine doubles in its own assembly; the Civic project references it.
+. (Join-Path $PSScriptRoot '..\DataFolder.ps1')
+try {
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Invoke-Contract.ps1"
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -21,13 +23,29 @@ $boundary = $asyncSpawn.LastIndexOf('}')
 if ($method -lt 0 -or $boundary -le $method) { throw 'Review SpawnAndUndo boundaries' }
 $delayed = Get-Content -Raw "$PSScriptRoot/Civic/DelayedSpawn.cs"
 $fixture += "`n" + $delayed.Replace('// LINK_ASYNC_SPAWN', $asyncSpawn.Substring($method,$boundary-$method))
+$rules = Get-Content -Raw "$rp/Modules/BuildAccess/Shared/DrnSpawnRules.cs"
+$rule = [regex]::Match($rules, '(?s)private static DrnBuildRefusal\? Spawn\( Connection player, ISpawner spawner \).*?\r?\n\t\}').Value
+if (-not $rule) { throw 'Review the spawn rule boundaries' }
+$fixture = $fixture.Replace('// LINK_SPAWN_RULE', $rule.Replace('private static', 'internal static').Replace('DrnSpawnPolicy.', 'DarkRPNext.DrnSpawnPolicy.'))
+$turretRule = [regex]::Match((Get-Content -Raw "$rp/Modules/Turrets/Shared/DrnTurretSpawns.cs"), '(?s)private static bool Refuses\( Connection player, ISpawner spawner \).*?\r?\n\t\}').Value
+if (-not $turretRule) { throw 'Review the turret rule boundaries' }
+$fixture = $fixture.Replace('// LINK_TURRET_RULE', $turretRule.Replace('private static', 'internal static').Replace('DrnSpawnPolicy.', 'DarkRPNext.DrnSpawnPolicy.'))
 # DuplicatorSpawner.Paste.cs went with the Codex Sandbox edits (54b4c49f); DelayedSpawn.cs keeps the DuplicatorSpawner stand-in.
 $spawnSource = Join-Path $work 'CivicSpawn.fixture.cs'
 [IO.File]::WriteAllText($spawnSource, $fixture.Replace('// PRODUCTION_SPAWN', $manager.Substring($start,$end-$start)))
-Invoke-DrnContract -Name CivicSpawn -Sources $spawnSource -Defines SERVER -Main 'SpawnFixture.Runner.Check();'
+$spawnSources = @(
+    $spawnSource
+    "$PSScriptRoot/Civic/SpawnPolicyBindings.cs"
+    "$rp/Modules/BuildAccess/Shared/DrnSpawnPolicy.cs"
+    "$rp/Modules/BuildAccess/Shared/DrnToolPolicy.cs"
+)
+Invoke-DrnContract -Name CivicSpawn -Sources $spawnSources -Defines SERVER -Main 'SpawnFixture.Runner.Check();'
 $spawnAssembly = Join-Path $work 'CivicSpawn/bin/Debug/net11.0/CivicSpawn.dll'
 if (!(Test-Path -LiteralPath $spawnAssembly)) { throw "Spawn fixture assembly missing: $spawnAssembly" }
 $sources = @(
+    "$PSScriptRoot/../../Code/Roleplay/Core/Shared/DrnMoney.cs"
+    "$PSScriptRoot/../../Code/Roleplay/Client/Interface/HUD/DrnNotifyQueue.cs"
+    "$PSScriptRoot/../../Code/Roleplay/Core/Server/GameManager.ReplyHints.Server.cs"
     "$PSScriptRoot/HostData.cs"
     "$PSScriptRoot/Delivery/Doubles.cs"
     "$PSScriptRoot/Commerce/Engine.cs"
@@ -37,6 +55,7 @@ $sources = @(
     "$PSScriptRoot/Civic/JobBindings.cs"
     "$PSScriptRoot/Civic/VehicleBindings.cs"
     "$rp/Modules/Parties/Shared/DrnParty.cs"
+    "$rp/Modules/Communication/Shared/DrnComms.cs"
     "$PSScriptRoot/Civic/Elections.cs"
     "$rp/Configuration/ElectionPolicy.Server.cs"
     "$rp/Modules/Voting/Server/GameManager.Election.Server.cs"
@@ -431,3 +450,4 @@ if ($modern) {
     & "$PSScriptRoot/Civic/CheckLawPack.ps1" -Root $root -Charter $charter
     & "$PSScriptRoot/Civic/CheckPollPack.ps1" -Root $root
 }
+} finally { Restore-DrnTemp $drnTempOld }

@@ -141,6 +141,7 @@ public sealed partial class GameManager
 			Reply( caller, $"Could not save {StoreShelfBook.PathFor( storeMap )}: {error}" );
 			return;
 		}
+		storeConfig = storeConfig with { Sites = storeConfig.Sites.Select( s => s.Id == siteId ? s with { Shelves = shelves } : s ).ToArray() };
 		storeReload = true;
 		Log.Info( $"[drn.stores] {caller.SteamId.Value}: {done}" );
 		Reply( caller, done );

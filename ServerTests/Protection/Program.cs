@@ -78,5 +78,6 @@ GameManager.CheckBuilderCommands( Check );
 BurstChecks.Run( Check );
 BuilderPlacementChecks.Run( Check );
 ProtectionRowChecks.Run( Check );
+StaffChecks.Run( Check );
 Console.WriteLine( $"{checks} protection checks passed" );
 }

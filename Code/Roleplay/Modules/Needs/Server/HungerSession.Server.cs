@@ -22,7 +22,9 @@ internal sealed class HungerSession
 	}
 
 	// The first active sample after a pause only establishes the time origin.
-	internal bool Advance( double now, int secondsPerPoint )
+	// factor is how hard this interval was (stamina): it scales the seconds charged, so a change never jumps a point.
+	// Fractions of a point stay in the remainder.
+	internal bool Advance( double now, int secondsPerPoint, double factor = 1 )
 	{
 		if ( !double.IsFinite( now ) || now < 0 || secondsPerPoint is < 1 or > 3600 )
 		{
@@ -39,7 +41,7 @@ internal sealed class HungerSession
 
 		// Keep the real sample time for rollback detection. Only the charged interval is clipped.
 		var start = drainPausedUntil ?? lastActive;
-		if ( active && now > start ) state.Advance( now - start, secondsPerPoint );
+		if ( active && now > start ) state.Advance( (now - start) * factor, secondsPerPoint );
 		if ( now >= start ) drainPausedUntil = null;
 		lastActive = now;
 		active = true;

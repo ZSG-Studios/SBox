@@ -21,10 +21,15 @@ public partial class DrnPartyPage
 	private Confirm confirm;
 	private Guid pending;
 	private double pendingSince;
-	private string status;
-	private bool statusGood;
 	private bool started;
 	private double requestedAt;
+
+	private const string MembersTab = "members", SharingTab = "sharing", FriendsTab = "friends";
+	private string tab = MembersTab;
+
+	private readonly Dictionary<long, DrnPartyCard.MemberInfo> live = new();
+	private int liveHash;
+	private double readAt;
 
 	public DrnPartyPage() => AddClass( "drn-party-page" );
 
@@ -85,15 +90,79 @@ public partial class DrnPartyPage
 		_ => null,
 	};
 
-	private static string Subtitle => Party is { } p ? $"{p.Name} · {MembersLine( p )}" : null;
+	private static string Subtitle => "Play together and share your things.";
 
-	private static string MembersLine( DrnPartyView p )
+	private IReadOnlyList<DrnTabs.Tab> Tabs => new DrnTabs.Tab[]
 	{
-		var online = p.Members.Count( m => m.Online );
-		return $"{p.Members.Count} of {p.MaxMembers} members · {online} online";
+		new( MembersTab, "Members", "group", Badge: State?.Invites is { Count: > 0 } open ? open.Count.ToString() : null ),
+		new( SharingTab, "Sharing", "handshake" ),
+		new( FriendsTab, "Friends", "diversity_3", Count: Friends.Count > 0 ? Friends.Count : null )
+	};
+
+	private void OpenTab( string id )
+	{
+		tab = id;
+		confirm = Confirm.None;
 	}
 
-	private static string InviteSubtitle => PartyFull ? "The party is full." : "Invites last about a minute.";
+	private static string LeaderName( DrnPartyView p ) =>
+		p.Members.FirstOrDefault( m => m.Leader ) is { } leader ? MemberName( leader ) : "—";
+
+	private static string OnlineText( DrnPartyView p ) => p.Members.Count( m => m.Online ).ToString();
+
+	/// <summary>"just now", "12 min", "3 h", "2 days": how long since a Unix time.</summary>
+	private static string Since( long unix )
+	{
+		if ( unix <= 0 ) return "—";
+		var seconds = Math.Max( 0, Unix - unix );
+		if ( seconds < 60 ) return "just now";
+		if ( seconds < 3600 ) return $"{seconds / 60} min";
+		if ( seconds < 86400 ) return $"{seconds / 3600} h";
+		return seconds < 172800 ? "1 day" : $"{seconds / 86400} days";
+	}
+
+	private static string JoinedLine( DrnPartyMember m )
+	{
+		var time = Since( m.JoinedUnix );
+		return time == "just now" ? "Just joined" : $"In the party {time}";
+	}
+
+	// The same look at each member as the HUD card takes.
+	private void ReadMembers()
+	{
+		live.Clear();
+#if !SERVER
+		if ( Party is { } party ) DrnPartyCard.Gather( party, live );
+#endif
+		var hash = new HashCode();
+		foreach ( var one in live ) hash.Add( HashCode.Combine( one.Key, one.Value, one.Value.Cash.HasValue ) );
+		liveHash = hash.ToHashCode();
+	}
+
+	private static string ColumnHint( DrnPartyPermission flag ) => flag switch
+	{
+		DrnPartyPermission.Physgun => "Move and freeze my props",
+		DrnPartyPermission.Tool => "Use build actions on my props",
+		DrnPartyPermission.Use => "Press my buttons, sit in my seats",
+		DrnPartyPermission.Doors => "Open and lock my doors",
+		DrnPartyPermission.Vehicles => "Drive my vehicles",
+		DrnPartyPermission.Delete => "Remove my props",
+		DrnPartyPermission.Duplicate => "Copy my builds",
+		_ => ""
+	};
+
+	private static string ColumnIcon( DrnPartyPermission flag ) => flag switch
+	{
+		DrnPartyPermission.Physgun => "pan_tool",
+		DrnPartyPermission.Tool => "construction",
+		DrnPartyPermission.Use => "touch_app",
+		DrnPartyPermission.Doors => "door_front",
+		DrnPartyPermission.Vehicles => "directions_car",
+		DrnPartyPermission.Delete => "delete",
+		_ => "content_copy"
+	};
+
+	private static string InviteSubtitle => PartyFull ? "The party is full." : "Unanswered invites run out.";
 
 	private static string FriendsDetail => Friends.Count switch
 	{
@@ -103,7 +172,7 @@ public partial class DrnPartyPage
 	};
 
 	private string ConfirmText => confirm == Confirm.Leave
-		? IsLeader && Party?.Members.Count > 1 ? "Leave? The longest member becomes leader." : "Leave the party?"
+		? IsLeader && Party?.Members.Count > 1 ? "Leave? The longest-serving member becomes leader." : "Leave the party?"
 		: "Disband for everyone?";
 
 	private static string MemberName( DrnPartyMember m ) => m.Account == LocalAccount ? $"{m.Name} (you)" : m.Name;
@@ -132,7 +201,6 @@ public partial class DrnPartyPage
 	private void Refresh()
 	{
 		requestedAt = RealTime.NowDouble;
-		status = null;
 		// A forced load sends nothing; a forced error shows at once (PageState).
 		if ( Forced != DrnDevPageState.Forced.None ) return;
 		GameManager.RequestPartyState();
@@ -173,7 +241,7 @@ public partial class DrnPartyPage
 	{
 		var next = row.Permissions ^ flag;
 		// Clearing the last mark would delete the row; keep it until the player presses the remove button.
-		if ( next == DrnPartyPermission.None ) { status = "Use the × to remove a player. A row needs at least one permission."; statusGood = false; return; }
+		if ( next == DrnPartyPermission.None ) { DrnNotify.Show( DrnNotifyKind.Warning, "Use the × to remove a player. A row needs at least one permission.", key: "party" ); return; }
 		Send( id => GameManager.RequestPartyGrant( row.Account, next, id ) );
 	}
 
@@ -186,6 +254,13 @@ public partial class DrnPartyPage
 	}
 
 	private void SetShare( bool share ) => Send( id => GameManager.RequestPartyShare( share, id ) );
+	// The builder card below clears the build grants; this takes back what is saved above it. It must not be
+	// dropped while another request waits, so it takes over the pending slot.
+	private void ClearSavedGrants()
+	{
+		pending = Guid.Empty;
+		Send( id => GameManager.RequestPartyClearGrants( id ) );
+	}
 	private void AddFriend( DrnPartyPlayer player ) => Send( id => GameManager.RequestPartyFriend( player.Account, true, id ) );
 	private void RemoveFriend( DrnPartyFriend friend ) => Send( id => GameManager.RequestPartyFriend( friend.Account, false, id ) );
 
@@ -193,9 +268,11 @@ public partial class DrnPartyPage
 	{
 		if ( request != pending ) return;
 		pending = Guid.Empty;
-		statusGood = refusal == DrnPartyRefusal.None;
-		status = statusGood ? Done( action ) : DrnPartyText.Reason( refusal );
-		if ( statusGood && action == DrnPartyAction.Create ) partyName = "";
+		var good = refusal == DrnPartyRefusal.None;
+		// A permission tick shows on the row itself.
+		if ( (good ? Done( action ) : DrnPartyText.Reason( refusal )) is { } text )
+			DrnNotify.Show( good ? DrnNotifyKind.Success : DrnNotifyKind.Warning, text, key: "party" );
+		if ( good && action == DrnPartyAction.Create ) partyName = "";
 	}
 
 	private static string Done( DrnPartyAction action ) => action switch
@@ -207,6 +284,7 @@ public partial class DrnPartyPage
 		DrnPartyAction.Kick => "Player removed.",
 		DrnPartyAction.Promote => "Leader changed.",
 		DrnPartyAction.Disband => "Party disbanded.",
+		DrnPartyAction.ClearGrants => "Saved sharing cleared.",
 		_ => null
 	};
 
@@ -229,10 +307,14 @@ public partial class DrnPartyPage
 		if ( Busy && RealTime.NowDouble - pendingSince > ReplySeconds )
 		{
 			pending = Guid.Empty;
-			status = "No answer from the server. Refresh before trying again.";
-			statusGood = false;
+			DrnNotify.Show( DrnNotifyKind.Error, "No answer from the server. Refresh before trying again.", key: "party" );
 		}
 		if ( Party is null && confirm != Confirm.None ) confirm = Confirm.None;
+		if ( RealTime.NowDouble >= readAt )
+		{
+			readAt = RealTime.NowDouble + 0.5;
+			ReadMembers();
+		}
 	}
 
 	protected override int BuildHash()
@@ -242,8 +324,9 @@ public partial class DrnPartyPage
 		hash.Add( partyName );
 		hash.Add( confirm );
 		hash.Add( pending );
-		hash.Add( status );
 		hash.Add( stateRevision );
+		hash.Add( tab );
+		hash.Add( liveHash );
 		// Invite countdowns move every few seconds.
 		hash.Add( Unix / 5 );
 		return hash.ToHashCode();
@@ -251,7 +334,11 @@ public partial class DrnPartyPage
 
 	private int stateRevision;
 
-	private void ReceiveState() => stateRevision++;
+	private void ReceiveState()
+	{
+		stateRevision++;
+		readAt = 0;
+	}
 
 	public override void OnDeleted()
 	{

@@ -1,4 +1,7 @@
 #Requires -Version 7.4
+. (Join-Path $PSScriptRoot '..\DataFolder.ps1')
+. (Join-Path $PSScriptRoot 'OutsideScratch.ps1')
+try {
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -80,3 +83,4 @@ try {
         (Get-Item -LiteralPath $resolved).LinkType) { throw 'Unexpected stage cleanup path' }
     Remove-Item -LiteralPath $resolved -Recurse -Force
 }
+} finally { Remove-DrnOutsideScratch; Restore-DrnTemp $drnTempOld }

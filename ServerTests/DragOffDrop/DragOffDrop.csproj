@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- D-12: dragging an item off the Inventory page drops it. The release branches and CanDropToGround are copied
+       out of DrnInventoryPage.razor.cs, Droppable and Most out of DrnItemDrops.cs, at build time. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+  </ItemGroup>
+  <Target Name="DragCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <CopyFile>$(IntermediateOutputPath)Drag.g.cs</CopyFile>
+      <Page>$([System.IO.File]::ReadAllText('$(Rp)/Client/Interface/Loadouts/DrnInventoryPage.razor.cs'))</Page>
+      <Drops>$([System.IO.File]::ReadAllText('$(Rp)/Client/Interface/Loadouts/DrnItemDrops.cs'))</Drops>
+      <Release>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)\t\t// An equipped item dropped on the grid area comes off\..*?DropToGround\( source \);').Value)</Release>
+      <Can>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)\tprivate static bool CanDropToGround\(.*?;\r?\n').Value)</Can>
+      <Droppable>$([System.Text.RegularExpressions.Regex]::Match($(Drops), '(?s)\tinternal static bool Droppable\(.*?;\r?\n').Value)</Droppable>
+      <Most>$([System.Text.RegularExpressions.Regex]::Match($(Drops), '(?s)\tinternal static int Most\(.*?;\r?\n').Value)</Most>
+    </PropertyGroup>
+    <Error Condition="'$(Release)' == '' Or '$(Can)' == '' Or '$(Droppable)' == '' Or '$(Most)' == ''" Text="A drag or drop member was not found" />
+    <WriteLinesToFile File="$(CopyFile)" Overwrite="true" Lines="using System%3B;public sealed partial class Page {;public void Release( Cell source, Cell target ) {;$([MSBuild]::Escape($(Release)));};$([MSBuild]::Escape($(Can)));};public static partial class DrnItemDrops {;$([MSBuild]::Escape($(Droppable)));$([MSBuild]::Escape($(Most)));}" />
+    <ItemGroup>
+      <Compile Include="$(CopyFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

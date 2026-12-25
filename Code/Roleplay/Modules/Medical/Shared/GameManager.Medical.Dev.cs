@@ -22,6 +22,13 @@ using DarkRPNext;
 public sealed partial class GameManager
 {
 #if !SERVER
+	private void DevMedicalRequest( byte action, Guid subject, Guid request, long target, byte service )
+	{
+		if ( !DrnDevSession.Active ) return;
+		if ( !Enum.IsDefined( typeof( DrnMedicalAction ), action ) ) return;
+		MedicalHandle( Rpc.Caller, (DrnMedicalAction)action, subject, request, target, service );
+	}
+
 	private const long DevMedPatient = 1000000000000101, DevMedParamedic = 1000000000000102, DevMedDoctor = 1000000000000103;
 	private static string devMedRole = "none";
 	private static bool devMedDuty, devMedStaffed, devMedEms, devMedBroke;
@@ -127,7 +134,6 @@ public sealed partial class GameManager
 				var now = MedicalNow;
 				m.medicalBook.Offer( DevMedDoctor, "Test Doctor", DevLocalAccount, business, backend.BusinessName( business ), care, fee,
 					now, (long)now, backend.Tuning.OfferSeconds );
-				MedicalNotify( local, "medical_services", $"Test Doctor offers {DrnMedicalText.Service( care ).ToLowerInvariant()} for {Money( fee )}." );
 				break;
 			case "": break;
 			default: Log.Info( "Toggles: role, duty, staffed, ems, broke. Actions: doctor, clinic, use, ambulance, patient, hurt, die, answer, arrive, offer." ); return;
@@ -234,8 +240,11 @@ public sealed partial class GameManager
 			if ( dev is null ) return DrnMedicalRefusal.Unavailable;
 			if ( patient is not null )
 			{
-				if ( dev.Wallet < fee ) return DrnMedicalRefusal.NotEnoughMoney;
-				dev.Wallet -= fee;
+				// Cash first, then bank, as on a server.
+				if ( fee > manager.devCash + dev.Wallet ) return DrnMedicalRefusal.NotEnoughMoney;
+				var fromCash = Math.Min( manager.devCash, fee );
+				manager.devCash -= fromCash;
+				dev.Wallet -= fee - fromCash;
 			}
 			var cut = performer is not null && ReferenceEquals( performer, Connection.Local ) ? fee * CutPercent / 100 : 0;
 			dev.Wallet += cut;

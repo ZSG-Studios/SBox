@@ -26,7 +26,7 @@ public sealed class DrnIntroLauncher : GameObjectSystem<DrnIntroLauncher>
         if ( !DrnFocus.Has || Game.IsMainMenuVisible || SpawnMenuHost.IsOpen ) return false;
         if ( Connection.Local is not { IsActive: true } ) return false;
         if ( Player.FindLocalPlayer() is not { } player || !player.IsValid() ) return false;
-        if ( CityOverlay.ActiveOverlay( Scene ) != null || CityOverlay.ReportOpen( Scene ) ) return false;
+        if ( CityOverlay.ActiveOverlay( Scene ) != null ) return false;
         return Sandbox.UI.InputFocus.Current == null && Sandbox.UI.InputFocus.Next == null;
     }
 

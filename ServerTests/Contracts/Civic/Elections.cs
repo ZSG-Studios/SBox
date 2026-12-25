@@ -66,7 +66,7 @@ public sealed partial class GameManager
         Check(poll != null && !electionReserved, "advisory poll excludes nominations");
         Advance(poll.ClosesAt);
         OpenElection(host);
-        var advisory = notices[^2];
+        var advisory = notices.Last(text => text.StartsWith("Poll closed"));
         var end = nominationsEnd;
         OpenPoll(host, item);
         OpenElection(host);
@@ -206,10 +206,10 @@ public sealed partial class GameManager
         Check(!electionReserved && officeHolder == c.SteamId.Value && termEnd == close + 60, "active term blocks election");
         Advance(termEnd - 0.01);
         Check(officeHolder == c.SteamId.Value, "term remains active before boundary");
-        var count = notices.Count;
+        var count = civicEvents.Count;
         Advance(termEnd);
         AdvancePoll();
-        Check(officeHolder == 0 && notices.Count == count + 1 && notices.Last().EndsWith("term has ended."),
+        Check(officeHolder == 0 && civicEvents.Count == count + 1 && civicEvents.Last().EndsWith("term ended"),
             "exclusive term end announced once");
         Begin();
         data[config] = """{"Modules":{"Voting":false}}""";

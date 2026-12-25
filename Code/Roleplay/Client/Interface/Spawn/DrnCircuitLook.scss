@@ -1,0 +1,26 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// The Circuit add-on's Q tab, restyled from here (DrnCircuitLook). Sizes only: its colours already follow the theme.
+// By id (set in DrnCircuitLook): the theme repeats the add-on's rules under two classes, which outranks classes alone.
+
+// One padding for the list, the title and the settings under it.
+#drn-circuit .ct-rail { padding: $drn-card-pad; }
+#drn-circuit .ct-pane .ct-heading { padding: $drn-card-pad; }
+#drn-circuit .ct-pane .ct-body { padding: $drn-card-pad; }
+#drn-circuit .ct-pane .ct-body > .ct-note { padding: 0; }
+
+// Group headings are headings, as on the Tools tab, not filled bars that read as selected rows.
+#drn-circuit .ct-entries .ct-section {
+    background-color: transparent;
+    border-radius: 0;
+    padding: $drn-space-sm 0 $drn-space-xs;
+}
+
+// The search box draws the field; the add-on's entry inside it is bare.
+#drn-circuit .ct-rail .drn-search .ct-filter {
+    background-color: transparent;
+    border: 0;
+    border-radius: 0;
+    min-height: $drn-icon;
+    padding: $drn-space-xs 0;
+}

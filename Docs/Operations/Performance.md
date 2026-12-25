@@ -34,14 +34,18 @@ UI-Plan §35 asks for measured menu opening time, frame cost, allocations, netwo
 | [Perf/Measure-DrnServerCost.ps1](../../Tools/Ops/Perf/Measure-DrnServerCost.ps1) | Server persistence cost: runs QA's `ServerTests/Gameplay --benchmark` (production journal code, 0/32/256/1,024 transfers, medians of 9) on a `git archive` copy of a commit and checks the Server budgets | Any machine with the .NET SDK; no editor, no lock |
 | [Load/Run-DrnLoad.ps1](../../Tools/Ops/Load/Run-DrnLoad.ps1) | 64-player load, `-Lane Economy` (default) or `-Lane Building`: DarkRP Next work per tick, per-operation latency, reads and allocation, growth with history, restart, then a cold reopen of every account. `-Commit` measures a committed tree; `-Record` saves the JSON in `Docs/Team/evidence/ops/` | Any machine with the .NET SDK; no editor, no lock |
 | [Perf/DrnPerfProbe.cs](../../Tools/Ops/Perf/DrnPerfProbe.cs) | Client frame time (avg/p50/p95/p99/max), engine main-thread timing categories, managed allocation per frame, GC counts, exceptions, panel counts per UI component, messages sent, M-menu open time (visible and settled), worst frame while opening, retained panels over 10 open/close cycles, host and connection stats | Inside the editor in play mode (`run_csharp`) |
-| [Perf/Invoke-DrnPerf.ps1](../../Tools/Ops/Perf/Invoke-DrnPerf.ps1) | Drives the probe in an editor turn through sbox-cli only (dev session, play, optional `rp_dev_viewport`), saves `perf-<commit>-<time>.json` in `Docs/Team/evidence/ops/` | Editor-lock holder only |
+| [Perf/Invoke-DrnPerf.ps1](../../Tools/Ops/Perf/Invoke-DrnPerf.ps1) | Drives the probe in a running master editor through sbox-cli only (dev session, play, optional `rp_dev_viewport`), saves `perf-<commit>-<time>.json` in `Docs/Team/evidence/ops/` | Whoever holds the editor (MAIN) |
 | [Perf/Show-DrnPerf.ps1](../../Tools/Ops/Perf/Show-DrnPerf.ps1) | Prints a result against the budgets; `-Baseline <older result>` adds a before/after column | Anywhere |
 
 ### Editor turn procedure
 
-1. `Tools/PreReport.ps1 -Role ops`, claim the editor lock, `Tools/EditorSnapshot.ps1 -Role ops`, then `Tools/EditorSnapshot.ps1 -Role ops -Launch` (minimised, never focused).
-2. `powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Ops/Perf/Invoke-DrnPerf.ps1 -Role ops -EditorPid <pid>` (about 3–5 minutes). `<pid>` is the one `Tools/EditorSnapshot.ps1 -Launch` printed. The script refuses any other process, so it never reaches the user's own editors. Add `-Viewport "1920 1080"` for a fixed layout size.
-3. Close the editor you started, delete the lock, message the next role in the queue.
+1. Open this checkout's project in the master editor (`sbox-dev.exe -project <darkrp_next.sbproj>`), in the background, and note its process id.
+2. `powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Ops/Perf/Invoke-DrnPerf.ps1 -EditorPid <pid>` (about 3–5 minutes). The script refuses any process that was not started on this project, so it never reaches another editor. Add `-Viewport "1920 1080"` for a fixed layout size.
+3. Close the editor if you started it only for this.
+
+### Real server and client (no editor)
+
+`Perf/Invoke-DrnPerfClient.ps1` runs the same probe on client A and then on the dedicated server of a two-player run, and saves `perf-client-*.json` and `perf-server-*.json`. Server frame time is tick cost with two players, not 64. The client runs on a hidden desktop, so its frame times are not a focused window's. `Perf/Test-DrnPerfProbe.ps1` compiles the probe offline. Not yet run against the game.
 
 ### Reading the probe's numbers honestly
 
@@ -66,7 +70,7 @@ UI-Plan §35 asks for measured menu opening time, frame cost, allocations, netwo
 
 ### 64 players, economy load (Tools/Ops/Load)
 
-`Tools/Ops/Load/Run-DrnLoad.ps1 -Players 64 -Minutes 20 -Record` runs production `Profiles` and the transfer journal over a real folder in `%TEMP%\drn-ops`, ticking at 50 per second, with every player paying (0.33/min, 30% with a fee, so intent v4), buying (0.2/min), picking up items (0.1/min), delivering (0.25/min), reconnecting (1 per 30 min) and salary every 300 s (one settlement per tick, as `SalaryRotation` does), plus one restart halfway. Budgets: the `Load` section of `budgets.json`; `Show-DrnPerf.ps1 -Result <load json>` prints them.
+`Tools/Ops/Load/Run-DrnLoad.ps1 -Players 64 -Minutes 20 -Record` runs production `Profiles` and the transfer journal over a real folder under `.data_drn\runs\ops`, ticking at 50 per second, with every player paying (0.33/min, 30% with a fee, so intent v4), buying (0.2/min), picking up items (0.1/min), delivering (0.25/min), reconnecting (1 per 30 min) and salary every 300 s (one settlement per tick, as `SalaryRotation` does), plus one restart halfway. Budgets: the `Load` section of `budgets.json`; `Show-DrnPerf.ps1 -Result <load json>` prints them.
 
 | Commit | Transfers | Payment median / p99 | Reads per payment | Working tick p50 / p99 / max | Ticks over 20 ms | Restart (64 reopen) | Errors | Verdict |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
@@ -128,6 +132,16 @@ Earlier, before the salary was staggered, one tick paid all 64 salaries and took
 
 Reading these numbers: local disk on a dev PC with Defender real-time scanning and other roles building (one warm read is about 0.1–0.2 ms here), one thread, no engine work. Absolute numbers move between runs; the reads per operation and the growth with transfers do not.
 
+**2026-12-22, with layout and equipment saves: over budget.** The harness now also saves hotbar layouts and equipment (0.25 of each per player-minute, an assumed rate) through the production `DrnRevisionStore`.
+
+| Run | Save median (layout / equipment) | Working tick p99 / max (budget 10 / 20 ms) | Payment median |
+|---|---:|---:|---:|
+| Without saves, same day | â€” | 1.0 / 15.7 ms | 0.50 ms |
+| With saves, busy machine | 21.8 / 21.6 ms | 45.5 / 172.2 ms | 0.89 ms |
+| With saves, quieter machine | 10.7 / 10.3 ms | 19.8 / 36.6 ms | 0.64 ms |
+
+Each save does about 4.7 file reads (both slots before the write and again after), and most of the read time is opening files. Reported to the owner of `DrnRevisionStore`; re-run `Run-DrnLoad.ps1` after a change. These runs are on uncommitted harness code and a dev PC with on-access scanning.
+
 ### 64 builders, building load (Tools/Ops/Load, Building lane)
 
 `Tools/Ops/Load/Run-DrnLoad.ps1 -Lane Building -Record` runs production prop protection (ownership ledger, access checks, the once-a-second grace sweep), the dedicated-host spawn audit (`DrnSpawnAudit`: paste policy, model policy, burst budget, attribution) and Sandbox's `UndoSystem` with Protection's undo check, on QA's Protection doubles, at 50 ticks per second. Each of 64 players spawns props (4/min), pastes dupes of 2–20 props (0.3/min), grabs props with the physgun (20/min; 10% someone else's, which must be refused), undoes (1.5/min) and reconnects within the grace period (1 per 30 min), capped at 50 props each. Budgets: the `LoadBuilding` section of `budgets.json`.
@@ -147,10 +161,21 @@ Reading these numbers: local disk on a dev PC with Defender real-time scanning a
 
 Not yet run: waiting for an editor-queue turn. Results will be listed here per commit.
 
+### Review of the measurements (23 December, U5-63)
+
+| Budget | Measured | Standing |
+|---|---|---|
+| Server persistence, single operations | `a885dbe0`: all under budget (table above) | Pass for that commit; not re-measured since |
+| 64-player server share (offline harness) | Three traced runs on `8d4b7c92`, seeds 1 to 3: working tick p99 18.4 / 9.2 / 12.1 ms, worst 600 / 47 / 132 ms, 19 / 6 / 15 ticks over 20 ms, payment median 0.45 to 0.52 ms, 0 errors | Not a budget verdict: other chats were building and testing on this PC |
+| Client frame time, allocation, menu timing, panels | Nothing | Not measured: needs `Invoke-DrnPerfClient.ps1` or `Invoke-DrnPerf.ps1` |
+| Network message rates | Nothing | Not measured: same two scripts; 64 players need real clients |
+
+**What the slow ticks are.** `-TraceTicks` puts the cause in the JSON (`tickTrace`, the first 64 over budget). In all three runs the garbage collector paused for 0 ms in every one. Apart from each run's first payments (first-call compilation, about 20 to 26 ms), the time is in a single file call: a write stream (`delivery`, `pickup`, `pay`), a read (`layout-save`, `equipment-save`) or an existence probe. That points at the disk, not at CPU work. `layout-save` and `equipment-save` each read one file per call, and that read is where their time goes; whether the read can be avoided is a question for the owner of that code.
+
 ## Not yet measured
 
 - DarkRP Next's share of the dedicated server tick with 64 players inside the engine, and network message rates per player: needs a dedicated host with real or bot clients. The load harness measures DarkRP Next's own economy work offline; the probe's network fields record what the editor host sees.
-- Load harness actions not simulated yet: hunger and stamina updates, hotbar layout and equipment saves, property purchases, and prop spawns (the Building lane).
+- Economy-lane actions not simulated yet: hunger and stamina updates and property purchases. Prop spawns are in the Building lane.
 - s&box `FileSystem.Data` cost (the benchmark uses local disk through the same journal code).
 - Frame time on a player machine with focus (Coordinator's local run).
 - Q menu, scoreboard and inventory open times: they open on held keys, which the probe can't press without focus.

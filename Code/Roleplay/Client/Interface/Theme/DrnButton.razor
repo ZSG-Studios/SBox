@@ -6,7 +6,7 @@
 <root>
 	@if ( !string.IsNullOrEmpty( Icon ) )
 	{
-		<IconPanel class="drn-icon" Text=@Icon />
+		<IconPanel class="drn-icon" style=@(DrnIconCentre.Row( Icon )) Text=@Icon />
 	}
 	@if ( !string.IsNullOrEmpty( Text ) )
 	{

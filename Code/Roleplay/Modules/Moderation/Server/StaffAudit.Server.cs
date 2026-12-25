@@ -12,7 +12,7 @@ namespace DarkRPNext;
 /// (the newest <see cref="Limit"/> records) a few seconds after a change, so it survives restarts and map changes.
 /// Only readers holding <c>drn.audit.read</c> can page through it. Nothing here can be edited or cleared from the game.
 /// </summary>
-internal static class StaffAudit
+internal static partial class StaffAudit
 {
 	internal const string FileName = "audit.json";
 	internal const string LegacyPath = "darkrp/staff-audit.json";
@@ -25,6 +25,8 @@ internal static class StaffAudit
 
 	internal static int Count { get { Load(); return rows.Count; } }
 
+	// Activity log (Docs/Logging.md): staff actions show in the same search.
+	static partial void Mirror( Connection actor, string action, string target, string detail, bool ok );
 	/// <summary>Record one action. <paramref name="actor"/> null is the host console.</summary>
 	internal static void Write( Connection actor, string action, string target, string detail, bool ok )
 	{
@@ -33,6 +35,7 @@ internal static class StaffAudit
 			Clip( actor?.DisplayName ?? "Server console", 64 ), actor is null ? "" : actor.SteamId.Value.ToString(),
 			Clip( action, 48 ), Clip( target, 96 ), Clip( detail, 200 ), ok );
 		rows.Add( row );
+		Mirror( actor, action, target, detail, ok );
 		if ( rows.Count > Limit ) rows.RemoveRange( 0, rows.Count - Limit );
 		dirty = true;
 		sinceChange = 0;

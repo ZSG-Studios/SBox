@@ -32,9 +32,9 @@ public sealed class DrnStoreShelf : Component, Component.IPressable
 		if ( mode is DrnStoreMode.Grace or DrnStoreMode.Closed ) return DrnStoreRules.Localize( "shelf", "notSelling", "Not selling right now" );
 		if ( price <= 0 ) return mode == DrnStoreMode.Staffed ? DrnStoreRules.Localize( "shelf", "outOfStock", "Out of stock" )
 			: DrnStoreRules.Localize( "shelf", "notForSale", "Not for sale here" );
-		if ( stock < 0 ) return $"${price:N0}";
+		if ( stock < 0 ) return $"{DrnMoney.Text( price )}";
 		return stock == 0 ? DrnStoreRules.Localize( "shelf", "outOfStock", "Out of stock" )
-			: $"${price:N0} · {stock:N0} {DrnStoreRules.Localize( "shelf", "left", "left" )}";
+			: $"{DrnMoney.Text( price )} · {stock:N0} {DrnStoreRules.Localize( "shelf", "left", "left" )}";
 	}
 
 	Component.IPressable.Tooltip? Component.IPressable.GetTooltip( Component.IPressable.Event e )

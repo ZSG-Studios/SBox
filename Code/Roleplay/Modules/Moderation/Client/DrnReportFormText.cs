@@ -42,7 +42,7 @@ internal static class DrnReportFormText
 		Sending.Waiting => "Sending…",
 		Sending.Sent => reply ?? "Report sent. Staff will look at it.",
 		Sending.Refused => reply ?? "Not sent.",
-		Sending.NoReply => "No reply from the server. Try again.",
+		Sending.NoReply => "The server didn't answer. Try again.",
 		_ => !hasTarget ? "Pick a player." : !hasReason ? "Pick a reason." : blocked
 	};
 

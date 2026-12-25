@@ -21,7 +21,7 @@ internal sealed partial class DrnHudMount
 		IReadOnlyList<DrnRecipe> recipes, string running, float secondsLeft )
 	{
 		if ( code == DrnProcessRefusal.None || ProcessScreenOpen() ) return;
-		Notices.AddNotice( "block", new Color( 1f, 0.85f, 0.2f ), DrnProcessing.Reason( code ), ProcessNoticeSeconds );
+		DrnNotify.Show( DrnNotifyKind.Warning, DrnProcessing.Reason( code ), key: "processing", icon: "block", seconds: ProcessNoticeSeconds );
 	}
 
 	private static void ProcessChanged( Guid request, DrnProcessStage stage, DrnProcessRefusal code, string recipeId,
@@ -32,12 +32,11 @@ internal sealed partial class DrnHudMount
 		{
 			case DrnProcessStage.Refused:
 			case DrnProcessStage.Refunded when code != DrnProcessRefusal.Cancelled:
-				Notices.AddNotice( "block", new Color( 1f, 0.85f, 0.2f ), DrnProcessing.Reason( code ), ProcessNoticeSeconds );
+				DrnNotify.Show( DrnNotifyKind.Warning, DrnProcessing.Reason( code ), key: "processing", icon: "block", seconds: ProcessNoticeSeconds );
 				break;
 			case DrnProcessStage.Finished:
-				var accent = Color.TryParse( DrnTheme.Current?.Accent, out var c ) ? c : Color.White;
-				Notices.AddNotice( "check_circle", accent,
-					$"Made {(units > 1 ? $"{units} × " : "")}{DrnItemPresentation.Name( output )}.", ProcessNoticeSeconds );
+				DrnNotify.Show( DrnNotifyKind.Success,
+					$"Made {(units > 1 ? $"{units} × " : "")}{DrnItemPresentation.Name( output )}.", seconds: ProcessNoticeSeconds );
 				break;
 		}
 	}

@@ -827,30 +827,29 @@ public sealed partial class GameManager
 			} );
 
 			manager.ReceiveReportReply( Connection.Local.Id, busy, ownProgress: true );
-			var progress = scene.Report;
+			var progress = ReportPanel.Shown;
 			check( progress != null && retried.Count == 0 && staffOffers == 0 && staffPending
 				&& DrnReportsPage.RepliesOffered.Count == formCount
 				&& ReferenceEquals( DrnStaffReplies.BusyTaker, retry ),
 				"marked legacy Busy opens private progress without offering it to retry, draft or pending staff action" );
-			progress.RenderTree();
-			check( progress.Panel.Descendants.Single().ReportParts().OfType<Label>()
+			check( progress.Descendants.Single().ReportParts().OfType<Label>()
 				.Any( label => label.Selectable && label.Text == busy ),
 				"marked Busy text remains visible in the private progress panel" );
 
 			var markedOwnCount = DrnReportsPage.OwnSeen.Count;
 			manager.ReceiveReportReply( Connection.Local.Id, busy );
-			check( retried.SequenceEqual( [busy] ) && staffOffers == 0 && staffPending && scene.Report == progress
+			check( retried.SequenceEqual( [busy] ) && staffOffers == 0 && staffPending && ReportPanel.Shown == progress
 				&& DrnReportsPage.OwnSeen.Count == markedOwnCount && DrnReportsPage.RepliesOffered.Count == formCount,
 				"unmarked Busy reaches the generic retry once without consuming the staff action or changing private progress" );
 
 			manager.ReceiveReportReply( Connection.Local.Id, staffAnswer );
 			check( retried.SequenceEqual( [busy,staffAnswer] ) && staffOffers == 1 && !staffPending
-				&& staffResult == staffAnswer && scene.Report == progress,
+				&& staffResult == staffAnswer && ReportPanel.Shown == progress,
 				"the genuine staff answer resolves the still-pending action without replacing private progress" );
 		}
 		finally
 		{
-			scene.Report?.ForceDestroy();
+			ReportPanel.Shown?.Delete( true );
 			Game.ActiveScene = priorScene;
 			Current = priorManager;
 			InputFocus.Current = priorFocus;
@@ -2585,6 +2584,8 @@ public sealed partial class GameManager
 	private void RequestPurchaseReview( string id, Guid request, bool capture = true ) => ShopReviews.Add( (id,request) );
 	[System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
 	private void RequestPurchaseConfirmation( string code, bool capture = true ) => ShopConfirmations.Add( code );
+	[System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+	private void RequestScreenPurchaseConfirmation( string code, bool capture = true ) => ShopConfirmations.Add( code );
 	internal void DeliverShopReview( Guid recipient, Guid request, string id, int cost, Guid code ) =>
 		ReceiveShopReview( recipient, request, id, cost, code );
 	internal static readonly List<string> Applications = [];

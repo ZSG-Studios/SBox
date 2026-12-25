@@ -1,0 +1,244 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* The Q menu's Props half in the DarkRP Next style: a flat list of sections, one search box and one grid. It takes the
+   place of Sandbox's prop page, its icon-size button, spawnlist views and right-click menus. A click only asks: the host
+   checks every placement. *@
+<root>
+    <div class="side drn-surface">
+        <DrnScrollArea class="side-scroll"><ChildContent>
+            <DrnTabs Vertical=@true Items=@Sections Selected=@section Changed=@((string id) => { Go( id ); }) />
+        </ChildContent></DrnScrollArea>
+    </div>
+
+    <div class="drn-divider line"></div>
+
+    <div class="main drn-surface">
+        <div class="toolbar">
+            <DrnSearch class="drn-grow" Placeholder=@(picking ? "Search materials" : "Search props") Value=@query Changed=@((string q) => { SetQuery( q ); }) />
+            @if ( picking )
+            {
+                <DrnButton Icon="arrow_back" Text="Back to props" Compact=@true Pressed=@(() => { TogglePicker(); }) />
+            }
+            else if ( section == Builder )
+            {
+                <DrnButton Icon="texture" Text=@DrnMaterialPolicy.Title( MaterialPath() ) Compact=@true Tooltip="Material for building pieces" Pressed=@(() => { TogglePicker(); }) />
+            }
+        </div>
+
+        @if ( picking )
+        {
+            <VirtualGrid @key=@("materials") @ref="grid" class="pane" Items=@(Materials().Cast<object>().ToList()) ItemSize=@cell>
+                <Item Context="entry">
+                    @if ( entry is DrnMaterialPolicy.Choice shown )
+                    {
+                        <DrnItemTile Name=@shown.Title Texture=@Swatch( shown.Path ) TrueColour=@true Icon="texture" Tint=@DrnItemTile.Category.Tool
+                            Selected=@(shown.Path == MaterialPath()) Tooltip=@shown.Path Pressed=@(() => { Choose( shown.Path ); }) />
+                    }
+                </Item>
+            </VirtualGrid>
+        }
+        else if ( Items.Count == 0 )
+        {
+            <Label class="drn-caption drn-muted empty-line" Tokenize=@false Text=@(string.IsNullOrWhiteSpace( query ) ? "Nothing here yet." : $"Nothing matches \u201c{query.Trim()}\u201d.") />
+        }
+        else
+        {
+            <VirtualGrid @key=@section @ref="grid" class="pane" Items=@Items ItemSize=@cell>
+                <Item Context="entry">
+                    @if ( entry is Entry shown )
+                    {
+                        <DrnPropTile Ident=@shown.Ident Title=@shown.Title PreviewMaterial=@(shown.Builder ? material : null) Upright=@(section != Builder) />
+                    }
+                </Item>
+            </VirtualGrid>
+        }
+    </div>
+
+    <div class="drn-divider line"></div>
+</root>
+
+@code {
+    internal sealed record Entry( string Ident, string Title, bool Builder );
+
+    private const string Builder = "builder";
+    private const string TurretSection = "turrets";
+    private const string MaterialKey = "builder.material"; // Shared with the builder tool.
+
+    // Props and materials share one tile grid (as on Jobs): the gap never changes, as many columns as fit at the smallest
+    // tile, and the square tiles grow to fill the row. A row is a tile, its two name lines and the gap.
+    private const float TileMin = 120f;
+    private const float TileGap = 16f; // $drn-section-gap
+    private const float NameRoom = 41f; // $drn-list-gap and two $drn-caption-line
+    private Vector2 cell = new( TileMin, TileMin + NameRoom );
+    private VirtualGrid grid;
+
+    private string section = Builder;
+    private string query = "";
+    private bool picking;
+    private Material material;
+    private string materialPath;
+    private List<object> items;
+    private readonly Dictionary<string, Texture> swatches = new( StringComparer.OrdinalIgnoreCase );
+    private int swatchesReady;
+    private TimeSince sinceCheck;
+    private int listChanges;
+
+    private IReadOnlyList<DrnTabs.Tab> Sections => new[] { new DrnTabs.Tab( Builder, "Building Props", "carpenter" ) }
+        .Concat( DrnSpawnPolicy.Sets().Select( list => new DrnTabs.Tab( list.ResourcePath, list.DisplayName, list.Icon ) ) )
+        .Concat( DrnSpawnTools.Turrets ? new[] { new DrnTabs.Tab( TurretSection, "Turrets", "track_changes" ) } : [] )
+        .ToArray();
+
+    private List<object> Items => items ??= Matching().Cast<object>().ToList();
+
+    private IEnumerable<Entry> Matching()
+    {
+        var q = query.Trim();
+        return (section == Builder ? Pieces() : section == TurretSection ? TurretItems() : SetItems()).Where( x => q.Length == 0 || x.Title.Contains( q, StringComparison.OrdinalIgnoreCase ) );
+    }
+
+    private IEnumerable<Entry> Pieces()
+    {
+        var path = MaterialPath();
+        return BuilderCatalog.All.Where( x => DrnSpawnPolicy.AllowsBuilder( x.Id ) )
+            .OrderBy( x => Array.IndexOf( BuilderCatalog.Categories, x.Category ) )
+            .Select( x => new Entry( $"builder:{BuilderSpawner.MakeData( x.Id, path )}", x.DisplayName, true ) );
+    }
+
+    private static IEnumerable<Entry> TurretItems() =>
+        DrnSpawnTools.Turrets ? [new Entry( $"entity:{DrnTurret.Entity}", "Kestrel Turret", false )] : [];
+
+    private IEnumerable<Entry> SetItems()
+    {
+        var list = DrnSpawnPolicy.Sets().FirstOrDefault( x => x.ResourcePath == section );
+        foreach ( var item in list?.Items ?? new() )
+        {
+            if ( item is null || item.Kind != SpawnlistItemKind.Item ) continue;
+            var ident = item.GetIdent();
+            if ( !DrnSpawnPolicy.Allows( ident ) ) continue;
+            var title = !string.IsNullOrWhiteSpace( item.Title ) ? item.Title
+                : System.IO.Path.GetFileNameWithoutExtension( SpawnlistItem.ParseIdent( ident ).Path ?? ident ).Replace( '_', ' ' );
+            yield return new Entry( ident, title, false );
+        }
+    }
+
+    private void Go( string next )
+    {
+        section = next;
+        query = "";
+        picking = false;
+        items = null;
+        StateHasChanged();
+    }
+
+    private void SetQuery( string value )
+    {
+        query = value ?? "";
+        items = null;
+        StateHasChanged();
+    }
+
+    private void TogglePicker()
+    {
+        picking = !picking;
+        query = "";
+        items = null;
+        StateHasChanged();
+    }
+
+    // A saved choice the host's rule refuses falls back to the default.
+    private string MaterialPath()
+    {
+        var path = Game.Cookies.Get( MaterialKey, BuilderCatalog.DefaultMaterial );
+        if ( string.IsNullOrWhiteSpace( path ) || !DrnMaterialPolicy.Allows( path ) ) path = BuilderCatalog.DefaultMaterial;
+        if ( path != materialPath )
+        {
+            materialPath = path;
+            material = Material.Load( path );
+        }
+        return path;
+    }
+
+    private IEnumerable<DrnMaterialPolicy.Choice> Materials()
+    {
+        var q = query.Trim();
+        return DrnMaterialPolicy.Choices()
+            .Where( m => q.Length == 0 || m.Title.Contains( q, StringComparison.OrdinalIgnoreCase ) )
+            .Where( m => DrnMaterialPolicy.Allows( m.Path ) )
+            .Take( 120 );
+    }
+
+    private void Choose( string path )
+    {
+        if ( !DrnMaterialPolicy.Allows( path ) ) return;
+        Game.Cookies.Set( MaterialKey, path );
+        TogglePicker();
+    }
+
+    private Texture Swatch( string path ) => swatches.TryGetValue( path, out var texture ) ? texture : null;
+
+    // A material's preview is its own colour texture; loads share the thumbnail budget so opening never stalls a frame.
+    public override void Tick()
+    {
+        base.Tick();
+        if ( !IsVisible ) return;
+        FitTiles();
+        if ( !picking )
+        {
+            Recheck();
+            return;
+        }
+        foreach ( var (path, _) in Materials() )
+        {
+            if ( swatches.ContainsKey( path ) ) continue;
+            if ( !ThumbnailLoader.TryTakeSlot() ) return;
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            var loaded = Material.Load( path );
+            var texture = loaded?.GetTexture( "Color" ) ?? loaded?.FirstTexture;
+            ThumbnailLoader.Spend( started );
+            // A 4x4 fallback texture means a flat colour: show the glyph, not a white square.
+            swatches[path] = texture is { IsValid: true, Width: > 4 } ? texture : null;
+            swatchesReady++;
+        }
+    }
+
+    // VirtualGrid stretches its cells to the row and scales their height with the width, so it is asked for a size just
+    // under the one wanted: the same column count, and after stretching exactly the tile and its name.
+    private void FitTiles()
+    {
+        if ( grid is null || !grid.IsValid() || grid.ComputedStyle is null ) return;
+        var inner = grid.Box.RectInner.Width * grid.ScaleFromScreen;
+        if ( !(inner >= TileMin) ) return;
+        // VirtualGrid reads its gap after the screen scale and takes it as layout units, which scales it twice. Writing the
+        // gap divided by the scale leaves it TileGap units, the number the columns are counted with.
+        var written = TileGap * grid.ScaleFromScreen;
+        if ( grid.Style.ColumnGap?.Value is not { } now || MathF.Abs( now - written ) > 0.001f )
+        {
+            grid.Style.ColumnGap = written;
+            grid.Style.RowGap = written;
+        }
+        var columns = Math.Max( 1, (int)((inner + TileGap) / (TileMin + TileGap)) );
+        var width = (inner - TileGap * (columns - 1)) / columns;
+        var asked = width - 0.5f;
+        cell = new Vector2( asked, asked * (width + NameRoom) / width );
+        if ( (grid.ItemSize - cell).Length > 0.05f ) grid.ItemSize = cell;
+    }
+
+    // Add-on spawn rules raise no event, so an open list is asked again each second and redrawn only when it differs.
+    private void Recheck()
+    {
+        if ( items is null || sinceCheck < 1f ) return;
+        sinceCheck = 0;
+        var now = Matching().Cast<object>().ToList();
+        if ( now.SequenceEqual( items ) ) return;
+        items = now;
+        listChanges++;
+    }
+
+    protected override int BuildHash() => HashCode.Combine( section, query, picking, materialPath, swatchesReady, listChanges, DrnSpawnTools.Turrets );
+}

@@ -63,7 +63,7 @@
 					<ChildContent>
 					@if ( view == null )
 					{
-						<DrnEmptyState Loading=@caseLoading Icon="cloud_off" Title=@(caseLoading ? "Loading the report…" : "No reply from the server.") />
+						<DrnEmptyState Loading=@caseLoading Icon="cloud_off" Title=@(caseLoading ? "Loading the report…" : "The server didn't answer.") />
 					}
 					else
 					{
@@ -85,8 +85,12 @@
 								}
 							</div>
 							<div class="drn-list people">
-								<DrnListRow Icon="person" Title=@PlayerName( view.Reporter ) Detail=@PersonDetail( "Reporter", view.Reporter ) />
-								<DrnListRow Icon="person_off" Title=@PlayerName( view.Target ) Detail=@PersonDetail( "Reported", view.Target ) />
+								<DrnListRow Icon="person" Title=@PlayerName( view.Reporter ) Detail=@PersonDetail( "Reporter", view.Reporter )>
+									<ChildContent>@LogButton( view.Reporter )</ChildContent>
+								</DrnListRow>
+								<DrnListRow Icon="person_off" Title=@PlayerName( view.Target ) Detail=@PersonDetail( "Reported", view.Target )>
+									<ChildContent>@LogButton( view.Target )</ChildContent>
+								</DrnListRow>
 							</div>
 							<Label class="drn-text reason" Tokenize=@false Text=@view.Reason />
 							@foreach ( var note in view.Notes )
@@ -163,6 +167,12 @@
 	[Parameter] public RenderFragment Switcher { get; set; }
 	/// <summary>A report ID to open when the queue loads (from Player actions' recent activity).</summary>
 	[Parameter] public string FocusCase { get; set; }
+	/// <summary>"Show this player's history": the activity log for an account (the Reports page opens it).</summary>
+	[Parameter] public Action<string> HistoryRequested { get; set; }
+
+	private RenderFragment LogButton( long account ) => account > 0 && HistoryRequested != null && DrnStaffAdminAccess.Has( DrnStaffCapability.Logs )
+		? @<DrnButton Icon="receipt_long" Text="Log" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { HistoryRequested( account.ToString() ); }) />
+		: null;
 
 	private static readonly DrnTabs.Tab[] FilterTabs =
 	[
@@ -181,6 +191,7 @@
 	};
 
 	protected override int BuildHash() => HashCode.Combine(
+		DrnStaffAdminAccess.Revision,
 		HashCode.Combine( state, stateDetail, open, unclaimed, help, oldest, claims, reviewSeconds ),
 		HashCode.Combine( filter, page, string.Join( ",", ids ), listLoading, listError, selected, view, caseLoading ),
 		HashCode.Combine( showHistory, history?.Length ?? -1, status, statusWarning, busy, canResolve, HashCode.Combine( DrnTheme.Revision, known.Count ) ) );

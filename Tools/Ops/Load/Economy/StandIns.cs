@@ -2,6 +2,7 @@
 // folder (the run's data root), so the production LocalStore writes exactly the layout a server writes, and
 // Tools/Ops/Test-DrnData can check it afterwards. It counts reads, listings and writes for the report.
 global using Vector3 = Sandbox.Vector3;
+global using Log = Sandbox.Log;
 using System.Text;
 
 namespace Sandbox

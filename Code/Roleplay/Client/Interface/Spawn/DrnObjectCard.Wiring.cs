@@ -20,11 +20,7 @@ internal static class DrnWireLinks
 	/// <summary>The output waiting for its other end, chosen on the card with "Link".</summary>
 	internal static SignalOutputDescription Pending { get; private set; }
 
-	/// <summary>A short line from the last link or unlink attempt (the refusal reason, or what was sent).</summary>
-	internal static string Message { get; private set; }
-	private static RealTimeSince messageAt;
-
-	/// <summary>Bumps whenever pending or the message changes, for render hashes.</summary>
+	/// <summary>Bumps whenever pending or the wiring status changes, for render hashes.</summary>
 	internal static int Revision { get; private set; }
 
 	// Hide Q and C wiring controls even before the first host reply.
@@ -51,8 +47,6 @@ internal static class DrnWireLinks
 	}
 
 	internal static GameObject PendingRoot => Pending?.Component?.GameObject?.Root;
-
-	internal static string Recent => Message != null && messageAt < 6f ? Message : null;
 
 	private static IEnumerable<Component> Parts( GameObject target ) =>
 		target.IsValid() ? target.Root.GetComponentsInChildren<Component>( true ).Where( c => c.IsValid() && c.Active ) : [];
@@ -87,22 +81,22 @@ internal static class DrnWireLinks
 	{
 		if ( !Allowed ) { Cancel(); return; }
 		Pending = output;
-		Say( output is null ? null : "Pick the object to link to" );
+		Revision++;
 	}
 
-	internal static void Cancel() { Pending = null; Say( null ); }
+	internal static void Cancel() { Pending = null; Revision++; }
 
 	internal static void Link( SignalInputDescription input )
 	{
 		if ( !Allowed ) { Cancel(); return; }
 		var output = Pending;
 		if ( output is null || input is null ) return;
-		if ( Refusal( output.Component?.GameObject, input.Component?.GameObject ) is { } reason ) { Say( reason ); return; }
+		if ( Refusal( output.Component?.GameObject, input.Component?.GameObject ) is { } reason ) { Say( DrnNotifyKind.Warning, reason ); return; }
 		Refresh();
 		sentAt = 0;
 		SignalSystem.CreateLink( output, input );
 		Pending = null;
-		Say( "Link sent" );
+		Say( DrnNotifyKind.Info, "Link sent" );
 		Refresh( true );
 	}
 
@@ -110,14 +104,14 @@ internal static class DrnWireLinks
 	{
 		if ( !Allowed ) { Cancel(); return; }
 		var info = wire.Info;
-		if ( Refusal( info.Source?.GameObject, info.Target?.GameObject ) is { } reason ) { Say( reason ); return; }
+		if ( Refusal( info.Source?.GameObject, info.Target?.GameObject ) is { } reason ) { Say( DrnNotifyKind.Warning, reason ); return; }
 		var output = SignalSystem.GetOutputs( info.Source ).FirstOrDefault( p => string.Equals( p.Id, info.OutputId, StringComparison.OrdinalIgnoreCase ) );
 		var input = SignalSystem.GetInputs( info.Target ).FirstOrDefault( p => string.Equals( p.Id, info.InputId, StringComparison.OrdinalIgnoreCase ) );
-		if ( output is null || input is null ) { Say( "That wire is gone." ); return; }
+		if ( output is null || input is null ) { Say( DrnNotifyKind.Warning, "That wire is gone." ); return; }
 		Refresh();
 		sentAt = 0;
 		SignalSystem.SetConnected( output, input, false );
-		Say( "Unlink sent" );
+		Say( DrnNotifyKind.Info, "Unlink sent" );
 		Refresh( true );
 	}
 
@@ -133,23 +127,15 @@ internal static class DrnWireLinks
 
 	private static RealTimeSince sentAt = 999f;
 
-	/// <summary>The host's refusal for a link or unlink just sent: the same line the HUD notice shows, also on the card.</summary>
+	/// <summary>The host refused a link or unlink just sent: the reason is already a notification, so only re-read.</summary>
 	private static void Refused( DrnBuildRefusal reason )
 	{
 		if ( sentAt > 4f ) return;
 		if ( reason is not (DrnBuildRefusal.BuildingOff or DrnBuildRefusal.NotYours or DrnBuildRefusal.CityProperty or DrnBuildRefusal.WireLimit) ) return;
-#if !SERVER
-		if ( DrnBuildRefusals.Text( reason ) is { } text ) Say( text );
-#endif
 		Refresh( true );
 	}
 
-	private static void Say( string text )
-	{
-		Message = text;
-		messageAt = 0;
-		Revision++;
-	}
+	private static void Say( DrnNotifyKind kind, string text ) => DrnNotify.Show( kind, text, key: "wiring" );
 
 	private static string Label( SignalPortDescription port )
 	{

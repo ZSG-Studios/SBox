@@ -24,11 +24,24 @@ public sealed partial class DrnStaffAdmin : Component.INetworkListener
 	/// <summary>Send the muted-voice list when it changed (a mute added, lifted or expired, someone joined or left). Called every second.</summary>
 	private void SyncVoiceMutes()
 	{
+		// The other list voice needs, on the same beat.
+		SyncVoiceListeners();
 		var ids = string.Join( ",", Connection.All.Where( c => c.IsActive && StaffSanctions.IsMuted( c ) ).Select( c => c.Id.ToString( "N" ) ).OrderBy( x => x ) );
 		if ( ids == sentVoiceMutes && !voiceMutesDirty ) return;
 		sentVoiceMutes = ids;
 		voiceMutesDirty = false;
 		VoiceMutes( ids );
+	}
+
+	private string sentVoiceListeners;
+
+	/// <summary>Send who may hear from where they spectate, when it changed or someone joined. Called every second.</summary>
+	private void SyncVoiceListeners()
+	{
+		var ids = string.Join( ",", Connection.All.Where( c => c.IsActive && Has( c, DrnStaffCapability.Spectate ) ).Select( c => c.Id.ToString( "N" ) ).OrderBy( x => x ) );
+		if ( ids == sentVoiceListeners ) return;
+		sentVoiceListeners = ids;
+		VoiceListeners( ids );
 	}
 
 	bool Component.INetworkListener.AcceptConnection( Connection connection, ref string reason )
@@ -46,8 +59,9 @@ public sealed partial class DrnStaffAdmin : Component.INetworkListener
 		StaffPlayers.Record( connection );
 		// The newcomer has no list yet: resend it to everyone at the next check.
 		voiceMutesDirty = true;
+		sentVoiceListeners = null;
 		if ( StaffSanctions.ActiveMute( connection.SteamId.Value ) is { } mute )
-			Sandbox.UI.Notices.SendNotice( connection, "volume_off", Color.Orange, $"You're muted {StaffSanctions.Remaining( mute )}: {mute.Reason}", 8 );
+			DarkRPNext.Client.DrnNotify.Send( connection, DarkRPNext.Client.DrnNotifyKind.Warning, $"You're muted {StaffSanctions.Remaining( mute )}: {mute.Reason}", icon: "volume_off", seconds: 8 );
 	}
 
 	// ---- sanctions ----
@@ -104,8 +118,8 @@ public sealed partial class DrnStaffAdmin : Component.INetworkListener
 		if ( online is null || !online.IsActive && ask.Kind != DrnSanctionKind.Ban ) return;
 		switch ( ask.Kind )
 		{
-			case DrnSanctionKind.Warn: Sandbox.UI.Notices.SendNotice( online, "warning", Color.Orange, $"Staff warning: {reason}", 10 ); break;
-			case DrnSanctionKind.Mute: Sandbox.UI.Notices.SendNotice( online, "volume_off", Color.Orange, $"You're muted for {length}: {reason}", 10 ); break;
+			case DrnSanctionKind.Warn: DarkRPNext.Client.DrnNotify.Send( online, DarkRPNext.Client.DrnNotifyKind.Warning, $"Staff warning: {reason}", icon: "warning", seconds: 10 ); break;
+			case DrnSanctionKind.Mute: DarkRPNext.Client.DrnNotify.Send( online, DarkRPNext.Client.DrnNotifyKind.Warning, $"You're muted for {length}: {reason}", icon: "volume_off", seconds: 10 ); break;
 			case DrnSanctionKind.Kick: GameManager.Current?.Kick( online, reason ); break;
 			case DrnSanctionKind.Ban: GameManager.Current?.Kick( online, entry.Until == 0 ? $"Banned: {reason}" : $"Banned for {length}: {reason}" ); break;
 		}
@@ -122,7 +136,7 @@ public sealed partial class DrnStaffAdmin : Component.INetworkListener
 		StaffSanctions.Revoke( entry, actor );
 		Done( actor, request, op, who, $"was: {entry.Reason}", entry.Kind == DrnSanctionKind.Ban ? $"{who} is no longer banned." : $"{who} is no longer muted." );
 		if ( entry.Kind == DrnSanctionKind.Mute && Online( account ) is { } c )
-			Sandbox.UI.Notices.SendNotice( c, "volume_up", Color.Green, "Staff lifted your mute.", 6 );
+			DarkRPNext.Client.DrnNotify.Send( c, DarkRPNext.Client.DrnNotifyKind.Success, "Staff lifted your mute.", icon: "volume_up", seconds: 6 );
 	}
 
 	private bool ResolveTarget( string text, out long account, out Connection online )

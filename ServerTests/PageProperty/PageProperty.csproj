@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U4-11: the real Property page code (rows, tabs, search, door groups, buy and sell, access sharing and revoke)
+       against small stand-ins. The Razor markup is not rendered. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+    <Pages>../../Code/Roleplay/Client/Interface/Pages</Pages>
+    <NoWarn>CS8632</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="$(Rp)/Client/Interface/Theme/DrnFormat.cs" />
+    <Compile Include="$(Rp)/Modules/Property/Shared/DrnPropertyAccess.cs" />
+    <Compile Include="$(Pages)/Business/DrnDevPageState.cs" />
+    <Compile Include="$(Pages)/Property/DrnPropertyPage.razor.cs;$(Pages)/Property/DrnPropertyPage.Access.cs;$(Pages)/Property/DrnPropertyPage.Market.cs;$(Pages)/Property/DrnPropertyPage.Dev.cs;$(Pages)/Property/DrnPropertyPage.Rooms.cs;$(Pages)/Property/DrnTenancyClient.cs" />
+    <Compile Include="$(Rp)/Modules/Property/Shared/DrnTenancy.cs" />
+    <Compile Include="$(Rp)/Core/Shared/DrnCharge.cs" />
+  </ItemGroup>
+  <!-- The wire records of GameManager.Tenancy.cs, copied at build time; its RPCs are stood in for in Doubles.cs. -->
+  <Target Name="CopyTenancyWire" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Wire>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Property/Shared/GameManager.Tenancy.cs')), '(?s)namespace DarkRPNext\r?\n\{.*?\r?\n\}').Value)</Wire>
+    </PropertyGroup>
+    <Error Condition="'$(Wire)' == ''" Text="The rental wire records were not found" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)TenancyWire.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$([MSBuild]::Escape($(Wire)))" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)TenancyWire.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

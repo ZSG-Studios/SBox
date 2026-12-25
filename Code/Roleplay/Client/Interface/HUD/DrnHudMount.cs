@@ -15,6 +15,7 @@ internal sealed partial class DrnHudMount : GameObjectSystem
 	private long account;
 	private Connection recipient;
 	private GameManager manager;
+	private bool ran;
 
 	public DrnHudMount( Scene scene ) : base( scene )
 	{
@@ -30,12 +31,18 @@ internal sealed partial class DrnHudMount : GameObjectSystem
 
 	private void UpdateMount()
 	{
+		FollowScreenSize();
 		var local = Connection.Local;
 		if ( !InSession( Scene, local ) )
 		{
 			Release();
+			ReleaseDead();
+			ReleaseNotices();
+			ReleaseKills();
 			return;
 		}
+		ran = true;
+		DriveKills();
 
 		// A replacement pawn can start before its predecessor is destroyed. Retire the
 		// previous tree even when the connection, manager and displayed values match.
@@ -45,8 +52,12 @@ internal sealed partial class DrnHudMount : GameObjectSystem
 			!ReferenceEquals( current.Network.Owner, local ) )
 		{
 			Release();
+			if ( local.Id != System.Guid.Empty ) ShowWhileDead();
+			else ReleaseDead();
 			return;
 		}
+
+		ReleaseDead();
 
 		// A replacement ScreenPanel can already be attached before the next update.
 		// Keep that screen and its settings when only the component changed.
@@ -62,6 +73,7 @@ internal sealed partial class DrnHudMount : GameObjectSystem
 		{
 			UpdateDisplayOwner();
 			UpdateWeaponBar();
+			RecoverOwnerState();
 			UpdateWorldHints();
 			return;
 		}
@@ -81,6 +93,10 @@ internal sealed partial class DrnHudMount : GameObjectSystem
 		};
 		panel = screen.AddComponent<ScreenPanel>();
 		panel.ZIndex = 1;
+		// One layout unit per screen pixel: the engine rounds every scaled length up, which grew the piece and padded its
+		// two sides unevenly at any height but 1080. The piece sizes itself by its own transform (PieceFactor).
+		panel.AutoScreenScale = false;
+		panel.Scale = 1f;
 		view = screen.AddComponent<DrnPlayerHud>();
 	}
 
@@ -89,10 +105,12 @@ internal sealed partial class DrnHudMount : GameObjectSystem
 	private bool KeepsSlot() => view.IsValid() && (!view.Active ||
 		ReferenceEquals( Scene.Get<DrnPlayerHud>(), view ));
 
+	partial void FollowScreenSize();
 	partial void UpdateWeaponBar();
 	partial void ReleaseWeaponBar();
 	partial void UpdateWorldHints();
 	partial void ReleaseWorldHints();
+	partial void ReleaseNotices();
 
 	private void Release()
 	{
@@ -125,7 +143,13 @@ internal sealed partial class DrnHudMount : GameObjectSystem
 
 	public override void Dispose()
 	{
+		// A card held for this session (a tool's progress) must not follow the player into the next one.
+		// A scene made only to draw a picture (a prop thumbnail) has a mount too: closing it must not empty the player's notices.
+		if ( ran ) DrnNotify.Queue.Clear();
 		Release();
+		ReleaseDead();
+		ReleaseKills();
+		ReleaseNotices();
 		displayOwner?.Dispose();
 		base.Dispose();
 	}

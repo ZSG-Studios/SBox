@@ -25,6 +25,10 @@ public partial class DrnReportsPage
 	private IDisposable mineRequest;
 	private Guid detailsRequest = Guid.Empty;
 
+	// Reason, player and age per row id, as the host last described them.
+	private readonly Dictionary<string, (string Reason, string Player, RealTimeSince Filed)> titles = new();
+	private Guid titlesRequest;
+
 	private string mineSelected;
 	private string[] progress;
 	private bool progressLoading;
@@ -58,6 +62,8 @@ public partial class DrnReportsPage
 		GameManager.OwnReportProgressReply -= ProgressResult;
 		GameManager.OwnReportChoicesReply -= DetailsChoices;
 		GameManager.OwnReportProgressReply += ProgressResult;
+		GameManager.OwnReportTitlesReply -= TitlesResult;
+		GameManager.OwnReportTitlesReply += TitlesResult;
 		GameManager.OwnReportChoicesReply += DetailsChoices;
 		GameManager.ReportWithdrawalResult -= MineResult;
 		GameManager.ReportWithdrawalResult += MineResult;
@@ -74,6 +80,7 @@ public partial class DrnReportsPage
 #if !SERVER
 		GameManager.OwnReportProgressReply -= ProgressResult;
 		GameManager.OwnReportChoicesReply -= DetailsChoices;
+		GameManager.OwnReportTitlesReply -= TitlesResult;
 		GameManager.ReportWithdrawalResult -= MineResult;
 		GameManager.ClarificationDraftResult -= MineResult;
 #endif
@@ -147,8 +154,46 @@ public partial class DrnReportsPage
 		mineLoading = false;
 		mineIds = reply?.Where( id => !string.IsNullOrEmpty( id ) ).ToArray() ?? Array.Empty<string>();
 		if ( mineIds.Count == 0 && minePage > 1 ) { minePage--; ReadMine(); return; }
+		ReadTitles();
 		StateHasChanged();
 	}
+
+	// Closed rows keep no reason on the host, so only the open lists ask. No reply leaves the short id showing.
+	private void ReadTitles()
+	{
+		titlesRequest = Guid.Empty;
+#if !SERVER
+		if ( mineFilter is not (Mine.Open or Mine.Details) || mineIds.Count == 0 ) return;
+		var ids = string.Join( ",", mineIds );
+		var token = titlesRequest = Guid.NewGuid();
+		QueueReport( "mine-titles", () => { if ( titlesRequest == token ) GameManager.ReadOwnReportTitles( ids, token ); },
+			dev => { if ( titlesRequest == token ) TitlesResult( token, dev.OwnTitles( ids ) ); } );
+#endif
+	}
+
+	private void TitlesResult( Guid request, string rows )
+	{
+		if ( !ReportCurrent || request == Guid.Empty || request != titlesRequest ) return;
+		titlesRequest = Guid.Empty;
+		foreach ( var row in (rows ?? "").Split( '\n', StringSplitOptions.RemoveEmptyEntries ) )
+		{
+			var fields = row.Split( '\t' );
+			if ( fields.Length != 4 || !long.TryParse( fields[1], out var seconds ) || fields[2].Length == 0 ) continue;
+			titles[fields[0]] = (fields[2], fields[3].Length > 0 ? fields[3] : "Player who left", seconds);
+		}
+		StateHasChanged();
+	}
+
+	private static string ShortId( string id ) => $"#{(id ?? "")[..Math.Min( 8, (id ?? "").Length )]}";
+
+	private string RowTitle( string id ) => id != null && titles.TryGetValue( id, out var t ) ? t.Reason : ShortId( id );
+
+	private string RowDetail( string id ) => id != null && titles.TryGetValue( id, out var t )
+		? $"{t.Player} · {Age( t.Filed )} · {ShortId( id )}" : null;
+
+	private static string Age( float seconds ) => seconds < 60 ? "just now"
+		: seconds < 3600 ? $"{(int)(seconds / 60)} min ago"
+		: $"{(int)(seconds / 3600)} h ago";
 
 	private void SetMineFilter( string id )
 	{
@@ -305,18 +350,18 @@ public partial class DrnReportsPage
 	{
 		if ( !ReportCurrent || request == Guid.Empty || request != mineAction ) return;
 		mineAction = Guid.Empty;
-		if ( !accepted ) { SetMineStatus( "Not done. The report may have changed.", true ); return; }
-		if ( withdrawing ) { ClearMine(); SetMineStatus( "Withdrawn.", false ); ReadMine(); Read(); return; }
+		if ( !accepted ) { ActionDone( DrnNotifyKind.Warning, "Not done. The report may have changed." ); return; }
+		if ( withdrawing ) { ClearMine(); ActionDone( DrnNotifyKind.Success, "Withdrawn." ); ReadMine(); Read(); return; }
 		if ( answerEntry.IsValid() ) answerEntry.Text = "";
-		SetMineStatus( "Sent to staff.", false );
+		ActionDone( DrnNotifyKind.Success, "Sent to staff." );
 		ReadProgress();
 	}
 
 	private void TickMine()
 	{
-		if ( mineLoading && mineUntil <= 0 ) { mineLoading = false; mineError = "No reply from the server."; StateHasChanged(); }
-		if ( progressLoading && progressUntil <= 0 ) { progressRequest = Guid.Empty; progressLoading = false; SetMineStatus( "No reply from the server.", true ); }
-		if ( mineAction != Guid.Empty && mineActionUntil <= 0 ) { mineAction = Guid.Empty; SetMineStatus( "No reply from the server. Try again.", true ); }
+		if ( mineLoading && mineUntil <= 0 ) { mineLoading = false; mineError = "The server didn't answer."; StateHasChanged(); }
+		if ( progressLoading && progressUntil <= 0 ) { progressRequest = Guid.Empty; progressLoading = false; SetMineStatus( "The server didn't answer.", true ); }
+		if ( mineAction != Guid.Empty && mineActionUntil <= 0 ) { mineAction = Guid.Empty; ActionDone( DrnNotifyKind.Error, "The server didn't answer. Try again." ); }
 	}
 
 	private void SetMineStatus( string text, bool warning )
@@ -324,6 +369,13 @@ public partial class DrnReportsPage
 		mineStatus = text;
 		mineWarning = warning;
 		StateHasChanged();
+	}
+
+	// A withdraw or answer has its result: clear the pending line and notify.
+	private void ActionDone( DrnNotifyKind kind, string text )
+	{
+		SetMineStatus( null, false );
+		DrnNotify.Show( kind, text, key: "reports" );
 	}
 
 	private string MineEmpty => mineFilter switch
@@ -335,5 +387,5 @@ public partial class DrnReportsPage
 	};
 
 	private int MineHash() => HashCode.Combine( HashCode.Combine( mineFilter, minePage, string.Join( ",", mineIds ), mineLoading, mineError ),
-		mineSelected, progress?.Length ?? -1, progress?.FirstOrDefault(), progressLoading, canWithdraw, mineStatus, mineWarning );
+		mineSelected, progress?.Length ?? -1, progress?.FirstOrDefault(), progressLoading, canWithdraw, HashCode.Combine( mineStatus, mineWarning, titles.Count, RowDetail( mineIds.FirstOrDefault() ) ) );
 }

@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U5-29 (LocalRun "Multi-hotbar user"): one player, three different bars. The hotbar's gate, key reading, slot choice
+       and wheel are copied unchanged from DrnHudMount.Weapons.cs and run with the real DrnLayout, DrnControls, player
+       settings and Input.config keys. The engine's key delivery, the chat box and the drawn bar are not covered.
+       Run: dotnet run \-\-project ServerTests/HotbarJourney/HotbarJourney.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632;CS0649;CS0414</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Loadouts/Shared/DrnLayout.cs" />
+    <Compile Include="$(Rp)/Configuration/Preferences/DrnControls.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.cs;$(Rp)/Configuration/Preferences/DrnControls.cs" />
+    <None Include="../../ProjectSettings/Input.config" Link="input/Input.config" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CopyHotbar" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Weapons>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/HUD/DrnHudMount.Weapons.cs'))</Weapons>
+      <Gate>$([System.Text.RegularExpressions.Regex]::Match($(Weapons), '(?s)private bool Available\(\).*?(?=private bool Attached\(\))').Value)</Gate>
+      <Sources>$([System.Text.RegularExpressions.Regex]::Match($(Weapons), '(?s)private BaseCombatWeapon WeaponAt\( int source \).*?(?=private void DetachBar\(\))').Value)</Sources>
+      <Picking>$([System.Text.RegularExpressions.Regex]::Match($(Weapons), '(?s)private bool CanChoose\(\).*?(?=// Player controls \(Settings)').Value)</Picking>
+      <Keys>$([System.Text.RegularExpressions.Regex]::Match($(Weapons), '(?s)internal static DrnControl BarControl\(.*(?=\n\}\s*#endif)').Value)</Keys>
+    </PropertyGroup>
+    <Error Condition="'$(Gate)' == '' Or '$(Sources)' == '' Or '$(Picking)' == '' Or '$(Keys)' == ''" Text="Review the hotbar members of DrnHudMount.Weapons.cs." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Hotbar.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$([MSBuild]::Escape('using System%3b using System.Linq%3b using Sandbox%3b using Sandbox.UI%3b namespace DarkRPNext.Client%3b internal sealed partial class Hotbar {'))%0A$([MSBuild]::Escape($(Gate)))%0A$([MSBuild]::Escape($(Sources)))%0A$([MSBuild]::Escape($(Picking)))%0A$([MSBuild]::Escape($(Keys)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Hotbar.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

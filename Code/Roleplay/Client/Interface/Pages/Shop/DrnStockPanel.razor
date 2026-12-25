@@ -7,10 +7,6 @@
 @* A store's stock and staff prices: the products, then the chosen one's restock and price. Used by the Business page's
    Stock tab and the store screen's staff tab. The host checks permission, bounds and the business account. *@
 <root class="drn-stack">
-	@if ( !string.IsNullOrEmpty( status ) )
-	{
-		<Label class=@(statusGood ? "drn-caption drn-success-text" : "drn-caption drn-warning-text") Tokenize=@false Text=@status />
-	}
 	@if ( Chosen is { } row )
 	{
 		<DrnCard Title=@row.Name Subtitle=@RowDetail( row )>

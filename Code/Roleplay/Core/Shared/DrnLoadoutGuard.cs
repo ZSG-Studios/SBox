@@ -3,7 +3,7 @@ using System.Threading.Tasks;
 namespace DarkRPNext;
 
 /// <summary>
-/// Starting weapons on every host and every spawn path (user decision 2026-12-18: physics gun and tool gun only; no guns,
+/// Starting weapons on every host and every spawn path (design decision 2026-12-18: physics gun and tool gun only; no guns,
 /// camera or crowbar). Sandbox restores a remembered hotbar (Re-equip Last) on every spawn, including forced spawns that skip
 /// OnPlayerRespawning, and OnPlayerLoadout never sees that list. So after each spawn, once Sandbox and Equipment have given
 /// their weapons, this removes any weapon that came from player.prefab's default list or the remembered hotbar unless the
@@ -50,6 +50,20 @@ internal sealed class DrnLoadoutGuard : GameObjectSystem<DrnLoadoutGuard>, Globa
 		e.Items = rule.Start.Select( path => GameObject.GetPrefab( path ) ).Where( prefab => prefab is not null ).ToList();
 	}
 #endif
+
+	/// <summary>Host: set by Turrets. True when this drop puts the weapon on the player's own turret, which only borrows it.</summary>
+	internal static Func<Player, BaseCombatWeapon, bool> Lends { get; set; }
+
+	// Job gear, starting tools and owned items' weapons never leave through Sandbox's own drop.
+	// An owned item is dropped as a DarkRP Next item instead, which takes it out of the profile first.
+	void Global.IPlayerEvents.OnPlayerDrop( PlayerDropEvent e )
+	{
+		if ( !Networking.IsHost || e is null || !e.Weapon.IsValid() || !e.Player.IsValid() ) return;
+		var key = Key( e.Weapon.GameObject.PrefabInstanceSource );
+		if ( NeverRemoved.Contains( key ) || (GameManager.LoadoutRuleFor( e.Player.Network.Owner )?.Allowed.Contains( key ) == true
+			&& Lends?.Invoke( e.Player, e.Weapon ) != true) )
+			e.Cancelled = true;
+	}
 
 	void Global.IPlayerEvents.OnPlayerSpawned( Player player )
 	{

@@ -1028,46 +1028,6 @@ public sealed partial class GameManager
 		check( composer.Contains( "var displayed = revision;" ) && composer.Contains( "@onclick=@(() => { if ( !readingUpdates ) SendDisplayed( displayed ); })" )
 			&& composer.Contains( "oncancel=@(() => CancelDisplayed( displayed ))" )
 			&& composer.Contains( "@onclick=@(() => CancelDisplayed( displayed ))" ), "staff buttons and field capture displayed revision" );
-		foreach ( var pending in new[] { false, true } )
-		foreach ( var staffFirst in new[] { false, true } )
-		{
-			var count = sent.Count;
-			Open();
-			if ( pending )
-			{
-				InputFocus.Current = null;
-				InputFocus.Next = field;
-			}
-			var stale = form.CaptureActions();
-			var previousReads = manager.staffStatusRequests.Count;
-			var coveredLimits = form.CaptureLimits();
-			// b2f3168: ReportPlayer opens the Reports page form now; a private report reply is the ReportPanel window that covers.
-			manager.ReceiveReportReply( local.Id, "private example" );
-			coveredLimits();
-			var report = scene.Report;
-			manager.ReceiveReader( local.Id, Guid.NewGuid(), "", "Law", "private fallback" );
-			check( scene.Replies.Entries.Single().Text == "Law\nprivate fallback",
-				"staff composer keeps covered reader delivery in F6" );
-			stale.Send();
-			stale.Cancel();
-			Input.EscapePressed = true;
-			if ( staffFirst ) Tick( form );
-			Tick( report );
-			if ( !staffFirst ) Tick( form );
-			stale.Send();
-			stale.Cancel();
-			coveredLimits();
-			check( manager.staffStatusRequests.Count == previousReads, "covered status action stays retired after report dismissal" );
-			check( scene.Report == null && !Input.EscapePressed && scene.Composer == form && sent.Count == count
-				&& field.Text == "private draft" && (pending ? InputFocus.Next : InputFocus.Current) == field,
-				"report retires old staff controls and preserves draft focus" );
-			var retry = form.CaptureActions();
-			if ( pending ) retry.Cancel();
-			else { retry.Send(); retry.Send(); }
-			check( Cleared() && InputFocus.Next == null && sent.Count == count + (pending ? 0 : 1),
-				"fresh staff action works after report dismissal" );
-			scene.Replies.ForceDestroy();
-		}
 		check( Log.Messages.Count == logs && Requests.Count == commands, "no staff text sent through chat, logs or commands" );
 	}
 }

@@ -74,7 +74,7 @@ public sealed partial class GameManager
 	private void DevReply( DevProfile dev, string message )
 	{
 		using ( Rpc.FilterInclude( Connection.Local ) )
-			ReceiveRoleplay( Connection.Local.Id, dev.Ticket, $"{dev.JobEnglish} | ${dev.Wallet} | {message}" );
+			ReceiveRoleplay( Connection.Local.Id, dev.Ticket, $"{dev.JobEnglish} | {DrnMoney.Text( dev.Wallet )} | {message}" );
 	}
 
 	/// <summary>Same layout as the host's job page: four rows, then a next-page line.</summary>
@@ -134,7 +134,7 @@ public sealed partial class GameManager
 				DevReply( dev, "Back to Citizen." );
 				return;
 			case "status":
-				DevReply( dev, $"Salary ${dev.Gross} every {dev.Interval}s." );
+				DevReply( dev, $"Salary {DrnMoney.Text( dev.Gross )} every {dev.Interval}s." );
 				return;
 			default:
 				DevReply( dev, $"\"rp {action}\" is not answered in the editor dev session." );

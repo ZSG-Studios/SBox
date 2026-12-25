@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Sandbox;
 using Sandbox.UI;
 
@@ -42,7 +43,18 @@ public sealed class DrnMenuPageHost : Panel
 	}
 
 	/// <summary>True when the owner's Drn&lt;Name&gt;Page for this rail id is compiled in.</summary>
-	internal static bool Exists( string id ) => Find( id ) != null;
+	// The shell asks every hash. Keep only successful names for this assembly generation.
+	// Mount still resolves the actual type, and late registrations can satisfy a previous miss.
+	[SkipHotload]
+	private static readonly HashSet<string> available = new( StringComparer.Ordinal );
+
+	internal static bool Exists( string id )
+	{
+		if ( available.Contains( id ) ) return true;
+		if ( Find( id ) == null ) return false;
+		available.Add( id );
+		return true;
+	}
 
 	public override void Tick()
 	{

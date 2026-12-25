@@ -390,6 +390,12 @@ static class PropertyMarketChecks
 			&& quotes.Contains( "!ReferenceEquals( current.Title, offer.Door.Title )" )
 			&& quotes.Contains( "current.Price != offer.Terms.Price ) return null;" ),
 			"quote source: expired, settings-changed, title-changed and price-changed quotes return no claim" );
+		// R-02: city department premises are refused before an owner or price is looked at.
+		var quoting = At( market, "private PropertyMarketReason QuotePropertyReason(" );
+		var government = At( market, "if ( CityDepartmentPremises( observed.Door.Group.GroupId ) ) return PropertyMarketReason.NotForSale;" );
+		check( quoting < government && government < At( market, "if ( observed.Title.Owner is not null ) return PropertyMarketReason.Owned;" )
+			&& market.Contains( "Businesses.TypeOf( business )?.Group == DrnBusinessGroup.Government;" ),
+			"market source: government premises are never quoted for sale" );
 	}
 }
 

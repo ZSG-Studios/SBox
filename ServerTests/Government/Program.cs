@@ -46,11 +46,13 @@ static class PolicyChecks
 			("FineMin", 1, 1_000_000), ("FineMax", 1, 1_000_000), ("FineCooldownSeconds", 0, 3600), ("ArrestCooldownSeconds", 0, 3600), ("ActionRange", 32, 2000),
 			("EmergencyMaxMinutes", 1, 240), ("EmergencyCooldownSeconds", 0, 86400), ("AnnounceCooldownSeconds", 0, 3600), ("AnnounceMaxLength", 16, 240),
 			("MayorLawCooldownSeconds", 0, 3600), ("AutoElectionDelaySeconds", 30, 86400),
+			("WarrantMaxMinutes", 1, 1440), ("WarrantDefaultMinutes", 1, 1440), ("CellCapacity", 1, 4), ("BatonStunSeconds", 0, 10),
 		};
 		foreach ( var (key, min, max) in ranges )
 		{
 			// FineMin and FineMax must stay ordered, so each is tried with the other at its own limit.
-			var partner = key == "FineMin" ? ",\"FineMax\":1000000" : key == "FineMax" ? ",\"FineMin\":1" : "";
+			var partner = key == "FineMin" ? ",\"FineMax\":1000000" : key == "FineMax" ? ",\"FineMin\":1"
+				: key == "WarrantMaxMinutes" ? ",\"WarrantDefaultMinutes\":1" : key == "WarrantDefaultMinutes" ? ",\"WarrantMaxMinutes\":1440" : "";
 			check( !Refused( $"{{\"{key}\":{min}{partner}}}" ) && !Refused( $"{{\"{key}\":{max}{partner}}}" ) && Refused( $"{{\"{key}\":{min - 1}{partner}}}" )
 				&& Refused( $"{{\"{key}\":{(long)max + 1}{partner}}}" ) && Refused( $"{{\"{key}\":1.5{partner}}}" ) && Refused( $"{{\"{key}\":\"5\"{partner}}}" ),
 				$"{key} takes whole numbers {min}..{max}" );
@@ -58,6 +60,22 @@ static class PolicyChecks
 		foreach ( var key in new[] { "Enabled", "FineNeedsLaw", "EmergencyEndsWithMayor", "AutoElection" } )
 			check( !GovernmentPolicy.Parse( $"{{\"{key}\":false}}" ).GetType().GetProperty( key, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance )!
 				.GetValue( GovernmentPolicy.Parse( $"{{\"{key}\":false}}" ) )!.Equals( true ) && Refused( $"{{\"{key}\":1}}" ), $"{key} is true or false" );
+
+		var defaults = GovernmentPolicy.Parse( "{}" );
+		check( defaults.CellCapacity == 2 && defaults.WarrantDefaultMinutes == 30 && defaults.WarrantMaxMinutes == 60 && defaults.BatonStunSeconds == 3,
+			"two to a cell, 30-minute warrants capped at 60, a 3-second baton stun by default" );
+		const string bay = "{\"MapId\":\"my.map\",\"Position\":[1,2,3],\"Yaw\":90}";
+		check( defaults.PoliceCarPrefab == "prefabs/drn/vehicles/police.prefab" && defaults.PoliceCarReturnSeconds == 180 && defaults.PoliceCarBays.Count == 2 && defaults.PoliceCarBays.All( b => b.MapId == "thieves.rpdowntown3t" ),
+			"police cars: the built-in car, three minutes, two bays on the downtown map only" );
+		check( GovernmentPolicy.Parse( "{\"PoliceCarPrefab\":\"\"}" ).PoliceCarPrefab == "" && Refused( "{\"PoliceCarPrefab\":\"my/Car.prefab\"}" ) && Refused( "{\"PoliceCarPrefab\":\"my/../a.prefab\"}" )
+			&& Refused( "{\"PoliceCarPrefab\":\"my/car.vmdl\"}" ), "PoliceCarPrefab is a lowercase prefab path, or empty for none" );
+		check( Refused( "{\"PoliceCarReturnSeconds\":9}" ) && Refused( "{\"PoliceCarReturnSeconds\":3601}" ) && !Refused( "{\"PoliceCarReturnSeconds\":10}" ), "PoliceCarReturnSeconds is 10 to 3600" );
+		check( GovernmentPolicy.Parse( "{\"PoliceCarBays\":[" + bay + "]}" ).PoliceCarBays is [{ MapId: "my.map", X: 1, Y: 2, Z: 3, Yaw: 90 }]
+			&& GovernmentPolicy.Parse( "{\"PoliceCarBays\":[]}" ).PoliceCarBays.Count == 0, "PoliceCarBays replaces the built-in bays; an empty list means none" );
+		check( Refused( "{\"PoliceCarBays\":[{\"MapId\":\"my.map\"}]}" ) && Refused( "{\"PoliceCarBays\":[{\"Position\":[1,2,3]}]}" ) && Refused( "{\"PoliceCarBays\":[{\"MapId\":\"My.Map\",\"Position\":[1,2,3]}]}" )
+			&& Refused( "{\"PoliceCarBays\":[{\"MapId\":\"my.map\",\"Position\":[1,2]}]}" ) && Refused( "{\"PoliceCarBays\":[" + string.Join( ",", Enumerable.Repeat( bay, 17 ) ) + "]}" ),
+			"a police bay needs a lowercase map id and three numbers; at most 16 bays" );
+		check( Refused( "{\"WarrantDefaultMinutes\":61}" ) && !Refused( "{\"WarrantDefaultMinutes\":60}" ), "a default warrant cannot outlast the longest one" );
 
 		var refusals = new (string Json, string Why)[]
 		{
@@ -180,6 +198,9 @@ static class WireChecks
 		var back = DrnGovernmentWire.UnpackStatus( DrnGovernmentWire.Pack( status ) );
 		check( back is { } b && b with { Permits = null, Announcements = null } == status with { Permits = null, Announcements = null }
 			&& b.Permits.SequenceEqual( status.Permits ) && b.Announcements.SequenceEqual( status.Announcements ), "the status round-trips" );
+		var warrant = new DrnWarrantRow( 76561198000000002, "Sam", "robbery", "Mayor Ana", 1_700_000_900 );
+		var wanted = DrnGovernmentWire.UnpackStatus( DrnGovernmentWire.Pack( status with { Warrants = new[] { warrant } } ) );
+		check( wanted?.Warrants.SequenceEqual( new[] { warrant } ) == true && back?.Warrants.Count == 0, "the wanted list round-trips" );
 		var empty = status with { Permits = Array.Empty<DrnPermitRow>(), Announcements = null };
 		check( DrnGovernmentWire.UnpackStatus( DrnGovernmentWire.Pack( empty ) ) is { Permits.Count: 0, Announcements.Count: 0 }, "no permits and no announcements round-trip as empty" );
 		check( DrnGovernmentWire.Clean( "a\tb\nc\rd\fe", 64 ) == "abcde" && DrnGovernmentWire.Clean( null, 5 ) == "" && DrnGovernmentWire.Clean( "abcdef", 3 ) == "abc",

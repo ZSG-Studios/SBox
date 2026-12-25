@@ -82,6 +82,7 @@ public sealed partial class GameManager
 		{
 			if ( (record = book.Get( businessId )) is null ) return DrnBusinessRefusal.NoBusiness;
 			if ( !record.Open ) return DrnBusinessRefusal.Closed;
+			if ( book.IsDepartment( record ) ) return DrnBusinessRefusal.CityOwned;
 			account = record.Account;
 		}
 		var unix = BusinessNow;

@@ -102,7 +102,7 @@ internal sealed partial class DrnHudMount
     }
 
     private static bool ValidBarValues( DrnBarOptions.Values saved ) =>
-        saved is { Percent: 80 or 100 or 150, Mode: "Always" or "Compact" or "On selection" };
+        saved is { Percent: 80 or 100 or 150, Mode: "Always" or "On selection" };
 
     // CORE-3164 hashes these properties and forces both legends during management.
     // No new Present call, tile generation or input ownership change.
@@ -119,36 +119,46 @@ internal sealed partial class DrnHudMount
     private float appliedBarInset, appliedBarRight;
     // The bar's lane holds the full natural row (bottom centre, or beside the vitals card at 4:3) without widening
     // past the screen edges. Hotbar management needs this; the lane's position no longer matters (HUD 0b81aab).
-    private bool barLaneFits = true;
-    // Ten cells and the swap cell with their gaps, plus the dots column.
-    internal const float NaturalBarWidth = (DrnLayout.Width + 1) * (BarCell + BarGap) + BarDots;
-    // DrnWeaponBar.razor.scss: 86-unit cells 4 apart and the 20-unit hotbar dots column (after NaturalBarWidth,
-    // so QA's BarLane.g.cs extract, which starts at NaturalBarWidth, carries them). 11 x 90 + 20 = 1010.
-    internal const float BarCell = 86, BarGap = 4, BarDots = 20; // twins: DrnHudSizes, $drn-hud-cell
-    // While pickups show, the bar is limited to this height band (its natural cell plus 20), so it never shrinks below 100%.
-    internal const float PickupBarCap = BarCell + 20;
-    // $drn-hud-edge: the vitals card and the bottom bar share this screen-edge margin and keep it between them.
-    internal const float BarEdge = 24; // twin: DrnHudSizes.BarEdge
-    // Slots stay readable: the bar is never shrunk below this just to make room.
-    internal const float MinimumBarScale = .85f;
+    // The one-piece HUD's layout, in logical px (a test copies from here to AmmoBottom's end).
+    // Ten slots and nine gaps.
+    internal const float NaturalBarWidth = DrnLayout.Width * BarCell + (DrnLayout.Width - 1) * BarGap;
+    internal const float BarCell = 56, SlotHeight = 56, BarGap = 5; // twins: DrnHudSizes, $drn-hud-cell, $drn-card-slot
+    // The height band BarPresentation judges the bar against while pickups show.
+    internal const float PickupBarCap = SlotHeight + 20;
+    // $drn-hud-edge: HUD cards' screen-edge margin. twin: DrnHudSizes.BarEdge
+    internal const float BarEdge = 24;
 
-    // The bar's lane as left/right insets. Bottom centre when that clears the vitals card (260 units at
-    // the HUD scale, bottom left). On narrower screens (4:3 at 1024) it centres in the space right of
-    // the card instead of shrinking. Too narrow for even that: centre on the screen as before.
-    // barWidth is the bar as drawn (its size setting applied), so a 150% bar that would reach the card moves beside it.
-    internal static (float Left, float Right) BarLane(float width, float cardScale, float barWidth = NaturalBarWidth)
+    // The piece as drawn: hud-slim.html. C# twin of $drn-hud-card.
+    internal const int CardWidth = 1005, CardHeight = 158;
+    // Its distance from the screen bottom; the slot strip's inset from its sides (ten square slots centred) and from its bottom; the strip's
+    // height (ten slots, 3, the hotbar marks).
+    internal const float PieceBottom = 20, SlotSide = 200, MarksBottom = 4, SlotStripHeight = 63;
+
+    // The interface size scales the whole piece; it is smaller only where the screen is too narrow for that size.
+    internal static float PieceScale(float width, float hudScale)
     {
-        var card = 2 * BarEdge + 260 * cardScale;
-        if ( (width - Math.Max(barWidth, NaturalBarWidth)) * .5f >= card ) return (0, 0);
-        if ( width - card - BarEdge >= NaturalBarWidth * MinimumBarScale ) return (card, BarEdge);
-        return (0, 0);
+        var wanted = float.IsFinite(hudScale) ? Math.Clamp(hudScale, .45f, 1.6f) : 1f;
+        return float.IsFinite(width) && width > PieceBottom * 2 ? Math.Min(wanted, (width - PieceBottom * 2) / CardWidth) : wanted;
     }
 
-    // The bar never scales wider than its lane: a scale limit capped to lane / NaturalBarWidth for any real lane.
-    internal static float FitLane(float limit, float lane) =>
-        float.IsFinite(lane) && lane > 0 ? Math.Min(limit, lane / NaturalBarWidth) : limit;
+    internal static float PieceLeft(float width, float scale) => (width - CardWidth * scale) * .5f;
 
-    // Box.Rect is physical, ScaleFromScreen is logical units per screen pixel.
+    /// <summary>The piece's top, measured up from the screen bottom.</summary>
+    internal static float PieceTop(float scale) => PieceBottom + CardHeight * scale;
+
+    // The piece's screen is laid out in pixels, the drawing in units of 1080 to the window's height: layout units per
+    // drawing unit (1 where that screen is scaled like any other). PieceScale and the rest
+    // stay in drawing units; only what is written to the piece's own screen is multiplied by this.
+    internal static float PieceFactor(float layoutHigh) => float.IsFinite(layoutHigh) && layoutHigh > 0 ? layoutHigh / 1080f : 1f;
+
+    // Drawing units per screen pixel on the piece's screen.
+    internal static float PieceUnit(Panel host) =>
+        host.ScaleFromScreen / PieceFactor(host.Box.ClipRect.Height * host.ScaleFromScreen);
+
+    // The space left and right insets count from: inside the border, if the parent has one.
+    private static Rect BarArea(Panel parent) => parent.Box.ClipRect;
+
+    // The rectangle is physical, ScaleFromScreen is logical units per screen pixel.
     internal static bool TryBarBounds(float pixelsWide, float pixelsHigh, float unit,
         out float width, out float height)
     {
@@ -160,18 +170,33 @@ internal sealed partial class DrnHudMount
 
     private float appliedBarAlpha = -1;
 
-    // DrnAmmo.razor.scss: the ammo card's width plus a gutter, and its resting height above the screen edge.
-    internal const float AmmoColumn = 190 + 8, AmmoRest = 75;
-    // The ammo card sits bottom right. When the bar as drawn reaches under that column (a 4:3 lane, or a 150% bar
-    // moved beside the vitals card) the card lifts to just above the bar, so the two never overlap.
-    internal static float AmmoBottom( float width, float left, float right, float scale )
+    // The chat box (left) and the ammo card (right) sit BarEdge from their screen edges with their bottoms on the piece's
+    // bottom line. Where either has no room beside the piece (4:3, a large interface size), both go just above it instead,
+    // at one height. A card's canvas can carry the Interface scale, which the piece's does not: grown is how many of
+    // the piece's layout units one of the card's takes (width and scale are the piece's).
+    internal const float ChatWidth = 421, AmmoColumn = 190, SideGap = 8;
+
+    internal static bool SidesLift( float width, float scale, float chatGrown = 1, float ammoGrown = 1 )
     {
-        if ( !float.IsFinite(width) || !float.IsFinite(scale) || scale <= 0 ) return AmmoRest;
-        var barRight = (left + width - right) * .5f + NaturalBarWidth * scale * .5f;
-        return barRight > width - BarEdge - AmmoColumn ? MathF.Ceiling(BarEdge + BarCell * scale + 8) : AmmoRest;
+        if ( !float.IsFinite(width) || !float.IsFinite(scale) || scale <= 0 ) return false;
+        var room = PieceLeft(width, scale) - SideGap;
+        return (BarEdge + ChatWidth) * Grown(chatGrown) > room || (BarEdge + AmmoColumn) * Grown(ammoGrown) > room;
     }
-    private float appliedAmmoBottom = -1;
-    private DrnAmmo liftedAmmo;
+
+    /// <summary>A side card's bottom, in its own canvas's units.</summary>
+    internal static float SideBottom( float scale, bool lift, float grown = 1 ) =>
+        MathF.Ceiling((lift && float.IsFinite(scale) && scale > 0 ? PieceTop(scale) + SideGap : PieceBottom) / Grown(grown));
+
+    // The downed card stays where it is unless it would reach the chat box at the sides (4:3 at Interface scale 130);
+    // then the mount stands it above the chat. C# twin of $drn-hud-card-wider.
+    internal const float DownedWidest = 460;
+    internal static bool DownedMeetsChat( float width, float chatGrown = 1, float cardGrown = 1 ) => float.IsFinite(width) &&
+        (width - DownedWidest * Grown(cardGrown)) / 2 < (BarEdge + ChatWidth) * Grown(chatGrown) + SideGap;
+
+    internal static float Grown( float grown ) => float.IsFinite(grown) && grown > 0 ? grown : 1;
+
+    // Editor dev session (DrnHudMount.Dev.cs): shows another hotbar size without touching the player's settings.
+    partial void DevBarSize(ref DrnBarOptions.Values saved);
 
     private void ResetBarDisplay()
     {
@@ -186,8 +211,7 @@ internal sealed partial class DrnHudMount
     private void RevealBar() => barRevealedAt = RealTime.NowDouble;
 
     internal static (float Scale, float Alpha) BarPresentation(
-        DrnBarOptions.Values saved, float width, float height, bool managing, double elapsed, bool pickupLane = false,
-        float lane = float.PositiveInfinity )
+        DrnBarOptions.Values saved, float width, float height, bool managing, double elapsed, bool pickupLane = false )
     {
         // Ten cells, one swap, a single-digit badge with padding, gaps and two margins.
         const float rail = (DrnLayout.Width + 2) * (BarCell + BarGap);
@@ -196,14 +220,10 @@ internal sealed partial class DrnHudMount
         if ( !ValidBarValues(saved) ) saved = null;
         float desired = (saved?.Percent ?? 100) / 100f;
         if ( managing ) desired = Math.Max(1f, desired);
-        else if ( saved?.Mode == "Compact" ) desired = Math.Max(.8f, desired * .85f);
         // Reserve the guide's 20% line; while pickups show, keep the bar at its natural height or less.
         var bottom = Math.Min(height, Math.Max(PickupBarCap, height * .2f));
         if ( pickupLane ) bottom = Math.Min(bottom, PickupBarCap);
-        float limit = Math.Min((width - 20) / rail, (bottom - 20) / BarCell);
-        // Fit the lane (beside the vitals card, BarLane keeps that at MinimumBarScale or more), also when a size
-        // setting above 100% would make the bar wider than the lane.
-        limit = FitLane(limit, lane);
+        float limit = Math.Min((width - 20) / rail, (bottom - 20) / SlotHeight);
         float scale = MathF.Floor(Math.Min(desired, limit) * 1000f) / 1000f;
         float alpha = !managing && saved?.Mode == "On selection" && double.IsFinite(elapsed)
             ? (float)Math.Clamp((1.75 - elapsed) / .25, 0, 1) : 1f;
@@ -226,44 +246,35 @@ internal sealed partial class DrnHudMount
             appliedBarAlpha = -1;
             RevealBar();
         }
-        var rect = parent.Box.Rect;
-        var unit = parent.ScaleFromScreen;
+        var rect = BarArea(parent);
+        var unit = PieceUnit(parent);
         if (!TryBarBounds(rect.Width, rect.Height, unit, out var width, out var height))
         {
             DetachBar();
             return;
         }
         var saved = snapshot?.Saved;
-        // The bar's own size first (no lane), so the lane can make room for a bar wider than natural.
-        var drawn = BarPresentation(saved, width, height, managing, 0).Scale;
-        var (laneLeft, laneRight) = BarLane(width, DrnPlayerHud.SettingScale, NaturalBarWidth * Math.Max(1f, drawn));
-        var lane = width - laneLeft - laneRight;
-        // The row never shrinks: widen a narrower lane evenly around its centre and let the scale fit it.
-        var widen = lane < NaturalBarWidth ? MathF.Ceiling((NaturalBarWidth - lane) * .5f) : 0;
-        var left = laneLeft - widen;
-        var right = laneRight - widen;
-        barLaneFits = widen == 0;
-        var (scale, alpha) = BarPresentation(saved, width, height,
+        DevBarSize( ref saved );
+        // The saved choices decide whether the slots show ("On selection"); the size is the whole piece's.
+        var (shows, alpha) = BarPresentation(saved, width, height,
             managing, RealTime.NowDouble - barRevealedAt, inventory.PickupNotices.Any(
-                row => row != null && float.IsFinite(row.ExpiresAt) && row.ExpiresAt > RealTime.Now ), lane);
-        if ( (scale != appliedBarScale || left != appliedBarInset || right != appliedBarRight) && scale > 0 )
+                row => row != null && float.IsFinite(row.ExpiresAt) && row.ExpiresAt > RealTime.Now ));
+        // Menus that cover the piece cover its slots.
+        if ( DrnPlayerHud.MenuCovers(Scene) ) alpha = 0;
+        var piece = view.DrawnScale(width);
+        var scale = shows > 0 ? piece : 0;
+        var factor = parent.ScaleFromScreen / unit;
+        // From where the card really stands (DrnPlayerHud rounds it), then whole pixels too.
+        var left = MathF.Round(MathF.Round(PieceLeft(width, piece) * factor) + SlotSide * piece * factor);
+        var bottom = MathF.Round(MathF.Round(PieceBottom * factor) + MarksBottom * piece * factor);
+        if ( (scale != appliedBarScale || left != appliedBarInset || bottom != appliedBarRight) && scale > 0 )
         {
             bar.Style.Set(FormattableString.Invariant(
-                $"position:absolute;left:{left}px;right:{right}px;bottom:{BarEdge}px;height:{BarCell}px;justify-content:center;pointer-events:none;transform-origin:50% 100%;transform:scale({scale:0.###});"));
+                $"position:absolute;left:{left}px;width:{NaturalBarWidth}px;bottom:{bottom}px;height:{SlotStripHeight}px;justify-content:center;pointer-events:none;transform-origin:0% 100%;transform:scale({scale * factor:0.###});"));
             appliedBarInset = left;
-            appliedBarRight = right;
+            appliedBarRight = bottom;
             appliedBarScale = scale;
             appliedBarAlpha = -1;
-        }
-        if ( scale > 0 && ammo.IsValid() && !ammo.IsDeleting )
-        {
-            var lift = AmmoBottom(width, left, right, scale);
-            if ( lift != appliedAmmoBottom || !ReferenceEquals(liftedAmmo, ammo) )
-            {
-                ammo.Style.Bottom = Length.Pixels(lift);
-                appliedAmmoBottom = lift;
-                liftedAmmo = ammo;
-            }
         }
         if ( alpha == appliedBarAlpha ) return;
         bar.Style.Opacity = alpha;

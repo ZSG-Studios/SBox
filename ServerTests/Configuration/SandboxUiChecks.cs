@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 /// <summary>
-/// Players reach only DarkRP Next UI (CLAUDE.md, 2026-12-18). Offline, this fails when a game scene mounts an
+/// Players use DarkRP Next UI and the filtered Sandbox Q menu. Offline, this fails when a game scene mounts an
 /// inherited Sandbox UI component, when Code/Roleplay creates, opens or restores one (a component, a panel, a
 /// popup, photo mode, a "classic" switch), or when the photo-mode block loses its calls.
 /// The reachability audit behind it: Docs/QA/UI-Matrix.md and the QA note qa-reachable-sandbox-ui.md.
@@ -103,9 +103,50 @@ internal static class SandboxUiChecks
 		string Read( string relative ) { var path = Path.Combine( roleplay, relative ); return File.Exists( path ) ? File.ReadAllText( path ) : ""; }
 		var hide = Read( "Client/Interface/Spawn/DrnSpawnHide.scss" );
 		var router = Read( "Client/Interface/Spawn/DrnSpawnRouter.cs" );
-		check( Regex.IsMatch( hide, @"SpawnMenuHost SpawnMenu,\s*SpawnMenuHost \.pip-overlay,\s*ContextMenuHost \.tools-menu-slot,\s*ContextMenuHost \.settings-bar\s*\{\s*display: none;" )
-			&& router.Contains( "HideSheet = \"/Roleplay/Client/Interface/Spawn/DrnSpawnHide.scss\";" ) && router.Contains( "hostPanel.StyleSheet.Load( HideSheet );" ),
-			"no Sandbox UI: the stock Q menu, pips, C tools panel and C settings bar never draw (UI Spawn 59bfe44, e6c8335)" );
+		// 41cb73c9 restored filtered Sandbox Q. The inherited C controls and pips stay hidden. Sandbox makes a tab and a list
+		// entry for every type it finds, so our mount takes away all tabs but ours, our hide sheet covers Sandbox's lists, and
+		// the host refuses the rest (DrnSandboxHooks).
+		var ui = Path.Combine( root, "Code", "UI" );
+		var host = File.ReadAllText( Path.Combine( ui, "SpawnMenuHost.razor" ) );
+		var q = File.ReadAllText( Path.Combine( ui, "SpawnMenu", "SpawnMenu.razor" ) );
+		var tools = File.ReadAllText( Path.Combine( ui, "SpawnMenu", "ToolsTab.razor" ) );
+		var right = File.ReadAllText( Path.Combine( ui, "SpawnMenu", "ToolsMenu.cs" ) );
+		var utility = File.ReadAllText( Path.Combine( ui, "SpawnMenu", "UtilityTab.razor" ) );
+		var mount = Read( "Client/Interface/Spawn/DrnToolPanelMount.cs" );
+		var picker = Read( "Client/Interface/Spawn/DrnSpawnTools.cs" );
+		var rules = Read( "Modules/BuildAccess/Shared/DrnSpawnRules.cs" );
+		var hooks = Read( "Modules/BuildAccess/Server/DrnSandboxHooks.Server.cs" );
+		var spawnUi = Path.Combine( roleplay, "Client", "Interface", "Spawn" );
+		check( !Regex.IsMatch( Regex.Replace( hide, @"//[^\n]*", "" ), @"\bSpawnMenu\b" )
+			&& q.Contains( "SpawnTabs.PopulateTabs<ISpawnMenuTab>();" )
+			&& mount.Contains( "Keep( spawnTabs.TabBar, name => name == nameof( PropsPage ) );" )
+			&& mount.Contains( "Keep( bar, name => Order.Contains( name ) && Ours( name ) );" )
+			&& mount.Contains( "Order = [nameof( Sandbox.ToolsTab ), \"CircuitTab\", nameof( DrnCleanupPanel ), nameof( Sandbox.UtilityTab )];" )
+			&& mount.Contains( "(tab == nameof( PropsPage ) || Order.Contains( tab )) && DrnSpawnHooks.Allows( \"tab\", tab )" )
+			&& Regex.IsMatch( hide, @"\.spawnmenuleft,\s*ToolsMenu:not\(\.drn-sorted\)\s*\{\s*display: none;" )
+			&& Directory.EnumerateFiles( spawnUi, "*.cs" ).Any( f => File.ReadAllText( f ).Contains( "TabBar.Style.Display = DisplayMode.None;" ) ),
+			"filtered Q: Props is the sole spawn page, its strip is hidden and both tab groups require the spawn hook" );
+		check( Regex.IsMatch( hide, @"UtilityTab > UIGroupedList, UtilityTab > UISettingsPane\s*\{\s*display: none;" )
+			&& hooks.Contains( "\"dupe\" => caller is { IsHost: false } && DrnSpawnRules.HoldsBlueprint( caller )," )
+			&& hooks.Contains( "\"prop\" or \"entity\" or \"builder\" => DrnSpawnPolicy.Allows( type, path )," )
+			&& Regex.IsMatch( hooks, @"_ => false\s*\};" ),
+			"filtered Q: only our utility pages; no mounts, dupes or workshop sections can be spawned" );
+		check( q.Contains( "class=\"tools-menu-slot\" @ref=\"ToolsParent\"" )
+			&& host.Contains( "SpawnMenu spawn => spawn.ToolsParent" ) && host.Contains( "ToolsMenu.Parent = parent;" )
+			&& right.Contains( "this.PopulateTabs<IUtilityTab>();" ) && tools.Contains( "@implements IUtilityTab" )
+			&& utility.Contains( "@implements IUtilityTab" ),
+			"filtered Q: the right Tools and Circuit group keeps its independent utility-tab mount" );
+		check( Regex.IsMatch( hide, @"ToolsTab > UIGroupedList, ToolsTab > UISettingsPane," )
+			// The host refuses an unlisted tool when it is used and takes it off the toolgun.
+			&& Read( "Modules/BuildAccess/Server/DrnBuildAccess.Server.cs" ).Contains( "!DrnToolPolicy.Allows( mode.GetType().Name )" )
+			&& Read( "Modules/BuildAccess/Server/DrnToolSelectionGuard.Server.cs" ).Contains( "mode is SpawnerTool || DrnToolPolicy.Allows( mode.GetType().Name )" )
+			&& Read( "Client/Interface/Spawn/DrnToolPanel.razor" ).Contains( "DrnSpawnTools.Approved( t.TargetType.Name )" )
+			&& picker.Contains( "DrnToolPolicy.Allows( mode ) && (" ),
+			"filtered Q: toolbar, tool list and selection require approval" );
+		check( Regex.IsMatch( hide, @"ToolsTab \.tool-shortcuts\s*\{\s*display: none;" ), "the Remover is listed with the tools, and the empty button strip above the list is hidden" );
+		check( Regex.IsMatch( hide, @"SpawnMenuHost \.pip-overlay,\s*ContextMenuHost \.tools-menu-slot,\s*ContextMenuHost \.settings-bar\s*\{\s*display: none;" )
+			&& router.Contains( "HideSheet = \"/Roleplay/Client/Interface/Spawn/DrnSpawnHide.scss\";" ) && router.Contains( "LoadHideSheet( host.Panel );" ) && router.Contains( "hostPanel.StyleSheet.Load( HideSheet );" ),
+			"no Sandbox UI: pips, C tools panel and C settings bar never draw (UI Spawn 59bfe44, e6c8335)" );
 		var spawnDir = Path.Combine( roleplay, "Client", "Interface", "Spawn" );
 		var spawnSources = Directory.Exists( spawnDir ) ? Directory.EnumerateFiles( spawnDir, "*.*", SearchOption.AllDirectories )
 			.Where( f => f.EndsWith( ".cs" ) || f.EndsWith( ".razor" ) ).Select( File.ReadAllText ).ToArray() : [];

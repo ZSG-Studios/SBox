@@ -5,7 +5,7 @@ using System.Linq;
 namespace DarkRPNext.Client;
 
 /// <summary>
-/// Sale by trade (Business-Plan section 2, PauseReports ruling R-30): on-duty staff who may sell offer the chosen product
+/// Sale by trade (Business-Plan section 2, project rule): on-duty staff who may sell offer the chosen product
 /// to a player standing beside them. <c>GameManager.RequestStoreTrade( steamId, product, request )</c> (exact SteamID, so
 /// names never mismatch) is answered by <c>StoreTradeResult</c>: None means offered, else a refusal worded by
 /// <c>DrnStoreRules.Reason</c>. The host checks duty, permission, stock and both distances and opens the buyer's store
@@ -92,7 +92,7 @@ public partial class DrnStoreScreen
 		if ( OfferWaiting && now - offerSince > ReplySeconds )
 		{
 			offerRequest = Guid.Empty;
-			Status( "The store didn't answer the offer. Try again.", false );
+			Notify( DrnNotifyKind.Error, "The store didn't answer the offer. Try again." );
 		}
 		if ( offerFor is null || now < nextNearbyScan ) return;
 		nextNearbyScan = now + 1;
@@ -106,7 +106,6 @@ public partial class DrnStoreScreen
 		offerRequest = Guid.NewGuid();
 		offerSince = RealTime.NowDouble;
 		offerProduct = row.ProductId;
-		status = null;
 #if !SERVER
 		GameManager.RequestStoreTrade( buyer.Connection.SteamId.Value.ToString(), row.ProductId, offerRequest );
 #endif
@@ -120,9 +119,9 @@ public partial class DrnStoreScreen
 		if ( refusal == DrnStoreRefusal.None )
 		{
 			offerFor = null;
-			Status( $"Offered {name} to {buyerName}. They can buy it at their screen for a short while.", true );
+			Notify( DrnNotifyKind.Success, $"Offered {name} to {buyerName}. They can buy it at their screen for a short while." );
 		}
-		else Status( DrnStoreRules.Reason( refusal ), false );
+		else Notify( DrnNotifyKind.Warning, DrnStoreRules.Reason( refusal ) );
 	}
 
 	private int HashOffer() => HashCode.Combine( offerFor, offerRequest, nearby.Count, nearby.Count > 0 ? nearby[0].Connection?.Id : null );

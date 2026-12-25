@@ -32,6 +32,10 @@ public partial class DrnShopPage
 	partial void DescribeBought( string name, string message, ref string text );
 	partial void HashQuantity( ref HashCode hash );
 	partial void UnsubscribeQuantity();
+	// Icon hooks (DrnShopPage.Icons.cs): hold a new catalogue behind the loading state while its icons decode.
+	partial void HoldForIcons( ref bool hold );
+	partial void StepIcons();
+	partial void DropIcons();
 	private const double ReplySeconds = 6;
 
 	private readonly List<Product> products = new();
@@ -56,8 +60,6 @@ public partial class DrnShopPage
 	private Guid retiredRequest;
 	private double pendingSince;
 	private Review review;
-	private string status;
-	private bool statusGood;
 	private (Guid Code, string Product, double Sent)? bought;
 	private bool started;
 	private CityOverlay.Audience audience;
@@ -184,21 +186,19 @@ public partial class DrnShopPage
 	{
 		if ( review is { } quote && quote.Product == product.Id )
 			return $"Quote held for {DrnFormat.Duration( Math.Max( 0, (int)Math.Ceiling( quote.Expires - RealTime.NowDouble ) ) )}{SplitLine( quote.Total )}";
-		if ( !string.IsNullOrEmpty( status ) ) return status;
+		if ( bought is { } sent && sent.Product == product.Id ) return "Buying…";
 		if ( AtLimit( product ) ) return "You already have the most you can hold.";
 		if ( !Affordable( product ) ) return (Balances.Cash is null ? "Not enough money in your wallet." : "Not enough cash and bank money.");
 		return null;
 	}
 
-	private string StatusClass => statusGood ? "drn-caption drn-success-text" :
-		review != null ? "drn-caption" : "drn-caption drn-warning-text";
+	private string StatusClass => review != null ? "drn-caption" : "drn-caption drn-warning-text";
 
 	private void Select( Product product )
 	{
 		if ( !Bound || selectedId == product.Id || !products.Contains( product ) ) return;
 		RetireReview();
 		selectedId = product.Id;
-		status = null;
 	}
 
 	private void RetireReview()
@@ -209,16 +209,14 @@ public partial class DrnShopPage
 		ResetQuantity();
 	}
 
-	// The player's Reload or Retry: drop the last status (a stale refusal or result) along with the old catalogue.
-	private void Refresh()
-	{
-		status = null;
-		Reload();
-	}
+	// The player's Reload or Retry.
+	private void Refresh() => Reload();
 
 	private void Reload()
 	{
+		token = Guid.Empty;
 		failed = false;
+		DropIcons();
 		QueuePage( 1 );
 	}
 
@@ -232,22 +230,35 @@ public partial class DrnShopPage
 
 	private void RequestPage( int number )
 	{
+		var now = RealTime.NowDouble;
+		if ( !Bound || !double.IsFinite( now ) ) return;
+		if ( !DrnListingPace.TryBegin( audience, account, now, out var due ) )
+		{
+			queuedAt = requestedAt = due;
+			return;
+		}
+		var firstRead = page == 0;
 		queuedPage = 0;
 		page = number;
 		token = Guid.NewGuid();
 		loading = true;
-		requestedAt = RealTime.NowDouble;
+		requestedAt = now;
 		Subscribe();
 #if !SERVER
 		GameManager.ReadShopListing( "", number, token );
 #endif
+		// Only the editor answers inline. Give a connected host its full reply window.
+		if ( firstRead && DrnDevSession.Active && loading && queuedPage == 0 && token != Guid.Empty )
+			QueuePage( 1 );
 	}
 
 	private readonly List<Product> incoming = new();
 
 	private void ReceivePage( Guid reply, int number, bool hasNext, string payload )
 	{
-		if ( !Bound || reply != token || number != page ) return;
+		if ( !Bound || reply == Guid.Empty || reply != token || number != page ) return;
+		token = Guid.Empty;
+		queuedPage = 0;
 		retries = 0;
 		if ( number == 1 ) incoming.Clear();
 		foreach ( var product in Parse( payload ) )
@@ -257,6 +268,13 @@ public partial class DrnShopPage
 			QueuePage( number + 1 );
 			return;
 		}
+		var hold = false;
+		HoldForIcons( ref hold );
+		if ( !hold ) ShowCatalogue();
+	}
+
+	private void ShowCatalogue()
+	{
 		// Swap in the full catalogue at once so the grid never shows half a refresh.
 		if ( SelectedProduct is { } current && !incoming.Contains( current ) ) RetireReview();
 		products.Clear();
@@ -287,7 +305,6 @@ public partial class DrnShopPage
 	{
 		if ( SelectedProduct is not { } current || product.Id != current.Id || !CanReview( current ) ) return;
 		product = current;
-		status = null;
 		waiting = true;
 		pendingRequest = Guid.NewGuid();
 		pendingSince = RealTime.NowDouble;
@@ -312,7 +329,7 @@ public partial class DrnShopPage
 		{
 			GameManager.CancelShopReview( code );
 			ResetQuantity();
-			Status( "The listing changed. Review the item again.", false );
+			Notify( DrnNotifyKind.Warning, "The listing changed. Review the item again." );
 			Reload();
 			return;
 		}
@@ -322,7 +339,7 @@ public partial class DrnShopPage
 		{
 			GameManager.CancelShopReview( code );
 			ResetQuantity();
-			Status( "The quantity couldn't be verified. Review the item again.", false );
+			Notify( DrnNotifyKind.Warning, "The quantity couldn't be verified. Review the item again." );
 			return;
 		}
 		review = new( request, code, productId, cost, RealTime.NowDouble + QuoteSeconds, units );
@@ -333,7 +350,7 @@ public partial class DrnShopPage
 	{
 		if ( !Bound || !waiting || request != pendingRequest ) return;
 		waiting = false;
-		Status( DrnCommerceText.Reason( message, "The server didn't quote this item." ), false );
+		Notify( DrnNotifyKind.Warning, DrnCommerceText.Reason( message, "The server didn't quote this item." ) );
 		Reload();
 	}
 
@@ -348,15 +365,14 @@ public partial class DrnShopPage
 		review = null;
 		if ( RealTime.NowDouble >= quote.Expires )
 		{
-			Status( "That quote expired. Buy again for a new one.", false );
+			Notify( DrnNotifyKind.Warning, "That quote expired. Buy again for a new one." );
 			return;
 		}
 		// Record and listen first: the editor dev host answers inside the send call.
 		bought = (quote.Code, quote.Product, RealTime.NowDouble);
 		NoteConfirm( quote.Units );
 		SubscribeResult();
-		Status( "Buying…", false );
-		GameManager.ConfirmPurchase( quote.Code.ToString( "N" ) );
+		GameManager.ScreenConfirmPurchase( quote.Code.ToString( "N" ) );
 	}
 
 	private void ReceivePurchaseResult( Guid code, bool completed, string message )
@@ -368,11 +384,11 @@ public partial class DrnShopPage
 			var name = products.FirstOrDefault( p => p.Id == done.Product )?.Name ?? "the item";
 			var text = $"Bought {name}.";
 			DescribeBought( name, message, ref text );
-			Status( text, true );
+			Notify( DrnNotifyKind.Money, text );
 			Reload();
 			return;
 		}
-		Status( DrnCommerceText.Reason( message, "The purchase didn't go through." ), false );
+		Notify( DrnNotifyKind.Warning, DrnCommerceText.Reason( message, "The purchase didn't go through." ) );
 	}
 
 	private void CancelReview()
@@ -380,14 +396,9 @@ public partial class DrnShopPage
 		if ( review is not { } quote ) return;
 		review = null;
 		if ( Bound ) GameManager.CancelShopReview( quote.Code );
-		status = null;
 	}
 
-	private void Status( string text, bool good )
-	{
-		status = text;
-		statusGood = good;
-	}
+	private static void Notify( DrnNotifyKind kind, string text ) => DrnNotify.Show( kind, text, key: "shop" );
 
 	public override void Tick()
 	{
@@ -405,7 +416,8 @@ public partial class DrnShopPage
 			token = pendingRequest = retiredRequest = Guid.Empty;
 			review = null;
 			bought = null;
-			selectedId = status = null;
+			selectedId = null;
+			DropIcons();
 			products.Clear();
 			incoming.Clear();
 		}
@@ -416,9 +428,11 @@ public partial class DrnShopPage
 			account = local.SteamId.Value;
 			started = true;
 			Reload();
+			queuedAt = requestedAt = RealTime.NowDouble; // First read uses only the remaining shared wait.
 		}
 		var now = RealTime.NowDouble;
 		if ( queuedPage > 0 && now >= queuedAt ) RequestPage( queuedPage );
+		StepIcons();
 		if ( prefill is { } handoff && !loading && (products.Count > 0 || failed) )
 		{
 			prefill = null;
@@ -438,24 +452,25 @@ public partial class DrnShopPage
 			{
 				retries = 0;
 				loading = false;
+				token = Guid.Empty;
 				failed = products.Count == 0;
 			}
 		}
 		if ( waiting && now - pendingSince > ReplySeconds )
 		{
 			waiting = false;
-			Status( "The server didn't quote this item. Check your balance and limit.", false );
+			Notify( DrnNotifyKind.Error, "The server didn't quote this item. Check your balance and limit." );
 		}
 		if ( review is { } quote && now >= quote.Expires )
 		{
 			review = null;
-			Status( "That quote expired. Buy again for a new one.", false );
+			Notify( DrnNotifyKind.Warning, "That quote expired. Buy again for a new one." );
 		}
 		// The host can drop a confirmation silently (pacing, profile not ready); no result means no answer.
 		if ( bought is { } done && now - done.Sent > ReplySeconds )
 		{
 			bought = null;
-			Status( "No answer from the server. Check your inventory before buying again.", false );
+			Notify( DrnNotifyKind.Error, "No answer from the server. Check your inventory before buying again." );
 		}
 	}
 
@@ -474,7 +489,6 @@ public partial class DrnShopPage
 		hash.Add( bought );
 		hash.Add( review );
 		if ( review is { } quote ) hash.Add( (int)Math.Ceiling( quote.Expires - RealTime.NowDouble ) );
-		hash.Add( status );
 		foreach ( var product in products ) hash.Add( product );
 		HashQuantity( ref hash );
 		return hash.ToHashCode();
@@ -529,5 +543,33 @@ public partial class DrnShopPage
 		if ( resultSubscribed ) GameManager.PurchaseResultReply -= ReceivePurchaseResult;
 		subscribed = reviewSubscribed = resultSubscribed = false;
 #endif
+	}
+}
+
+// Both listings share the host's per-session NextRequest. Remember only the last
+// local send across remounts, never rows or permission. Other host activity can
+// still consume the slot, so the normal unanswered-read retries remain necessary.
+internal static class DrnListingPace
+{
+	private static readonly WeakReference<GameManager> manager = new( null );
+	private static readonly WeakReference<Connection> local = new( null );
+	private static Guid recipient;
+	private static long account;
+	private static double sentAt;
+
+	internal static bool TryBegin( CityOverlay.Audience viewer, long steamId, double now, out double due )
+	{
+		due = sentAt + 0.25;
+		if ( now >= sentAt && now < due && recipient == viewer.Id && account == steamId
+			&& manager.TryGetTarget( out var owner ) && ReferenceEquals( owner, viewer.Owner )
+			&& local.TryGetTarget( out var connection ) && ReferenceEquals( connection, viewer.Local ) )
+			return false;
+
+		manager.SetTarget( viewer.Owner );
+		local.SetTarget( viewer.Local );
+		recipient = viewer.Id;
+		account = steamId;
+		sentAt = now;
+		return true;
 	}
 }

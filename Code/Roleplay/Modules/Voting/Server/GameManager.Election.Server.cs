@@ -31,8 +31,7 @@ public sealed partial class GameManager
 		nominationId = Guid.NewGuid();
 		electionReserved = true;
 		ReceiveNominationWindow( nominationId );
-		Notify( $"Mayor nominations open for {rules.NominationSeconds}s. Enter rp_candidate to stand." );
-		CivicEvent( "how_to_vote", "Mayor nominations open", $"Stand for Mayor within {rules.NominationSeconds}s with rp_candidate." );
+		CivicEvent( "how_to_vote", "Mayor nominations open", $"Stand for Mayor within {rules.NominationSeconds}s from the City page." );
 	}
 
 	private Func<bool> CaptureNominationReader( Connection caller, Session admission )
@@ -73,6 +72,8 @@ public sealed partial class GameManager
 		ReplyIfCurrent( caller, message, CurrentPhase );
 	}
 
+	partial void LogCandidacy( Connection caller, bool standing );
+	partial void LogElectionPace( Connection caller );
 	private void StandForOffice( Connection caller, Guid reviewed )
 	{
 		if ( !VotingEnabled() || !ProfileReady( caller ) || !Connection.All.Contains( caller ) ) return;
@@ -105,6 +106,7 @@ public sealed partial class GameManager
 			return;
 		}
 		candidates.Add( (account, name) );
+		LogCandidacy( caller, true );
 		ReplyNomination( caller, currentReader, now, "Nomination accepted. Stay online through the result.", nominated: true );
 	}
 
@@ -116,7 +118,7 @@ public sealed partial class GameManager
 
 		var session = sessions[caller.Id];
 		var time = Time.NowDouble;
-		if ( !double.IsFinite( time ) || time < session.NextRequest ) return false;
+		if ( !double.IsFinite( time ) || time < session.NextRequest ) { LogElectionPace( caller ); return false; }
 		session.NextRequest = time + 0.25;
 		return true;
 	}
@@ -142,6 +144,7 @@ public sealed partial class GameManager
 		}
 
 		candidates.RemoveAt( index );
+		LogCandidacy( caller, false );
 		ReplyNomination( caller, currentReader, now, "Nomination withdrawn.", nominated: false );
 	}
 
@@ -222,7 +225,6 @@ public sealed partial class GameManager
 		{
 			if ( now < termEnd && Connection.All.Any( c => c.SteamId.Value == officeHolder && ProfileReady( c ) ) ) return;
 			officeHolder = 0;
-			Notify( "The Mayor's term has ended." );
 			CivicEvent( "how_to_vote", "Mayor's term ended", "The city has no Mayor. The default budget applies until the next election." );
 			return;
 		}
@@ -237,12 +239,11 @@ public sealed partial class GameManager
 		{
 			electionReserved = false;
 			candidates.Clear();
-			Notify( "Election cancelled. No eligible ballot could open." );
+			CityNotice( "Election cancelled. No eligible ballot could open." );
 			return;
 		}
 		proposal = new( "Choose the city Mayor", candidates.Select( c => c.Name ).ToArray() );
-		Notify( $"Election open for {settings.VoteDurationSeconds}s. Enter rp_ballot or rp_vote." );
-		CivicEvent( "how_to_vote", "Mayor election open", $"Vote within {settings.VoteDurationSeconds}s: rp_ballot." );
+		CivicEvent( "how_to_vote", "Mayor election open", $"Vote within {settings.VoteDurationSeconds}s from the City page." );
 	}
 
 	partial void CompleteElection( BallotResult<int> result )
@@ -252,12 +253,11 @@ public sealed partial class GameManager
 		candidates.Clear();
 		if ( winner.Account <= 0 || !Connection.All.Any( c => c.SteamId.Value == winner.Account && ProfileReady( c ) ) )
 		{
-			Notify( "Election closed without an eligible winner." );
+			CityNotice( "Election closed without an eligible winner." );
 			return;
 		}
 		officeHolder = winner.Account;
 		termEnd = RealTime.NowDouble + electionConfig.Current.TermSeconds;
-		Notify( $"{winner.Name} was elected Mayor for {electionConfig.Current.TermSeconds}s." );
 		CivicEvent( "how_to_vote", "New Mayor", $"{winner.Name} was elected Mayor." );
 	}
 }

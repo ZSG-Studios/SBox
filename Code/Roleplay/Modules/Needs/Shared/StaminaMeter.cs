@@ -6,15 +6,32 @@ namespace DarkRPNext;
 public readonly record struct StaminaRules( bool Enabled, float SprintDrainPerSecond, float JumpCost,
 	float RegenPerSecond, float RegenDelay, float RecoverAt )
 {
+	/// <summary>Food drain at empty stamina, in percent of the full-stamina rate; 100 means stamina has no effect.</summary>
+	public int ExertionFoodPercent { get; init; } = NeedsDefaults.ExertionFoodPercent;
+
+	/// <summary>Water drain at empty stamina, in percent of the full-stamina rate.</summary>
+	public int ExertionWaterPercent { get; init; } = NeedsDefaults.ExertionWaterPercent;
+
+	/// <summary>How much faster Food drains at this stamina: 1 when full, rising in a straight line to the maximum at 0.
+	/// Always 1 when stamina is off.</summary>
+	public double FoodFactor( float stamina ) => Factor( ExertionFoodPercent, stamina );
+
+	/// <summary>The same for Water.</summary>
+	public double WaterFactor( float stamina ) => Factor( ExertionWaterPercent, stamina );
+
+	private double Factor( int percent, float stamina ) => Enabled && float.IsFinite( stamina )
+		? 1 + (percent - 100) / 100.0 * (1 - Math.Clamp( stamina, 0, 100 ) / 100.0) : 1;
+
 	/// <summary>The built-in defaults, also used by the editor dev session.</summary>
-	public static StaminaRules Default { get; } = new( true, 12, 10, 15, 1, 25 );
+	public static StaminaRules Default { get; } = new( true, 6, 5, 15, 1, 25 );
 
 	/// <summary>True when every value is finite and in its documented range.</summary>
 	public bool Valid => float.IsFinite( SprintDrainPerSecond ) && SprintDrainPerSecond is >= 0 and <= 100
 		&& float.IsFinite( JumpCost ) && JumpCost is >= 0 and <= 100
 		&& float.IsFinite( RegenPerSecond ) && RegenPerSecond is >= 0 and <= 100
 		&& float.IsFinite( RegenDelay ) && RegenDelay is >= 0 and <= 30
-		&& float.IsFinite( RecoverAt ) && RecoverAt is >= 0 and <= 100;
+		&& float.IsFinite( RecoverAt ) && RecoverAt is >= 0 and <= 100
+		&& ExertionFoodPercent is >= 100 and <= 500 && ExertionWaterPercent is >= 100 and <= 500;
 }
 
 /// <summary>
@@ -114,12 +131,13 @@ public sealed class StaminaMeter
 
 /// <summary>
 /// Built-in survival defaults shared by the host policy (NeedsPolicy, darkrp/needs.json) and the editor dev
-/// session, so both run the same numbers. Operators change them in needs.json, never here.
+/// session, so both run the same numbers. Operators change them in needs.json, never here. By default nothing drains
+/// (0 seconds per point means never); an owner who wants drain sets the values there.
 /// </summary>
 internal static class NeedsDefaults
 {
-	internal const int FoodSecondsPerPoint = 60, WaterSecondsPerPoint = 45, LowLevel = 25, LowRegenPercent = 50,
-		LowMoveSpeedPercent = 85, EmptyMoveSpeedPercent = 70, RespawnLevel = 50;
+	internal const int FoodSecondsPerPoint = 120, WaterSecondsPerPoint = 90, LowLevel = 25, LowRegenPercent = 50,
+		LowMoveSpeedPercent = 85, EmptyMoveSpeedPercent = 70, RespawnLevel = 50, ExertionFoodPercent = 150, ExertionWaterPercent = 200;
 }
 
 /// <summary>Bits of the <c>flags</c> argument of the survival push.</summary>

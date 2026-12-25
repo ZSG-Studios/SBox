@@ -925,7 +925,7 @@ public sealed class GarageLabelLookup : Panel
 		bool Ready() => activeOwnerRow && selectedId == vehicleId && ReferenceEquals( row, directory )
 			&& guest.IsValid() && !guest.IsDeleting && !guest.Disabled && guest.IsVisible && ReferenceEquals( guest.Parent, row )
 			&& InputFocus.Current is not TextEntry && InputFocus.Next is not TextEntry
-			&& !CityOverlay.ReportOpen( Game.ActiveScene ) && !Game.ActiveScene.GetAllComponents<CityOverlay>().Any()
+			&& !Game.ActiveScene.GetAllComponents<CityOverlay>().Any()
 			&& !Game.ActiveScene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput || reply.CoversEditor );
 		DirectoryButton( row, french ? "Choisir un invité en ligne" : "Choose online guest", false, language =>
 		{

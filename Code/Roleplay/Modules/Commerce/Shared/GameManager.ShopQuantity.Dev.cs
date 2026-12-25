@@ -67,8 +67,8 @@ public sealed partial class GameManager
 		}
 		var total = (long)bought * cost;
 		message = reason is null
-			? $"Bought {bought} × {productId} for ${total}. See rp_inventory."
-			: $"Bought {bought} of {amount} × {productId} for ${total}. {reason} See rp_inventory.";
+			? $"Bought {bought} × {productId} for {DrnMoney.Text( total )}. See rp_inventory."
+			: $"Bought {bought} of {amount} × {productId} for {DrnMoney.Text( total )}. {reason} See rp_inventory.";
 	}
 #endif
 }

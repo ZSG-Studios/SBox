@@ -4,12 +4,15 @@ The MIT licence in `LICENSE` covers DarkRP Next's own work (mainly `Code/Rolepla
 its UI, docs, tools, tests and the project's own assets). Parts of this repository
 come from others and keep their own licences:
 
-- **Sandbox gamemode** (everything in `Code/` outside `Code/Roleplay`, and its scenes
-  and assets), by Facepunch, used unedited as DarkRP Next's core layer except for the
-  small hook patches listed in `Tools/SandboxCore/patches/`. Its licence follows below.
+- **Sandbox gamemode**, by Facepunch, and **Buildkit's building tools**. Their unchanged files are not in
+  this repository; `Tools/Sandbox/Setup.ps1` fetches them, with Sandbox's licence and third-party notices. Our own
+  hooks into Sandbox are here (`Tools/Sandbox/hooks/`). Sandbox's licence follows below.
 - **s&box engine and cloud packages** (models, materials and maps referenced by name,
   such as the downtown map) are not included here and stay under their owners' terms.
   You need s&box to build and run this project.
+- **Fonts** in `Assets/fonts` (fetched) come with the Sandbox gamemode. Inconsolata is under the SIL Open Font License 1.1;
+  the others keep their authors' terms.
+- **Some 2D art** (for example the loading picture) was made with an AI image tool.
 
 ---
 

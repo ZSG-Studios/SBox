@@ -106,7 +106,7 @@ public sealed partial class GameManager
 			return;
 		}
 
-		Reply( caller, $"Pay ${quote.Amount}{(quote.Fee > 0 ? $" plus a ${quote.Fee} fee" : "")} to Steam ID {quote.To.Account}? No money has moved. Confirm within {PaymentQuotes.Lifetime} seconds with rp_pay_confirm {quote.Code:N}" );
+		Reply( caller, $"Pay {DrnMoney.Exact( quote.Amount )}{(quote.Fee > 0 ? $" plus a {DrnMoney.Exact( quote.Fee )} fee" : "")} to Steam ID {quote.To.Account}? No money has moved. Confirm within {PaymentQuotes.Lifetime} seconds with rp_pay_confirm {quote.Code:N}" );
 	}
 
 	// Private reply plus the structured result for the M-menu (GameManager.CommerceResults.Server.cs). The hook
@@ -170,8 +170,8 @@ public sealed partial class GameManager
 		}
 		PaymentFeeTaken( caller.SteamId.Value, fee, quote.Receipt );
 		if ( PaymentReady( caller ) && (quote.Review is null || ReferenceEquals( sessions[caller.Id], quote.Review.SenderAdmission )) )
-			PaymentOutcome( caller, code, true, $"Paid ${quote.Amount}{(quote.Fee > 0 ? $" plus a ${quote.Fee} fee" : "")} to Steam ID {quote.To.Account}." );
+			PaymentOutcome( caller, code, true, $"Paid {DrnMoney.Text( quote.Amount )}{(quote.Fee > 0 ? $" plus a {DrnMoney.Text( quote.Fee )} fee" : "")} to Steam ID {quote.To.Account}." );
 		if ( PaymentReady( recipient ) && (quote.Review is null || ReferenceEquals( sessions[recipient.Id], quote.Review.RecipientAdmission )) )
-			Reply( recipient, $"Received ${quote.Amount} from Steam ID {quote.From.Account}." );
+			Reply( recipient, $"Received {DrnMoney.Text( quote.Amount )} from Steam ID {quote.From.Account}." );
 	}
 }

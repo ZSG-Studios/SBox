@@ -6,11 +6,11 @@ DrnObjectCard {
     position: absolute;
     left: $drn-hud-edge;
     top: calc( $drn-space-xl * 2 );
-    width: calc( $drn-tile-large * 3 );
-    max-height: 80%;
+    width: calc( $drn-tile-large * 4 );
+    max-height: 84%;
     font-family: $drn-font;
     pointer-events: all;
-    z-index: 10;
+    z-index: 160;
 
     .card {
         width: 100%;
@@ -21,24 +21,24 @@ DrnObjectCard {
         border-radius: $drn-hud-radius;
         overflow: hidden;
     }
-    .name {
-        flex-shrink: 0;
-        font-size: $drn-hud-text;
-        font-weight: $drn-weight-bold;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
+    .head { flex-direction: row; gap: $drn-hud-pad; align-items: center; flex-shrink: 0; min-width: 0; }
+    .title { flex-direction: column; flex-grow: 1; flex-basis: 0; min-width: 0; }
+    .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .preview { width: $drn-tile-large; height: $drn-tile-large; border-radius: $drn-hud-radius; flex-shrink: 0; }
 
-    .facts { flex-direction: column; gap: $drn-hud-gap; flex-shrink: 0; }
-    .fact { flex-direction: row; gap: $drn-hud-pad; align-items: center; min-width: 0; }
-    .k { width: $drn-tile-size; flex-shrink: 0; font-size: $drn-hud-caption; }
-    .v { flex-grow: 1; min-width: 0; font-size: $drn-hud-caption; font-weight: $drn-weight-medium; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .owner { flex-direction: row; gap: $drn-hud-pad; align-items: center; flex-shrink: 0; min-width: 0; padding: $drn-hud-pad; border-radius: $drn-hud-radius; }
+    .owner-icon { flex-shrink: 0; font-size: $drn-hud-hero; }
+    .who { flex-direction: column; flex-grow: 1; flex-basis: 0; min-width: 0; }
+    .owner-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .permission { flex-shrink: 0; white-space: normal; }
 
-    // The rule between facts and actions is Theme's .drn-divider.
+    // The rule between the permission line and actions is Theme's .drn-divider.
     .actions { min-height: 0; flex-shrink: 1; flex-direction: column; gap: $drn-hud-gap; overflow-y: scroll; }
+    // The list's own children are never Labels: the engine scrolls a Label's parent to it on first layout, so a
+    // heading directly in the list opened the card scrolled down to it. Each line of text sits in a .line.
+    .line { flex-shrink: 0; flex-direction: column; }
     .group { flex-shrink: 0; font-size: $drn-hud-small; font-weight: $drn-weight-bold; text-transform: uppercase; }
-    .action { flex-shrink: 0; min-height: $drn-button-compact; }
+    .action { flex-shrink: 0; min-height: $drn-button; }
     .action .drn-label { font-size: $drn-hud-text; }
     .disabled { opacity: 0.45; }
 }

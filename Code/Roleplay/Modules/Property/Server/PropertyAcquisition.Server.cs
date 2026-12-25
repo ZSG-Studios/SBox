@@ -16,10 +16,14 @@ internal abstract partial class PropertyJournal
 	internal ClaimGeneration? CurrentClaims => CurrentGeneration is { } publication
 		? new ClaimGeneration( publication, claimIdentity ) : null;
 
+	// Historical titles remain in the journal. Only these two public ladder hatches left the market.
+	internal static bool IsRetiredHatch( PropertyKey key ) =>
+		key.MapId == "thieves.rpdowntown3t" && key.GroupId is ("downtown.trade_manhole001" or "downtown.trade_manhole002");
+
 	/// <summary>Read-only check against the recovered ledger. Only an observed vacant title qualifies.</summary>
 	internal bool CanAcquire( PropertySnapshot expected, long account, int maxProperties ) =>
 		Current( expected ) && expected is { Owner: null, IsWorld: false }
-		&& !pending.ContainsKey( expected.Key ) && HasCapacity( account, maxProperties );
+		&& !IsRetiredHatch( expected.Key ) && !pending.ContainsKey( expected.Key ) && HasCapacity( account, maxProperties );
 
 	private bool HasCapacity( long account, int maxProperties, AcquisitionReservation? held = null )
 	{
@@ -28,7 +32,7 @@ internal abstract partial class PropertyJournal
 		// The catalog can omit maps and groups. Count actual owners, then other pending claims.
 		var remaining = maxProperties;
 		foreach ( var title in titles.Values )
-			if ( title.Owner == account && --remaining == 0 ) return false;
+			if ( title.Owner == account && !IsRetiredHatch( title.Key ) && --remaining == 0 ) return false;
 		foreach ( var claim in pending.Values )
 			if ( claim != held && claim.Account == account && --remaining == 0 ) return false;
 		return true;

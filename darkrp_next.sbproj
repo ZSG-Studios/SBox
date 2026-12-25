@@ -6,9 +6,14 @@
   "Ident": "darkrp_next",
   "Schema": 1,
   "IncludeSourceFiles": false,
-  "Resources": null,
+  "Resources": "align/THIRD_PARTY_NOTICES.txt\ncircuit/THIRD_PARTY_NOTICES.txt\nspawnlists/drn/decor.spawn\nspawnlists/drn/kitchen_bath.spawn\nspawnlists/drn/lights_tech.spawn\nspawnlists/drn/doors_fences.spawn\nspawnlists/drn/ornaments.spawn\nspawnlists/drn/signs_street.spawn\nspawnlists/drn/structure.spawn\nspawnlists/drn/shop.spawn\nspawnlists/drn/industrial.spawn\nspawnlists/drn/pipes.spawn\nspawnlists/drn/toys.spawn\nmodels/drn/street/*.vmdl\nmaterials/drn/door/hinge_satin.vmat\nmaterials/drn/door/hinge_dark.vmat\nmaterials/drn/door/manhole_asphalt.vmat\nmaterials/drn/sky/downtown_sky.vmat\nmaterials/drn/door/jamb_wood.vmat\nmaterials/drn/door/jamb_steel.vmat\nmaterials/drn/door/roller_steel.vmat\nsounds/drn/downtown/glass_*.sound\nmodels/drn/*.vmdl\nmaterials/drn/*.vmat\nprefabs/drn/*.prefab\nsounds/drn/*.sound\ntextures/drn/map/downtown_overview.png\ntextures/drn/map/downtown_overview.json\ndarkrp/*.prefab\n*.drnprop\n*.drnveh\naccess/*.csx\naccess/*.lang\naccess/*.scss\naccess/*.prefab\naccess/*.sent\naccess/*.vmdl\naccess/*.vmat\naccess/*.ag\naccess/*.anim\nalign/*.csx\nalign/*.lang\nalign/*.scss\nalign/*.txt\nblueprint/*.csx\nblueprint/*.lang\nblueprint/*.scss\nblueprint/*.txt\ncircuit/*.csx\ncircuit/*.lang\ncircuit/*.scss\ncircuit/*.txt\ncircuit/*.vmdl\ncircuit/*.vmat\ncircuit/*.sound\ncircuit/*.vsnd\ncircuit/*.vsnd_c\nsafeguard/*.csx\nsafeguard/*.lang\nsafeguard/*.txt\nsign/*.csx\nsign/*.lang\nsign/*.scss\nsign/*.txt\nstack/*.csx\nstack/*.lang\nstack/*.scss\nstack/*.txt\nsurface_tool/*.csx\nsurface_tool/*.lang\nentity/circuit/*.prefab\nturret/*.csx\nturret/*.sent\nturret/*.prefab\nturret/*.vmdl\nturret/*.vmat\nturret/*.txt\nentities/particles/vomit.semit\nui/drn/THIRD_PARTY_NOTICES.txt\nui/drn/*.png\nui/drn/hud/*.svg\nui/drn/items/*.png\nui/drn/weapons/*.png\nweapons/police/*.prefab\nentities/particles/fx_vomit.prefab\n!*.server.csx\n!fonts/*\n!entities/sents/tv/materials/tv_crt_screen.shader\n!postprocess/comicprint/comicprint.shader\n!postprocess/onebitdither/onebitdither.shader\n!postprocess/vhs/vhs.shader\n!shaders/blueprint_overlay.shader\n!shaders/builder_overlay.shader\n!shaders/hud_composite.shader\n!shaders/hud_glow.shader\n!shaders/hud_icon.shader\n!shaders/postprocess/sniper_scope.shader\n!shaders/snap_grid.shader\n!shaders/vertex_tint.shader\n!weapons/physgun/physgun_screen.shader\n!weapons/toolgun/toolgun_screen.shader",
   "PublishUsedAssetsOnly": true,
-  "PackageReferences": [],
+  "PackageReferences": [
+    "danduw.simplecars",
+    "danduw.simpleredcar",
+    "danduw.pickupcar",
+    "danduw.pickupcaryellow"
+  ],
   "EditorReferences": null,
   "Mounts": null,
   "IsStandaloneOnly": false,
@@ -17,6 +22,7 @@
   },
   "Metadata": {
     "LaunchMode": "DedicatedServerOnly",
+    "AllowAddons": false,
     "AddonTypes": [
       "Jobs",
       "Commerce",

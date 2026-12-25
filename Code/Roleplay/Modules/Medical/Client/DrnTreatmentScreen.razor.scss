@@ -5,6 +5,11 @@ DrnTreatmentScreen {
 	width: 100%;
 	height: 100%;
 
+	// A short list: the sheet is as tall as its rows, up to Theme's usual height.
+	.drn-sheet { height: auto; }
+	.drn-sheet .drn-page { height: auto; }
+	.drn-sheet .drn-page-body { flex-basis: auto; }
+	// One width for every price, so the buttons line up under each other.
+	.drn-row-trailing > .drn-btn { min-width: calc( $drn-tile-size * 2.25 ); }
 	.health { flex-wrap: nowrap; }
-	.status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }

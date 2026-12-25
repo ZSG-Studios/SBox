@@ -29,7 +29,7 @@ A service a business type doesn't list is simply not offered there.
 - If no paramedic accepts within `AcceptSeconds`, or none is on duty, the **NPC ambulance crew** takes the call (`NpcCrew`) and arrives after `NpcResponseSeconds`: a paramedic NPC appears at the body for `CrewLingerSeconds`, the patient is revived and the whole fee goes to the EMS account. A player paramedic can still take a call the crew is on its way to.
 - A paramedic who goes off duty or leaves hands their calls back to the queue.
 - **Going on duty** needs a service vehicle or the station: EMS staff go on duty at the EMS station (`Stations`, Business's duty radius), while driving a service vehicle, or within `EmsVehicleRange` of a station ambulance or a service vehicle they own. On a map whose stations have an ambulance `Bay`, only ambulances count (the station's, or an owned `drn.ambulance`); on a map without bays any vehicle counts. `EmsDutyAnywhere` lifts the rule.
-- **Station ambulances:** each station `Bay` has a drivable ambulance parked in it. Only EMS staff on duty may drive it (anyone else in the driver seat is put out); one left away from its bay with nobody in it returns after `AmbulanceReturnSeconds`.
+- **Station ambulances:** each station `Bay` has a drivable ambulance parked in it. It follows the [job car rules](VehiclePrices.md#job-cars); one left away from its bay with nobody driving returns after `AmbulanceReturnSeconds`.
 
 ### Hospital
 - **NPC doctor.** While no hospital staff are on duty (Business staffing is NPC), an NPC doctor stands at each post in `Doctors` for the current map. Players press **Use** on it to open the treatment screen: Heal and Treatment with their fees. The patient pays the hospital; the whole fee goes to the hospital account. When a member of staff goes on duty the doctor leaves; after the last one goes off duty it returns after Business's grace period.
@@ -67,10 +67,10 @@ Every request is checked on the server, from the caller's own connection: alive 
 | `DoctorPrefab` | `prefabs/drn/npc/outfit_doctor.prefab` | prefab path | The NPC doctor (a `DrnBusinessNpc` prefab). |
 | `ParamedicPrefab` | `prefabs/drn/npc/outfit_paramedic.prefab` | prefab path | The NPC ambulance crew. |
 | `Doctors` | the downtown clinic post | up to 32 | NPC doctor posts (leaving the field out keeps the built-in post on `thieves.rpdowntown3t`, `[-5968, 1100, 8]`, yaw 90; `[]` means none): `MapId`, `Position` `[x, y, z]`, optional `Yaw` (degrees, the way it faces) and optional `Business` (default `HospitalBusiness`). |
-| `Stations` | the downtown clinic station | up to 32 | EMS stations (leaving the field out keeps the built-in station on `thieves.rpdowntown3t`, `[-5944, 1560, 0]`, radius 300, no bay yet; `[]` means none): `MapId`, `Position`, optional `Radius` (0 = Business's `DutyRadius`), optional `Bay` `[x, y, z]` and `BayYaw` (degrees; the way the ambulance's front faces) where a parked ambulance stands. The first one on the map is EMS's site. |
-| `AmbulancePrefab` | `prefabs/drn/vehicles/ambulance.prefab` | prefab path | The drivable ambulance parked at each station's `Bay` (the `drn.ambulance` car). |
-| `AmbulanceModel` | `models/drn/vehicles/ambulance.vmdl` | model path | Used only when `AmbulancePrefab` can't load: a static parked ambulance with box collision. |
-| `AmbulanceReturnSeconds` | 180 | 10–3600 | A bay's ambulance left more than 200 units from its bay with nobody in it goes back after this long. A destroyed one comes back too. |
+| `Stations` | the downtown clinic station | up to 32 | EMS stations (leaving the field out keeps the built-in station on `thieves.rpdowntown3t`, `[-5944, 1560, 0]`, radius 300, ambulance bay `[-6250, 1500, 0]` facing 90, not yet seen in game; `[]` means none): `MapId`, `Position`, optional `Radius` (0 = Business's `DutyRadius`), optional `Bay` `[x, y, z]` and `BayYaw` (degrees; the way the ambulance's front faces) where a parked ambulance stands. The first one on the map is EMS's site. |
+| `AmbulancePrefab` | `prefabs/drn/vehicles/ambulance.prefab` | prefab path or `""` | The drivable ambulance parked at each station's `Bay` (the `drn.ambulance` car). `""`: no ambulances, and EMS may then go on duty in any vehicle. |
+| `AmbulanceModel` | | model path | No longer used. Files that still name it load as before. |
+| `AmbulanceReturnSeconds` | 180 | 10–3600 | A bay's ambulance left more than 200 units from its bay with nobody driving goes back after this long. A destroyed one comes back too. |
 
 `MapId` is the map's package id in lower case (for example `thieves.rpdowntown3t`) or a decimal Workshop id. To find a spot, stand there in game and read your position with `getpos`; the NPC stands on its origin.
 

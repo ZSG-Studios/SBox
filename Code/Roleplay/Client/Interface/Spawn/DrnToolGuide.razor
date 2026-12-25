@@ -201,7 +201,7 @@
 			DrnControls.AnyPressed() || SpawnMenuHost.IsOpen || Inventory.IsOpen ||
 			Input.Down( "Score" ) || Input.Down( "ToolMenu" ) || Input.Down( "SpawnMenu" ) ||
 			Input.Down( "InspectMenu" ) || InputFocus.Current != null || InputFocus.Next != null ||
-			CityOverlay.ActiveOverlay( scene ) != null || CityOverlay.ReportOpen( scene ) ) return true;
+			CityOverlay.ActiveOverlay( scene ) != null ) return true;
 
 		foreach ( var reply in scene.GetAllComponents<PrivateReplies>() )
 			if ( reply.HandlesInput || reply.CoversEditor ) return true;
@@ -213,7 +213,7 @@
 	private bool TryPlacement( out string value )
 	{
 		value = null;
-		// Measured from the HUD canvas this card sits on, not Screen, so rp_dev_viewport previews are faithful.
+		// Measured from the HUD canvas this card sits on, not Screen: it decides the layout.
 		var scale = ScaleFromScreen;
 		var height = Parent.IsValid() ? Parent.Box.Rect.Height * scale : 0f;
 		if ( !float.IsFinite( scale ) || scale <= 0f || !float.IsFinite( height ) || height <= 0f ) return false;

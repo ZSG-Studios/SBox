@@ -6,7 +6,7 @@
 <root>
 	@if ( !string.IsNullOrEmpty( Title ) )
 	{
-		<DrnHeader Title=@Title Subtitle=@Subtitle Revision=@Builds ChildContent=@Actions />
+		<DrnHeader Title=@Title Subtitle=@Subtitle Revision=@Builds Actions=@Actions />
 	}
 	@ChildContent
 </root>
@@ -28,6 +28,5 @@
 		SetClass( "drn-raised", Raised );
 	}
 
-	protected override int BuildHash() => HashCode.Combine( Revision, Refresh, Title, Subtitle, Actions, ChildContent );
-	protected override bool HasNamedSlots => Actions != null;
+	protected override int BuildHash() => HashCode.Combine( Revision, Title, Subtitle, Actions, ChildContent );
 }

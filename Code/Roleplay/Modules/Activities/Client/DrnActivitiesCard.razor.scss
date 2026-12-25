@@ -5,6 +5,9 @@ DrnActivitiesCard {
     flex-direction: column;
     width: 100%;
 
+    // In a column that stretches (Home), the card takes the height its host is given.
+    > .drn-card { flex-grow: 1; }
+
     .rows {
         flex-direction: column;
         gap: $drn-list-gap;

@@ -12,17 +12,20 @@ namespace DarkRPNext;
 /// <summary>
 /// The save-format stamp (<c>drn_format.json</c>) and the one backup taken before a server migrates older data.
 /// The backup is a folder <c>drn_backups/pre-upgrade-f&lt;from&gt;-f&lt;to&gt;-&lt;utc&gt;/</c> holding <c>files/</c> (every file
-/// of the data folder except <c>drn_backups/</c>) and <c>manifest.json</c> in the Ops manifest format
+/// of the data folder except <c>drn_backups/</c> and <c>drn_logs/</c>) and <c>manifest.json</c> in the Ops manifest format
 /// (<c>drn-ops-manifest/1</c>), so <c>Tools/Ops/Restore-DrnData.ps1</c> verifies and restores it unchanged.
 /// </summary>
 internal static class DataFormatGuard
 {
 	/// <summary>Bump when new code writes data the previous release cannot read, or migrates a file on load.</summary>
 	// 1: first stamp (H1-09). 2: profile journal version 9 rows (processing, P-11).
+	// 3: room rentals (drn_tenancy) and Rent business entries.
 	// Keep this a plain integer literal on one line: Tools/Ops rollback and rehearsal scripts read it with a regex.
-	internal const int CurrentFormat = 2;
+	internal const int CurrentFormat = 3;
 	internal const string StampPath = "drn_format.json";
 	internal const string BackupRoot = "drn_backups";
+	/// <summary>The activity log (DrnAdminLog). It holds private messages and ages out on its own, so no backup keeps it.</summary>
+	internal const string LogRoot = "drn_logs";
 	internal const string WriterClaimPath = DrnWriterLock.Path;
 
 	internal enum Decision { Fresh, Current, Upgrade, Newer }
@@ -150,7 +153,7 @@ internal static class DataFormatGuard
 		return true;
 	}
 
-	// Every file under the data folder except drn_backups/, as forward-slash paths relative to the data root.
+	// Every file under the data folder except drn_backups/ and drn_logs/, as forward-slash paths relative to the data root.
 	private static List<string> Collect( string directory )
 	{
 		var data = FileSystem.Data;
@@ -168,7 +171,7 @@ internal static class DataFormatGuard
 		foreach ( var name in data.FindDirectory( directory, "*", false ) )
 		{
 			var path = prefix + name.TrimStart( '/' );
-			if ( directory.Length == 0 && path == BackupRoot ) continue;
+			if ( directory.Length == 0 && path is BackupRoot or LogRoot ) continue;
 			found.AddRange( Collect( path ) );
 		}
 		return found;

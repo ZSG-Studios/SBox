@@ -29,6 +29,7 @@ DrnInventoryPage .inv-cell > .drn-item > .drn-item-box > .drn-item-plate > .drn-
 .inv-bar { align-items: center; flex-wrap: nowrap; width: 100%; }
 .inv-bar > .drn-btn { flex-shrink: 0; }
 .drn-item-grid.inv-bar-cells { flex-wrap: nowrap; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; gap: $drn-list-gap; }
+// No largest size: a cap left a blank strip after slot 0. The page puts the items beside the bars before cells get too tall.
 .inv-bar-cells > .inv-cell { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
 
 .inv-detail-head { align-items: center; }
@@ -38,6 +39,13 @@ DrnInventoryPage .inv-cell > .drn-item > .drn-item-box > .drn-item-plate > .drn-
 .drn-item-grid.inv-equip-row { flex-wrap: nowrap; justify-content: center; max-width: 100%; }
 // Same width as the item tiles; shrinks only when half the page can't hold three.
 .inv-equip-row > .inv-cell { flex-shrink: 1; min-width: 0; }
+
+// Gear names wrap under their narrow cells instead of ending in an ellipsis.
+DrnInventoryPage .inv-equip-row .drn-item-name { height: auto; white-space: normal; word-break: break-word; }
+
+// The details column is narrow: its buttons fill each row they wrap onto, and the amount stepper sits centred.
+.inv-side .inv-actions > .drn-btn, .inv-side .item-manage-actions > .drn-btn { flex-grow: 1; }
+.inv-side .item-amount { justify-content: center; }
 
 // Covers the page; holds the drag ghost only and never takes the mouse.
 .inv-ghost-layer {
@@ -50,12 +58,26 @@ DrnInventoryPage .inv-cell > .drn-item > .drn-item-box > .drn-item-plate > .drn-
 	z-index: 1000;
 }
 
-// Equipment beside the details: two equal columns at every window shape. Not a .drn-grid: there a details card that
-// can't fit half the width wraps onto its own row and leaves Equipment narrow above it (seen at 4:3).
-.inv-top { flex-direction: row; gap: $drn-section-gap; width: 100%; min-width: 0; align-items: stretch; flex-shrink: 0; }
-.inv-top > * { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+// Hotbars above the item grid on the left, equipment above the details on the right, so all four show without scrolling.
+// They run to the bottom of the menu: the items card and the details card take the height that is left.
+.inv-columns { flex-direction: row-reverse; align-items: stretch; gap: $drn-section-gap; width: 100%; min-width: 0; flex-grow: 1; flex-shrink: 0; }
+.inv-main > .drn-card:last-child { flex-grow: 1; }
+.inv-side > .drn-detail-slot { flex-grow: 1; }
+.inv-side > .drn-detail-slot .drn-detail-empty { justify-content: center; }
+.inv-side > .drn-detail-slot.chosen { justify-content: flex-start; }
+.inv-side { flex-direction: column; gap: $drn-section-gap; flex-basis: 24%; min-width: $drn-inventory-side; max-width: $drn-setting-control; flex-shrink: 0; }
+.inv-main { flex-direction: column; gap: $drn-section-gap; flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
 
 // Drop zone (only while a droppable item is dragged): one tile at the bottom centre of the page, over the content.
 // It lives in the ghost layer, so it never moves the page; the tile itself ignores the mouse (the page hit-tests by rect).
 .inv-ground { position: absolute; left: 0; right: 0; bottom: $drn-section-gap; flex-direction: row; justify-content: center; }
 DrnInventoryPage .inv-ground .drn-item { pointer-events: none; }
+
+// Very wide menus (32:9): the bars and the items share the row.
+DrnInventoryPage.inv-wide .inv-main {
+	flex-direction: row;
+	> .drn-card { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+}
+// Larger tiles take a larger glyph; pictures already fill their tile.
+DrnInventoryPage.inv-roomy .inv-items-zone .inv-cell > .drn-item .drn-item-box .drn-item-plate .drn-item-glyph { font-size: $drn-item-image; }
+DrnInventoryPage.inv-big-bars .inv-bar-cells .inv-cell > .drn-item .drn-item-box .drn-item-plate .drn-item-glyph { font-size: $drn-tile-large; }

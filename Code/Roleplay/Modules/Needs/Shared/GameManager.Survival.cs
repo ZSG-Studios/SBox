@@ -54,6 +54,7 @@ public sealed partial class GameManager
 	{
 #if !SERVER
 		if ( !HasLocalRecipient( recipient ) || food is < 0 or > 100 || water is < 0 or > 100 || stamina is < 0 or > 100 ) return;
+		DrnStaminaSystem.Serve( recipient );
 		DrnSurvival.Receive( food, water, stamina, flags );
 #endif
 	}
@@ -61,13 +62,15 @@ public sealed partial class GameManager
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	private void ReceiveSurvivalRules( Guid recipient, int lowLevel, int lowRegenPercent, bool staminaOn,
 		float sprintDrain, float jumpCost, float regen, float regenDelay, float recoverAt, int lowMovePercent, int emptyMovePercent,
-		int foodSecondsPerPoint, int waterSecondsPerPoint )
+		int foodSecondsPerPoint, int waterSecondsPerPoint,
+		int exertionFoodPercent, int exertionWaterPercent )
 	{
 #if !SERVER
-		var rules = new StaminaRules( staminaOn, sprintDrain, jumpCost, regen, regenDelay, recoverAt );
+		var rules = new StaminaRules( staminaOn, sprintDrain, jumpCost, regen, regenDelay, recoverAt ) { ExertionFoodPercent = exertionFoodPercent, ExertionWaterPercent = exertionWaterPercent };
 		if ( !HasLocalRecipient( recipient ) || lowLevel is < 0 or > 99 || lowRegenPercent is < 0 or > 100 || !rules.Valid
 			|| lowMovePercent is < 25 or > 100 || emptyMovePercent is < 25 or > 100
 			|| foodSecondsPerPoint is < 1 or > 3600 || waterSecondsPerPoint is < 1 or > 3600 ) return;
+		DrnStaminaSystem.Serve( recipient );
 		DrnSurvival.ReceiveRules( lowLevel, lowRegenPercent, rules, lowMovePercent, emptyMovePercent, foodSecondsPerPoint, waterSecondsPerPoint );
 #endif
 	}
@@ -94,7 +97,7 @@ public sealed partial class GameManager
 		using ( Rpc.FilterInclude( owner ) )
 			ReceiveSurvivalRules( owner.Id, lowLevel, lowRegenPercent, rules.Enabled, rules.SprintDrainPerSecond,
 				rules.JumpCost, rules.RegenPerSecond, rules.RegenDelay, rules.RecoverAt, lowMovePercent, emptyMovePercent,
-				foodSecondsPerPoint, waterSecondsPerPoint );
+				foodSecondsPerPoint, waterSecondsPerPoint, rules.ExertionFoodPercent, rules.ExertionWaterPercent );
 	}
 
 	private void ReplyConsume( Connection owner, Guid request, string productId, string status )

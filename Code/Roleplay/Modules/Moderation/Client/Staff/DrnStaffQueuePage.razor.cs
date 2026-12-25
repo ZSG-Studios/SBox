@@ -44,6 +44,8 @@ public partial class DrnStaffQueuePage
 	private bool statusWarning;
 	private bool busy;
 	private bool pendingText;
+	// The action in flight: whether it is a resolve, and whether the host's own line for it has been shown.
+	private bool resolving, answered;
 	private RealTimeUntil textUntil;
 	private Guid actionRequest;
 
@@ -59,11 +61,11 @@ public partial class DrnStaffQueuePage
 		base.Tick();
 		DrnReportLink.Pump();
 		if ( !started ) { started = true; Load(); }
-		if ( state == DrnPage.Status.Loading && deadline <= 0 ) Fail( "No reply from the server." );
-		if ( busy && textUntil <= 0 ) { busy = false; SetStatus( "No reply from the server. Try again.", true ); }
+		if ( state == DrnPage.Status.Loading && deadline <= 0 ) Fail( "The server didn't answer." );
+		if ( busy && textUntil <= 0 ) { busy = false; Result( DrnNotifyKind.Error, "The server didn't answer. Try again." ); }
 		if ( pendingText && textUntil <= 0 ) pendingText = false;
 		if ( caseLoading && textUntil <= 0 ) { caseLoading = false; StateHasChanged(); }
-		if ( listLoading && listUntil <= 0 ) { listLoading = false; listError = "No reply from the server."; StateHasChanged(); }
+		if ( listLoading && listUntil <= 0 ) { listLoading = false; listError = "The server didn't answer."; StateHasChanged(); }
 		if ( rereadPending && reread <= 0 )
 		{
 			rereadPending = false;
@@ -353,7 +355,8 @@ public partial class DrnStaffQueuePage
 		if ( pendingText )
 		{
 			pendingText = false;
-			SetStatus( message.Trim(), false );
+			answered = true;
+			Result( DrnNotifyKind.Info, message.Trim() );
 			return true;
 		}
 		return false;
@@ -379,6 +382,8 @@ public partial class DrnStaffQueuePage
 	{
 		busy = true;
 		pendingText = true;
+		resolving = sending == "Resolving…";
+		answered = false;
 		textUntil = 10f;
 		actionRequest = Guid.NewGuid();
 		SetStatus( sending, false );
@@ -474,22 +479,14 @@ public partial class DrnStaffQueuePage
 		if ( request == Guid.Empty || request != actionRequest ) return;
 		busy = false;
 		actionRequest = Guid.Empty;
-		var resolving = status == "Resolving…";
-		// The host also sends a one-line answer as text; it replaces this when it arrives.
-		if ( !accepted ) SetStatus( "Not done. The case may have changed.", true );
-		else if ( resolving ) { SetStatus( "Resolved.", false ); ClearCaseKeepStatus(); }
-		else SetStatus( "Done.", false );
+		// The host also sends a one-line answer as text, before this result: keep it if it is here.
+		if ( !answered ) Result( accepted ? DrnNotifyKind.Success : DrnNotifyKind.Warning,
+			!accepted ? "Not done. The case may have changed." : resolving ? "Resolved." : "Done." );
+		if ( accepted && resolving ) ClearCase();
 		ReadTotals();
 		ReadList();
 		if ( selected != null ) ReadCase();
 		StateHasChanged();
-	}
-
-	private void ClearCaseKeepStatus()
-	{
-		var keep = status;
-		ClearCase();
-		status = keep;
 	}
 
 	private void Invalidated()
@@ -503,6 +500,13 @@ public partial class DrnStaffQueuePage
 		status = text;
 		statusWarning = warning;
 		StateHasChanged();
+	}
+
+	// The answer to an action: clear the pending line and notify.
+	private void Result( DrnNotifyKind kind, string text )
+	{
+		SetStatus( null, false );
+		DrnNotify.Show( kind, text, key: "staff-queue" );
 	}
 
 	private void Fail( string detail )

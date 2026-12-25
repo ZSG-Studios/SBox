@@ -7,7 +7,7 @@ namespace DarkRPNext.Client;
 // One instance per confirmed attempt. The engine owns its own loading overlay.
 internal sealed class DrnJoinVisit : IDisposable
 {
-    internal const string Skyline = "/ui/drn/downtown.png";
+    internal const string Skyline = "/ui/drn/downtown-arrival.png";
     private Panel parent;
     private readonly Func<string> readMedia;
     private readonly Action<string> writeMedia;

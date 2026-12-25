@@ -77,6 +77,11 @@ internal sealed partial class ShopCatalog
 			["drn.water"] = new( 5, 20 ),
 			["drn.soda"] = new( 8, 10 ),
 			["drn.coffee"] = new( 12, 10 ),
+			["drn.vest_hg1"] = new( 300, 3 ),
+			["drn.vest_hg2"] = new( 600, 3 ),
+			["drn.vest_rf1"] = new( 1200, 2 ),
+			["drn.vest_rf2"] = new( 2000, 2 ),
+			["drn.vest_rf3"] = new( 3500, 1 ),
 		} );
 
 	/// <summary>List the built-in defaults that are registered products. Never used while a price file exists.</summary>

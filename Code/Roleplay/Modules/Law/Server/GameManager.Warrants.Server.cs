@@ -44,7 +44,7 @@ public sealed partial class GameManager
 			caller.SteamId.Value, DrnGovernmentWire.Clean( caller.DisplayName, 64 ), expires );
 		AuditGovernment( $"warrant issued on {account} ({target.DisplayName}) by {caller.SteamId.Value} ({caller.DisplayName}) for {minutes} min: {reason}" );
 		Reply( target, $"A warrant is out for you ({minutes} min): {reason}." );
-		Notify( $"WANTED · {target.DisplayName}: {reason}" );
+		CityNotice( $"WANTED · {target.DisplayName}: {reason}", DarkRPNext.Client.DrnNotifyKind.Warning );
 		// A banner for police on the job (Server's duty-only police job).
 		try { SendJobAlert( "drn.police", $"Warrant: {target.DisplayName}", $"{reason} (issued by {caller.DisplayName}, {minutes} min)" ); }
 		catch ( Exception e ) { Log.Warning( $"[drn.government] Warrant alert failed: {e.Message}" ); }
@@ -86,10 +86,12 @@ public sealed partial class GameManager
 		}
 	}
 
+	partial void LogGovernment( string line );
 	/// <summary>Append one line to the government audit log (warrants, arrests, fines, permits, emergencies). Never throws.</summary>
 	internal void AuditGovernment( string line )
 	{
 		Log.Info( $"[drn.government] {line}" );
+		LogGovernment( line );
 		try
 		{
 			var data = FileSystem.Data;

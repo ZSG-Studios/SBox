@@ -5,7 +5,7 @@ namespace DarkRPNext;
 /// any other object the city placed (never saved, cloned or networked). <c>DrnCityLocks</c> (host) adds it together
 /// with an <see cref="Ownable"/> owned by the host connection, so Sandbox's own ownership check
 /// (<c>sandbox.ownership.checks</c>) refuses every tool, remover and inspector action by a non-admin. Sandbox's physgun
-/// never checks ownership, so this refuses a grab, freeze or unfreeze by a non-admin here and tells them why.
+/// does not know city objects, so this refuses a grab, freeze or unfreeze by a non-admin here and tells them why.
 /// It stands down once the root's owner is no longer the host (a player's spawn path claimed it).
 /// </summary>
 [Hide]
@@ -27,9 +27,19 @@ public sealed class DrnCityLock : Component, IPhysgunEvent, ICleanupEvents
 	/// </summary>
 	public static bool IsCity( GameObject go )
 	{
-		if ( !go.IsValid() || go.Root is not { } root || !root.IsValid() || !root.Tags.Has( CityTag ) ) return false;
+		if ( !go.IsValid() || Unit( go ) is not { } root || !root.IsValid() || !root.Tags.Has( CityTag ) ) return false;
 		var owner = root.Components.Get<Ownable>( FindMode.EverythingInSelf );
+		// A property door's city record stays on the host (DrnCityLocks); its synced tag is all a client has.
+		if ( !owner.IsValid() && !Networking.IsHost ) return root.Components.Get<PropertyDoorMarker>( FindMode.EverythingInSelf ).IsValid();
 		return owner.IsValid() && Connection.Host is { } host && owner.OwnedBy( host.Id );
+	}
+
+	/// <summary>What the city claims as one thing: a scene root, or one piece inside the map's object.</summary>
+	internal static GameObject Unit( GameObject go )
+	{
+		while ( go.IsValid() && go.Parent is { } parent && parent is not Sandbox.Scene
+			&& !parent.Components.Get<MapInstance>( FindMode.EverythingInSelf ).IsValid() ) go = parent;
+		return go;
 	}
 
 	/// <summary>Host: true while the root's owner record is the city's (the host connection).</summary>
@@ -46,7 +56,7 @@ public sealed class DrnCityLock : Component, IPhysgunEvent, ICleanupEvents
 	{
 		if ( e.Client is null || e.Objects is null || !Networking.IsHost || !Locked ) return;
 		var root = GameObject;
-		e.Objects.RemoveAll( go => go.IsValid() && go.Root == root );
+		e.Objects.RemoveAll( go => go.IsValid() && Unit( go ) == root );
 	}
 
 	void IPhysgunEvent.OnPhysgunGrab( IPhysgunEvent.GrabEvent e )

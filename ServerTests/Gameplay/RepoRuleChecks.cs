@@ -13,6 +13,16 @@ internal static class RepoRuleChecks
 		"RequestBusinessAct:player", "Act:player", "EquipmentRequest:expected", "LayoutRequest:expected",
 		"MedicalRequest:target", "RequestPartyAct:player", "RequestPropertyAccessWrite:account",
 		"Change:target", "RevokeAll:target",
+		// Room rentals: the player offered a room or given rights, and the rent interval (a number, not an identity). The actor is Rpc.Caller.
+		"RequestTenancyOnHost:player", "RequestTenancyOnHost:intervalSeconds",
+		// Reviewed 2026-12-22: the door to clear. The host takes the player from Rpc.Caller and checks aim, Remover and ownership.
+		"RequestRemove:root",
+		// Reviewed 2026-12-23: the object on the C card. The host takes the player from Rpc.Caller and checks a live pawn, the
+		// scene, city and ownership, then the physgun or tool right (DrnCardActions.Apply; ServerTests/CardActions).
+		"Request:target",
+		// Reviewed 2026-12-24: the prop whose shares are read. The actor is Rpc.Caller; the host requires a ready builder, rate
+		// limits, refuses players, other scenes and props the caller does not own, and replies to the caller alone.
+		"RequestShares:target",
 	];
 
 	internal static string FindRoot()

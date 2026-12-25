@@ -101,7 +101,7 @@ internal sealed class PropertyBindings : GameObjectSystem<PropertyBindings>, ISc
 			var prices = new PropertyPrices();
 			var path = $"darkrp/property-prices/{id}.json";
 			error = $"Cannot check {path}. Check server read access.";
-			if ( FileSystem.Data.FileExists( path )
+			if ( (FileSystem.Data.FileExists( path ) || PropertyPrices.BuiltIn.ContainsKey( id ))
 				&& !prices.TryReload( id, trusted, out var priceError ) )
 			{
 				error = priceError;
@@ -132,10 +132,19 @@ internal sealed class PropertyBindings : GameObjectSystem<PropertyBindings>, ISc
 		}
 	}
 
+#if SANDBOX
+	// Keep the fitted door implementation out of the Property module.
+	internal static bool FittedDoorLocked( GameObject target )
+	{
+		var leaf = target.GetComponent<DowntownDoor>( true );
+		return leaf.IsValid() && leaf.Active && leaf.IsLocked;
+	}
+#endif
+
 	internal static string PriceText( int? price, bool french )
 	{
 		if ( price is not int amount ) return french ? "Aucun prix indiqué" : "No listed price";
-		return french ? $"Prix configuré : {amount} $" : $"Configured price ${amount}";
+		return french ? $"Prix configuré : {DrnMoney.Number( amount )} $" : $"Configured price {DrnMoney.Text( amount )}";
 	}
 
 	internal string DirectoryPage( int page, bool french, int? maximum = null )
@@ -220,4 +229,11 @@ internal sealed class PropertyBindings : GameObjectSystem<PropertyBindings>, ISc
 	}
 
 	internal bool IsBound( PropertyKey key ) => BoundGroups().Any( group => group.Key == key );
+
+	/// <summary>The current map id, or null while no bindings are live.</summary>
+	internal string MapId => active?.Id;
+
+	/// <summary>Every bound door key of one group on the current map.</summary>
+	internal IReadOnlyCollection<string> DoorKeysOf( string groupId ) => active?.Doors.Values
+		.Where( bound => bound.Door.Group.GroupId == groupId ).Select( bound => bound.Door.DoorKey ).ToArray();
 }

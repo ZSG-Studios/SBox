@@ -13,6 +13,10 @@ internal static class DrnToolSettings
 {
 	internal const int MaxText = 512;
 
+	/// <summary>A sign's whole design is one JSON setting. The addon reads no longer text either, and its host cuts
+	/// every line to the city's limit (DrnAddonTools).</summary>
+	internal const int MaxSignDesign = 24000;
+
 	/// <summary>True when every [Property] setting currently on <paramref name="tool"/> is usable.</summary>
 	internal static bool Valid( ToolMode tool )
 	{
@@ -25,6 +29,11 @@ internal static class DrnToolSettings
 			object value;
 			try { value = property.GetValue( tool ); }
 			catch ( Exception ) { return false; }
+			if ( value is string design && property.Name == "Design" && tool.GetType().Name == "SignTool" )
+			{
+				if ( design.Length > MaxSignDesign ) return false;
+				continue;
+			}
 			if ( !Usable( value, property.GetCustomAttribute<RangeAttribute>() ) ) return false;
 		}
 		return true;

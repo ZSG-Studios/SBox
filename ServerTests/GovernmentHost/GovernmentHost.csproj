@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-19 vote demotion and P-17 announcements, emergencies and curfew, run on the real host code. Demotion and the
+       emergency rules compile whole; the Mayor's actions and the emergency tick are copied unchanged at build time. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="../../Code/Roleplay/Core/Server/GameManager.ReplyHints.Server.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Voting/Server/GameManager.Demotion.Server.cs;$(Rp)/Modules/Law/Server/GameManager.Emergency.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Law/Server/GovernmentPolicy.Server.cs;$(Rp)/Modules/Law/Shared/DrnGovernment.cs;$(Rp)/Configuration/PolicyValidation.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Gov>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Law/Server/GameManager.Government.Server.cs'))</Gov>
+      <F1>$([System.Text.RegularExpressions.Regex]::Match($(Gov), 'private \(DrnEmergencyKind Kind[^\r\n]*').Value)</F1>
+      <F2>$([System.Text.RegularExpressions.Regex]::Match($(Gov), 'private double emergencyEndedAt[^\r\n]*').Value)</F2>
+      <F3>$([System.Text.RegularExpressions.Regex]::Match($(Gov), 'private readonly List&lt;DrnCityAnnouncement&gt; cityAnnouncements[^\r\n]*').Value)</F3>
+      <F4>$([System.Text.RegularExpressions.Regex]::Match($(Gov), 'private double lastAnnouncement[^\r\n]*').Value)</F4>
+      <F5>$([System.Text.RegularExpressions.Regex]::Match($(Gov), 'private const int AnnouncementRows[^\r\n]*').Value)</F5>
+      <F6>$([System.Text.RegularExpressions.Regex]::Match($(Gov), 'internal DrnEmergencyKind EmergencyNow[^\r\n]*').Value)</F6>
+      <Cases>$([System.Text.RegularExpressions.Regex]::Match($(Gov), '(?s)\t\t\tcase DrnGovernmentAction.Announce:.*?(?=\r?\n\t\t\tcase DrnGovernmentAction.IssuePermit:)').Value)</Cases>
+      <Add>$([System.Text.RegularExpressions.Regex]::Match($(Gov), '(?s)\tprivate void AddAnnouncement\(.*?\r?\n\t\}').Value)</Add>
+      <End>$([System.Text.RegularExpressions.Regex]::Match($(Gov), '(?s)\tprivate void EndEmergencyNow\(.*?\r?\n\t\}').Value)</End>
+      <Tick>$([System.Text.RegularExpressions.Regex]::Match($(Gov), '(?s)\t\tif \( emergency is \{ \} e \)\r?\n\t\t\{.*?\r?\n\t\t\}').Value)</Tick>
+    </PropertyGroup>
+    <Error Condition="'$(F1)'=='' or '$(F2)'=='' or '$(F3)'=='' or '$(F4)'=='' or '$(F5)'=='' or '$(F6)'=='' or '$(Cases)'=='' or '$(Add)'=='' or '$(End)'=='' or '$(Tick)'==''" Text="A copied member was not found in GameManager.Government.Server.cs" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using System%3B using System.Collections.Generic%3B using DarkRPNext%3B public sealed partial class GameManager {%0A$([MSBuild]::Escape($(F1)))%0A$([MSBuild]::Escape($(F2)))%0A$([MSBuild]::Escape($(F3)))%0A$([MSBuild]::Escape($(F4)))%0A$([MSBuild]::Escape($(F5)))%0A$([MSBuild]::Escape($(F6)))%0Aprivate DrnGovernmentRefusal MayorAction( Connection caller, DrnGovernmentAction action, string text, int number, int amount, Guid targetId, out string message ) { message = null%3B var rules = governmentConfig.Current%3B var now = RealTime.NowDouble%3B switch ( action ) {%0A$([MSBuild]::Escape($(Cases)))%0Adefault: return DrnGovernmentRefusal.Unavailable%3B } }%0A$([MSBuild]::Escape($(Add)))%0A$([MSBuild]::Escape($(End)))%0Aprivate void EmergencyTick() { var rules = governmentConfig.Current%3B var now = RealTime.NowDouble%3B%0A$([MSBuild]::Escape($(Tick)))%0A} }" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

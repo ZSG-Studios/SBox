@@ -69,13 +69,11 @@ namespace DarkRPNext.Client
 				GameManager.LocalHudEconomy = (100, null, null);
 				GameManager.ShopListingReads.Clear();
 				page.Tick();
-				check( page.PageState == DrnPage.Status.Loading && GameManager.ShopListingReads.Count == 0,
-					"the first tick queues page 1 and shows Loading without asking yet" );
-				RealTime.NowDouble += 0.31;
-				page.Tick();
+				check( page.PageState == DrnPage.Status.Loading && GameManager.ShopListingReads.Count == 1,
+					"an eligible first tick reads page 1 while showing Loading" );
 				var first = GameManager.ShopListingReads.Single();
 				check( first.Term == "" && first.Page == 1 && first.Token == page.token && first.Token != Guid.Empty,
-					"page 1 is read 0.3 s later with an empty term and a fresh token" );
+					"the immediate first read uses an empty term and a fresh token" );
 
 				manager.DeliverShopListing( local.Id, first.Token, 1, true, "pack.water\tWater\t5\t0\t0\tfeatured" );
 				page.Tick();
@@ -155,7 +153,7 @@ namespace DarkRPNext.Client
 				check( GameManager.ShopReviews.Count == reviews + 1, "a second Buy waits for the first reply" );
 				RealTime.NowDouble += 7;
 				page.Tick();
-				check( !page.waiting && page.status == "The server didn't quote this item. Check your balance and limit.",
+				check( !page.waiting && DrnNotify.Shown[^1].Title == "The server didn't quote this item. Check your balance and limit.",
 					"no quote within 6 s ends the wait with a message" );
 
 				page.RequestReview( kit );
@@ -168,7 +166,7 @@ namespace DarkRPNext.Client
 					"the host's quote reaches the page and holds for 30 s" );
 				RealTime.NowDouble += 31;
 				page.Tick();
-				check( page.review == null && page.status == "That quote expired. Buy again for a new one.", "an expired quote is cleared" );
+				check( page.review == null && DrnNotify.Shown[^1].Title == "That quote expired. Buy again for a new one.", "an expired quote is cleared" );
 
 				var cancels = GameManager.ShopCancellations.Count;
 				page.RequestReview( kit );
@@ -191,7 +189,7 @@ namespace DarkRPNext.Client
 				manager.DeliverShopRefusal( local.Id, page.pendingRequest, "Limit reached. Check rp_shop." );
 				RealTime.NowDouble += 0.31;
 				page.Tick();
-				check( !page.waiting && page.status == "Limit reached." && !page.statusGood && GameManager.ShopListingReads.Count == reads + 1,
+				check( !page.waiting && DrnNotify.Shown[^1].Title == "Limit reached." && DrnNotify.Shown[^1].Kind == DrnNotifyKind.Warning && GameManager.ShopListingReads.Count == reads + 1,
 					"a refusal shows the host's reason without console text and reloads the listing" );
 				manager.DeliverShopListing( local.Id, GameManager.ShopListingReads.Last().Token, 1, false, Catalogue );
 
@@ -201,14 +199,14 @@ namespace DarkRPNext.Client
 				DeliverQuote( page.pendingRequest, "pack.water", 5, buy );
 				page.ConfirmReview();
 				check( GameManager.ShopConfirmations.Count == confirmations + 1 && GameManager.ShopConfirmations.Last() == buy.ToString( "N" )
-					&& page.review == null && page.status == "Buying…", "Confirm sends that exact code once" );
+					&& page.review == null && page.StatusLine( water ) == "Buying…", "Confirm sends that exact code once" );
 				manager.DeliverPurchaseResult( local.Id, Guid.NewGuid(), true, "" );
-				check( page.status == "Buying…", "a result for another code is ignored" );
+				check( page.StatusLine( water ) == "Buying…", "a result for another code is ignored" );
 				reads = GameManager.ShopListingReads.Count;
 				manager.DeliverPurchaseResult( local.Id, buy, true, "Bought." );
 				RealTime.NowDouble += 0.31;
 				page.Tick();
-				check( page.status == "Bought Water." && page.statusGood && page.StatusClass == "drn-caption drn-success-text"
+				check( DrnNotify.Shown[^1].Title == "Bought Water." && DrnNotify.Shown[^1].Kind == DrnNotifyKind.Money
 					&& GameManager.ShopListingReads.Count == reads + 1, "a completed purchase names the product and reloads owned counts" );
 				manager.DeliverShopListing( local.Id, GameManager.ShopListingReads.Last().Token, 1, false, Catalogue );
 
@@ -217,7 +215,7 @@ namespace DarkRPNext.Client
 				DeliverQuote( page.pendingRequest, "pack.water", 5, refused );
 				page.ConfirmReview();
 				manager.DeliverPurchaseResult( local.Id, refused, false, "Not enough money. See rp_inventory." );
-				check( page.status == "Not enough money." && !page.statusGood && page.StatusClass == "drn-caption drn-warning-text",
+				check( DrnNotify.Shown[^1].Title == "Not enough money." && DrnNotify.Shown[^1].Kind == DrnNotifyKind.Warning,
 					"a refused purchase keeps the host's reason" );
 
 				page.RequestReview( water );
@@ -226,7 +224,7 @@ namespace DarkRPNext.Client
 				page.ConfirmReview();
 				RealTime.NowDouble += 7;
 				page.Tick();
-				check( page.status == "No answer from the server. Check your inventory before buying again.",
+				check( DrnNotify.Shown[^1].Title == "No answer from the server. Check your inventory before buying again.",
 					"no result within 6 s says to check the inventory" );
 
 				page.RequestReview( water );
@@ -235,14 +233,15 @@ namespace DarkRPNext.Client
 				RealTime.NowDouble += QuoteSeconds + 1;
 				confirmations = GameManager.ShopConfirmations.Count;
 				page.ConfirmReview();
-				check( GameManager.ShopConfirmations.Count == confirmations && page.status == "That quote expired. Buy again for a new one.",
+				check( GameManager.ShopConfirmations.Count == confirmations && DrnNotify.Shown[^1].Title == "That quote expired. Buy again for a new one.",
 					"Confirm on an expired quote sends nothing" );
 
 				page.RequestReview( water );
 				var dropped = Guid.NewGuid();
 				DeliverQuote( page.pendingRequest, "pack.water", 5, dropped );
+				var told = DrnNotify.Shown.Count;
 				page.CancelReview();
-				check( page.review == null && page.status == null && GameManager.ShopCancellations.Last() == dropped,
+				check( page.review == null && DrnNotify.Shown.Count == told && GameManager.ShopCancellations.Last() == dropped,
 					"Cancel withdraws that exact quote" );
 
 				page.category = "featured";
@@ -305,6 +304,7 @@ namespace DarkRPNext.Client
 #if SHOP_QUANTITY_CHECKS
 				CheckQuantityAndSplit( manager, local, check );
 #endif
+				CheckListingRemount( check );
 			}
 			finally
 			{
@@ -312,6 +312,64 @@ namespace DarkRPNext.Client
 				(Game.ActiveScene, GameManager.Current, Connection.Local, Connection.All, RealTime.NowDouble,
 					GameManager.LocalHudEconomy) = saved;
 			}
+		}
+
+		private static void CheckListingRemount( Action<bool, string> check )
+		{
+			var manager = GameManager.Current = new();
+			var account = 76561198000000001L;
+			var local = Connection.Local = new( account );
+			Connection.All = [local];
+			RealTime.NowDouble = 3000;
+			GameManager.ShopListingReads.Clear();
+
+			var before = new DrnShopPage();
+			before.Tick();
+			var first = GameManager.ShopListingReads.Single();
+			before.OnDeleted();
+			var remounted = new DrnShopPage();
+			RealTime.NowDouble = 3000.1;
+			remounted.Tick();
+			check( GameManager.ShopListingReads.Count == 1 && remounted.loading && remounted.token == Guid.Empty,
+				"same-viewer remount does not send again inside the shared pacing window" );
+			RealTime.NowDouble = 3000.251;
+			remounted.Tick();
+			var dropped = GameManager.ShopListingReads.Last();
+			check( GameManager.ShopListingReads.Count == 2 && dropped.Token != first.Token,
+				"remount sends at the end of the viewer wait with a new correlation token" );
+			manager.DeliverShopListing( local.Id, first.Token, 1, false, Catalogue );
+			check( before.products.Count == 0 && remounted.products.Count == 0 && remounted.loading,
+				"late first-mount reply cannot fill either the retired page or its replacement" );
+
+			// Simulate a host that silently drops the remount's first read.
+			RealTime.NowDouble = 3002.1;
+			remounted.Tick();
+			check( GameManager.ShopListingReads.Count == 2, "a dropped read does not retry before the reply deadline" );
+			RealTime.NowDouble = 3002.3;
+			remounted.Tick();
+			RealTime.NowDouble = 3002.65;
+			remounted.Tick();
+			var retry = GameManager.ShopListingReads.Last();
+			manager.DeliverShopListing( local.Id, dropped.Token, 1, false, Catalogue );
+			check( GameManager.ShopListingReads.Count == 3 && retry.Token != dropped.Token && remounted.products.Count == 0 && remounted.loading,
+				"the timed retry uses a fresh token and rejects the delayed earlier response" );
+
+			var replacement = Connection.Local = new( account ) { Id = local.Id };
+			Connection.All = [replacement];
+			var replaced = new DrnShopPage();
+			RealTime.NowDouble = 3002.66;
+			replaced.Tick();
+			var fresh = GameManager.ShopListingReads.Last();
+			check( GameManager.ShopListingReads.Count == 4 && fresh.Token != retry.Token,
+				"same-ID replacement has its own eligibility for an immediate listing" );
+			manager.DeliverShopListing( replacement.Id, retry.Token, 1, false, Catalogue );
+			check( remounted.products.Count == 0 && replaced.products.Count == 0 && replaced.loading,
+				"response for the previous connection cannot fill the replacement" );
+			manager.DeliverShopListing( replacement.Id, fresh.Token, 1, false, Catalogue );
+			check( replaced.products.Count == 3 && replaced.PageState == DrnPage.Status.Ready,
+				"the replacement's valid response fills the listing" );
+			remounted.OnDeleted();
+			replaced.OnDeleted();
 		}
 
 #if SHOP_QUANTITY_CHECKS
@@ -375,7 +433,7 @@ namespace DarkRPNext.Client
 				check( GameManager.ShopConfirmations.Count == confirmations + 1
 					&& GameManager.ShopConfirmations.Last() == multi.ToString( "N" ), "only the current quantity quote confirms once" );
 				manager.DeliverPurchaseResult( local.Id, multi, true, "Bought 2 of 3." );
-				check( page.status == "Bought 2 of 3 × Water. The rest was refused." && page.statusGood,
+				check( DrnNotify.Shown[^1].Title == "Bought 2 of 3 × Water. The rest was refused." && DrnNotify.Shown[^1].Kind == DrnNotifyKind.Money,
 					"partial completion reports the number bought and the refused remainder" );
 			}
 			finally { page.OnDeleted(); }

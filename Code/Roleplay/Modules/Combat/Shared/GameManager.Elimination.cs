@@ -53,10 +53,21 @@ public sealed partial class GameManager
 			else if ( npc is not null ) { attacker = npc.DisplayName; byNpc = true; }
 		}
 		var icon = KillIcon( args.Weapon )?.ResourcePath ?? "";
-		var weapon = args.Weapon.IsValid() ? args.Weapon.Name : "";
+		var weapon = KillWeaponName( args.Weapon );
 		var tags = args.Tags?.ToString() ?? "";
 		ReceiveElimination( ++eliminationSerial, ListingField( victimName, 48 ), victimId, ListingField( attacker, 48 ), attackerId, byNpc,
 			suicide, ListingField( weapon, 48 ), ListingField( icon, 160 ), ListingField( tags, 128 ) );
+	}
+
+	/// <summary>
+	/// What the kill message and the admin log call the weapon. A blast is its own object ("explosion_med"), so a
+	/// rocket's is named for the launcher: the blast ignores the rocket it came from.
+	/// </summary>
+	internal static string KillWeaponName( GameObject weapon )
+	{
+		if ( !weapon.IsValid() ) return "";
+		var blast = weapon.GetComponent<RadiusDamage>();
+		return blast.IsValid() && blast.Ignore.IsValid() && blast.Ignore.GetComponent<RpgProjectile>().IsValid() ? "rpg" : weapon.Name;
 	}
 
 	// The character name when one is set (host), else the Steam display name.

@@ -11,6 +11,7 @@ public sealed partial class GameManager
 	internal const int ReadBurst = 6;
 	internal const double ReadRefillSeconds = 0.1;
 
+	partial void LogRateLimit( Connection actor );
 	private readonly Dictionary<Guid, (double Tokens, double At)> readBudgets = new();
 
 	/// <summary>True when <paramref name="actor"/> may make one more read now (and spends it). False: busy, retry shortly.</summary>
@@ -25,6 +26,7 @@ public sealed partial class GameManager
 		if ( tokens < 1 )
 		{
 			readBudgets[actor.Id] = (tokens, now);
+			LogRateLimit( actor );
 			return false;
 		}
 		readBudgets[actor.Id] = (tokens - 1, now);

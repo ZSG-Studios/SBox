@@ -18,9 +18,9 @@ internal static class DrnSpawnTools
 	// (DrnSpawnHide.scss). C selection comes from DrnPickLayer instead.
 	internal static readonly Group[] Groups =
 	{
-		new( "Construction", ["BuilderTool", "AlignTool", "StackTool", "BlueprintTool"] ),
+		new( "Construction", ["BuilderTool", "AlignTool", "StackTool", "BlueprintTool", "SignTool"] ),
 		new( "Structural", ["NoCollideTool"] ),
-		new( "Editing", ["RemoverTool", "ColourTool", "MaterialTool"] ),
+		new( "Editing", ["RemoverTool", "ColourTool", "MaterialTool", "SurfaceTool"] ),
 	};
 
 	internal static TypeDescription Find( string mode )
@@ -67,17 +67,36 @@ internal static class DrnSpawnTools
 	internal static string Unavailable => NoBuilding ? "Building is off right now" : "Not available in this city";
 
 	/// <summary>Changes whenever the projected list changes, for render hashes.</summary>
-	internal static int PolicyRevision => HashCode.Combine( Known, string.Join( '|', DrnLoadout.ToolNames ) );
+	internal static int PolicyRevision => HashCode.Combine( Known, string.Join( '|', DrnLoadout.ToolNames ), Turrets );
+
+	/// <summary>This player may place turrets, so Q shows them. The host checks each one.</summary>
+	internal static bool Turrets => !NoBuilding && DrnSpawnPolicy.Allows( "entity", DrnTurret.Entity ) && DrnTurret.Offered( null );
 
 	internal static string Title( TypeDescription type ) => LocalizedText.Resolve( type?.Title ?? "" );
 
-	/// <summary>The tool's own description, or null when it only inherits the engine's generic component text.</summary>
-	internal static string Description( TypeDescription type )
+	/// <summary>
+	/// One line for players about an allowed tool. Not the type's own description: that is the script's doc comment,
+	/// written for developers. Null for a tool not listed here.
+	/// </summary>
+	internal static string Description( TypeDescription type ) => type?.TargetType.Name switch
 	{
-		var text = type?.Description;
-		if ( string.IsNullOrWhiteSpace( text ) || text == Game.TypeLibrary.GetType<Component>()?.Description ) return null;
-		return LocalizedText.Resolve( text );
-	}
+		"AlignTool" => "Move, turn and mirror props exactly, using points you pick on them.",
+		"BlueprintTool" => "Copy a build, save it and paste it again.",
+		"BuilderTool" => "Draw a block and fill it with a shape.",
+		"StackTool" => "Place a row of copies of a prop.",
+		"ColourTool" => "Change a prop's colour.",
+		"MaterialTool" => "Change a prop's material.",
+		"SignTool" => "Write text on a sign and put it on something you built.",
+		"SurfaceTool" => "Change a prop's texture, shine and glow.",
+		"NoCollideTool" => "Let things pass through each other.",
+		"RemoverTool" => "Remove what you have built.",
+		"CircuitWireTool" => "Wire one device's output to another's input.",
+		"CircuitDoorTool" => "Fit a lock or keypad to a door.",
+		"CircuitGateTool" => "Place logic gates.",
+		"CircuitChipTool" => "Write programs and place them on chips.",
+		"CircuitSpawnTool" => "Place buttons, screens and other devices.",
+		_ => null
+	};
 
 	internal static ToolMode Current => Player.FindLocalPlayer()?.GetWeapon<Toolgun>()?.GetCurrentMode();
 

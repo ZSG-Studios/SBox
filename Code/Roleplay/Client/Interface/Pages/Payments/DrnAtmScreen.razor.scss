@@ -1,104 +1,184 @@
 @import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
 
+// Sizes of the 800x600 terminal design (a world panel): larger than the menu's on purpose, for reading at arm's length.
+$drn-atm-width: 800px;
+$drn-atm-height: 600px;
+$drn-atm-inset-y: 20px;
+$drn-atm-tight: 6px;
+$drn-atm-gap: 12px;
+$drn-atm-pad-wide: 18px;
+$drn-atm-head: 80px;
+$drn-atm-row: 68px;
+$drn-atm-exit: 60px;
+$drn-atm-icon: 34px;
+$drn-atm-balance: 156px;
+$drn-atm-action-height: 184px;   // the account view then ends as far from the edge as it starts
+$drn-atm-action-icon: 60px;
+$drn-atm-hero: 176px;
+$drn-atm-body: 388px;
+$drn-atm-summary: 400px;
+$drn-atm-keys: 336px;
+$drn-atm-key-width: 104px;
+$drn-atm-key-height: 88px;
+$drn-atm-person: 52px;
+$drn-atm-number: 92px;
+$drn-atm-chip: 120px;
+$drn-atm-chip-height: 54px;
+$drn-atm-job: 220px;
+$drn-atm-record: 88px;
+$drn-atm-empty-top: 72px;
+$drn-atm-line: 44px;
+$drn-atm-type: 28px;
+$drn-atm-type-title: 36px;
+$drn-atm-type-action: 32px;
+$drn-atm-type-money: 58px;
+$drn-atm-type-number: 68px;
+$drn-atm-type-key: 34px;
+$drn-atm-type-label: 24px;
+$drn-atm-type-detail: 22px;
+
 // All colours, focus and hover states come from DrnThemeSheet.
 // Keep a large touch area even if the rest of the player's UI uses compact spacing.
 DrnAtmScreen {
 	width: 100%;
 	height: 100%;
+	font-family: $drn-font;
+	font-size: $drn-atm-type;
+	font-weight: $drn-weight-medium;
 
 	&.dt-glass {
-		width: 800px;
-		height: 600px;
+		width: $drn-atm-width;
+		height: $drn-atm-height;
 		flex-shrink: 0;
 		transform-origin: 50% 50%;
 		pointer-events: all;
-		flex-direction: column;
 		overflow: hidden;
-		font-family: $drn-font;
-		font-size: 30px;
-		font-weight: $drn-weight-medium;
-		padding: 20px $drn-page-pad;
-
-		.dt-head {
-			height: 94px;
-			padding-bottom: 14px;
-			margin-bottom: $drn-section-gap;
-			gap: 14px;
-			flex-wrap: nowrap;
-			.drn-header-mark { width: 6px; }
-			.drn-title { font-size: 39px; font-weight: $drn-weight-heavy; }
-			.dt-name { font-size: 25px; font-weight: $drn-weight-regular; }
-		}
-		.drn-btn, .dt-action, .dt-row {
-			height: 72px;
-			font-size: 31px;
-			font-weight: $drn-weight-bold;
-			gap: $drn-inline-gap;
-			flex-shrink: 0;
-			white-space: nowrap;
-		}
-		.drn-icon { font-size: 36px; }
-		.dt-exit { height: 64px; font-size: 28px; }
-		.dt-name, .dt-person, .dt-major, .dt-row span, .dt-record span {
-			overflow: hidden;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-		}
-		.dt-balance {
-			height: 108px;
-			flex-shrink: 0;
-			margin-bottom: $drn-section-gap;
-			gap: $drn-section-gap;
-			.drn-stat { width: 368px; padding: 18px; gap: 18px; flex-direction: row; }
-			.drn-stat-icon { font-size: 48px; }
-			.drn-stat-value { font-size: 38px; }
-			.drn-stat-label { font-size: 25px; }
-		}
-		.dt-actions { flex-shrink: 0; flex-direction: column; gap: $drn-inline-gap; }
-		.dt-deposits {
-			gap: $drn-inline-gap;
-			.dt-action { flex-grow: 1; width: 0; }
-			.dt-quick { width: 326px; }
-		}
-		.dt-action {
-			width: 100%;
-			padding: 6px 18px;
-			gap: $drn-section-gap;
-			.drn-row-icon { width: 52px; height: 52px; border-radius: $drn-radius-md; }
-			.drn-row-mark { width: 36px; }
-			.drn-grow { text-align: left; }
-		}
-		.dt-body, .dt-summary, .dt-record { flex-direction: column; }
-		.dt-body, .dt-entry { height: 362px; flex-shrink: 0; }
-		.dt-body { gap: 6px; }
-		.dt-kicker { font-size: 28px; font-weight: $drn-weight-bold; height: 36px; flex-shrink: 0; }
-		.dt-major { font-size: 43px; font-weight: $drn-weight-heavy; max-width: 100%; }
-		.dt-entry { justify-content: space-between; }
-		.dt-summary { width: 378px; padding: $drn-card-pad; gap: 6px; }
-		.dt-pad { width: 358px; flex-wrap: wrap; justify-content: space-between; align-content: space-between; }
-		.dt-pad .drn-btn { width: 112px; height: 83px; padding: 0; font-size: 34px; }
-		.dt-person { height: 46px; font-size: 24px; }
-		.dt-number {
-			font-size: 38px;
-			font-weight: $drn-weight-bold;
-			height: 66px;
-			align-items: center;
-			border-radius: $drn-radius-md;
-			padding: 0 14px;
-			flex-shrink: 0;
-		}
-		.dt-message { flex-grow: 1; font-size: 24px; font-weight: $drn-weight-regular; overflow: hidden; }
-		.dt-fee { font-size: 22px; }
-		.dt-max { height: 58px; font-size: 26px; }
-		.dt-foot, .dt-line, .dt-row { align-items: center; justify-content: space-between; width: 100%; }
-		.dt-foot { margin-top: $drn-section-gap; gap: $drn-section-gap; }
-		.dt-foot .drn-btn { flex-grow: 1; }
-		.dt-line { height: 64px; font-size: 29px; }
-		.dt-row { padding: 0 $drn-card-pad; }
-		.dt-row span { max-width: 440px; }
-		.dt-row .dt-job { font-size: 24px; max-width: 250px; }
-		.dt-record { height: 74px; padding: 5px 16px; gap: 0; font-size: 28px; justify-content: center; }
-		.dt-detail { font-size: 23px; font-weight: $drn-weight-regular; }
-		.dt-empty { margin-top: 84px; justify-content: center; }
 	}
+
+	.dt-window {
+		width: $drn-atm-width;
+		height: $drn-atm-height;
+		flex-direction: column;
+		flex-shrink: 0;
+		overflow: hidden;
+		padding: $drn-atm-inset-y $drn-page-pad;
+		border-radius: $drn-radius-md;
+	}
+	.dt-head {
+		height: $drn-atm-head;
+		flex-shrink: 0;
+		padding-bottom: $drn-atm-gap;
+		margin-bottom: $drn-atm-gap;
+		gap: $drn-atm-gap;
+		flex-wrap: nowrap;
+		.drn-header-mark { width: $drn-atm-tight; }
+		.drn-title { font-size: $drn-atm-type-title; font-weight: $drn-weight-heavy; }
+		.dt-name { font-size: $drn-atm-type-label; font-weight: $drn-weight-regular; }
+	}
+	.drn-btn {
+		height: $drn-atm-row;
+		font-size: $drn-atm-type-action;
+		font-weight: $drn-weight-bold;
+		gap: $drn-inline-gap;
+		flex-shrink: 0;
+		justify-content: center;
+		white-space: nowrap;
+	}
+	.drn-icon { font-size: $drn-atm-icon; }
+	.drn-tabs { flex-wrap: nowrap; gap: $drn-atm-tight; }
+	.drn-tab { height: $drn-atm-exit; padding: 0 $drn-atm-gap; gap: $drn-atm-tight; font-size: $drn-atm-type-label; }
+	.dt-exit { height: $drn-atm-exit; font-size: $drn-atm-type-label; gap: $drn-atm-tight; }
+	.drn-search { min-height: $drn-atm-person; }
+	.drn-search TextEntry, .drn-search textentry { font-size: $drn-atm-type-label; }
+	.dt-name, .dt-person-name, .dt-what span, .dt-row span {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.dt-label { flex-direction: row; align-items: center; gap: $drn-inline-gap; font-size: $drn-atm-type-label; font-weight: $drn-weight-bold; flex-shrink: 0; }
+	.dt-money { font-size: $drn-atm-type-money; font-weight: $drn-weight-heavy; flex-shrink: 0; white-space: nowrap; }
+
+	.dt-balance { height: $drn-atm-balance; flex-shrink: 0; margin-bottom: $drn-atm-gap; gap: $drn-atm-gap; }
+	.dt-wallet {
+		flex-grow: 1;
+		width: 0;
+		flex-direction: column;
+		justify-content: center;
+		padding: $drn-atm-tight $drn-atm-pad-wide;
+		border-radius: $drn-radius-md;
+	}
+
+	.dt-actions { flex-shrink: 0; flex-wrap: nowrap; gap: $drn-atm-gap; margin-bottom: $drn-atm-gap; }
+	.dt-action {
+		flex-grow: 1;
+		flex-basis: 0;
+		min-width: 0;
+		height: $drn-atm-action-height;
+		flex-shrink: 0;
+		flex-direction: column;
+		justify-content: center;
+		align-items: center;
+		padding: 0 $drn-atm-tight;
+		gap: $drn-atm-tight;
+		font-size: $drn-atm-type-action;
+		font-weight: $drn-weight-bold;
+		border-radius: $drn-radius-md;
+		.drn-row-icon { width: $drn-atm-action-icon; height: $drn-atm-action-icon; justify-content: center; align-items: center; border-radius: $drn-radius-md; }
+	}
+	.dt-quick { width: 100%; }
+	.dt-rules { justify-content: center; margin-top: $drn-atm-tight; font-size: $drn-atm-type-detail; font-weight: $drn-weight-regular; flex-shrink: 0; }
+
+	.dt-body { height: $drn-atm-body; flex-shrink: 0; flex-direction: column; gap: $drn-atm-tight; overflow: hidden; }
+	.dt-hero { height: $drn-atm-hero; flex-shrink: 0; flex-direction: column; justify-content: center; align-items: center; gap: $drn-atm-tight; padding: $drn-atm-pad-wide; border-radius: $drn-radius-md; }
+	.dt-person-name { font-size: $drn-atm-type-title; font-weight: $drn-weight-heavy; max-width: 100%; }
+	.dt-line { height: $drn-atm-line; flex-shrink: 0; align-items: center; justify-content: space-between; padding: 0 $drn-atm-pad-wide; }
+
+	.dt-body.dt-entry { flex-direction: row; justify-content: space-between; }
+	.dt-summary {
+		width: $drn-atm-summary; flex-direction: column; align-items: center; gap: $drn-atm-tight;
+		.dt-label, .dt-message, .dt-number, .dt-chips { width: 100%; justify-content: center; text-align: center; }
+	}
+	.dt-person { height: $drn-atm-person; font-size: $drn-atm-type; }
+	// A plain readout, not a field: no box around it.
+	.dt-number { height: $drn-atm-number; flex-shrink: 0; align-items: center; font-size: $drn-atm-type-number; font-weight: $drn-weight-heavy; white-space: nowrap; }
+	.dt-message { flex-grow: 1; font-size: $drn-atm-type-label; font-weight: $drn-weight-regular; overflow: hidden; }
+	.dt-chips { flex-wrap: wrap; flex-shrink: 0; gap: $drn-atm-gap; }
+	.dt-chips .dt-chip { width: $drn-atm-chip; height: $drn-atm-chip-height; padding: 0; font-size: $drn-atm-type-label; }
+	.dt-pad { width: $drn-atm-keys; flex-wrap: wrap; justify-content: space-between; align-content: space-between; }
+	.dt-pad .drn-btn { width: $drn-atm-key-width; height: $drn-atm-key-height; padding: 0; font-size: $drn-atm-type-key; }
+	.dt-pad .drn-btn.dt-word { font-size: $drn-atm-type; }
+
+	.dt-row {
+		width: 100%;
+		height: $drn-atm-row;
+		flex-shrink: 0;
+		align-items: center;
+		padding: 0 $drn-atm-pad-wide;
+		gap: $drn-atm-pad-wide;
+		font-size: $drn-atm-type;
+		font-weight: $drn-weight-bold;
+		.drn-row-icon { width: $drn-atm-exit; height: $drn-atm-chip-height; justify-content: center; align-items: center; border-radius: $drn-radius-md; }
+		.drn-row-mark { width: $drn-atm-icon; font-size: $drn-atm-icon; }
+		.drn-grow { text-align: left; }
+		.dt-job { max-width: $drn-atm-job; font-size: $drn-atm-type-detail; font-weight: $drn-weight-regular; }
+	}
+	.dt-record {
+		flex-direction: row;
+		height: $drn-atm-record;
+		flex-shrink: 0;
+		align-items: center;
+		padding: 0 $drn-atm-pad-wide;
+		gap: $drn-atm-pad-wide;
+		border-radius: $drn-radius-md;
+		.drn-row-icon { width: $drn-atm-exit; height: $drn-atm-exit; flex-shrink: 0; justify-content: center; align-items: center; border-radius: $drn-radius-md; }
+	}
+	.dt-what { flex-grow: 1; flex-basis: 0; min-width: 0; flex-direction: column; }
+	.dt-what span { font-size: $drn-atm-type; }
+	.dt-what span.dt-detail { font-size: $drn-atm-type-detail; }
+	.dt-detail { font-size: $drn-atm-type-detail; font-weight: $drn-weight-regular; }
+	.dt-amount { flex-shrink: 0; font-size: $drn-atm-type-action; font-weight: $drn-weight-heavy; white-space: nowrap; }
+	.dt-empty { margin-top: $drn-atm-empty-top; margin-bottom: $drn-atm-gap; justify-content: center; flex-shrink: 0; font-size: $drn-atm-type-action; }
+	.dt-foot { margin-top: $drn-atm-gap; gap: $drn-atm-gap; width: 100%; flex-shrink: 0; }
+	// Equal widths whatever the words; one button alone fills the row.
+	.dt-foot .drn-btn { flex-grow: 1; flex-shrink: 1; width: 50%; min-width: 0; }
 }

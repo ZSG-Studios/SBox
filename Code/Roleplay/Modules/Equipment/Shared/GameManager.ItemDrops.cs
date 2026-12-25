@@ -1,7 +1,7 @@
 using DarkRPNext;
 
 /// <summary>
-/// Dropping items into the world and picking them up (user decision 2026-12-18, "Dropping items"). Every drop and pickup
+/// Dropping items into the world and picking them up (design decision 2026-12-18, "Dropping items"). Every drop and pickup
 /// is a request the host validates: ownership, amount, range, life, rate, per-item and server blocks. The host replies to
 /// the caller only.
 /// </summary>
@@ -123,5 +123,7 @@ namespace DarkRPNext
 		Gone = 7,
 		/// <summary>Not done for another reason (profile not ready, storage refused).</summary>
 		Unavailable = 8,
+		/// <summary>Picking it up would pass the server's inventory limits.</summary>
+		InventoryFull = 9,
 	}
 }

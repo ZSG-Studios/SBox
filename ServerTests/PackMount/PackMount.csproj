@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- H2-20: mounted .drnpack declarations are checked when a catalogue loads. Real sources, stand-in resource library. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Ext>../../Code/Roleplay/Extensions</Ext>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Ext)/AddonMetadata.cs;$(Ext)/AddonReplacements.cs;$(Ext)/MountedPacks.Server.cs;$(Ext)/PackResource.cs;$(Ext)/PackDependencyValidator.Server.cs" />
+  </ItemGroup>
+</Project>

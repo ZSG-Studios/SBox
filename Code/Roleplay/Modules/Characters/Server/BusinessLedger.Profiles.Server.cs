@@ -75,8 +75,11 @@ internal sealed partial class Profiles : IBusinessLedger
 		foreach ( var (account, change) in merged )
 		{
 			var session = ready.FirstOrDefault( r => r.Value.Account == account );
-			if ( session.Value is null || IsPropertyBlocked( account ) ) return BankPostResult.Refused;
-			players.Add( (session.Key, new ProfileJournal.BusinessPlayer( session.Value, change.Bank, change.Cash )) );
+			var before = session.Value;
+			// Rent alone may move an offline player bank: read straight from the journal. Never while they are joining.
+			if ( before is null && entry.Kind == BusinessEntryKind.Rent && !owners.ContainsKey( account ) ) before = journal.Load( account );
+			if ( before is null || before.Account != account || IsPropertyBlocked( account ) ) return BankPostResult.Refused;
+			players.Add( (session.Key, new ProfileJournal.BusinessPlayer( before, change.Bank, change.Cash )) );
 		}
 
 		exclusiveWrite = true;
@@ -90,6 +93,7 @@ internal sealed partial class Profiles : IBusinessLedger
 			// A disconnect during storage cannot resurrect the old session.
 			foreach ( var (session, player) in players )
 			{
+				if ( session == Guid.Empty ) continue;
 				var before = player.Before;
 				var leg = posted.Players.First( p => p.Before.Account == before.Account );
 				if ( ReferenceEquals( Get( session ), before ) )
@@ -103,7 +107,7 @@ internal sealed partial class Profiles : IBusinessLedger
 		}
 		catch
 		{
-			foreach ( var (session, player) in players ) Close( player.Before.Account, session );
+			foreach ( var (session, player) in players ) if ( session != Guid.Empty ) Close( player.Before.Account, session );
 			throw;
 		}
 		finally { exclusiveWrite = false; }

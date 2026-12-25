@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U4-33: the staff map change through to Game.ChangeScene (stubbed). Takes about 55 s: the server waits 10 s before loading.
+       Real staff files on the StaffRows stand-ins. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Mod>../../Code/Roleplay/Modules/Moderation</Mod>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs;../StaffRows/Doubles.cs" />
+    <Compile Include="$(Mod)/Shared/DrnStaffAdmin.Types.cs;$(Mod)/Shared/DrnSafeguardCatalog.cs;$(Mod)/Server/StaffGroups.Server.cs;$(Mod)/Server/StaffRecords.Server.cs;$(Mod)/Server/StaffAudit.Server.cs" />
+    <Compile Include="$(Mod)/Server/DrnStaffAdmin.Server.cs;$(Mod)/Server/DrnStaffAdmin.Sanctions.Server.cs;$(Mod)/Server/StaffLiveSettings.Server.cs" />
+  </ItemGroup>
+</Project>

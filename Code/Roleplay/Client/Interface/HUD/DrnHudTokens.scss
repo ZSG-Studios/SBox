@@ -5,14 +5,12 @@
 
 // Card widths
 $drn-hud-card-narrow: 220px;  // party card
-$drn-hud-stack: 240px;        // vitals card text column, compact layout
-$drn-hud-pickups: 246px;      // pickup feed
-$drn-hud-card: 260px;         // vitals card. C# twin: the 260 in DrnHudMount.BarLane (BarOptions.cs)
+$drn-hud-party: 312px;        // party card
+$drn-hud-card: 1005px;        // the one-piece HUD, in the drawing's units. C# twin: DrnHudMount.CardWidth
 $drn-hud-notice: 340px;       // notices and the objective card
 $drn-hud-card-wide: 420px;    // AFK, custody and wanted cards; door and owner labels
 $drn-hud-card-wider: 460px;   // downed card
 $drn-hud-banner: 560px;       // emergency banner and care offer, at most
-$drn-hud-owner-clear: 583px;  // owner label stays clear of the right-hand column this wide (or 70vw)
 
 // Rows and lines
 $drn-hud-row: 28px;           // one-line HUD chip (cloud activity)
@@ -32,29 +30,29 @@ $drn-hud-unknown-h: 34px;
 $drn-hud-cloud-top: 104px;    // cloud activity sits this far below the screen centre
 
 // Vitals card columns
-$drn-hud-meter-name: 50px;    // "Food", "Water" column
-$drn-hud-meter-value: 26px;   // number column
-$drn-hud-slows: 14px;         // the walking icon after a low Food or Water number
+$drn-hud-shield: 32px;             // the armor badge's canvas; the artwork is padded inside it
+$drn-hud-shield-text: 10px;
+$drn-hud-shield-small: 30px;
+$drn-hud-shield-small-text: 9px;
+$drn-hud-slide: 0.3s;        // a bar moving to a new value
+$drn-hud-flash: 1s;          // one flash of a bar below a quarter
 
 // Ammo. C# twins: DrnHudMount.AmmoRest (75) and AmmoColumn (190 + 8 gutter)
-$drn-hud-ammo-rest: 75px;
+$drn-hud-ammo-rest: 20px;
 $drn-hud-ammo-column: 190px;
 
 // Hotbar. C# twins: BarOptions.BarCell (86) and BarGap (4); DrnWeaponBar.razor sets them inline
-$drn-hud-cell: 86px;          // one slot
-$drn-hud-cell-box: 82px;      // tile inside the slot's 2px border
-$drn-hud-cell-art: 78px;      // item picture
-$drn-hud-cell-index: 76px;    // slot number row, inset from the slot edges
-$drn-hud-cell-name: 80px;     // name under the slot
-$drn-hud-cell-glyph: 56px;    // glyph for items without a picture
+$drn-hud-cell: 56px;  // one slot, a true square like Theme's item tile
+$drn-hud-cell-box: 56px;  // tile box, the whole slot
+$drn-hud-cell-plate: 56px;  // the tinted plate fills the slot: no edge round a coloured tile
+$drn-hud-cell-art: 45px;  // item picture: the tile's share of its box (74 of 92)
+$drn-hud-cell-index: 54px;  // slot number row
+$drn-hud-cell-name: 78px;          // name under the slot
+$drn-hud-cell-glyph: 35px;  // glyph for items without a picture (58 of 92)
 $drn-hud-bar-key: 18px;       // key label width beside the bar
-$drn-hud-bar-column: 20px;    // bar number and bar dots column
-$drn-hud-bar-dot: 12px;       // bar page dot
 $drn-hud-vacancy-w: 44px;     // empty-slot placeholder
 $drn-hud-vacancy-h: 26px;
 $drn-hud-bar-cursor: 28px;    // selected-slot underline width
-$drn-hud-amount: 17px;        // amount pill on a hotbar tile
-$drn-hud-index-icon: 15px;    // icon in the slot number row
 $drn-hud-hands: 64px;         // empty-hands strip height (= $drn-tile-size)
 
 // Look-at prompt binding badges
@@ -66,9 +64,83 @@ $drn-hud-binding-pad: 8px;
 // World label lift shadow: 0 $drn-hud-shadow-y $drn-hud-shadow-blur
 $drn-hud-shadow-y: 4px;
 $drn-hud-shadow-blur: 16px;
-$drn-hud-label-pad-y: 6px;
-$drn-hud-label-pad-x: 12px;
-$drn-hud-owner-lines: 116px;  // owner label list, at most (or 16vh)
 
 // Addon HUD elements (Rp.Ui.TryRegisterHudElement): each sits in a DrnAddonSlot capped to one card
 $drn-hud-addon-height: 160px; // at most this tall; width is $drn-hud-card-wide (top) or $drn-hud-notice (left)
+
+// Chat box, left edge above the vitals card (273 units at 130% interface scale plus the edge margin).
+$drn-hud-chat-height: 320px;  // recent lines while the box is closed
+$drn-hud-chat-open: 220px;    // history while it is open; with the header, channels and field it stays on screen at 130%
+$drn-hud-chat-tag: 66px;      // the channel chip column ("Business")
+
+// The one-piece HUD (hud-long-thin.html), in its own units; the whole piece is scaled as one.
+$drn-card-radius: $drn-radius-md;
+$drn-card-zone-radius: $drn-radius-sm;
+$drn-hud-card-pad: 5px;
+$drn-card-gap: 5px;                  // between cash, job and bank
+$drn-card-top: 47px;                 // the top part
+$drn-card-body: 111px;               // the body, hotbar included
+$drn-card-downed: 60px;              // health alone
+$drn-card-box: 42px;                 // cash, job and bank
+$drn-card-money-box: 62px;
+$drn-card-job-min: 66px;
+$drn-card-job-pad: 9px;              // with the hairline, 10 each side of the name
+// Cash, job and bank share one layout: a 22 icon square, then a 15 line for the text, so one centre line and one
+// baseline run across them. Whole, even sizes: nothing is shifted by the engine rounding a length up.
+$drn-card-box-top: 3px;              // with the hairline, 4 above the ring, as under the text
+$drn-card-ring: 22px;
+$drn-card-glyph: 28px;                // a top-row icon's box: taller than its line
+$drn-card-glyph-at: -3px;             // (ring - glyph) / 2
+$drn-card-ring-line: 2px;
+$drn-card-hole: 18px;
+$drn-card-disc: 20px;                // the icon's tile with no paycheck
+$drn-card-disc-in: 1px;              // (ring - disc) / 2
+$drn-card-job-title: 13px;
+$drn-card-job-line: 15px;
+$drn-card-job-lift: -1px;             // the engine sets the digits low in their line
+$drn-card-money: 13px;
+$drn-card-money-line: 15px;
+$drn-card-money-lift: -1px;
+$drn-card-side-w: 190px;             // a side bar's box
+$drn-card-side-h: 48px;              // a box alone: downed, and DrnHudMeter in other cards
+$drn-card-row-one-h: 34px;           // health, stamina and water: one row, one centre line
+$drn-card-row-two-h: 56px;           // armor, the hotbar and food: as tall as a slot
+$drn-card-wide-w: 605px;             // stamina's box: as wide as the hotbar
+$drn-card-wide-h: 34px;
+$drn-card-col-left: 5px;
+$drn-card-col-right: 810px;
+$drn-card-mid: 200px;                // stamina and the hotbar. C# twin: DrnHudMount.SlotSide
+$drn-card-row-one: 5px;              // from the body's top
+$drn-card-row-two: 44px;
+$drn-card-downed-left: 407.5px;
+$drn-card-downed-top: 6px;
+$drn-card-badge: 32px;
+$drn-card-badge-gap: 2px;         // a badge to its bar
+// DrnHudMeter Small: three quarters of the box, bar, badge and picture.
+$drn-card-small-h: 36px;
+$drn-card-small-inset: 4px;
+$drn-card-small-bar: 10px;
+$drn-card-small-pad: 1px;
+$drn-card-small-gap: 1px;            // inside the edge: at three quarters the fill would be too thin
+$drn-card-small-badge: 24px;
+$drn-card-small-art: 20px;
+$drn-card-small-shield: 20px;
+$drn-card-small-rating: 8px;
+$drn-card-bar-inset: 5px;          // with the hairline, 8: a bar's far end
+$drn-card-art: 26px;             // a badge icon's box: the shape in it is 25 high
+$drn-card-shield: 22px;
+$drn-card-rating: 8.5px;
+$drn-card-bar: 14px;
+$drn-card-bar-edge: 1.5px;
+$drn-card-bar-pad: 1.5px;
+$drn-card-slot: 56px;                // a slot's height and, as $drn-hud-cell, its width
+$drn-card-mark-gap: 3px;             // slots to hotbar marks
+$drn-hud-chat-width: 421px;          // C# twin: DrnHudMount.ChatWidth         // ten slots, 6, the three hotbar marks
+$drn-card-index-top: 1px;  // the slot number row, tucked in its corner clear of the art
+$drn-card-index-left: 1px;
+$drn-card-amount-inset: 2px;  // the amount, from the slot's corner
+$drn-card-mark-w: 10px;
+$drn-card-mark-h: 4px;
+$drn-card-mark-hit-w: 13px;
+$drn-card-mark-hit-h: 12px;
+$drn-card-swap-lift: 180px;        // swap sits just above the piece's right end

@@ -13,9 +13,12 @@
     <PartyBook Condition="'$(PartyBook)' == ''">$(Rp)/Modules/Parties/Shared/PartyBook.cs</PartyBook>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="../Shared/StandinFiles.cs" />
     <Compile Include="../GuardedRunner.cs" />
     <Compile Include="$(PartyBook);$(Rp)/Modules/Parties/Shared/DrnParty.cs;$(Rp)/Configuration/PartyPolicy.cs" />
     <Compile Include="$(Rp)/Configuration/PartyConfig.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Parties/Server/PartyWallets.Server.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../../Docs/Configuration/parties.example.json" Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

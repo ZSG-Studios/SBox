@@ -21,6 +21,8 @@ Every optional system is on by default and can be turned off without removing an
 | Emotes, AFK, challenges, events, draws | `Enabled`, or `Enabled` inside each part | [`darkrp/activities.json`](Activities.md) |
 | Stores on a map | `Enabled` | `darkrp/stores/<map>.json` (Stores README) |
 | NPC posts on a map | `{ "Posts": [] }` | `darkrp/npcs/<map>.json` ([places](../Places.md)) |
+| One building tool, or for some jobs | `Tools.<tool>` | [`darkrp/building-tools.json`](BuildingTools.md) |
+| Who may place turrets | `WhoMayPlace` (default: admins only) | [`darkrp/turrets.json`](Turrets.md) |
 | Wiring | `MaxWireLinks: 0` | `darkrp/settings.json` ([building limits](BuildingLimits.md)) |
 
 **Single items by ID.** Built-in jobs: [`darkrp/builtin-jobs.json`](BuiltinJobs.md). Vehicles: [`DisabledVehicles`](README.md#disabled-vehicles). Products and cars at stores on one map: `DisabledProducts` in `darkrp/stores/<map>.json`. Shop products: leave them out of [`shop-prices.json`](ShopApprovals.md). Addon jobs, products and vehicles join only through their approval files. Weapons a job gives: [`job-loadouts.json`](JobLoadouts.md). Processing recipes: [`processing-recipes.json`](ProcessingRecipes.md).

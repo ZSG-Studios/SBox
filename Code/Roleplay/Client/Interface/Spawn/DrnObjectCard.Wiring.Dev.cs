@@ -5,7 +5,7 @@ using Sandbox;
 namespace DarkRPNext.Client;
 
 /// <summary>
-/// Editor dev session helpers for the wiring screen checks (Docs/Team/screenchecks/ui-tools.md shots 22–25).
+/// Editor dev session helpers for the wiring screen checks.
 /// Inactive outside the dev session. Everything is placed through the tools' own host requests, so the host's
 /// build checks still run.
 /// </summary>

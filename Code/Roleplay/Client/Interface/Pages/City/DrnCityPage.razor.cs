@@ -22,7 +22,6 @@ public partial class DrnCityPage
 	private CitySummary summary;
 	private LawState laws = LawState.Loading;
 	private readonly List<LawRow> lawRows = new();
-	private readonly Dictionary<string, string> notes = new();
 	private Guid summaryToken, lawToken;
 	private sealed record CivicViewer( CityOverlay.Audience Session, long Account )
 	{
@@ -95,14 +94,18 @@ public partial class DrnCityPage
 				refreshAsked = true;
 				RequestSummary();
 			}
-			Changed();
+			var clock = SummaryClock;
+			if ( clock != summaryClock )
+			{
+				summaryClock = clock;
+				if ( tab == Overview ) Changed();
+			}
 		}
 	}
 
 	private void Reload()
 	{
 		standReview = null;
-		notes.Clear();
 		state = LoadState.Loading;
 		laws = LawState.Loading;
 		lawRows.Clear();
@@ -136,6 +139,7 @@ public partial class DrnCityPage
 		state = LoadState.Ready;
 		sinceClock = 0;
 		sinceReply = 0;
+		summaryClock = SummaryClock;
 		refreshAsked = false;
 		// Laws follow the summary, so the two requests never share the host's pacing window.
 		if ( reply.LawEnabled ) _ = NextLawPage( 1 );
@@ -211,7 +215,6 @@ public partial class DrnCityPage
 	{
 		if ( standReview != null || !CanStand( viewer, displayed ) ) return;
 		standReview = new( viewer, displayed );
-		notes.Remove( Civic );
 		Changed();
 	}
 
@@ -321,12 +324,12 @@ public partial class DrnCityPage
 		GameManager.RequestGovernmentAction( action, target, text, number, amount, token );
 #endif
 
-	/// <summary>One short line under the card: where the answer will appear, or why nothing was sent.</summary>
+	/// <summary>One notification per card: where the answer will appear, or why nothing was sent.</summary>
 	private void Note( string card, bool sent )
 	{
-		notes[card] = sent
+		DrnNotify.Show( sent ? DrnNotifyKind.Success : DrnNotifyKind.Error, sent
 			? PrivateReplies.WithReplyKeys( "Sent. The answer arrives in your messages (F6)." )
-			: "Not sent. You're not connected to the city right now.";
+			: "Not sent. You're not connected to the city right now.", key: $"city-{card}" );
 		Changed();
 	}
 
@@ -381,6 +384,11 @@ public partial class DrnCityPage
 	};
 
 	// The reply gives seconds left at that moment; count down from it.
+	private (long Phase, long Poll) summaryClock;
+	private (long Phase, long Poll) SummaryClock => (
+		summary.Phase == CityElectionPhase.None ? 0L : PhaseLeft,
+		string.IsNullOrWhiteSpace( summary.PollQuestion ) ? 0L : PollLeft );
+
 	private long PhaseLeft => Math.Max( 0L, summary.PhaseSecondsLeft - (long)(float)sinceReply );
 	private long PollLeft => Math.Max( 0L, summary.PollSecondsLeft - (long)(float)sinceReply );
 
@@ -389,6 +397,9 @@ public partial class DrnCityPage
 		(!string.IsNullOrWhiteSpace( summary.PollQuestion ) && summary.PollSecondsLeft > 0 && PollLeft == 0);
 
 	private bool PollOpen => !string.IsNullOrWhiteSpace( summary.PollQuestion ) && PollLeft > 0;
+
+	// The Mayor ballot is not an advisory poll: the summary reports it as the Voting phase only.
+	private bool ElectionBallotOpen => summary.VotingEnabled && summary.Phase == CityElectionPhase.Voting && PhaseLeft > 0;
 
 	private string RepresentativeValue() =>
 		!summary.VotingEnabled ? "None" :
@@ -424,7 +435,7 @@ public partial class DrnCityPage
 	private string LawsStateTitle() => laws switch
 	{
 		LawState.Loading => "Loading laws…",
-		LawState.Error => "Laws couldn't load",
+		LawState.Error => "Laws didn't load",
 		_ => "No laws in force",
 	};
 

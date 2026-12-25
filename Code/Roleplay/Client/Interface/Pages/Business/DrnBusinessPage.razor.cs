@@ -45,8 +45,6 @@ public partial class DrnBusinessPage
 	private Guid pending;
 	private DrnBusinessAction pendingAction;
 	private double pendingSince;
-	private string status;
-	private bool statusGood;
 
 	private string amount = "";
 	private bool confirmQuit;
@@ -95,7 +93,7 @@ public partial class DrnBusinessPage
 
 	private string StateTitle => PageState switch
 	{
-		DrnPage.Status.Error when ForcedPage == DrnDevPageState.Forced.Error => "Business couldn't load",
+		DrnPage.Status.Error when ForcedPage == DrnDevPageState.Forced.Error => "Business didn't load",
 		DrnPage.Status.Error => "Not connected",
 		DrnPage.Status.Empty => "No business yet",
 		_ => null,
@@ -103,7 +101,7 @@ public partial class DrnBusinessPage
 
 	private string StateDetail => PageState switch
 	{
-		DrnPage.Status.Error when ForcedPage == DrnDevPageState.Forced.Error => "No reply from the server.",
+		DrnPage.Status.Error when ForcedPage == DrnDevPageState.Forced.Error => "The server didn't answer.",
 		DrnPage.Status.Error => "Join a server to manage a business.",
 		DrnPage.Status.Empty => "Buy a business building, or accept an invite. Open positions are on the Jobs page.",
 		_ => null,
@@ -117,6 +115,9 @@ public partial class DrnBusinessPage
 		Mine.Select( b => new DrnTabs.Tab( b.Id, b.Name, b.Owner ? "workspace_premium" : "work" ) ).ToList();
 
 	private string SectionId => section.ToString();
+
+	// Offers to this player sit on Overview only; with no business of their own there are no tabs, so they always show.
+	private bool ShowMyContracts => MyContractRows.Count > 0 && (overview is null || section == Section.Overview);
 
 	private IReadOnlyList<DrnTabs.Tab> SectionTabs
 	{
@@ -349,9 +350,9 @@ public partial class DrnBusinessPage
 
 	private static string LogDetail( DrnBusinessLogRow row )
 	{
-		var ago = Math.Max( 0, DateTimeOffset.UtcNow.ToUnixTimeSeconds() - row.UnixSeconds );
-		var when = ago < 60 ? "Just now" : $"{DrnFormat.Duration( ago )} ago";
-		return string.Join( " · ", new[] { row.ActorName, row.Detail, when }.Where( x => !string.IsNullOrWhiteSpace( x ) ) );
+		var when = DrnFormat.Ago( row.UnixSeconds );
+		if ( when == "just now" ) when = "Just now";
+		return string.Join( " · ", new[] { row.ActorName, DrnMoney.InText( row.Detail ), when }.Where( x => !string.IsNullOrWhiteSpace( x ) ) );
 	}
 
 	// ------------------------------------------------------------------ navigation
@@ -420,11 +421,11 @@ public partial class DrnBusinessPage
 	// The player's Refresh or Retry.
 	private void Refresh()
 	{
-		status = null;
 		RequestMine();
 		LoadOverview();
 		LoadMyContracts();
 		LoadApplications();
+		LoadFoundOptions();
 		if ( section == Section.Log ) LoadLog();
 		if ( section is Section.Staff or Section.Contracts ) ScanCandidates();
 		if ( section == Section.Contracts ) LoadContracts();
@@ -499,7 +500,6 @@ public partial class DrnBusinessPage
 		pending = Guid.NewGuid();
 		pendingAction = action;
 		pendingSince = RealTime.NowDouble;
-		status = null;
 		return pending;
 	}
 
@@ -654,8 +654,9 @@ public partial class DrnBusinessPage
 	{
 		if ( request != pending ) return;
 		pending = Guid.Empty;
-		status = refusal == DrnBusinessRefusal.None ? Done( action ) : DrnBusinessText.Reason( refusal );
-		statusGood = refusal == DrnBusinessRefusal.None;
+		DrnNotify.Show( refusal != DrnBusinessRefusal.None ? DrnNotifyKind.Warning
+				: action is DrnBusinessAction.Deposit or DrnBusinessAction.Withdraw ? DrnNotifyKind.Money : DrnNotifyKind.Success,
+			refusal == DrnBusinessRefusal.None ? Done( action ) : DrnBusinessText.Reason( refusal ), key: "business-action" );
 		if ( refusal != DrnBusinessRefusal.None ) return;
 		if ( action is DrnBusinessAction.Deposit or DrnBusinessAction.Withdraw ) amount = "";
 		if ( action == DrnBusinessAction.Fire ) chosenMember = 0;
@@ -701,9 +702,16 @@ public partial class DrnBusinessPage
 			overviewProblem = DrnBusinessText.Reason( refusal );
 		}
 		if ( request == logRequest && logState == Load.Loading ) logState = Load.Failed;
+		// The host paces reads: ask again, or the founding card would stay as it was.
+		if ( request == foundRequest && refusal == DrnBusinessRefusal.Busy ) foundRetryAt = RealTime.NowDouble + 0.5;
 	}
 
-	private void ReceiveMine() => SyncChoice();
+	// Gaining or losing a business changes what founding offers.
+	private void ReceiveMine()
+	{
+		SyncChoice();
+		if ( foundFor != OwnedKey ) LoadFoundOptions();
+	}
 
 	// ------------------------------------------------------------------ frame
 
@@ -718,6 +726,7 @@ public partial class DrnBusinessPage
 			LoadMyContracts();
 			SyncChoice();
 		}
+		if ( foundRetryAt > 0 && RealTime.NowDouble >= foundRetryAt ) LoadFoundOptions();
 		TickCare();
 		TickContracts( RealTime.NowDouble );
 		TickApplications( RealTime.NowDouble );
@@ -738,8 +747,7 @@ public partial class DrnBusinessPage
 		if ( Busy && now - pendingSince > ReplySeconds )
 		{
 			pending = Guid.Empty;
-			status = "No answer from the server. Refresh before trying again.";
-			statusGood = false;
+			DrnNotify.Show( DrnNotifyKind.Error, "No answer from the server. Refresh before trying again.", key: "business-action" );
 		}
 	}
 
@@ -753,7 +761,6 @@ public partial class DrnBusinessPage
 		hash.Add( overviewState );
 		hash.Add( logState );
 		hash.Add( pending );
-		hash.Add( status );
 		hash.Add( amount );
 		hash.Add( confirmQuit );
 		hash.Add( confirmFire );

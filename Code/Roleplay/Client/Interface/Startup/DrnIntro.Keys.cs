@@ -8,7 +8,7 @@ public partial class DrnIntro
 	// The menu key (M or its alternate) never gets swallowed: it finishes the introduction and opens the menu.
 	private protected override bool HandleShortcut()
 	{
-		if ( !GuideShortcut.CityPressed ) return false;
+		if ( !DrnMenuKeys.CityPressed ) return false;
 		var scene = Scene;
 		var owner = viewer;
 		Finish();

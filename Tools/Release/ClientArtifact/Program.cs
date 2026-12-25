@@ -211,7 +211,7 @@ static class Check
 	static IEnumerable<string> ScanText( string path, string text, Markers markers, Stats stats )
 	{
 		var root = Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText( text,
-			new Microsoft.CodeAnalysis.CSharp.CSharpParseOptions( Microsoft.CodeAnalysis.CSharp.LanguageVersion.Preview ) ).GetRoot();
+			new Microsoft.CodeAnalysis.CSharp.CSharpParseOptions( Microsoft.CodeAnalysis.CSharp.LanguageVersion.Preview ).WithPreprocessorSymbols( "SANDBOX" ) ).GetRoot();
 		var seen = new HashSet<string>( StringComparer.Ordinal );
 		var serverFile = path.EndsWith( ".Server.cs", StringComparison.OrdinalIgnoreCase );
 		int codeTokens = 0;

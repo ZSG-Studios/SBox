@@ -16,17 +16,20 @@ namespace DarkRPNext
 			out IReadOnlyList<NoticeboardDefinition> boards, out string error )
 		{
 			IEnumerable<NoticeboardResource> mounted;
-			try { mounted = ResourceLibrary.GetAll<NoticeboardResource>(); }
+			try
+			{
+				mounted = ResourceLibrary.GetAll<NoticeboardResource>();
+				if ( mounted is not null )
+				{
+					mounted = AddonReplacements.Apply( "noticeboard", mounted, x => x?.BoardId, x => x?.Replaces, out var replaceError );
+					if ( mounted is null ) { boards = Array.Empty<NoticeboardDefinition>(); error = replaceError; return false; }
+				}
+			}
 			catch ( Exception )
 			{
 				boards = Array.Empty<NoticeboardDefinition>();
 				error = "Noticeboard discovery failed.";
 				return false;
-			}
-			if ( mounted is not null )
-			{
-				mounted = AddonReplacements.Apply( "noticeboard", mounted, x => x?.BoardId, x => x?.Replaces, out var replaceError );
-				if ( mounted is null ) { boards = Array.Empty<NoticeboardDefinition>(); error = replaceError; return false; }
 			}
 			var assets = mounted?.Select( x => x is null ? default :
 				new NoticeboardDefinition( x.SchemaVersion, x.BoardId, x.Prompt, x.Heading, x.Message ) );

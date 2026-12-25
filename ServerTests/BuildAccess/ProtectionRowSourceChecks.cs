@@ -33,7 +33,7 @@ static class ProtectionRowSourceChecks
 		check( !DarkRPNext.DrnToolPolicy.Allows( "DuplicatorTool" )
 			&& InOrder( access, "void Global.ISpawnEvents.OnSpawn(", "var source = e.Spawner;",
 				"if ( source is DuplicatorSpawner && !DrnToolPolicy.Allows( \"DuplicatorTool\" ) )",
-				"Refuse( e, DrnBuildRefusal.ToolNotApproved );", "return;", "var model = source switch" ),
+				"DrnSpawnRules.HoldsBlueprint( e.Player )", "DrnToolAccess.Check( \"BlueprintTool\", e.Player ) : DrnBuildRefusal.ToolNotApproved;", "Refuse( e, barred );", "return;", "var model = source switch" ),
 			"U3-08: host spawn admission refuses a saved Duplicator paste before model checks even without a selected tool" );
 
 		check( !Source( "DrnBuildHooks.Server.cs" ).Contains( "AdminOverride" ), "no custom prop override hook" );

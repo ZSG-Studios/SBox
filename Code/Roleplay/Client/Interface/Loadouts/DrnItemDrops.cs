@@ -5,7 +5,7 @@ using Sandbox;
 namespace DarkRPNext.Client;
 
 /// <summary>
-/// Inventory page side of dropping items into the world (Server 98663d1): one place that sends
+/// Inventory page side of dropping items into the world: one place that sends
 /// GameManager.RequestItemDrop, waits for ItemDropResult, turns the refusal code into a short English line and
 /// re-reads the inventory. The host decides everything (ownership, amount, room, pace, despawn); this only asks.
 /// </summary>
@@ -21,13 +21,17 @@ internal static class DrnItemDrops
 	internal static int Most( DrnInventoryRow row ) =>
 		row == null ? 0 : Math.Clamp( row.Quantity - row.Equipped, 0, GameManager.ItemDropMaxQuantity );
 
-	private static readonly Dictionary<Guid, (string Product, Action<bool, string> Done, double Deadline)> waiting = new();
+	/// <summary>Lets go of what belongs to a removed scene (DrnSceneCleanup).</summary>
+	internal static void ForgetScene() => waiting.Clear();
+
+	private static readonly Dictionary<Guid, (string Product, Action<bool> Done, double Deadline)> waiting = new();
 
 
-	/// <summary>Ask to drop. <paramref name="done"/> gets (dropped, line) once: the host's answer, or a timeout.</summary>
-	internal static bool Send( DrnInventoryRow row, int quantity, Action<bool, string> done )
+	/// <summary>Ask to drop. The player is told the outcome; <paramref name="done"/> gets whether it dropped, once: the
+	/// host's answer, or a timeout.</summary>
+	internal static bool Send( DrnInventoryRow row, int quantity, Action<bool> done )
 	{
-		if ( !Droppable( row ) ) return false;
+		if ( !Droppable( row ) ) return Unavailable();
 		quantity = Math.Clamp( quantity, 1, Math.Max( 1, Most( row ) ) );
 		Subscribe();
 		Expire();
@@ -36,8 +40,16 @@ internal static class DrnItemDrops
 		waiting[request] = (row.Id, done, RealTime.NowDouble + 8);
 		if ( GameManager.RequestItemDrop( request, row.Id, quantity ) ) return true;
 		waiting.Remove( request );
+		return Unavailable();
+	}
+
+	private static bool Unavailable()
+	{
+		Tell( DrnNotifyKind.Warning, "Dropping is unavailable right now." );
 		return false;
 	}
+
+	private static void Tell( DrnNotifyKind kind, string line ) => DrnNotify.Show( kind, line, key: "inventory-drop" );
 
 	/// <summary>Call every frame from a page that sent a drop: answers a lost request with a timeout line.</summary>
 	internal static void Expire()
@@ -51,7 +63,8 @@ internal static class DrnItemDrops
 		{
 			var entry = waiting[request];
 			waiting.Remove( request );
-			entry.Done?.Invoke( false, "No answer from the server. Try again." );
+			Tell( DrnNotifyKind.Error, "No answer from the server. Try again." );
+			entry.Done?.Invoke( false );
 		}
 	}
 
@@ -64,6 +77,7 @@ internal static class DrnItemDrops
 		DrnItemDropRefusal.TooMany => "Too many of your items are on the ground.",
 		DrnItemDropRefusal.NoRoom => "There's no room in front of you.",
 		DrnItemDropRefusal.Gone => "That item is gone.",
+		DrnItemDropRefusal.InventoryFull => "Your inventory is full.",
 		_ => "Dropping is unavailable right now.",
 	};
 
@@ -82,7 +96,8 @@ internal static class DrnItemDrops
 		if ( !waiting.TryGetValue( request, out var entry ) || entry.Product != product ) return;
 		waiting.Remove( request );
 		var ok = code == DrnItemDropRefusal.None && dropped > 0;
-		entry.Done?.Invoke( ok, ok ? $"Dropped {dropped} in front of you." : Reason( code ) );
+		Tell( ok ? DrnNotifyKind.Success : DrnNotifyKind.Warning, ok ? $"Dropped {dropped} in front of you." : Reason( code ) );
+		entry.Done?.Invoke( ok );
 		DrnInventoryBrowser.Reload();
 	}
 #else

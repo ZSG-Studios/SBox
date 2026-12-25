@@ -5,8 +5,8 @@ using Sandbox.UI;
 namespace DarkRPNext.Client;
 
 // Job notices from the host (GameManager.JobNoticeReply, Server APIs ed15d092, U4-03). Demoted, LeftJob and
-// AgendaChanged go to the notice stack ("Title: text"); an Alert is the timed banner in the top column (DrnJobAlert).
-// Demoted and LeftJob are danger notices (red tint), AgendaChanged an accent one (DrnNotices' tints).
+// AgendaChanged and Alert go to the notification stack ("Title: text").
+// Demoted and LeftJob are errors, Alert a warning, AgendaChanged information.
 internal sealed partial class DrnHudMount
 {
 	private static bool jobNoticesHeard;
@@ -25,7 +25,29 @@ internal sealed partial class DrnHudMount
 			DrnDoorRefusal.Lockdown => "campaign",
 			_ => "lock",
 		};
-		Notices.AddNotice( icon, new Color( 1f, 0.85f, 0.2f ), text.Trim(), DoorRefusalSeconds );
+		DrnNotify.Show( DrnNotifyKind.Warning, DoorRefusalLine( reason, text.Trim() ), key: "door", icon: icon, seconds: DoorRefusalSeconds );
+	}
+
+	private static string DoorRefusalLine( DrnDoorRefusal reason, string text )
+	{
+		if ( Game.Language?.SelectedCode?.StartsWith( "fr", System.StringComparison.OrdinalIgnoreCase ) != true ) return text;
+		if ( text == GameManager.DoorRefusalDefault( reason ) )
+			return reason switch
+			{
+				DrnDoorRefusal.Locked => "Cette porte est verrouillée.",
+				DrnDoorRefusal.Lockdown => "Confinement en cours. Accès réservé à la police et au maire.",
+				DrnDoorRefusal.Sealed => "Cette porte est condamnée.",
+				DrnDoorRefusal.JobOnly => "Accès réservé au personnel.",
+				_ => text,
+			};
+
+		if ( reason != DrnDoorRefusal.JobOnly ) return text;
+		if ( text == "Listed jobs only." ) return "Accès réservé aux métiers indiqués.";
+		// Keep configured job labels. Only the host's list separator and suffix are English.
+		const string suffix = " only.";
+		if ( text.Length <= suffix.Length || !text.EndsWith( suffix, System.StringComparison.Ordinal ) ) return text;
+		var jobs = text[..^suffix.Length].Replace( " or ", " ou " );
+		return $"Accès réservé ({jobs}).";
 	}
 
 	internal static string JobNoticeLine( DrnJobNotice n )
@@ -38,20 +60,21 @@ internal sealed partial class DrnHudMount
 
 	private static void ShowJobNotice( DrnJobNotice n )
 	{
-		if ( n.Kind == DrnJobNoticeKind.Alert ) { DrnJobAlert.Show( n ); return; }
 		var line = JobNoticeLine( n );
 		if ( string.IsNullOrWhiteSpace( line ) ) return;
 		switch ( n.Kind )
 		{
 			case DrnJobNoticeKind.Demoted:
-				Notices.AddNotice( "gavel", new Color( 1f, 0.2f, 0.2f ), line, JobNoticeSeconds );
+				DrnNotify.Show( DrnNotifyKind.Error, line, icon: "gavel", seconds: JobNoticeSeconds );
 				break;
 			case DrnJobNoticeKind.LeftJob:
-				Notices.AddNotice( "work_off", new Color( 1f, 0.2f, 0.2f ), line, JobNoticeSeconds );
+				DrnNotify.Show( DrnNotifyKind.Error, line, icon: "work_off", seconds: JobNoticeSeconds );
+				break;
+			case DrnJobNoticeKind.Alert:
+				DrnNotify.Show( DrnNotifyKind.Warning, line, key: "job-alert", icon: "notification_important", seconds: AgendaNoticeSeconds );
 				break;
 			default:
-				var accent = Color.TryParse( DrnTheme.Current?.Accent, out var c ) ? c : Color.White;
-				Notices.AddNotice( "assignment", accent, line, AgendaNoticeSeconds );
+				DrnNotify.Show( DrnNotifyKind.Info, line, icon: "assignment", seconds: AgendaNoticeSeconds );
 				break;
 		}
 	}

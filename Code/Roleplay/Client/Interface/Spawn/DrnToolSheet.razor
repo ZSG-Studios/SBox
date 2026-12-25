@@ -1,0 +1,253 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* The chosen tool's settings as DarkRP Next rows, built from the tool's own [Property] and [Button] members, so a tool
+   added by an update or add-on shows up too. Each setting is saved as it changes. *@
+<root>
+    @if ( Mode.IsValid() && Mode is ICustomSettingsSheet )
+    {
+        <DrnToolControlHost @key=@Mode Custom=@Mode />
+    }
+    else
+    {
+        var group = "";
+        foreach ( var property in Shown() )
+        {
+            var row = property;
+            var heading = row.GroupName ?? "";
+            if ( heading != group )
+            {
+                group = heading;
+                if ( !string.IsNullOrWhiteSpace( heading ) )
+                {
+                    <Label @key=@($"g:{heading}") class="drn-label drn-accent-text group" Tokenize=@false Text=@Words( heading ) />
+                }
+            }
+            <div @key=@row.Name class=@(Enabled( row ) ? "setting" : "setting disabled")>
+                @if ( row.IsMethod )
+                {
+                    <DrnButton Text=@Words( row.DisplayName ) Wide=@true Compact=@true Disabled=@(!Enabled( row )) Pressed=@(() => { row.Invoke(); Save(); }) />
+                }
+                else if ( row.PropertyType == typeof( bool ) )
+                {
+                    <DrnToggle Value=@(row.GetValue<bool>()) Text=@Words( row.DisplayName ) Disabled=@(!Enabled( row )) Changed=@((bool on) => { Set( row, on ); }) />
+                }
+                else
+                {
+                    <Label class="drn-label name" Tokenize=@false Text=@Words( row.DisplayName ) />
+                    @if ( row.PropertyType.IsEnum )
+                    {
+                        <DrnSelect Compact=@true Options=@Choices( row.PropertyType ) Selected=@(row.GetValue<object>()?.ToString())
+                            Changed=@((string id) => { Set( row, Enum.Parse( row.PropertyType, id ) ); }) />
+                    }
+                    else if ( IsSlider( row, out var min, out var max, out var step ) )
+                    {
+                        <DrnToolSlider Min=@min Max=@max Step=@step Value=@Number( row )
+                            Changed=@((float v) => { SetNumber( row, v ); }) Released=@(() => { Save(); }) />
+                    }
+                    else if ( row.PropertyType == typeof( Color ) )
+                    {
+                        <DrnColorPicker Value=@Hex( row ) AllowCustom=@true Disabled=@(!Enabled( row )) Changed=@((string hex) => { SetColour( row, hex ); }) />
+                    }
+                    else if ( Picks( row, "surface" ) )
+                    {
+                        <DrnSelect Compact=@true Options=@Surfaces() Selected=@(row.GetValue<string>()) Changed=@((string path) => { Set( row, path ); }) />
+                    }
+                    else if ( Picks( row, "material" ) )
+                    {
+                        <DrnButton Icon="texture" Text=@MaterialTitle( row.GetValue<string>() ) Wide=@true Compact=@true
+                            Pressed=@(() => { TogglePicker( row.Name ); }) />
+                        @if ( picking == row.Name )
+                        {
+                            <DrnSearch Placeholder="Search materials" Value=@query Changed=@((string q) => { query = q ?? ""; StateHasChanged(); }) />
+                            @if ( IsSurface && query.Length == 0 )
+                            {
+                                <DrnListRow Dense=@true Title=@KeepMaterial Selectable=@true Selected=@(string.IsNullOrEmpty( row.GetValue<string>() ))
+                                    Pressed=@(() => { Set( row, "" ); picking = null; }) />
+                            }
+                            @foreach ( var choice in Materials() )
+                            {
+                                var shown = choice;
+                                <DrnListRow @key=@shown.Path Dense=@true Title=@shown.Title Selectable=@true Selected=@(shown.Path == row.GetValue<string>())
+                                    Pressed=@(() => { Set( row, shown.Path ); picking = null; }) />
+                            }
+                            @if ( Matching().Count() > Listed )
+                            {
+                                <Label class="drn-caption drn-muted" Tokenize=@false Text="Search to see more materials." />
+                            }
+                        }
+                    }
+                    else if ( ResourceType( row ) is { } extension )
+                    {
+                        <DrnSelect Compact=@true Options=@Resources( extension ) Selected=@(row.GetValue<string>()) Placeholder="Choose" Changed=@((string path) => { Set( row, path ); }) />
+                    }
+                    else
+                    {
+                        <DrnToolControlHost Property=@row />
+                    }
+                }
+                @if ( !row.IsMethod && !string.IsNullOrWhiteSpace( row.Description ) )
+                {
+                    <Label class="drn-caption drn-muted" Tokenize=@false Text=@Words( row.Description ) />
+                }
+            </div>
+        }
+    }
+</root>
+
+@code {
+    private const int Listed = 60;
+
+    [Parameter] public ToolMode Mode { get; set; }
+
+    private ToolMode bound;
+    private List<SerializedProperty> properties = new();
+    private string picking;
+    private string query = "";
+
+    private List<SerializedProperty> Properties()
+    {
+        if ( Mode != bound )
+        {
+            bound = Mode;
+            picking = null;
+            properties = Mode.IsValid()
+                ? Game.TypeLibrary.GetSerializedObject( Mode ).Where( UISheet.PropertiesAndButtons ).OrderBy( p => p.Order ).ToList()
+                : new();
+        }
+        return properties;
+    }
+
+    private bool IsSurface => Mode.IsValid() && Mode.GetType().Name == "SurfaceTool";
+
+    // A builder shape hides the parameters it doesn't use; the same rule as Sandbox's sheet.
+    private IEnumerable<SerializedProperty> Shown() => Properties().Where( p =>
+    {
+        // Footsteps are part of a prop's physics (friction, bounce), which the host never lets Surface change.
+        if ( IsSurface && p.Name == "SurfacePath" ) return false;
+        var rules = p.GetAttributes<InspectorVisibilityAttribute>()?.ToArray();
+        return rules is null || rules.Length == 0 || !rules.All( x => x.TestCondition( p.Parent ) );
+    } );
+
+    private static bool Enabled( SerializedProperty p ) =>
+        p.IsMethod || !p.TryGetAttribute<EnabledIfAttribute>( out var rule ) || rule.Test( p.Parent );
+
+    private static string Words( string text ) => LocalizedText.Resolve( text ?? "" );
+
+    private bool IsSlider( SerializedProperty p, out float min, out float max, out float step )
+    {
+        min = max = step = 0f;
+        if ( p.PropertyType != typeof( float ) && p.PropertyType != typeof( int ) ) return false;
+        if ( !p.TryGetAttribute<RangeAttribute>( out var range ) || range.Max <= range.Min ) return false;
+        min = range.Min;
+        max = range.Max;
+        // The slider stops where the host does.
+        if ( IsSurface && p.Name == "Opacity" ) min = MathF.Max( min, DrnToolPolicy.MinSurfaceOpacity );
+        if ( p.TryGetAttribute<StepAttribute>( out var by ) && by.Step > 0f ) step = by.Step;
+        else if ( p.PropertyType == typeof( int ) ) step = 1f;
+        return true;
+    }
+
+    private static float Number( SerializedProperty p ) => p.PropertyType == typeof( int ) ? p.GetValue<int>() : p.GetValue<float>();
+
+    private void SetNumber( SerializedProperty p, float value )
+    {
+        if ( !Enabled( p ) ) return;
+        if ( p.PropertyType == typeof( int ) ) p.SetValue( (int)MathF.Round( value ) );
+        else p.SetValue( value );
+    }
+
+    private void Set<T>( SerializedProperty p, T value )
+    {
+        if ( !Mode.IsValid() || !Enabled( p ) ) return;
+        p.SetValue( value );
+        Save();
+    }
+
+    private void Save()
+    {
+        if ( Mode.IsValid() ) Mode.SaveCookies();
+        StateHasChanged();
+    }
+
+    private static string Hex( SerializedProperty p )
+    {
+        var hex = p.GetValue<Color>().Hex;
+        return hex is { Length: > 7 } ? hex[..7].ToUpperInvariant() : hex?.ToUpperInvariant();
+    }
+
+    private void SetColour( SerializedProperty p, string hex )
+    {
+        if ( Color.TryParse( hex, out var colour ) ) Set( p, colour.WithAlpha( p.GetValue<Color>().a ) );
+    }
+
+    private static List<DrnSelect.Option> Choices( Type type )
+    {
+        var list = new List<DrnSelect.Option>();
+        foreach ( var entry in Game.TypeLibrary.GetEnumDescription( type ) )
+            list.Add( new DrnSelect.Option( entry.Name, LocalizedText.Resolve( entry.Title ?? entry.Name ) ) );
+        return list;
+    }
+
+    private static bool Picks( SerializedProperty p, string extension ) =>
+        p.PropertyType == typeof( string ) && p.TryGetAttribute<ResourceSelectAttribute>( out var select ) && select.Extension == extension;
+
+    private List<DrnSelect.Option> surfaces;
+
+    private List<DrnSelect.Option> Surfaces() => surfaces ??= ResourceLibrary.GetAll<Surface>()
+        .OrderBy( x => x.ResourceName, StringComparer.OrdinalIgnoreCase )
+        .Select( x => new DrnSelect.Option( x.ResourcePath, x.ResourceName ) ).ToList();
+
+    private static string ResourceType( SerializedProperty p ) =>
+        p.PropertyType == typeof( string ) && p.TryGetAttribute<ResourceSelectAttribute>( out var select ) ? select.Extension : null;
+
+    private readonly Dictionary<string, List<DrnSelect.Option>> resources = new();
+
+    // Any other asset setting (a wheel, thruster or balloon definition) lists the installed assets of its type.
+    private List<DrnSelect.Option> Resources( string extension )
+    {
+        if ( resources.TryGetValue( extension, out var list ) ) return list;
+        return resources[extension] = ResourceLibrary.GetAll<Resource>()
+            .Where( x => x.ResourcePath is not null && x.ResourcePath.EndsWith( "." + extension, StringComparison.OrdinalIgnoreCase ) )
+            .Select( x => new DrnSelect.Option( x.ResourcePath, x is IDefinitionResource def ? LocalizedText.Resolve( def.Title ?? x.ResourceName ) : x.ResourceName ) )
+            .OrderBy( x => x.Label, StringComparer.CurrentCultureIgnoreCase ).ToList();
+    }
+
+    private IEnumerable<DrnMaterialPolicy.Choice> Matching() => DrnMaterialPolicy.Choices()
+        .Where( m => query.Length == 0 || m.Title.Contains( query.Trim(), StringComparison.OrdinalIgnoreCase ) );
+
+    // The policy is asked again per shown row: a package material can mount after the list was made.
+    private IEnumerable<DrnMaterialPolicy.Choice> Materials() => Matching().Take( Listed ).Where( m => DrnMaterialPolicy.Allows( m.Path ) );
+
+    private const string KeepMaterial = "Keep the prop's own material";
+
+    private string MaterialTitle( string path ) => IsSurface && string.IsNullOrEmpty( path ) ? KeepMaterial : DrnMaterialPolicy.Title( path );
+
+    private void TogglePicker( string name )
+    {
+        picking = picking == name ? null : name;
+        query = "";
+        StateHasChanged();
+    }
+
+    // Settings also change outside this panel (wheel, presets, keys): hash the live values.
+    protected override int BuildHash()
+    {
+        var hash = new HashCode();
+        hash.Add( Mode );
+        hash.Add( picking );
+        hash.Add( query );
+        foreach ( var p in Properties() )
+        {
+            if ( p.IsMethod ) continue;
+            hash.Add( p.GetValue<object>() );
+            hash.Add( Enabled( p ) );
+        }
+        return hash.ToHashCode();
+    }
+}

@@ -92,15 +92,21 @@ static class HostOrder
 		var receipted = System.Text.RegularExpressions.Regex.Matches( host, @"Businesses\.(PayService|CreditService)\([^;]*(ServiceReceipt\(|receipt \))" ).Count;
 		check( payments >= 4 && payments == receipted, $"every Business payment carries a service receipt ({receipted} of {payments})" );
 
-		// Company vans (c53ed6e, b358e1e): driven only by staff on duty with Serve at the van's own business.
-		check( host.Contains( "internal const string ServiceVanTag = \"drn_service_van\";" ) && InOrderText( host, "go.Tags.Add( ServiceVanTag );", "go.NetworkSpawn();" ),
-			"van: the company van's root carries drn_service_van before it is networked" );
-		InOrder( Body( "private bool MayDriveServiceVan( Connection caller, GameObject root )" ), "van: a driver must be on duty with Serve at the business whose van post spawned this van",
-			"if ( caller is null || !root.IsValid() ) return false;", "var postId = serviceNpcs.FirstOrDefault( x => x.Value == root ).Key;",
-			"p.Id == postId && p.Kind == DrnServicePostKind.Van ) is not { } post ) return false;", "return Businesses.IsOnDuty( caller, post.Business ) && Serving( caller, post.Business );" );
-		check( host.Contains( "if ( !vanDriverCheckSet ) { SetVehicleDriverCheck( ServiceVanTag, MayDriveServiceVan ); vanDriverCheckSet = true; }" )
-			&& Body( "internal void ReleaseServiceHooks()" ).Contains( "if ( vanDriverCheckSet ) { SetDriverCheck( ServiceVanTag, null ); vanDriverCheckSet = false; }" ),
-			"van: the check is registered once with the van's root and removed when Services releases its hooks" );
+		// R-67: the activity counts only for a player who did the work and was paid.
+		InOrder( Body( "private DrnServiceRefusal ChargeFare(" ), "R-67 fare: counted for the driver only after a settled payment, never for an unattended ride",
+			"var performer = call.Driver is { } d && Serving( d, call.Business ) ? d : null;", "if ( result == DrnServiceRefusal.Unavailable ) return result;",
+			"if ( result == DrnServiceRefusal.None && performer is not null ) DrnActivitiesHost.Record( performer, DrnActivityMetrics.Fare );" );
+		InOrder( Body( "private DrnServiceRefusal RepairDoOnHost(" ), "R-67 repair: counted only for a paid repair by a mechanic, not a refuel",
+			"if ( paid == DrnServiceRefusal.Unavailable ) return paid;", "if ( paid == DrnServiceRefusal.None )", "if ( job.Work == \"repair\" ) DrnActivitiesHost.Record( caller, DrnActivityMetrics.Repair );" );
+		check( !Body( "private DrnServiceRefusal RepairRequestOnHost(" ).Contains( "DrnActivitiesHost" ), "R-67 the NPC mechanic counts for nobody" );
+
+		// Company cars are Vehicles' job cars; Services only names the bays. The driver rule is checked in the Medical suite.
+		var cars = File.ReadAllText( Path.Combine( AppContext.BaseDirectory, "sources", "GameManager.JobCars.cs" ) ).ReplaceLineEndings( "\n" );
+		check( host.Contains( "internal const string ServiceVanTag = \"drn_service_van\";" ) && InOrderText( host, "SetJobCarBays( \"services\"", "post.Kind == DrnServicePostKind.Van", "new DrnJobCarBay( post.Id, post.Business", "ServiceVanTag" )
+			&& InOrderText( cars, "go.Tags.Add( bay.Tag );", "go.NetworkSpawn();" ),
+			"van: each van post parks one company car, tied to the post's business and tagged before it is networked" );
+		check( Body( "internal void ReleaseServiceHooks()" ).Contains( "SetJobCarBays( \"services\", Array.Empty<DrnJobCarBay>() );" ),
+			"van: the company cars go when Services releases its hooks" );
 
 		// P-20: a resent or repeated delivery pays once. An uncertain credit keeps the parcel so the courier retries with
 		// the same receipt (the ledger answers Repeated); once paid the parcel is gone, so a second hand-over is NoSuchJob.
@@ -113,9 +119,17 @@ static class HostOrder
 			"if ( !Businesses.IsOnDuty( caller, parcel.Business ) ) return DrnServiceRefusal.NotOnDuty;",
 			"Businesses.CreditService( parcel.Business, caller, parcel.Pay, ServiceReceipt( \"shipment\", shipment.Id ) )",
 			"if ( paid == DrnServiceRefusal.Unavailable ) return paid;", "parcels.Remove( parcel.Id );", "shipments.Remove( shipment.Id );", "SaveShipments();" );
+		InOrder( handOver, "R-67 shipment: a paid delivery publishes its event, and counts here only when none was published",
+			"if ( parcel.Pay > 0 && paid == DrnServiceRefusal.None )", "var published = false;",
+			"ParcelDelivered( caller, ServiceReceipt( \"shipment\", shipment.Id ), before, ref published );",
+			"if ( !published ) DrnActivitiesHost.Record( caller, DrnActivityMetrics.Delivery );" );
+		check( System.Text.RegularExpressions.Regex.Matches( handOver, @"DrnActivitiesHost\.Record\(" ).Count == 1, "R-67 shipment: never counted a second time" );
 		check( System.Text.RegularExpressions.Regex.Matches( handOver, @"Businesses\.CreditService\(" ).Count == 1 && !handOver.Contains( "Guid.NewGuid()" ),
 			"shipment hand-over: one credit, never a fresh receipt" );
 		InOrder( Body( "private DrnServiceRefusal CourierDeliverOnHost(" ), "delivery: the parcel goes only after a settled credit, and the activity counts only when paid",
-			"if ( paid == DrnServiceRefusal.Unavailable ) return paid;", "parcels.Remove( parcel.Id );", "if ( paid == DrnServiceRefusal.None ) DrnActivitiesHost.Record( caller, DrnActivityMetrics.Delivery );" );
+			"if ( paid == DrnServiceRefusal.Unavailable ) return paid;", "parcels.Remove( parcel.Id );", "if ( paid == DrnServiceRefusal.None )", "var published = false;",
+			"ParcelDelivered( caller, ServiceReceipt( \"delivery\", parcel.Id ), before, ref published );",
+			"if ( !published ) DrnActivitiesHost.Record( caller, DrnActivityMetrics.Delivery );" );
+		check( System.Text.RegularExpressions.Regex.Matches( Body( "private DrnServiceRefusal CourierDeliverOnHost(" ), @"DrnActivitiesHost\.Record\(" ).Count == 1, "delivery: never counted a second time" );
 	}
 }

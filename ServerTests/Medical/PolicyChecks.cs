@@ -18,9 +18,8 @@ static class PolicyChecks
 		var d = MedicalPolicy.Parse( "{}" );
 		check( d.Enabled && d.HospitalBusiness == "drn.hospital" && d.EmsBusiness == "drn.ems" && d.NpcDoctor && d.NpcCrew && !d.EmsDutyAnywhere
 			&& d.Doctors is [{ MapId: "thieves.rpdowntown3t", Business: "drn.hospital", Yaw: 90 }] && d.Doctors[0].Position == new Sandbox.Vector3( -5968, 1100, 8 )
-			&& d.Stations is [{ MapId: "thieves.rpdowntown3t", Radius: 300, Bay: null }] && d.Stations[0].Position == new Sandbox.Vector3( -5944, 1560, 0 ) && d.DoctorPrefab == "prefabs/drn/npc/outfit_doctor.prefab"
-			&& d.ParamedicPrefab == "prefabs/drn/npc/outfit_paramedic.prefab" && d.AmbulancePrefab == "prefabs/drn/vehicles/ambulance.prefab"
-			&& d.AmbulanceModel == "models/drn/vehicles/ambulance.vmdl", "{} gives the defaults (EMS duty only at a station or a vehicle; downtown's built-in clinic doctor and station, d3b34e53)" );
+			&& d.Stations is [{ MapId: "thieves.rpdowntown3t", Radius: 300, BayYaw: 90 }] && d.Stations[0].Position == new Sandbox.Vector3( -5944, 1560, 0 ) && d.Stations[0].Bay == new Sandbox.Vector3( -6250, 1500, 0 ) && d.DoctorPrefab == "prefabs/drn/npc/outfit_doctor.prefab"
+			&& d.ParamedicPrefab == "prefabs/drn/npc/outfit_paramedic.prefab" && d.AmbulancePrefab == "prefabs/drn/vehicles/ambulance.prefab", "{} gives the defaults (EMS duty only at a station or a vehicle; downtown's built-in clinic doctor and station, d3b34e53)" );
 		check( MedicalPolicy.Parse( """{"HospitalBusiness":"x.h"}""" ).Doctors is [{ Business: "x.h", MapId: "thieves.rpdowntown3t" }]
 			&& MedicalPolicy.Parse( """{"Doctors":[]}""" ).Doctors.Count == 0 && MedicalPolicy.Parse( """{"Stations":[]}""" ).Stations.Count == 0
 			&& MedicalPolicy.Parse( """{"Doctors":[]}""" ).Stations.Count == 1,
@@ -80,7 +79,8 @@ static class PolicyChecks
 				&& Refused( $"{{\"{name}\":\"{new string( 'a', 154 )}.prefab\"}}" ) && MedicalPolicy.Parse( $"{{\"{name}\":\"prefabs/my-npc/a_1.prefab\"}}" ) is not null,
 				$"{name}: a lowercase .prefab path of 8 to 160 characters, no '..' or spaces" );
 		check( Refused( "{\"AmbulanceModel\":\"models/Car.vmdl\"}" ) && Refused( "{\"AmbulanceModel\":\"models/x.prefab\"}" ) && Refused( "{\"AmbulanceModel\":\"../a.vmdl\"}" )
-			&& MedicalPolicy.Parse( "{\"AmbulanceModel\":\"models/my/van.vmdl\"}" ).AmbulanceModel == "models/my/van.vmdl", "AmbulanceModel: a lowercase .vmdl path" );
+			&& MedicalPolicy.Parse( "{\"AmbulanceModel\":\"models/my/van.vmdl\"}" ) is not null, "AmbulanceModel: no longer used, but an older file that names one still loads" );
+		check( MedicalPolicy.Parse( "{\"AmbulancePrefab\":\"\"}" ).AmbulancePrefab == "" && Refused( "{\"DoctorPrefab\":\"\"}" ), "an empty AmbulancePrefab means no ambulances; other prefabs can't be empty" );
 
 		var sites = MedicalPolicy.Parse( "{\"Doctors\":[{\"MapId\":\"facepunch.flatgrass\",\"Position\":[1,2,3]},{\"MapId\":\"12345\",\"Business\":\"my.clinic\",\"Position\":[0,0,0],\"Yaw\":-90}],"
 			+ "\"HospitalBusiness\":\"my.hospital\",\"Stations\":[{\"MapId\":\"facepunch.flatgrass\",\"Position\":[5,5,5],\"Radius\":300,\"Bay\":[6,6,6],\"BayYaw\":180},{\"MapId\":\"facepunch.flatgrass\",\"Position\":[9,9,9]}]}" );

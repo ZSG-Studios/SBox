@@ -139,12 +139,11 @@ internal sealed partial class DrnNpcPostsSystem : GameObjectSystem<DrnNpcPostsSy
 		if ( spec.Kind == DrnNpcPostKind.Teller )
 		{
 			// The teller's desk: a Banking ATM in front of the NPC, with no model or collider of its own, so Use lands on
-			// the NPC (DrnNpcPost) and Banking's own host checks run on the desk when the screen opens. 70 units out puts it on
-			// the customer's side of a counter or teller window (the bank's window is about 38 in front of the teller), so
-			// Banking's reach and sight checks measure from where the customer stands.
+			// the NPC (DrnNpcPost) and Banking's own host checks run on the desk when the screen opens. The offset places the
+			// desk on the customer side of the window for Banking's reach and sight checks.
 			var desk = new GameObject( false, "drn_teller_desk" );
 			desk.SetParent( go, false );
-			desk.LocalPosition = Vector3.Forward * 70f;
+			desk.LocalPosition = Vector3.Forward * spec.DeskForward;
 			desk.Flags |= GameObjectFlags.NotSaved;
 			desk.Components.Create<DrnAtm>().Label = spec.Name;
 			desk.Enabled = true;

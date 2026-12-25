@@ -1,0 +1,72 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- D-62 and R-58, party chat /p as Communication's party channel, the only party chat path: a chat line goes through the chat host's channel branch, DrnChatChannels, the Comms
+       registration, SayFor and Say, and DrnParties over a real PartyBook, to each recipient. Those methods are copied
+       whole from the game's sources at build time (#line marks, so a failure names the owner's file). The engine,
+       the RPCs and player readiness are Doubles.cs. Not seen here: a second real client drawing the line.
+       Mutant check: -p:Rp=<a changed copy of Code/Roleplay> must fail. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp Condition="'$(Rp)' == ''">../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Rp</_Parameter1>
+      <_Parameter2>$(MSBuildProjectDirectory)/$(Rp)</_Parameter2>
+    </AssemblyAttribute>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="$(Rp)/Core/Server/DrnChatChannels.Server.cs;$(Rp)/Modules/Communication/Shared/CommsBook.cs;$(Rp)/Modules/Communication/Shared/DrnComms.cs;$(Rp)/Modules/Downtown/DowntownCommsSites.cs" />
+    <Compile Include="$(Rp)/Modules/Parties/Shared/PartyBook.cs;$(Rp)/Modules/Parties/Shared/DrnParty.cs;$(Rp)/Configuration/PartyPolicy.cs" />
+  </ItemGroup>
+  <UsingTask TaskName="CopyBlocks" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <List ParameterType="System.String" Required="true" />
+      <Root ParameterType="System.String" Required="true" />
+      <Output ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        // Each row: file|text of the block's first line. The block ends at the "}" with the same indent, or at ";".
+        var text = new StringBuilder("using DarkRPNext.Api;\nnamespace DarkRPNext;\n");
+        foreach (var row in File.ReadAllLines(List)) {
+          if (row.Trim().Length == 0) continue;
+          var part = row.Split('|');
+          var path = Path.GetFullPath(Path.Combine(Root, part[0]));
+          var lines = File.ReadAllLines(path);
+          var start = Array.FindIndex(lines, l => l.Contains(part[1]));
+          if (start < 0) { Log.LogError("Not found in " + part[0] + ": " + part[1]); return false; }
+          var indent = lines[start].Substring(0, lines[start].Length - lines[start].TrimStart('\t').Length);
+          var end = start;
+          // An expression body has no braces of its own: it ends at its ";".
+          var braced = start + 1 < lines.Length && lines[start + 1].Trim() == "{";
+          while (end < lines.Length && (braced ? lines[end].TrimEnd() != indent + "}" : !lines[end].TrimEnd().EndsWith(";"))) end++;
+          if (end == lines.Length) { Log.LogError("No end for " + part[1]); return false; }
+          var chat = part[0].EndsWith("GameManager.Chat.Server.cs");
+          var parties = part[0].EndsWith("DrnParties.Server.cs");
+          if (chat) text.Append("internal static partial class ChatHost { internal static void Route( Connection sender, string text, Func<bool> CanRelay ) {\n");
+          else if (!parties) text.Append("public sealed partial class DrnCommsHost {\n");
+          text.Append("#line " + (start + 1) + " \"" + path + "\"\n");
+          for (var i = start; i <= end; i++) text.Append(lines[i].Replace("static partial void", "private static void") + "\n");
+          text.Append("#line default\n");
+          if (chat) text.Append("Proximity.Add( text ); } }\n");
+          else if (!parties) text.Append("}\n");
+        }
+        File.WriteAllText(Output, text.ToString());
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="CopyRoutingBlocks" BeforeTargets="CoreCompile">
+    <CopyBlocks List="$(MSBuildProjectDirectory)/Methods.txt" Root="$(MSBuildProjectDirectory)/$(Rp)" Output="$(IntermediateOutputPath)Blocks.g.cs" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Blocks.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

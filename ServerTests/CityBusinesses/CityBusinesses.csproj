@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- D-27: the five service and government organisations through the real business book, payouts and pay tick. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../Business/Stubs.cs" />
+    <Compile Include="$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Modules/Business/Server/BusinessBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessContractBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessApplicationBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessLogMerge.Server.cs;$(Rp)/Modules/Business/Server/BusinessAbsence.Server.cs;$(Rp)/Modules/Business/Server/BusinessPayouts.Server.cs;$(Rp)/Modules/Business/Server/BusinessLedger.Server.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/CityBudgetPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+  <!-- The host's pay tick and the two rules it uses, copied unchanged. -->
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Host>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Business/Server/GameManager.Business.Server.cs'))</Host>
+      <City>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Business/Server/CityAppointments.Server.cs'))</City>
+      <Pay>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)private void AdvanceBusinessPay\(.*?(?=// Wages and city funding the ledger)').Value)</Pay>
+      <Targets>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)private IEnumerable&lt;\(BusinessRecord Business, int Amount\)&gt; BudgetTargets\(.*?(?=// ------)').Value)</Targets>
+      <Salaries>$([System.Text.RegularExpressions.Regex]::Match($(City), '(?s)internal static Dictionary&lt;\(string, string\), int&gt; SalaryLines\(.*?(?=/// &lt;summary&gt;Public pay)').Value)</Salaries>
+    </PropertyGroup>
+    <Error Condition="'$(Pay)' == '' Or '$(Targets)' == '' Or '$(Salaries)' == ''" Text="Review the extracted pay members." />
+    <ItemGroup>
+      <Member Include="pay" Text="$([MSBuild]::Escape('using System%3b using System.Linq%3b using DarkRPNext%3b internal sealed partial class PayHost {'))%0A$([MSBuild]::Escape($(Pay)))%0A$([MSBuild]::Escape($(Targets)))%0A$([MSBuild]::Escape($(Salaries)))%0A$([MSBuild]::Escape('}'))" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)%(Member.Identity).g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="%(Member.Text)" />
+    <ItemGroup>
+      <Compile Include="@(Member->'$(IntermediateOutputPath)%(Identity).g.cs')" />
+    </ItemGroup>
+  </Target>
+</Project>

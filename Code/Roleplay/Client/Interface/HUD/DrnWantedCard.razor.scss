@@ -15,6 +15,7 @@ DrnWantedCard {
         align-items: center;
         gap: $drn-hud-pad;
         padding: $drn-hud-pad;
+        min-width: $drn-side-width; // the top column's banner width, so its cards line up
         max-width: $drn-hud-card-wide; // one-off card width, like the notices' 340
         border-left: $drn-stripe solid transparent;
         border-radius: $drn-hud-radius;

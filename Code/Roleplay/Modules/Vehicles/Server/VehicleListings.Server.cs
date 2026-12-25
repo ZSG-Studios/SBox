@@ -491,8 +491,8 @@ internal sealed class VehicleListings : GameObjectSystem<VehicleListings>, IScen
 				if ( term is not null && maximumPrice is int limit )
 				{
 					lines.Add( french == true
-						? $"Page suivante {page + 1} · Recherche « {term} » · Maximum {limit} $"
-						: $"Next page {page + 1} · Search “{term}” · Maximum ${limit}" );
+						? $"Page suivante {page + 1} · Recherche « {term} » · Maximum {DrnMoney.Number( limit )} $"
+						: $"Next page {page + 1} · Search “{term}” · Maximum {DrnMoney.Text( limit )}" );
 					break;
 				}
 				lines.Add( french switch
@@ -504,7 +504,7 @@ internal sealed class VehicleListings : GameObjectSystem<VehicleListings>, IScen
 				break;
 			}
 			var name = french is bool language ? DisplayLabel( model, language ) : model.DisplayName;
-			lines.Add( french == true ? $"{name} ({model.Id}) — {price} $" : $"{name} ({model.Id}) — ${price}" );
+			lines.Add( french == true ? $"{name} ({model.Id}) — {DrnMoney.Number( price )} $" : $"{name} ({model.Id}) — {DrnMoney.Text( price )}" );
 		}
 		if ( lines.Count > 0 ) return string.Join( "\n", lines );
 		if ( page == 1 && french is bool localized && maximumPrice is int budget )
@@ -512,8 +512,8 @@ internal sealed class VehicleListings : GameObjectSystem<VehicleListings>, IScen
 			var (cheapestId, minimum) = LowestMatch( term, localized );
 			if ( minimum > budget )
 				return localized
-					? $"Aucun résultat dans ce budget. Le prix le plus bas est de {minimum} $ ({cheapestId})."
-					: $"No matches within budget. The lowest matching price is ${minimum} ({cheapestId}).";
+					? $"Aucun résultat dans ce budget. Le prix le plus bas est de {DrnMoney.Number( minimum )} $ ({cheapestId})."
+					: $"No matches within budget. The lowest matching price is {DrnMoney.Text( minimum )} ({cheapestId}).";
 		}
 		if ( term is not null && maximumPrice.HasValue )
 			return french == true ? "Aucun véhicule ne correspond à cette recherche et à ce budget sur cette page."

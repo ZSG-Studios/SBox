@@ -53,7 +53,7 @@ public sealed partial class GameManager
 			go.Name = "drn_store_clerk (dev)";
 			go.Flags |= GameObjectFlags.NotSaved;
 			go.Components.Create<DrnStoreUse>().Site = site.SiteKey;
-			if ( go.Components.Get<DrnBusinessNpc>( FindMode.EverythingInSelfAndDescendants ) is { } npc ) npc.Yaw = rotation.Yaw();
+			SetBusinessNpcFacing( go, rotation.Yaw() );
 			go.Enabled = true;
 			Log.Info( "[drn.stores dev] the clerk is at the counter" );
 			return go;
@@ -77,7 +77,7 @@ public sealed partial class GameManager
 			go.Destroy();
 			return;
 		}
-		if ( go.Components.Get<DrnBusinessNpc>( FindMode.EverythingInSelfAndDescendants ) is { } npc ) npc.Enabled = false;
+		DisableBusinessNpc( go );
 		var back = Rotation.FromYaw( site.WorldRotation.Yaw() ).Backward;
 		var exit = Scene.NavMesh.GetClosestPoint( site.WorldPosition + back * 320f ) ?? go.WorldPosition;
 		if ( exit.Distance( go.WorldPosition ) < 12f ) { go.Destroy(); return; }
@@ -108,10 +108,10 @@ public sealed partial class GameManager
 		if ( devStoreShipping && site.Kind != DrnStoreKind.Car && DrnServiceRules.ShippingFee( 30, 2, 400, amount ) is int fee )
 		{
 			devStoreOnOrder[product.Id] = devStoreOnOrder.GetValueOrDefault( product.Id ) + amount;
-			return $"[drn.stores dev] Ordered {amount} × {product.Name} for ${wholesale + fee:N0} (${fee:N0} shipping). A courier brings it to the store, or your staff can collect it at the depot. rp_dev_store_ship arrive delivers it now.";
+			return $"[drn.stores dev] Ordered {amount} × {product.Name} for {DrnMoney.Text( wholesale + fee )} ({DrnMoney.Text( fee )} shipping). A courier brings it to the store, or your staff can collect it at the depot. rp_dev_store_ship arrive delivers it now.";
 		}
 		devStoreStock[product.Id] = devStoreStock.GetValueOrDefault( product.Id ) + amount;
-		return $"[drn.stores dev] bought {amount} × {product.Id} wholesale for ${wholesale:N0} from the business account; {devStoreStock[product.Id]} in stock";
+		return $"[drn.stores dev] bought {amount} × {product.Id} wholesale for {DrnMoney.Text( wholesale )} from the business account; {devStoreStock[product.Id]} in stock";
 	}
 
 	[ConCmd( "rp_dev_store_disable", Help = "Editor dev session only: take a product off the test store, as the store file's DisabledProducts does. rp_dev_store_disable <product> [0|1]" )]

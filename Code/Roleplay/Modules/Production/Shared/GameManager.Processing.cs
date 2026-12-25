@@ -5,7 +5,7 @@ using System.Text.Json;
 /// Processing (P-11): a player near a <see cref="DrnProcessingStation"/> asks the host to run a recipe. The host checks the
 /// recipe, station, range, job and free units, takes the inputs once (journal version 9), and gives the output when the time
 /// is up. Leaving the station, dying or cancelling refunds the inputs; a restart or disconnect refunds them on the next join.
-/// The host answers the caller only, with <see cref="ProcessUpdate"/>.
+/// The host answers the caller only, with <c>ProcessUpdate</c>.
 /// </summary>
 public sealed partial class GameManager
 {
@@ -99,7 +99,7 @@ public sealed partial class GameManager
 	}
 
 #if !SERVER
-	partial void DevProcessStart( Connection caller, Guid request, string recipeId, Guid station );
+	partial void DevProcessStart( Connection caller, Guid request, string recipeId, Guid stationId );
 	partial void DevProcessCancel( Connection caller, Guid request );
 	partial void DevProcessStation( Connection caller, Guid request, Guid station );
 #endif
@@ -167,5 +167,7 @@ namespace DarkRPNext
 		Recovered = 10,
 		/// <summary>Not done for another reason (profile not ready, storage refused).</summary>
 		Unavailable = 11,
+		/// <summary>The output would pass the server's inventory limits.</summary>
+		InventoryFull = 12,
 	}
 }

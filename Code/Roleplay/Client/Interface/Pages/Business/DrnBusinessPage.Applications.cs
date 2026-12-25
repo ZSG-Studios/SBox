@@ -36,8 +36,7 @@ public partial class DrnBusinessPage
 	private static string ApplicationDetail( DrnBusinessApplicationRow row )
 	{
 		var parts = new List<string> { row.RoleName };
-		var ago = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - row.Applied;
-		parts.Add( ago < 60 ? "just now" : $"{DrnFormat.Duration( ago )} ago" );
+		parts.Add( DrnFormat.Ago( row.Applied ) );
 		if ( !row.Online ) parts.Add( "offline" );
 		if ( !string.IsNullOrWhiteSpace( row.Note ) ) parts.Add( $"“{row.Note}”" );
 		return string.Join( " · ", parts.Where( p => !string.IsNullOrWhiteSpace( p ) ) );

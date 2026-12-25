@@ -8,7 +8,7 @@ namespace DarkRPNext.Client;
 /// <summary>
 /// Client side of the staff admin link. Each request gets its own id; a reply is accepted only for a request that
 /// is still waiting (a stale or duplicated reply is dropped), and a request with no answer in 6 seconds fails with
-/// "No reply from the server." In the editor dev session (<see cref="DrnDevSession.Active"/>) the stand-in
+/// "The server didn't answer." In the editor dev session (<see cref="DrnDevSession.Active"/>) the stand-in
 /// <c>DrnStaffAdminDev</c> answers instead; it is never used anywhere else.
 /// </summary>
 internal static class DrnStaffAdminLink
@@ -73,7 +73,7 @@ internal static class DrnStaffAdminLink
 		{
 			var p = pending[id];
 			pending.Remove( id );
-			p.Done?.Invoke( new Result( false, "No reply from the server.", "" ) );
+			p.Done?.Invoke( new Result( false, "The server didn't answer.", "" ) );
 		}
 	}
 

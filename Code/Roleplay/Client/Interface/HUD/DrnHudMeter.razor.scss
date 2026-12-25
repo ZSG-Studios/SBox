@@ -1,0 +1,36 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+DrnHudMeter {
+	width: 100%;
+	height: $drn-card-side-h;
+	flex-shrink: 0;
+	flex-direction: row;
+	align-items: center;
+	padding: 0 $drn-card-bar-inset;
+	border: $drn-hairline solid transparent; // coloured inline
+	border-radius: $drn-card-zone-radius;
+	pointer-events: none;
+	&.badge-left { flex-direction: row-reverse; }
+	&.badge-right DrnHudBadge { margin-left: $drn-card-badge-gap; }
+	&.badge-left DrnHudBadge { margin-right: $drn-card-badge-gap; }
+
+	// Three quarters, in real sizes so the dividers still land on whole pixels.
+	&.small {
+		height: $drn-card-small-h;
+		padding: 0 $drn-card-small-inset;
+		DrnHudBar {
+			height: $drn-card-small-bar;
+			padding: $drn-card-small-gap;
+			border-width: $drn-card-small-pad;
+			border-radius: $drn-card-small-bar;
+		}
+		DrnHudBadge {
+			width: $drn-card-small-badge;
+			height: $drn-card-small-badge;
+			border-radius: $drn-card-small-badge;
+			.art { width: $drn-card-small-art; height: $drn-card-small-art; }
+			DrnArmorShield { width: $drn-card-small-shield; height: $drn-card-small-shield; }
+			DrnArmorShield .rating { font-size: $drn-card-small-rating; }
+		}
+	}
+}

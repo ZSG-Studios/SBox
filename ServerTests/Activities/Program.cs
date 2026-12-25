@@ -1,5 +1,4 @@
 using DarkRPNext;
-using Sandbox.UI;
 
 // Activities offline checks. The host, client API, rules and policy are compiled as they are (Activities.csproj) and
 // driven on a scripted clock: RealTime for ticks, DrnActivitiesHost.ClockShift for the UTC schedule. Backends that need
@@ -71,7 +70,7 @@ static partial class Checks
 		};
 	}
 
-	static bool Shown( string text ) => Notices.Shown.Any( n => n.Contains( text, StringComparison.Ordinal ) );
+	static bool Shown( string text ) => DarkRPNext.Client.DrnNotify.Shown.Any( n => n.Title.Contains( text, StringComparison.Ordinal ) );
 	static bool Posted( string title ) => DrnCommsHost.Posts.Any( p => p.Title == title );
 	static bool Paid( long account, Guid receipt ) => TestBackend.Payments.Any( p => p.Account == account && p.Receipt == receipt );
 
@@ -87,7 +86,7 @@ static partial class Checks
 			TestBackend.Reset();
 			Connection.All.Clear();
 			Connection.Local = null;
-			Notices.Shown.Clear();
+			DarkRPNext.Client.DrnNotify.Shown.Clear();
 			DrnCommsHost.Posts.Clear();
 			DrnCommsHost.Reach = 3;
 			Log.Lines.Clear();
@@ -398,7 +397,7 @@ static partial class Checks
 		RealTime.NowDouble += untilMidnight + 10;
 		w.Run( 3 );
 		Check( TestBackend.Payments.Count == 2 && TestBackend.Payments[1].Receipt == TestBackend.Payments[0].Receipt, "cap: retried after midnight with the same receipt" );
-		Check( Notices.Shown.Count( n => n.Contains( "reward budget for today" ) ) == 1, "cap: told only once" );
+		Check( DarkRPNext.Client.DrnNotify.Shown.Count( n => n.Title.Contains( "reward budget for today" ) ) == 1, "cap: told only once" );
 		w.Run( 1 );
 		Check( DrnActivities.Challenges.Single( x => x.Id == "c1" ).Paid, "cap: the challenge shows Paid once it went through" );
 

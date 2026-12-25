@@ -1,0 +1,239 @@
+{
+  "Title": "Doors, Walls and Fences",
+  "Description": "Doors, frames, fencing, panels and containers",
+  "Icon": "door_front",
+  "RequiredMount": null,
+  "Parent": null,
+  "Order": 4,
+  "HideInSidebar": true,
+  "Items": [
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Doors",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/doors/door_a/door_a.vmdl",
+      "Title": "Door A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/doors/door_b/door_b.vmdl",
+      "Title": "Door B",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/doors/door_b/door_b2.vmdl",
+      "Title": "Door B2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/door_03/door_03.vmdl",
+      "Title": "Door 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/doors/door_metal_a/door_metal_a.vmdl",
+      "Title": "Door Metal A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/doors/door_metal_b/door_metal_b.vmdl",
+      "Title": "Door Metal B",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Door frames",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/doors/doorframes/doorframe_single.vmdl",
+      "Title": "Doorframe Single",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/doors/doorframes/doorframe_double.vmdl",
+      "Title": "Doorframe Double",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/doors/doorframes/doorframe_metal_single.vmdl",
+      "Title": "Doorframe Metal Single",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/doors/doorframes/doorframe_metal_double.vmdl",
+      "Title": "Doorframe Metal Double",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Fences and barriers",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/chain_link_fence_panel_01/chain_link_fence_panel_01.vmdl",
+      "Title": "Chain Link Fence Panel 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/chain_link_fence_panel_02/chain_link_fence_panel_02.vmdl",
+      "Title": "Chain Link Fence Panel 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/chain_link_fence_panel_03/chain_link_fence_panel_03.vmdl",
+      "Title": "Chain Link Fence Panel 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/concrete_barrier/concrete_barrier.vmdl",
+      "Title": "Concrete Barrier",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/parking_bollard/parking_bollard.vmdl",
+      "Title": "Parking Bollard",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Walls and access",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/corrugated_metal_panel_01/corrugated_metal_panel_01.vmdl",
+      "Title": "Corrugated Metal Panel 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/corrugated_metal_panel_02/corrugated_metal_panel_02.vmdl",
+      "Title": "Corrugated Metal Panel 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/corrugated_metal_panel_03/corrugated_metal_panel_03.vmdl",
+      "Title": "Corrugated Metal Panel 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/shipping_container/shipping_container_01.vmdl",
+      "Title": "Shipping Container 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/shipping_container/shipping_container_02.vmdl",
+      "Title": "Shipping Container 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/shipping_container/shipping_container_open.vmdl",
+      "Title": "Shipping Container Open",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/metal_ladder_01/metal_ladder_01.vmdl",
+      "Title": "Metal Ladder 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/metal_ladder_01/metal_ladder_02.vmdl",
+      "Title": "Metal Ladder 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/construction/step_ladder/step_ladder_01.vmdl",
+      "Title": "Step Ladder",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/shipping_container/shipping_container_03.vmdl",
+      "Title": "Container 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/shipping_container/shipping_container_04.vmdl",
+      "Title": "Container 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/shipping_container/shipping_container_05.vmdl",
+      "Title": "Container 5",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/shipping_container/shipping_container_06.vmdl",
+      "Title": "Container 6",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Container pieces",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/shipping_container/shipping_container_door_left.vmdl",
+      "Title": "Container Door Left",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/shipping_container/shipping_container_opening.vmdl",
+      "Title": "Container Opening",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/shipping_container/shipping_container_right.vmdl",
+      "Title": "Shipping Container Right",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Barriers",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/concreteroaddivider01.vmdl",
+      "Title": "Road Divider",
+      "Icon": null
+    }
+  ]
+}

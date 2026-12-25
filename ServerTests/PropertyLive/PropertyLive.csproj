@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-13: live property sales and door access, run on the real host code. GameManager.PropertyMarket, PropertyQuotes and
+       PropertyReservation, the title lookup, vacancy and journals, the profile journal, Api Rp.Property, PartyBook and
+       PartyStore are compiled as they are; TryAimAtProperty, DrnPropertyDoors.TryGetDoorRights and DrnParties are copied
+       unchanged at build time. Doubles.cs stands in for the engine, map bindings, config loading and Businesses.
+       Run: dotnet run \-\-project ServerTests/PropertyLive/PropertyLive.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632;CS8618;CS8625;CS8603;CS8604;CS8600;CS8602</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+    <Titles>$(Rp)/Modules/Property/Server</Titles>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs;../Gameplay/TestJournal.cs" />
+    <Compile Include="$(Rp)/Core/Server/GameManager.PropertyMarket.Server.cs;$(Rp)/Core/Server/GameManager.PropertyQuotes.Server.cs;$(Rp)/Core/Server/GameManager.PropertyReservation.Server.cs" />
+    <Compile Include="$(Titles)/PropertyAccess.Server.cs;$(Titles)/PropertyAcquisition.Server.cs;$(Titles)/PropertyJournal.Server.cs;$(Titles)/PropertyRelease.Server.cs;$(Titles)/PropertySnapshot.Server.cs;$(Titles)/PropertyCheckpoint.Server.cs;$(Titles)/LocalPropertyJournal.Server.cs" />
+    <Compile Include="$(Titles)/PropertyTitleLookup.Server.cs;$(Titles)/PropertyVacancy.Server.cs;$(Titles)/PropertyOwners.Server.cs;$(Titles)/PropertyRecoveryAccess.Server.cs;$(Titles)/PropertyConversion.Server.cs" />
+    <Compile Include="$(Rp)/Api/Property.Server.cs;$(Rp)/Configuration/PropertySharingPolicy.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Parties/Shared/PartyBook.cs;$(Rp)/Modules/Parties/Shared/DrnParty.cs;$(Rp)/Configuration/PartyPolicy.cs" />
+    <Compile Include="$(Rp)/Core/Server/Accounts/*.Server.cs" Exclude="$(Rp)/Core/Server/Accounts/LocalStore.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Characters/Server/Profile*.Server.cs;$(Rp)/Modules/Characters/Server/PropertyMarket.Profiles.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Economy/Server/*.Server.cs;$(Rp)/Modules/Economy/Server/Diagnostics/JournalProfiler*.Server.cs;$(Rp)/Modules/Economy/Server/Diagnostics/JournalSampler*.Server.cs;$(Rp)/Modules/Economy/Server/Salary/Salary*.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Jobs/Server/Delivery.Server.cs;$(Rp)/Modules/Needs/Server/HungerState.Server.cs;$(Rp)/Modules/Needs/Server/HungerSession.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Banking/Server/BankRules.Server.cs;$(Rp)/Modules/Banking/Server/BankLedger.Server.cs;$(Rp)/Modules/Banking/Shared/DrnBanking.cs;$(Rp)/Modules/Banking/Shared/CashDropClaim.cs;$(Rp)/Modules/Business/Server/BusinessLedger.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Loadouts/Shared/DrnLayout.cs;$(Rp)/Modules/Loadouts/Shared/DrnShortcutStock.cs;$(Rp)/Modules/Equipment/Shared/DrnItemDefinition.cs;$(Rp)/Modules/Equipment/Shared/DrnInventoryWire.cs;$(Rp)/Modules/Equipment/Server/DrnEquipmentState.Server.cs" />
+    <Compile Include="$(Rp)/Configuration/RpSettings*.Server.cs;$(Rp)/Configuration/AddonSettingsResource.cs;$(Rp)/Configuration/Salary*.Server.cs;$(Rp)/Configuration/ShopPrices.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs;$(Rp)/Api/Jobs.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Aim>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Core/Server/GameManager.Property.Server.cs'))</Aim>
+      <Doors>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Core/Shared/DrnPropertyDoors.cs'))</Doors>
+      <Parties>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Parties/Server/DrnParties.Server.cs'))</Parties>
+      <AimShort>$([System.Text.RegularExpressions.Regex]::Match($(Aim), '(?s)\tprivate bool TryAimAtProperty\( Connection caller, out GameObject target, out PropertyDoorBinding door, out int\? price \) =>.*?%3B').Value)</AimShort>
+      <AimLong>$([System.Text.RegularExpressions.Regex]::Match($(Aim), '(?s)\tprivate bool TryAimAtProperty\( Connection caller, out GameObject target, out PropertyDoorBinding door, out int\? price,\r?\n.*?\r?\n\t\}').Value)</AimLong>
+      <Rights>$([System.Text.RegularExpressions.Regex]::Match($(Doors), '(?s)\tinternal static bool TryGetDoorRights\(.*?\r?\n\t\}').Value)</Rights>
+      <Intent>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Economy/Server/PropertyIntents/PropertyIntentJournal.Server.cs')), '(?s)internal readonly record struct PropertyIntent\(.*?\r?\n\}').Value)</Intent>
+      <Party>$([System.Text.RegularExpressions.Regex]::Match($(Parties), '(?s)internal static class DrnParties\r?\n\{.*?\r?\n\}').Value)</Party>
+      <Reason>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Property/Shared/GameManager.PropertyMarket.cs')), '(?s)public enum PropertyMarketReason\r?\n\{.*?\r?\n\}').Value)</Reason>
+    </PropertyGroup>
+    <Error Condition="'$(AimShort)' == '' or '$(AimLong)' == '' or '$(Rights)' == '' or '$(Party)' == '' or '$(Reason)' == '' or '$(Intent)' == ''" Text="A copied member was not found in its source file" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using DarkRPNext%3B%0Apublic sealed partial class GameManager {%0A$([MSBuild]::Escape($(AimShort)))%0A$([MSBuild]::Escape($(AimLong)))%0A}%0Anamespace DarkRPNext {%0Ainternal static partial class DrnPropertyDoors {%0A$([MSBuild]::Escape($(Rights)))%0A}%0A$([MSBuild]::Escape($(Party)))%0A$([MSBuild]::Escape($(Intent)))%0A}%0A$([MSBuild]::Escape($(Reason)))" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

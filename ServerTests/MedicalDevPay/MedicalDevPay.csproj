@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The editor stand-in's treatment and revive fee: cash first, then bank, as on a server. The Pay method is copied from
+       the game source. Run: dotnet run \-\-project ServerTests/MedicalDevPay/MedicalDevPay.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS8632</NoWarn>
+  </PropertyGroup>
+  <Target Name="CopyPay" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Dev>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Modules/Medical/Shared/GameManager.Medical.Dev.cs'))</Dev>
+      <Pay>$([System.Text.RegularExpressions.Regex]::Match($(Dev), '(?s)\t\tpublic DrnMedicalRefusal Pay\(.*?\r?\n\t\t\}').Value)</Pay>
+    </PropertyGroup>
+    <Error Condition="'$(Pay)' == ''" Text="Pay was not found in the Medical dev stand-in." />
+    <ItemGroup>
+      <Copied Include="public sealed partial class Backend {" />
+      <Copied Include="$([MSBuild]::Escape($(Pay)))%0A}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Pay.g.cs" Lines="@(Copied)" Overwrite="true" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Pay.g.cs" /></ItemGroup>
+  </Target>
+</Project>

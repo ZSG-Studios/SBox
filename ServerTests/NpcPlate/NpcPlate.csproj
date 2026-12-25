@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-34, "NPC name shown only up close, like a player" (Business-Plan §5). The NPC plate's and the player plate's
+       range, sampling and line-of-sight code, and the NPC plate's show condition, are copied unchanged from the two
+       .razor files at build and run over the stand-ins in Doubles.cs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RosterWorld>../../Code/Roleplay/Client/Interface/RosterWorld</RosterWorld>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <AssemblyMetadata Include="DrnRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))" />
+  </ItemGroup>
+  <Target Name="CopyPlates" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Npc>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(RosterWorld)/DrnNpcNameplate.razor'))</Npc>
+      <Other>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(RosterWorld)/DrnNameplate.razor'))</Other>
+      <NpcCode>$([System.Text.RegularExpressions.Regex]::Match($(Npc), '(?s)    private const float Range.*?(?=\s*protected override int BuildHash)').Value)</NpcCode>
+      <NpcWhen>$([System.Text.RegularExpressions.Regex]::Match($(Npc), '(?m)^@if \( (.*) \)\s*$').Groups[1].Value)</NpcWhen>
+      <PlayerCode>$([System.Text.RegularExpressions.Regex]::Match($(Other), '(?s)    private const float Range.*?(?=\s*private Connection boundOwner;)').Value)</PlayerCode>
+    </PropertyGroup>
+    <Error Condition="'$(NpcCode)' == '' Or '$(NpcWhen)' == '' Or '$(PlayerCode)' == ''" Text="Review the copied members of the two nameplates." />
+    <ItemGroup>
+      <Member Include="npc" Text="$([MSBuild]::Escape('using Sandbox%3b using DarkRPNext%3b namespace DarkRPNext.Client%3b partial class NpcPlate : PlateBase {'))%0A$([MSBuild]::Escape($(NpcCode)))%0Apublic bool Shown => $([MSBuild]::Escape($(NpcWhen)))%3b%0A}" />
+      <Member Include="player" Text="$([MSBuild]::Escape('using Sandbox%3b namespace DarkRPNext.Client%3b partial class PlayerPlate : PlateBase {'))%0A$([MSBuild]::Escape($(PlayerCode)))%0Apublic bool Seen => InSight%3b%0A}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)%(Member.Identity).g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="%(Member.Text)" />
+    <ItemGroup>
+      <Compile Include="@(Member->'$(IntermediateOutputPath)%(Identity).g.cs')" />
+    </ItemGroup>
+  </Target>
+</Project>

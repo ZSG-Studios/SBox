@@ -39,6 +39,11 @@ public partial class DrnAtmScreen
 		new( nameof( Mode.Withdraw ), "Withdraw", "north" ),
 		new( nameof( Mode.Transfer ), "Transfer", "swap_horiz" ),
 	};
+	private static readonly IReadOnlyList<DrnTabs.Tab> ScreenTabs = new List<DrnTabs.Tab>
+	{
+		new( "account", "Account", "account_balance_wallet" ),
+		new( "activity", "Activity", "history" ),
+	};
 #if !SERVER
 	// The editor dev session's stand-in recipient (GameManager.DevPaymentRecipient).
 	private const long DevRecipient = 1000000000000001;
@@ -62,7 +67,7 @@ public partial class DrnAtmScreen
 	// Ignore clicks queued for a previous session, page or transfer quote.
 	private void Touch( View source, Action action, Review expected = null )
 	{
-		if ( !Terminal || source != view || Waiting || !ReferenceEquals( expected, review ) ||
+		if ( source != view || Waiting || !ReferenceEquals( expected, review ) ||
 			CanTouch?.Invoke() != true ) return;
 		PlayTerminalCue( "tap" );
 		action();
@@ -73,8 +78,16 @@ public partial class DrnAtmScreen
 	private void Navigate( View next )
 	{
 		page = 0;
-		problem = done = null;
+		problem = null;
 		view = next;
+	}
+
+	// Recent activity has its own tab and shows nowhere else; opening it asks the host for fresh rows.
+	private void ShowTab( string id )
+	{
+		if ( id != "activity" ) { Navigate( View.Home ); return; }
+		Navigate( View.History );
+		LoadActivity();
 	}
 
 	private void Begin( Mode next )
@@ -86,12 +99,29 @@ public partial class DrnAtmScreen
 		Navigate( next == Mode.Transfer ? View.Recipient : View.Amount );
 	}
 
-	// Use the same limit and fee preview as a manually entered deposit.
+	// A preset or "All" chip fills the amount; a disabled one does nothing.
+	private void Preset( DrnTabs.Tab chip )
+	{
+		if ( chip.Disabled ) return;
+		amount = chip.Id;
+		problem = null;
+	}
+
+	// What one press deposits: all carried cash, or the owner's limit per deposit when that is lower.
+	private long QuickAmount => Math.Clamp( Snapshot.MaxPerTransaction > 0 ? Math.Min( cash, Snapshot.MaxPerTransaction ) : cash, 0, 999_999_999 );
+
+	private string QuickText => Waiting ? "Waiting for the bank…"
+		: cash <= 0 ? "No cash to deposit"
+		: QuickAmount < cash ? $"Deposit {DrnBanking.Money( QuickAmount )} · most per deposit"
+		: $"Deposit all cash · {DrnBanking.Money( cash )}";
+
+	// One press sends the deposit at once and stays on this screen; the bank's answer is a notification.
 	private void QuickDeposit()
 	{
-		if ( cash <= 0 ) return;
-		Begin( Mode.Deposit );
-		amount = MostAllowed.ToString( CultureInfo.InvariantCulture );
+		if ( cash <= 0 || Waiting ) return;
+		ChooseMode( nameof( Mode.Deposit ) );
+		amount = QuickAmount.ToString( CultureInfo.InvariantCulture );
+		Send();
 	}
 
 	private void EnterDigit( string digit )
@@ -99,7 +129,7 @@ public partial class DrnAtmScreen
 		if ( digit == "Clear" ) amount = "";
 		else if ( digit == "Del" ) amount = amount.Length == 0 ? "" : amount[..^1];
 		else if ( amount.Length < 9 && (amount.Length > 0 || digit != "0") ) amount += digit;
-		done = problem = null;
+		problem = null;
 	}
 
 	private void PickRecipient( Person candidate )
@@ -124,8 +154,7 @@ public partial class DrnAtmScreen
 	private long cash, bank, spentToday;
 	private Mode mode = Mode.Deposit;
 	private string amount = "";
-	private string problem;
-	private string done;
+	private string problem; // local amount check only; the bank's answers are notifications
 	private Guid pending;
 	private Mode pendingMode;
 	private int pendingAmount;
@@ -160,7 +189,6 @@ public partial class DrnAtmScreen
 		mode = next;
 		amount = "";
 		problem = null;
-		done = null;
 		if ( mode == Mode.Transfer ) ScanRecipients();
 	}
 
@@ -219,12 +247,11 @@ public partial class DrnAtmScreen
 		}
 	}
 
-	// Under the field: the last result, or what the amount will do with fees. An error replaces it (one line, no shift).
+	// Under the field: what the amount will do with fees. An error replaces it (one line, no shift).
 	private string AmountHint
 	{
 		get
 		{
-			if ( done != null ) return done;
 			if ( ParsedAmount is not { } value )
 				return mode == Mode.Deposit ? $"You carry {DrnBanking.Money( cash )}" : $"Bank {DrnBanking.Money( bank )}";
 			var fee = DrnBanking.Fee( value, FeePercent );
@@ -274,6 +301,8 @@ public partial class DrnAtmScreen
 
 	private void Close() => Closed?.Invoke();
 
+	private static void Notify( DrnNotifyKind kind, string text ) => DrnNotify.Show( kind, text, key: "atm" );
+
 	protected override void OnParametersSet()
 	{
 		base.OnParametersSet();
@@ -292,11 +321,9 @@ public partial class DrnAtmScreen
 		mode = Mode.Deposit;
 		amount = "";
 		problem = null;
-		done = null;
 		pending = Guid.Empty;
 		CancelReview();
 		Subscribe();
-		if ( !Terminal ) LoadActivity();
 	}
 
 	// Client checks that match the host's reasons; the host still decides.
@@ -313,7 +340,6 @@ public partial class DrnAtmScreen
 	private void Send()
 	{
 		if ( !CanSend || ParsedAmount is not { } value ) return;
-		done = null;
 		var local = LocalCheck( value );
 		if ( local != DrnBankRefusal.None )
 		{
@@ -352,7 +378,7 @@ public partial class DrnAtmScreen
 		if ( refusal != DrnBankRefusal.None )
 		{
 			PlayTerminalCue( "decline" );
-			problem = DrnBanking.Reason( refusal );
+			Notify( DrnNotifyKind.Warning, DrnBanking.Reason( refusal ) );
 			return;
 		}
 		if ( pendingMode == Mode.Deposit && action == DrnBankAction.Deposit ) PlayTerminalCue( "deposit" );
@@ -360,7 +386,7 @@ public partial class DrnAtmScreen
 		cash = Math.Max( 0, newCash );
 		bank = Math.Max( 0, newBank );
 		if ( pendingMode == Mode.Withdraw ) spentToday += pendingAmount;
-		done = pendingMode == Mode.Deposit ? $"Deposited {DrnBanking.Money( pendingAmount )}." : $"Withdrew {DrnBanking.Money( pendingAmount )}.";
+		Notify( DrnNotifyKind.Money, pendingMode == Mode.Deposit ? $"Deposited {DrnBanking.Money( pendingAmount )}." : $"Withdrew {DrnBanking.Money( pendingAmount )}." );
 		amount = "";
 		LoadActivity();
 	}
@@ -373,7 +399,7 @@ public partial class DrnAtmScreen
 		if ( account != person.Account.ToString( CultureInfo.InvariantCulture ) )
 		{
 			GameManager.CancelPaymentReview( code );
-			problem = "The bank quoted a different player. Nothing was sent.";
+			Notify( DrnNotifyKind.Error, "The bank quoted a different player. Nothing was sent." );
 			return;
 		}
 		review = new( request, code, person.Account, person.Name, value, RealTime.NowDouble + QuoteSeconds, FeeFor( request, code ) );
@@ -384,7 +410,7 @@ public partial class DrnAtmScreen
 		if ( request != pending || pending == Guid.Empty ) return;
 		pending = Guid.Empty;
 		PlayTerminalCue( "decline" );
-		problem = DrnCommerceText.Reason( message, "The bank didn't quote this transfer." );
+		Notify( DrnNotifyKind.Warning, DrnCommerceText.Reason( message, "The bank didn't quote this transfer." ) );
 	}
 
 	private void ConfirmReview()
@@ -393,14 +419,14 @@ public partial class DrnAtmScreen
 		review = null;
 		if ( RealTime.NowDouble > quote.Expires )
 		{
-			problem = "That quote expired. Review again.";
+			Notify( DrnNotifyKind.Warning, "That quote expired. Review again." );
 			return;
 		}
 		sentCode = quote.Code;
 		sentAmount = quote.Amount;
 		sentName = quote.Name;
 		sentAt = RealTime.NowDouble;
-		GameManager.ConfirmPayment( quote.Code.ToString( "N" ) );
+		GameManager.ScreenConfirmPayment( quote.Code.ToString( "N" ) );
 		amount = "";
 	}
 
@@ -417,11 +443,11 @@ public partial class DrnAtmScreen
 		if ( completed )
 		{
 			spentToday += sentAmount;
-			done = $"Sent {DrnBanking.Money( sentAmount )} to {sentName}.";
+			Notify( DrnNotifyKind.Money, $"Sent {DrnBanking.Money( sentAmount )} to {sentName}." );
 			ReadBalances();
 			LoadActivity();
 		}
-		else problem = DrnCommerceText.Reason( message, "The bank refused this transfer." );
+		else Notify( DrnNotifyKind.Warning, DrnCommerceText.Reason( message, "The bank refused this transfer." ) );
 	}
 
 	private void CancelReview()
@@ -450,7 +476,7 @@ public partial class DrnAtmScreen
 		if ( request != activityRequest ) return;
 		activityRequest = Guid.Empty;
 		activity.Clear();
-		if ( Terminal && view == View.History ) page = 0;
+		if ( view == View.History ) page = 0;
 		if ( rows != null ) activity.AddRange( rows.Take( DrnBanking.ActivityRows ) );
 		activityState = Load.Ready;
 	}
@@ -581,23 +607,23 @@ public partial class DrnAtmScreen
 		{
 			nextScan = now + 2;
 			ScanRecipients();
-			if ( Terminal && page > 0 && view == View.Recipient )
+			if ( page > 0 && view == View.Recipient )
 				page = Math.Min( page, Math.Max( 0, recipients.Count - 1 ) / Rows );
 		}
 		if ( pending != Guid.Empty && now - pendingSince > ReplySeconds )
 		{
 			pending = Guid.Empty;
-			problem = "The bank didn't answer. Check your balance before trying again.";
+			Notify( DrnNotifyKind.Error, "The bank didn't answer. Check your balance before trying again." );
 		}
 		if ( review is { } quote && now > quote.Expires )
 		{
 			review = null;
-			problem = "That quote expired. Review again.";
+			Notify( DrnNotifyKind.Warning, "That quote expired. Review again." );
 		}
 		if ( sentCode != Guid.Empty && now - sentAt > ReplySeconds )
 		{
 			sentCode = Guid.Empty;
-			problem = "The transfer wasn't confirmed. Check Recent activity.";
+			Notify( DrnNotifyKind.Error, "The transfer wasn't confirmed. Check Recent activity." );
 			LoadActivity();
 		}
 #if !SERVER
@@ -629,7 +655,6 @@ public partial class DrnAtmScreen
 		hash.Add( mode );
 		hash.Add( amount );
 		hash.Add( problem );
-		hash.Add( done );
 		hash.Add( pending );
 		hash.Add( filter );
 		hash.Add( selected );

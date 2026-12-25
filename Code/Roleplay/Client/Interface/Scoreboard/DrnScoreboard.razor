@@ -27,16 +27,21 @@
             </div>
 
             <div class="body drn-split">
-                <div class="list drn-split-main">
-                    <div class="columns drn-row-inset drn-caption">
-                        <div class="portrait-space"></div>
-                        <button class=@(sort == DrnRosterModel.SortKey.Name ? "col name active" : "col name") @onclick=@(() => SortBy( DrnRosterModel.SortKey.Name ))>@Header( "Player", DrnRosterModel.SortKey.Name )</button>
-                        <button class=@(sort == DrnRosterModel.SortKey.Job ? "col job active" : "col job") @onclick=@(() => SortBy( DrnRosterModel.SortKey.Job ))>@Header( "Job", DrnRosterModel.SortKey.Job )</button>
-                        <div class="col score">K / D</div>
-                        <button class=@(sort == DrnRosterModel.SortKey.Ping ? "col ping active" : "col ping") @onclick=@(() => SortBy( DrnRosterModel.SortKey.Ping ))>@Header( "Ping", DrnRosterModel.SortKey.Ping )</button>
-                        <div class="mark-space"></div>
+                <div class="list drn-split-main" @ref="listPanel">
+                    <div class="heads">
+                        @for ( var column = 0; column < (wide && shown > 1 ? 2 : 1); column++ )
+                        {
+                            <div class="columns drn-row-inset">
+                                <div class="portrait-space"></div>
+                                <button class=@(sort == DrnRosterModel.SortKey.Name ? "col name active" : "col name") @onclick=@(() => SortBy( DrnRosterModel.SortKey.Name ))>@Header( "Player", DrnRosterModel.SortKey.Name )</button>
+                                <button class=@(sort == DrnRosterModel.SortKey.Job ? "col job active" : "col job") @onclick=@(() => SortBy( DrnRosterModel.SortKey.Job ))>@Header( "Job", DrnRosterModel.SortKey.Job )</button>
+                                <div class="col score">K / D</div>
+                                <button class=@(sort == DrnRosterModel.SortKey.Ping ? "col ping active" : "col ping") @onclick=@(() => SortBy( DrnRosterModel.SortKey.Ping ))>@Header( "Ping", DrnRosterModel.SortKey.Ping )</button>
+                                <div class="mark-space"></div>
+                            </div>
+                        }
                     </div>
-                    <div class="rows">
+                    <div class=@(wide && shown > 1 ? "rows wide" : "rows")>
                         @foreach ( var group in groups )
                         {
                             var collapsed = collapsedJobs.Contains( group.Title ) && term.Length == 0;
@@ -58,50 +63,52 @@
                                             <button class="entry drn-row @(selected ? "selected" : "")" @key=@((row.Id, row.Account)) @onclick=@(() => Expand( row )) @onrightclick=@(() => RowMenu( row ))>
                                                 @if ( row.Individual )
                                                 {
-                                                    <img class="portrait" src="avatar:@row.Account" />
+                                                    <img class="portrait" src=@(row.Account < 76561197960265728 ? "" : $"avatar:{row.Account}") />
                                                 }
                                                 else
                                                 {
                                                     <div class="portrait drn-raised"><IconPanel class="drn-icon drn-muted" Text="person" /></div>
                                                 }
                                                 <div class="name">
-                                                    <Label class=@(row.Self ? "player drn-label drn-accent-text" : "player drn-label") Tokenize=@false Text=@row.Name />
-                                                    @if ( row.Duplicate )
+                                                    <div class="line">
+                                                        <Label class=@(row.Self ? "player drn-label drn-accent-text" : "player drn-label") Tokenize=@false Text=@row.Name />
+                                                        @if ( row.Duplicate )
+                                                        {
+                                                            <Label class="tag drn-caption" Tokenize=@false Text=@row.Tag />
+                                                        }
+                                                        @if ( row.Muted )
+                                                        {
+                                                            <IconPanel class="drn-icon drn-warning-text flag" Text="volume_off" Tooltip="Muted" />
+                                                        }
+                                                        else if ( Speaking( row ) )
+                                                        {
+                                                            <IconPanel class="drn-icon drn-success-text flag" Text="graphic_eq" Tooltip="Speaking" />
+                                                        }
+                                                    </div>
+                                                    <div class="status">
+                                                        @foreach ( var word in StatusWords( row ) )
+                                                        {
+                                                            <Label class=@($"sub {word.Tone}") Tokenize=@false Text=@word.Text Tooltip=@word.Tip />
+                                                        }
+                                                    </div>
+                                                </div>
+                                                <div class="job">
+                                                    <div class="line drn-meta">
+                                                        <div class="drn-dot" style="background-color: @group.Color;"></div>
+                                                        <Label class="job-title" Tokenize=@false Text=@JobTitle( row ) />
+                                                    </div>
+                                                    @if ( JobRole( row ) is { } role )
                                                     {
-                                                        <Label class="tag drn-caption" Tokenize=@false Text=@row.Tag />
-                                                    }
-                                                    @if ( row.Staff )
-                                                    {
-                                                        <IconPanel class="drn-icon drn-accent-text flag" Text="shield_person" Tooltip="Staff" />
-                                                    }
-                                                    @if ( WantedFor( row ) is { } rowWarrant )
-                                                    {
-                                                        <IconPanel class="drn-icon drn-danger-text flag" Text="local_police" Tooltip=@WantedLine( rowWarrant ) />
-                                                    }
-                                                    @if ( row.Away )
-                                                    {
-                                                        <IconPanel class="drn-icon drn-muted flag" Text="bedtime" Tooltip="Away" />
-                                                    }
-                                                    @if ( row.Party )
-                                                    {
-                                                        <IconPanel class="drn-icon drn-success-text flag" Text="group" Tooltip=@PartyTip />
-                                                    }
-                                                    @if ( row.Muted )
-                                                    {
-                                                        <IconPanel class="drn-icon drn-warning-text flag" Text="volume_off" Tooltip="Muted" />
-                                                    }
-                                                    else if ( Speaking( row ) )
-                                                    {
-                                                        <IconPanel class="drn-icon drn-success-text flag" Text="graphic_eq" Tooltip="Speaking" />
+                                                        <Label class="sub drn-muted" Tokenize=@false Text=@role />
                                                     }
                                                 </div>
-                                                <div class="job drn-meta">
-                                                    <div class="drn-dot" style="background-color: @group.Color;"></div>
-                                                    <Label class="drn-caption" Tokenize=@false Text=@JobText( row ) />
-                                                </div>
-                                                <Label class="score drn-caption" Tokenize=@false Text=@Score( row ) />
+                                                <Label class="score" Tokenize=@false Text=@Score( row ) />
                                                 <div class="ping drn-meta">
-                                                    <IconPanel class=@($"drn-icon {PingTone( row.Ping )}") Text=@PingIcon( row.Ping ) />
+                                                    @* The full meter, faint, behind the reading: a weak signal keeps the same size and centre as a strong one. *@
+                                                    <div class="signal">
+                                                        <IconPanel class="drn-icon drn-muted ghost" Text="signal_cellular_alt" />
+                                                        <IconPanel class=@($"drn-icon {PingTone( row.Ping )}") Text=@PingIcon( row.Ping ) />
+                                                    </div>
                                                     <Label class="drn-label" Tokenize=@false Text=@row.Ping.ToString() />
                                                 </div>
                                                 <div class="mark">
@@ -137,7 +144,7 @@
                         <div class="who drn-identity">
                             @if ( pick.Individual )
                             {
-                                <img class="drn-avatar" src="avatar:@pick.Account" />
+                                <img class="drn-avatar" src=@(pick.Account < 76561197960265728 ? "" : $"avatar:{pick.Account}") />
                             }
                             else
                             {
@@ -179,7 +186,9 @@
                         </div>
                         @if ( WantedFor( pick ) is { } pickWarrant )
                         {
-                            <Label class="wanted drn-caption drn-danger-text" Tokenize=@false Text=@WantedLine( pickWarrant ) />
+                            <div class="note">
+                                <Label class="wanted drn-caption drn-danger-text" Tokenize=@false Text=@WantedLine( pickWarrant ) />
+                            </div>
                         }
                         <div class="facts">
                             <div class="fact drn-raised">

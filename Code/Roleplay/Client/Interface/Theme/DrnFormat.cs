@@ -14,9 +14,8 @@ public static class DrnFormat
 	/// <summary>Grouped whole number: 2,500.</summary>
 	public static string Number( long value ) => value.ToString( "N0", Invariant );
 
-	/// <summary>Dollars with a thousands separator: $2,500, −$40 written as -$40.</summary>
-	public static string Money( long amount ) =>
-		amount < 0 ? "-$" + Number( -amount ) : "$" + Number( amount );
+	/// <summary>Dollars, shortened by DrnMoney: $950, $2.5K, -$40.</summary>
+	public static string Money( long amount ) => DrnMoney.Text( amount );
 
 	/// <summary>Signed change for gains and costs: +$150, -$40, $0.</summary>
 	public static string MoneyChange( long amount ) =>
@@ -33,6 +32,16 @@ public static class DrnFormat
 		if ( hours > 0 )
 			return minutes > 0 ? $"{Number( hours )} h {minutes} min" : $"{Number( hours )} h";
 		return rest > 0 ? $"{minutes} min {rest} s" : $"{minutes} min";
+	}
+
+	/// <summary>How long ago: just now, 5 min ago, 3 h 20 min ago, 4 d ago, and from a month on the date.</summary>
+	public static string Ago( long unixSeconds )
+	{
+		var seconds = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds() - unixSeconds;
+		if ( seconds < 60 ) return "just now";
+		if ( seconds < 86400 ) return $"{Duration( seconds - seconds % 60 )} ago";
+		if ( seconds < 30 * 86400 ) return $"{seconds / 86400} d ago";
+		return System.DateTimeOffset.FromUnixTimeSeconds( unixSeconds ).ToLocalTime().ToString( "d MMM yyyy", Invariant );
 	}
 
 	/// <summary>A count with its noun: 1 player, 0 players, 2,500 players. Plural defaults to singular + "s".</summary>

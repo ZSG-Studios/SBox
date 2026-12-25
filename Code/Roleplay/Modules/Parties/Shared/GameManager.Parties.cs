@@ -53,6 +53,20 @@ public sealed partial class GameManager
 	internal static event Action<Guid, DrnPartyAction, DrnPartyRefusal> PartyResultReply;
 #endif
 
+	/// <summary>
+	/// Carried money (never the bank) of an online member of the local player's own party, the local player included. Null
+	/// when not known, offline or not in my party, so only a real zero reads 0. The host alone decides what it sends.
+	/// Always null in the server build. Cheap: read it on a timer.
+	/// </summary>
+	public static long? PartyCash( long account )
+	{
+#if SERVER
+		return null;
+#else
+		return LocalParty?.Members.FirstOrDefault( m => m.Account == account && m.Online )?.Cash;
+#endif
+	}
+
 	/// <summary>Ask for the local player's party state. Answered by <c>LocalPartyChanged</c>; the host also pushes on every change.</summary>
 	internal static void RequestPartyState() => Current?.RequestPartyAct( (byte)DrnPartyAction.State, 0, 0, "", Guid.Empty );
 
@@ -81,6 +95,9 @@ public sealed partial class GameManager
 
 	/// <summary>Whether I give my party members the party set.</summary>
 	internal static void RequestPartyShare( bool share, Guid request ) => PartyAct( DrnPartyAction.ShareWithParty, 0, share ? 1 : 0, "", request );
+
+	/// <summary>Take back every saved grant in one request.</summary>
+	internal static void RequestPartyClearGrants( Guid request ) => PartyAct( DrnPartyAction.ClearGrants, 0, 0, "", request );
 
 	internal static void RequestPartyFriend( long player, bool add, Guid request ) =>
 		PartyAct( add ? DrnPartyAction.AddFriend : DrnPartyAction.RemoveFriend, player, 0, "", request );

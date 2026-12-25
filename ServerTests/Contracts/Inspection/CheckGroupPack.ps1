@@ -1,6 +1,10 @@
 #Requires -Version 7.4
 # Offline metadata and policy only. No scene bindings or titles are created.
 param([string]$Root)
+. (Join-Path $PSScriptRoot '..\..\DataFolder.ps1')
+# The pack generators refuse a folder inside the project (user, 2026-12-24: only the add-on pack checks may write beside it).
+. (Join-Path $PSScriptRoot '..\..\Addons\OutsideScratch.ps1')
+try {
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 has no Directory.CreateTempSubdirectory (.NET 7+).
 $scratch = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) "qa-groups-$([guid]::NewGuid().ToString('N'))")).FullName
@@ -81,3 +85,4 @@ try {
     foreach ($file in $filesToDelete) { [IO.File]::Delete($file) }
     foreach ($folder in $directories) { [IO.Directory]::Delete($folder, $false) }
 }
+} finally { Remove-DrnOutsideScratch; Restore-DrnTemp $drnTempOld }

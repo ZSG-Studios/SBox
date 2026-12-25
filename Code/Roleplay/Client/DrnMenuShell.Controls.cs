@@ -12,7 +12,7 @@ public partial class DrnMenuShell
 }
 
 #if !SERVER
-// Outside DrnMenuShell so Inventory resolves to the same engine menu as in GuideShortcut.cs.
+// Outside DrnMenuShell so Inventory resolves to the same engine menu as in DrnMenuKeys.cs.
 internal static class DrnGuideKeys
 {
     internal static bool CityInputFree(Scene scene) =>

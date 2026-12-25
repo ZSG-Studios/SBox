@@ -15,6 +15,32 @@ internal sealed class DowntownWindows : GameObjectSystem<DowntownWindows>
 	private MapInstance repairMap;
 	private TimeSince repairCycle;
 
+#if SANDBOX && !SERVER
+	// Glazing beads and interior cards: one model per shape, shared by every pane that fits it. Code cannot free a
+	// Model (the engine does, once nothing refers to it), so a shape is forgotten with its last pane.
+	private readonly Dictionary<string, (Model Model, int Panes)> shapes = new( StringComparer.Ordinal );
+
+	internal Model Borrow( string key, Func<Model> build )
+	{
+		var model = shapes.TryGetValue( key, out var shape ) ? shape.Model : build();
+		if ( model is not null ) shapes[key] = (model, shape.Panes + 1);
+		return model;
+	}
+
+	internal void Return( string key )
+	{
+		if ( !shapes.TryGetValue( key, out var shape ) ) return;
+		if ( shape.Panes > 1 ) shapes[key] = (shape.Model, shape.Panes - 1);
+		else shapes.Remove( key );
+	}
+
+	public override void Dispose()
+	{
+		shapes.Clear();
+		base.Dispose();
+	}
+#endif
+
 	public DowntownWindows( Scene scene ) : base( scene )
 	{
 		if ( DowntownHost.MayRun && !scene.IsEditor )
@@ -129,17 +155,40 @@ internal sealed class DowntownWindowSash : Component
 	[Sync] internal Vector3 PaneSize { get; set; }
 #if !SERVER
 	private bool built;
+	private ModelRenderer glazedRenderer;
+	private Material glazing;
+	private DowntownWindows windows;
+	private readonly List<(ModelRenderer Renderer, string Key)> dressing = new();
+
+	protected override void OnDestroy()
+	{
+		foreach ( var (renderer, key) in dressing )
+		{
+			if ( renderer.IsValid() ) renderer.Model = null;
+			windows?.Return( key );
+		}
+		dressing.Clear();
+		base.OnDestroy();
+	}
+
+	// A network refresh from the host puts the factory material back. The bead and card children survive it.
+	protected override void OnRefresh()
+	{
+		base.OnRefresh();
+		if ( glazing is not null && glazedRenderer.IsValid() ) glazedRenderer.MaterialOverride = glazing;
+	}
 
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		if ( GetComponent<DowntownGlassBreakFeedback>() is null ) GameObject.AddComponent<DowntownGlassBreakFeedback>();
+		if ( GetComponent<DowntownGlassBreakFeedback>() is null )
+			GameObject.AddComponent<DowntownGlassBreakFeedback>().Flags |= ComponentFlags.NotNetworked | ComponentFlags.NotSaved;
 		var size = PaneSize;
 		if ( built || !size.IsFinite || size.y < 4 || size.z < 4 || !Scene.IsValid() || Scene.IsLoading ) return;
 		var fit = Measure( size );
 		// The project glass is also the root's initial material, so late loading keeps a readable pane.
 		var shallow = fit.Depth < ShallowVoid;
-		var pane = shallow ? Load( SmokedMaterials, ref smokedMaterial ) : Load( ClearMaterials, ref clearMaterial );
+		var pane = Load( ClearMaterials, ref clearMaterial );
 		var room = shallow ? Load( InteriorMaterials, ref interiorMaterial ) : null;
 		var frame = Load( FrameMaterials, ref frameMaterial );
 		if ( pane is null || frame is null ) return;
@@ -149,21 +198,32 @@ internal sealed class DowntownWindowSash : Component
 		foreach ( var component in GameObject.Components.GetAll() )
 			if ( component is ModelRenderer found ) { renderer = found; break; }
 		if ( renderer is null ) return;
-		renderer.MaterialOverride = pane;
+		windows = DowntownWindows.Get( Scene );
+		if ( windows is null ) return;
+		// Panes within a twentieth of a unit of each other share a model.
+		var edges = $"{fit.Left:0.#}:{fit.Right:0.#}:{fit.Bottom:0.#}:{fit.Top:0.#}";
+		// Clear glass is see-through. Keep the factory opaque glass if the backing is unavailable.
+		var cardKey = shallow && room is not null
+			? $"card:{room.ResourcePath}:{edges}:{fit.Inside:0}:{Math.Clamp( fit.Depth - .4f, .55f, 10f ):0.#}" : null;
+		var card = cardKey is null ? null : windows.Borrow( cardKey, () => Card( room, fit ) );
+		if ( !shallow || card is not null )
+		{
+			renderer.MaterialOverride = glazing = pane;
+			glazedRenderer = renderer;
+		}
 		// A separate child stays in the reveal while the pane is broken.
-		Attach( "Window glazing bead", Bead( frame, size, fit ) );
-		if ( shallow && room is not null )
-			Attach( "Window interior", Card( room, fit ) );
+		var beadKey = $"bead:{frame.ResourcePath}:{size.y:0.#}:{size.z:0.#}:{edges}";
+		Attach( "Window glazing bead", windows.Borrow( beadKey, () => Bead( frame, size, fit ) ), beadKey );
+		if ( card is not null ) Attach( "Window interior", card, cardKey );
 		built = true;
 	}
 
 	private const float ShallowVoid = 64f;
-	// Assets' window glass (6d66ad4): clear where a room is behind, smoked (reflection dominant) over a card, and the
+	// Assets' window glass (6d66ad4): clear over a room or a card (smoked glass turned the card nearly black, D-67), and the
 	// opaque reflective glass as the fallback while drn_glass is unavailable, so a pane never shows the void.
 	private static readonly string[] ClearMaterials = { "materials/drn/window/glass_clear.vmat", "materials/drn/window/glass.vmat" };
-	private static readonly string[] SmokedMaterials = { "materials/drn/window/glass_smoked.vmat", "materials/drn/window/glass.vmat" };
 	private static readonly string[] InteriorMaterials = { "materials/drn/window/interior.vmat" };
-	private static readonly string[] FrameMaterials = { "materials/drn/window/frame.vmat", "materials/construction/steel/steel.vmat" };
+	private static readonly string[] FrameMaterials = { "materials/drn/window/frame.vmat", "materials/drn/door/jamb_steel.vmat" };
 	private static Material frameMaterial;
 
 	// Fill the fitting inset without placing a second full surround over the map's frame.
@@ -215,9 +275,9 @@ internal sealed class DowntownWindowSash : Component
 		var indices = s > 0 ? new List<int> { 0, 2, 1, 0, 3, 2 } : new List<int> { 0, 1, 2, 0, 2, 3 };
 		return Build( material, vertices, indices, $"downtown/window_interior_{fit.Left + fit.Right:0.#}x{fit.Top + fit.Bottom:0.#}" );
 	}
-	private static Material clearMaterial, smokedMaterial, interiorMaterial;
+	private static Material clearMaterial, interiorMaterial;
 
-	private void Attach( string name, Model model )
+	private void Attach( string name, Model model, string key )
 	{
 		if ( model is null ) return;
 		var child = new GameObject( GameObject, true, name );
@@ -226,7 +286,9 @@ internal sealed class DowntownWindowSash : Component
 		var scale = WorldScale;
 		child.LocalTransform = new global::Transform( Vector3.Zero, Rotation.Identity,
 			new Vector3( 1f / scale.x, 1f / scale.y, 1f / scale.z ) );
-		child.AddComponent<ModelRenderer>().Model = model;
+		var renderer = child.AddComponent<ModelRenderer>();
+		renderer.Model = model;
+		dressing.Add( (renderer, key) );
 	}
 
 	// The first of the paths that exists and loads, cached; null when none does.

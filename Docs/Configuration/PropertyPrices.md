@@ -247,7 +247,7 @@ Successful replay cannot establish that every expected record was present. Verif
 
 ## Built-in prices for the downtown map
 
-For `thieves.rpdowntown3t` with no `darkrp/property-prices/thieves.rpdowntown3t.json`, the server uses built-in prices for the downtown groups:
+For `thieves.rpdowntown3t` with no `darkrp/property-prices/thieves.rpdowntown3t.json`, the server uses these built-in prices for the seven building groups:
 
 | Group | Doors | Price |
 |---|---|---|
@@ -259,4 +259,4 @@ For `thieves.rpdowntown3t` with no `darkrp/property-prices/thieves.rpdowntown3t.
 | `downtown.bldg_p410` | warehouse pair | 12,000 |
 | `downtown.bldg_p373` | garage pair | 12,000 |
 
-A price file for that map replaces this list completely, so copy every group you still want for sale. `{ }` makes nothing purchasable. The groups are provisional until the downtown survey confirms them. If a group ID changes, the built-in list is rejected as a whole, as any price file would be, until it is updated.
+The [fitted door trade catalog](../Downtown/Door-Trades.md) adds one property group per unit, named `downtown.trade_*`, to the built-in list: 1,500 for one door plus 750 per further door (at most 9,000), 1,500 per garage bay, and 6,500 for the shop fronts. A price file for this map replaces **all** built-in prices, including the new door groups, so list every group you still want for sale. `{ }` makes nothing purchasable. A `downtown.trade_*` ID that no longer exists (doors are sometimes regrouped) is skipped with a server-log warning, so the rest of the file still applies; update or remove that entry. A unit keeps the ID of its first door, so check the prices of units that gained doors. Any other unknown group ID rejects the whole file.

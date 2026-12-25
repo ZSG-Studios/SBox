@@ -33,6 +33,20 @@ internal abstract partial class PropertyJournal
 	internal IReadOnlyList<PropertyRelease>? CaptureReleases() =>
 		CurrentGeneration is null ? null : Array.AsReadOnly( releases.Values.ToArray() );
 
+	/// <summary>Release by the host itself, for a title whose unit no longer exists: the owner need not be online.</summary>
+	internal bool ReleaseForConversion( PropertySnapshot expected, Guid releaseId, int refund )
+	{
+		if ( releaseId == Guid.Empty || refund < 0 || expected.Owner is not long seller || !Current( expected )
+			|| releases.ContainsKey( releaseId ) || pending.ContainsKey( expected.Key ) ) return false;
+		busy = true;
+		try
+		{
+			var next = new PropertySnapshot( expected.Key, checked(expected.Revision + 1), null, false, Array.Empty<PropertyGrant>() );
+			return Append( next, null, default, new PropertyRelease( releaseId, expected.Key, next.Revision, seller, refund ) );
+		}
+		finally { busy = false; }
+	}
+
 	/// <summary>Historical lookup of an acquisition by transaction ID.</summary>
 	internal bool HasAcquisition( Guid transactionId ) => acquisitions.ContainsKey( transactionId );
 
@@ -59,8 +73,8 @@ internal abstract partial class PropertyJournal
 
 internal abstract partial class PropertyJournal
 {
-	/// <summary>Titles the account owns now.</summary>
-	internal int OwnedCount( long account ) => account <= 0 ? 0 : titles.Values.Count( title => title.Owner == account );
+	/// <summary>Owned titles that count toward the live property limit.</summary>
+	internal int OwnedCount( long account ) => account <= 0 ? 0 : titles.Values.Count( title => title.Owner == account && !IsRetiredHatch( title.Key ) );
 
 	/// <summary>The latest acquisition of this title, or null if it was never bought through the journal.</summary>
 	internal PropertyAcquisition? LastAcquisition( PropertyKey key )

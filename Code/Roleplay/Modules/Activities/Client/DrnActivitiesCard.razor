@@ -170,7 +170,7 @@
 
     private static float Fraction( int progress, int goal ) => goal <= 0 ? 0 : Math.Clamp( progress / (float)goal, 0, 1 );
 
-    private static string Money( int amount ) => "$" + amount.ToString( "N0", System.Globalization.CultureInfo.InvariantCulture );
+    private static string Money( int amount ) => DrnMoney.Text( amount );
 
     private static string Minutes( long seconds ) => seconds >= 3600 ? $"{seconds / 3600} h {seconds % 3600 / 60} min" : $"{seconds / 60} min";
 

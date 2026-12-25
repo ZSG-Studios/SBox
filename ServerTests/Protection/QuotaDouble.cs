@@ -19,6 +19,8 @@ public class ToolMode
 {
 	public Player Player { get; set; }
 	public bool Enabled { get; set; } = true;
+	public bool Destroyed { get; private set; }
+	public void Destroy() => Destroyed = true;
 	public static bool IsWorldObject( GameObject go ) => go.Tags.Has( "world" );
 }
 public class ManualLink : Component { public GameObject Body { get; set; } }

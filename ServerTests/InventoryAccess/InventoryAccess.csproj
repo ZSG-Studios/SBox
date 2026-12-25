@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U6-19: the Inventory key, and what the page says for an empty, filtered or unavailable read. DrnMenuKeys.Inventory.cs
+       is compiled as it is; the page's state, wording and empty-state conditions are copied unchanged from the page. The host
+       browse is InventorySlots, the client browser is the Client suite.
+       Run: dotnet run \-\-project ServerTests/InventoryAccess/InventoryAccess.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632;CS0649;CS0414</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Client/DrnMenuKeys.Inventory.cs" />
+  </ItemGroup>
+  <Target Name="CopyPage" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Markup>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/Loadouts/DrnInventoryPage.razor'))</Markup>
+      <Code>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/Loadouts/DrnInventoryPage.razor.cs'))</Code>
+      <State>$([System.Text.RegularExpressions.Regex]::Match($(Code), 'private DrnPage\.Status PageState =>[^%3B]*%3B').Value)</State>
+      <Title>$([System.Text.RegularExpressions.Regex]::Match($(Markup), '(?&lt;=StateTitle=@\()[^\r\n]*(?=\))').Value)</Title>
+      <Detail>$([System.Text.RegularExpressions.Regex]::Match($(Markup), '(?&lt;=StateDetail=@\()[^\r\n]*(?=\))').Value)</Detail>
+      <Filtered>$([System.Text.RegularExpressions.Regex]::Match($(Markup), 'var filtered = [^%3B]*%3B').Value)</Filtered>
+      <Favorite>$([System.Text.RegularExpressions.Regex]::Match($(Markup), '(?&lt;=@if \( )rows\.Count == 0 [^\r\n]*Favorites[^\r\n]*(?= \))').Value)</Favorite>
+      <Nothing>$([System.Text.RegularExpressions.Regex]::Match($(Markup), '(?&lt;=else if \( )rows\.Count == 0 &amp;&amp; weapons\.Length == 0(?= \))').Value)</Nothing>
+      <Heading>$([System.Text.RegularExpressions.Regex]::Match($(Markup), '(?&lt;=Title=@\()filtered \?[^\r\n]*(?=\))').Value)</Heading>
+    </PropertyGroup>
+    <Error Condition="'$(State)' == '' Or '$(Title)' == '' Or '$(Detail)' == '' Or '$(Filtered)' == '' Or '$(Favorite)' == '' Or '$(Nothing)' == '' Or '$(Heading)' == ''" Text="Review the state members copied from the Inventory page." />
+    <PropertyGroup><State>$(State.Replace('private DrnPage', 'internal DrnPage'))</State></PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Page.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$([MSBuild]::Escape('namespace DarkRPNext.Client%3b internal sealed partial class Page {'))%0A$([MSBuild]::Escape($(State)))%0Ainternal string StateTitle => $([MSBuild]::Escape($(Title)))%3b%0Ainternal string StateDetail => $([MSBuild]::Escape($(Detail)))%3b%0Ainternal string Empty( object[] rows, object[] weapons ) { $([MSBuild]::Escape($(Filtered)))%0Aif ( $([MSBuild]::Escape($(Favorite.Replace('rows.Count', 'rows.Length')))) ) return &quot;No favorites yet&quot;%3b%0Aif ( $([MSBuild]::Escape($(Nothing.Replace('rows.Count', 'rows.Length')))) ) return $([MSBuild]::Escape($(Heading)))%3b%0Areturn null%3b }%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Page.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

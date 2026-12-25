@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- C-01: the nameplate's speaking mark and "just spoke" mark. The plate's mark conditions, IsSpeaking and BuildHash,
+       and DrnComms.JustSpoke/MarkSpoke, are copied unchanged from their sources at build time and run on stand-ins.
+       Which chat lines raise the mark, and for whom, is run by OfflineRows. Nothing here draws. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS8632</NoWarn>
+  </PropertyGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Plate>$([System.IO.File]::ReadAllText('../../Code/Roleplay/Client/Interface/RosterWorld/DrnNameplate.razor'))</Plate>
+      <Client>$([System.IO.File]::ReadAllText('../../Code/Roleplay/Modules/Communication/Shared/DrnCommsClient.cs'))</Client>
+      <Speaking>$([System.Text.RegularExpressions.Regex]::Match($(Plate), '@if \( IsSpeaking\( owner \) \)\s*\{\s*&lt;IconPanel class="[^"]*" Text="graphic_eq" /&gt;\s*\}').Value)</Speaking>
+      <Spoke>$([System.Text.RegularExpressions.Regex]::Match($(Plate), '@if \( DarkRPNext\.DrnComms\.JustSpoke\( owner\.Id \) \)\s*\{\s*&lt;IconPanel class="[^"]*" Text="chat_bubble" /&gt;\s*\}').Value)</Spoke>
+      <IsSpeaking>$([System.Text.RegularExpressions.Regex]::Match($(Plate), '(?s)    private bool IsSpeaking\(.*?\r?\n    \}').Value)</IsSpeaking>
+      <Individual>$([System.Text.RegularExpressions.Regex]::Match($(Plate), 'private static bool IndividualAccount\([^;]*;').Value)</Individual>
+      <Hash>$([System.Text.RegularExpressions.Regex]::Match($(Plate), '(?s)    protected override int BuildHash\(\).*?\r?\n    \}').Value)</Hash>
+      <Marks>$([System.Text.RegularExpressions.Regex]::Match($(Client), 'private static readonly Dictionary&lt;Guid, double&gt; spoke = new\(\)%3B').Value)</Marks>
+      <Just>$([System.Text.RegularExpressions.Regex]::Match($(Client), '(?s)public static bool JustSpoke\(.*?%3B').Value)</Just>
+      <Mark>$([System.Text.RegularExpressions.Regex]::Match($(Client), '(?s)\tinternal static void MarkSpoke\(.*?\r?\n\t\}').Value)</Mark>
+    </PropertyGroup>
+    <Error Condition="'$(Speaking)' == '' or '$(Spoke)' == '' or '$(IsSpeaking)' == '' or '$(Individual)' == '' or '$(Hash)' == '' or '$(Marks)' == '' or '$(Just)' == '' or '$(Mark)' == ''" Text="A nameplate or speech member was not found" />
+    <PropertyGroup>
+      <SpeakingIf>$(Speaking.Substring(1).Replace('&lt;IconPanel', 'found.Add( "graphic_eq" )%3B //'))</SpeakingIf>
+      <SpokeIf>$(Spoke.Substring(1).Replace('&lt;IconPanel', 'found.Add( "chat_bubble" )%3B //'))</SpokeIf>
+    </PropertyGroup>
+    <ItemGroup>
+      <Generated Include="namespace DarkRPNext { public static partial class DrnComms {$([MSBuild]::Escape($(Marks)))$([MSBuild]::Escape($(Just)))$([MSBuild]::Escape($(Mark)))} }" />
+      <Generated Include="public partial class Plate {$([MSBuild]::Escape($(IsSpeaking)))%0A$([MSBuild]::Escape($(Individual)))%0A$([MSBuild]::Escape($(Hash)))%0Apublic List&lt;string&gt; Marks( Connection owner ) { var found = new List&lt;string&gt;()%3B%0A$([MSBuild]::Escape($(SpeakingIf)))%0A$([MSBuild]::Escape($(SpokeIf)))%0Areturn found%3B } }" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Plate.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(Generated)" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Plate.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

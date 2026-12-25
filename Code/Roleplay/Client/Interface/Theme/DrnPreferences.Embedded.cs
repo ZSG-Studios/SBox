@@ -19,7 +19,9 @@ public partial class DrnPreferences
 	}
 
 	/// <summary>The colour draft differs from the saved palette (an unreadable or half-typed draft counts as a change).</summary>
-	public bool HasChanges
+	public bool HasChanges => PaletteChanged || (barEditor.IsValid() && barEditor.HasChanges);
+
+	private bool PaletteChanged
 	{
 		get
 		{
@@ -35,7 +37,9 @@ public partial class DrnPreferences
 	/// <summary>Save the colour draft. True when saved or when there was nothing to save; false keeps the draft and shows the problem.</summary>
 	public bool ApplyChanges()
 	{
-		if ( !HasChanges ) return true;
+		// The hotbar publish answers later; a refusal stays on screen in the hotbar editor.
+		if ( barEditor.IsValid() ) barEditor.ApplyChanges();
+		if ( !PaletteChanged ) return true;
 		var draft = Draft();
 		if ( draft?.Readable != true || HasNewerPalette ) return false;
 		failed = !DrnTheme.TryApply( draft );
@@ -51,5 +55,12 @@ public partial class DrnPreferences
 		failed = false;
 		savedRevision = DrnTheme.Revision;
 		Choose( DrnTheme.Current );
+		if ( barEditor.IsValid() ) barEditor.DiscardChanges();
+	}
+
+	/// <summary>The page's Reset on the Hotbar tab: the hotbar draft goes back to the defaults.</summary>
+	public void ResetHotbar()
+	{
+		if ( barEditor.IsValid() ) barEditor.ResetDefaults();
 	}
 }

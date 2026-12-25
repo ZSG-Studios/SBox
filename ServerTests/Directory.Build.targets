@@ -1,0 +1,9 @@
+<Project>
+  <!-- A copied data file (locale, spawn list) is copied again on every build. PreserveNewest keeps a bad copy for
+       good when the source comes back with an older timestamp. -->
+  <ItemGroup>
+    <None Update="@(None)">
+      <CopyToOutputDirectory Condition="'%(None.CopyToOutputDirectory)' == 'PreserveNewest'">Always</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+</Project>

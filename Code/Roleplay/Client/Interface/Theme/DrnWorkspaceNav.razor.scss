@@ -45,8 +45,13 @@ DrnWorkspaceNav {
 	.workspace-brand {
 		font-size: $drn-ui-body;
 		font-weight: 800;
-		border-left: $drn-header-mark solid $drn-ui-accent;
-		padding-left: $drn-inset;
+		gap: $drn-layout-gap;
+		flex-shrink: 0;
+	}
+	.workspace-mark {
+		width: $drn-header-mark;
+		align-self: stretch;
+		border-radius: $drn-radius-hair;
 		flex-shrink: 0;
 	}
 	.workspace-title {
@@ -104,7 +109,6 @@ DrnWorkspaceNav {
 		// Leave the command and drawer targets at their natural widths.
 		.workspace-brand {
 			font-size: $drn-ui-small;
-			padding-left: $drn-inset-tight;
 			flex-basis: $drn-workspace-brand-compact;
 			flex-grow: 1;
 			max-width: $drn-workspace-brand-max;

@@ -22,6 +22,11 @@ internal static class StartupGuardChecks
 				"catch ( Exception e )", "ok = false;", "if ( ok ) return;", "DrnWriterLock.Block(", "Game.Close();" ),
 			"H1-09: the format guard runs once before the scene on a dedicated host; a refusal or exception blocks writes, then closes" );
 
+		// The activity log holds private messages: the pre-upgrade backup, which is never deleted, leaves it out.
+		var guard = source( "DataFormatGuard.Server" );
+		check( guard.Contains( "const string LogRoot = \"drn_logs\";" ) && guard.Contains( "path is BackupRoot or LogRoot ) continue;" ),
+			"the pre-upgrade backup skips the activity log" );
+
 		// H1-08 (a67121c0): every durable writer asks the lock; the verifier tick renews it.
 		var revisions = source( "DrnRevisionStore.Server" );
 		check( InOrder( revisions, "current != expected ) return false;", "if ( !DrnWriterLock.TryHold( out _ ) ) return false;", "var next = current + 1;" ),

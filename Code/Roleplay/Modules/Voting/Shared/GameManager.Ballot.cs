@@ -8,6 +8,7 @@ public sealed partial class GameManager
 	private void RequestBallotView()
 	{
 #if SERVER
+		using var screen = ScreenReplies();
 		SendBallotView( Rpc.Caller );
 #else
 		DevBallotViewRequest();
@@ -29,10 +30,10 @@ public sealed partial class GameManager
 		{
 			if ( !HasLocalRecipient( recipient ) || ballot != id ) return;
 			if ( int.TryParse( key, out var number ) && number >= 1 && number <= rows.Length )
-				RequestVote( id.ToString( "N" ), number );
+				RequestBallotChoice( id.ToString( "N" ), number );
 		}
 		if ( DarkRPNext.Client.CivicBallotPanel.TryOpen( view, Submit ) is null && HasLocalRecipient( recipient ) )
-			Sandbox.Platform.Chat.AddText( "Close other menus and retry rp_ballot, or enter rp_vote for the text ballot." );
+			DarkRPNext.Client.DrnNotify.Show( DarkRPNext.Client.DrnNotifyKind.Warning, "Close the other menus, then open the ballot again.", key: "ballot" );
 #endif
 	}
 

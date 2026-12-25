@@ -11,7 +11,13 @@ public sealed partial class GameManager
 	private long roleAccount;
 	private object titledRevision;
 	private EconomyVisit economyVisit;
-	private Player economyPawn;
+	// Weak: whatever holds the manager after its scene must not keep the pawn, and through it that scene.
+	private System.WeakReference<Player> economyPawnRef;
+	private Player economyPawn
+	{
+		get => economyPawnRef is { } held && held.TryGetTarget( out var value ) ? value : null;
+		set => economyPawnRef = value is null ? null : new( value );
+	}
 
 	internal static (long? Wallet, long? Gross, int? IntervalSeconds) LocalHudEconomy =>
 		Current is { } manager ? manager.ReadHudEconomy() : default;

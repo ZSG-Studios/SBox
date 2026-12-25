@@ -12,8 +12,11 @@ internal sealed class DrnEmotePresenter : GameObjectSystem<DrnEmotePresenter>
 {
 	private const string WheelSheet = "/Roleplay/Modules/Activities/Client/DrnEmoteWheel.razor.scss";
 	private const float DeadZone = 4f, Reach = 12f;
+	// A wheel opened by command has no held key to release, so it gives up when the mouse rests.
+	private const float IdleSeconds = 10f;
 
 	private readonly Dictionary<(Guid Pawn, string Parameter), SkinnedModelRenderer> applied = new();
+	private RealTimeSince idle;
 	private readonly HashSet<(Guid, string)> seen = new();
 	private DrnEmoteWheel wheel;
 	private Vector2 pointer;
@@ -25,18 +28,22 @@ internal sealed class DrnEmotePresenter : GameObjectSystem<DrnEmotePresenter>
 	{
 		if ( Application.IsDedicatedServer ) return;
 		Listen( Stage.StartUpdate, 5, BeforeInput, "DarkRP emote wheel" );
+		// After the controller and weapons have set their values in Update, and before the graph is evaluated.
+		Listen( Stage.UpdateBones, -10, Pose, "DarkRP emote poses" );
 		Listen( Stage.FinishUpdate, 30, Present, "DarkRP emotes" );
 	}
 
 	private bool LiveScene => Scene.IsValid() && !Scene.IsDestroyed && !Scene.IsEditor && ReferenceEquals( Scene, Game.ActiveScene );
 
-	[ConCmd( "rp_emotes", Help = "Open the emote wheel, or perform an emote by id (rp_emotes sit). rp_emotes stop stands up." )]
+	[ConCmd( "rp_emotes", Help = "Open or close the emote wheel, or perform an emote by id (rp_emotes sit). rp_emotes stop stands up." )]
 	internal static void EmotesCommand( string id = "" )
 	{
 		if ( Current is not { } presenter || !DrnActivities.EmotesOn ) return;
+		if ( id.Length == 0 && !presenter.open ) { presenter.OpenWheel( true ); return; }
+
+		presenter.CloseWheel();
 		if ( id == "stop" ) DrnActivities.StopEmote();
 		else if ( id.Length > 0 ) DrnActivities.RequestEmote( id );
-		else presenter.OpenWheel( true );
 	}
 
 	[ConCmd( "rp_draw_enter", Help = "Enter the open prize draw." )]
@@ -73,6 +80,7 @@ internal sealed class DrnEmotePresenter : GameObjectSystem<DrnEmotePresenter>
 		open = true;
 		sticky = keepOpen;
 		pointer = default;
+		idle = 0;
 	}
 
 	private void CloseWheel()
@@ -95,12 +103,19 @@ internal sealed class DrnEmotePresenter : GameObjectSystem<DrnEmotePresenter>
 			CloseWheel();
 			return;
 		}
-		if ( !open && DrnControls.Pressed( key ) ) OpenWheel( false );
+		// A menu, dialog or reply reader is above play: the key does not open the wheel over it.
+		if ( !open && DrnControls.Pressed( key ) && !Game.IsMainMenuVisible && !DrnUsePrompt.OtherUiOwnsHint( Scene ) ) OpenWheel( false );
 		if ( !open ) return;
 
 		var look = Input.AnalogLook;
 		pointer += new Vector2( -look.yaw, look.pitch );
 		pointer = pointer.ClampLength( Reach );
+		if ( look.yaw != 0 || look.pitch != 0 ) idle = 0;
+		if ( sticky && idle > IdleSeconds )
+		{
+			CloseWheel();
+			return;
+		}
 		Input.AnalogLook = default;
 
 		var hovered = Hovered();
@@ -145,12 +160,25 @@ internal sealed class DrnEmotePresenter : GameObjectSystem<DrnEmotePresenter>
 		if ( Posing( local ) && !open && (Input.AnalogMove.Length > 0.1f || Input.Pressed( "jump" )) )
 			DrnActivities.StopEmote();
 
+		ThirdPerson( local );
+		if ( wheel.IsValid() )
+		{
+			wheel.Open = open;
+			wheel.Hovered = open ? Hovered() : -1;
+			wheel.Posing = Posing( local );
+		}
+	}
+
+	// A later write would be thrown away: the controller resets sit every Update, before the next evaluation.
+	private void Pose()
+	{
+		if ( !LiveScene ) return;
 		seen.Clear();
 		foreach ( var (pawn, emote) in DrnActivities.ActiveEmotes() )
 		{
 			if ( Scene.Directory.FindByGuid( pawn ) is not { } go || go.Components.Get<Player>() is not { } player
 				|| !player.Controller.IsValid() || player.Controller.Renderer is not { } renderer || !renderer.IsValid() ) continue;
-			renderer.Animation.Parameters.TrySet( emote.Parameter, emote.Value );
+			Animate( renderer, emote.Parameter, emote.Option, emote.Value );
 			if ( emote.Parameter == "sit" ) renderer.Animation.Parameters.TrySet( "sit_offset_height", 0f );
 			applied[(pawn, emote.Parameter)] = renderer;
 			seen.Add( (pawn, emote.Parameter) );
@@ -159,17 +187,22 @@ internal sealed class DrnEmotePresenter : GameObjectSystem<DrnEmotePresenter>
 		foreach ( var key in applied.Keys.ToArray() )
 		{
 			if ( seen.Contains( key ) ) continue;
-			if ( applied[key] is { } renderer && renderer.IsValid() ) renderer.Animation.Parameters.TrySet( key.Parameter, 0 );
+			if ( applied[key] is { } renderer && renderer.IsValid() ) Animate( renderer, key.Parameter, DrnEmotes.Neutral( key.Parameter ), 0 );
 			applied.Remove( key );
 		}
+	}
 
-		ThirdPerson( local );
-		if ( wheel.IsValid() )
+	// The citizen graph takes enum parameters by option name; a number is ignored there. Older graphs take the number.
+	private static void Animate( SkinnedModelRenderer renderer, string parameter, string option, int value )
+	{
+		if ( renderer.Animation.Graph is null )
 		{
-			wheel.Open = open;
-			wheel.Hovered = open ? Hovered() : -1;
-			wheel.Posing = Posing( local );
+#pragma warning disable CS0618
+			renderer.Set( parameter, value );
+#pragma warning restore CS0618
 		}
+		else if ( option is null ) renderer.Animation.Parameters.TrySet( parameter, value );
+		else renderer.Animation.Parameters.TrySet( parameter, option );
 	}
 
 	// The local player sees their own pose from behind, then the view goes back to what it was.

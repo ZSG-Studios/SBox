@@ -1,0 +1,15 @@
+// DarkRP Next body armor (build_armor.py): level 2 cloth, black.
+Layer0
+{
+	shader "shaders/standard.shader"
+	F_SPECULAR 1
+	TextureColor "models/drn/armor/armor_weave_color.png"
+	TextureNormal "models/drn/armor/armor_weave_normal.png"
+	TextureRoughness "models/drn/armor/armor_weave_roughness.png"
+	TextureAmbientOcclusion "[1 1 1 1]"
+	g_flMetalness "0"
+	g_flRoughnessScaleFactor "1"
+	g_flModelTintAmount "1"
+	g_vColorTint "[0.17 0.18 0.20 0]"
+	SystemAttributes { PhysicsSurfaceProperties "cloth" }
+}

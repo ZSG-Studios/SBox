@@ -1,0 +1,377 @@
+{
+  "Title": "Industrial",
+  "Description": "Air ducts, vents and site equipment",
+  "Icon": "factory",
+  "RequiredMount": null,
+  "Parent": null,
+  "Order": 7,
+  "HideInSidebar": true,
+  "Items": [
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Air ducts",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_16x64.vmdl",
+      "Title": "Airduct A 16X64",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_32.vmdl",
+      "Title": "Airduct A 32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_32x64.vmdl",
+      "Title": "Airduct A 32X64",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_crn_16.vmdl",
+      "Title": "Airduct A Crn 16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_crn_32.vmdl",
+      "Title": "Airduct A Crn 32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_joint_a_16.vmdl",
+      "Title": "Airduct A Joint A 16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_joint_a_32.vmdl",
+      "Title": "Airduct A Joint A 32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_joint_b_16.vmdl",
+      "Title": "Airduct A Joint B 16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_joint_b_32.vmdl",
+      "Title": "Airduct A Joint B 32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_panel_16x16.vmdl",
+      "Title": "Airduct A Panel 16X16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_panel_16x32.vmdl",
+      "Title": "Airduct A Panel 16X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_panel_32x32.vmdl",
+      "Title": "Airduct A Panel 32X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_panel_48x16.vmdl",
+      "Title": "Airduct A Panel 48X16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_panel_48x32.vmdl",
+      "Title": "Airduct A Panel 48X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_panel_64x16.vmdl",
+      "Title": "Airduct A Panel 64X16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_panel_64x32.vmdl",
+      "Title": "Airduct A Panel 64X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_panel_b_16x16.vmdl",
+      "Title": "Airduct A Panel B 16X16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_panel_b_16x32.vmdl",
+      "Title": "Airduct A Panel B 16X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_panel_b_32x32.vmdl",
+      "Title": "Airduct A Panel B 32X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_panel_b_48x16.vmdl",
+      "Title": "Airduct A Panel B 48X16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_panel_b_48x32.vmdl",
+      "Title": "Airduct A Panel B 48X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_panel_b_64x16.vmdl",
+      "Title": "Airduct A Panel B 64X16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_panel_b_64x32.vmdl",
+      "Title": "Airduct A Panel B 64X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_transition_16.vmdl",
+      "Title": "Airduct A Transition 16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_transition_16x4.vmdl",
+      "Title": "Airduct A Transition 16X4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_transition_32.vmdl",
+      "Title": "Airduct A Transition 32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_transition_32x16.vmdl",
+      "Title": "Airduct A Transition 32X16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_transition_32x4.vmdl",
+      "Title": "Airduct A Transition 32X4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_transition_48x16.vmdl",
+      "Title": "Airduct A Transition 48X16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_transition_48x32.vmdl",
+      "Title": "Airduct A Transition 48X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_transition_48x4.vmdl",
+      "Title": "Airduct A Transition 48X4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_transition_64x4.vmdl",
+      "Title": "Airduct A Transition 64X4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_turn_16x16.vmdl",
+      "Title": "Airduct A Turn 16X16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_turn_16x32.vmdl",
+      "Title": "Airduct A Turn 16X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_turn_32x16.vmdl",
+      "Title": "Airduct A Turn 32X16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_turn_32x32.vmdl",
+      "Title": "Airduct A Turn 32X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_vent_16x16.vmdl",
+      "Title": "Airduct A Vent 16X16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_vent_16x32.vmdl",
+      "Title": "Airduct A Vent 16X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_vent_32x16.vmdl",
+      "Title": "Airduct A Vent 32X16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_vent_32x32.vmdl",
+      "Title": "Airduct A Vent 32X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_vent_64x16.vmdl",
+      "Title": "Airduct A Vent 64X16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_vent_64x32.vmdl",
+      "Title": "Airduct A Vent 64X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_ventceiling_16x16.vmdl",
+      "Title": "Airduct A Ventceiling 16X16",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/airducts/airduct_a_ventceiling_32x32.vmdl",
+      "Title": "Airduct A Ventceiling 32X32",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Vents and air conditioning",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/aircon_unit_wall/aircon_unit_wall_mounts.vmdl",
+      "Title": "Aircon Unit Wall Mounts",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/roof_vents/roof_vent_1.vmdl",
+      "Title": "Roof Vent 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/roof_vents/roof_vent_2.vmdl",
+      "Title": "Roof Vent 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/roof_vents/roof_vent_3.vmdl",
+      "Title": "Roof Vent 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/roof_vents/roof_vent_4.vmdl",
+      "Title": "Roof Vent 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/roof_vents/roof_vent_5.vmdl",
+      "Title": "Roof Vent 5",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Scaffolding and site",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/construction/cement_mixer/cement_mixer.vmdl",
+      "Title": "Cement Mixer Drum",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/construction/scaffolding/scaffolding_base_a.vmdl",
+      "Title": "Scaffolding Base A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/construction/scaffolding/scaffolding_clamp_a.vmdl",
+      "Title": "Scaffolding Clamp A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/construction/scaffolding/scaffolding_connector_a.vmdl",
+      "Title": "Scaffolding Connector A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/construction/scaffolding/scaffolding_joint_a.vmdl",
+      "Title": "Scaffolding Joint A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/construction/scaffolding/scaffolding_ringlock_a.vmdl",
+      "Title": "Scaffolding Ringlock A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/construction/scaffolding/scaffolding_tube_a.vmdl",
+      "Title": "Scaffolding Tube A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/water_drum/water_drum_body.vmdl",
+      "Title": "Water Drum Body",
+      "Icon": null
+    }
+  ]
+}

@@ -83,7 +83,7 @@ public sealed partial class GameManager
 		};
 		demotion.Ballots[starter] = true;
 		AuditGovernment( $"demotion vote on {account} ({target.DisplayName}, {job}) started by {starter} ({caller.DisplayName}): {reason}" );
-		Notify( $"Demotion vote · {caller.DisplayName} wants {target.DisplayName} removed as {demotion.Job}: {reason}. Vote in the City page or rp_demote_vote yes|no." );
+		CityNotice( ScreenSafe( $"Demotion vote · {caller.DisplayName} wants {target.DisplayName} removed as {demotion.Job}: {reason}. Vote in the City page or rp_demote_vote yes|no." ) );
 		PushGovernmentStatusToAll();
 		message = $"Demotion vote on {target.DisplayName} started.";
 		return DrnGovernmentRefusal.None;
@@ -130,15 +130,7 @@ public sealed partial class GameManager
 		AuditGovernment( $"demotion vote on {d.Target} ({d.TargetName}, {d.Job}) ended: {outcome}" );
 		var title = demoted is not null ? $"{d.TargetName} was voted out" : $"Demotion vote on {d.TargetName} failed";
 		var body = demoted is not null ? $"{d.TargetName} is no longer {d.Job}. Reason: {d.Reason}." : $"{d.TargetName} stays {d.Job}: {outcome}.";
-		Notify( $"{title}. {body}" );
 		CivicEvent( "how_to_vote", title, body );
-		// HUD banners for the two people it concerns. A demoted target already gets Server APIs' Demoted notice from ReturnToCitizen.
-		Connection Online( long account ) => Connection.All.FirstOrDefault( c => c.IsActive && c.SteamId.Value == account && ProfileReady( c ) );
-		PlayerAlert( Online( d.StartedBy ), title, body );
-		if ( demoted is null ) PlayerAlert( Online( d.Target ), title, body );
-		// And the target's job team (current holders of that job; the target is no longer one when demoted).
-		try { SendJobAlert( d.JobId, title, body ); }
-		catch ( Exception e ) { Log.Warning( $"[drn.government] Demotion team alert failed: {e.Message}" ); }
 		PushGovernmentStatusToAll();
 	}
 }

@@ -58,14 +58,13 @@ public partial class DrnCityPage
 		if ( dismissToken != Guid.Empty && sinceDismiss > ReplyTimeout )
 		{
 			dismissToken = Guid.Empty;
-			SetPayNote( "The server didn't answer. The head wasn't dismissed.", true );
+			PayResult( DrnNotifyKind.Error, "The server didn't answer. The head wasn't dismissed." );
 		}
 	}
 
 	private void AskDismiss( string business )
 	{
 		confirmDismiss = business;
-		payNote = null;
 		Changed();
 	}
 
@@ -79,7 +78,7 @@ public partial class DrnCityPage
 	{
 		if ( !budget.CanEdit || dismissToken != Guid.Empty ) return;
 		confirmDismiss = null;
-		if ( !Connected() ) { SetPayNote( "Not sent. You're not connected to the city right now.", true ); return; }
+		if ( !Connected() ) { PayResult( DrnNotifyKind.Error, "Not sent. You're not connected to the city right now." ); return; }
 		dismissToken = Guid.NewGuid();
 		sinceDismiss = 0;
 		SendDismiss( business, dismissToken );
@@ -93,10 +92,10 @@ public partial class DrnCityPage
 		dismissToken = Guid.Empty;
 		if ( refusal == DrnBusinessRefusal.None )
 		{
-			SetPayNote( "Head dismissed. You head the department again.", false );
+			PayResult( DrnNotifyKind.Success, "Head dismissed. You head the department again." );
 			RequestPay();
 		}
-		else SetPayNote( DrnBusinessText.Reason( refusal ), true );
+		else PayResult( DrnNotifyKind.Warning, DrnBusinessText.Reason( refusal ) );
 		return true;
 	}
 
@@ -111,7 +110,7 @@ public partial class DrnCityPage
 	private string PayStateTitle() => payLoad switch
 	{
 		LogLoad.Loading => "Loading public pay…",
-		LogLoad.Error => "Public pay couldn't load",
+		LogLoad.Error => "Public pay didn't load",
 		_ => "No city departments",
 	};
 }
@@ -125,13 +124,9 @@ public partial class DrnCityPage
 	private Guid appointToken;
 	private RealTimeSince sinceAppoint;
 
-	private string payNote;
-	private bool payNoteFailed;
-
-	private void SetPayNote( string text, bool failed )
+	private void PayResult( DrnNotifyKind kind, string text )
 	{
-		payNote = text;
-		payNoteFailed = failed;
+		DrnNotify.Show( kind, text, key: "city-pay" );
 		Changed();
 	}
 
@@ -142,7 +137,6 @@ public partial class DrnCityPage
 		appointFor = row.BusinessId;
 		appointForName = row.BusinessName;
 		appointPlayer = 0;
-		payNote = null;
 		Changed();
 	}
 
@@ -169,7 +163,7 @@ public partial class DrnCityPage
 	private void Appoint()
 	{
 		if ( !CanSendAppoint ) return;
-		if ( !Connected() ) { SetPayNote( "Not sent. You're not connected to the city right now.", true ); return; }
+		if ( !Connected() ) { PayResult( DrnNotifyKind.Error, "Not sent. You're not connected to the city right now." ); return; }
 		appointToken = Guid.NewGuid();
 		sinceAppoint = 0;
 		SendAppoint( appointFor, appointPlayer, appointToken );
@@ -180,7 +174,7 @@ public partial class DrnCityPage
 	{
 		if ( appointToken == Guid.Empty || sinceAppoint <= ReplyTimeout ) return;
 		appointToken = Guid.Empty;
-		SetPayNote( "The server didn't answer. Nobody was appointed.", true );
+		PayResult( DrnNotifyKind.Error, "The server didn't answer. Nobody was appointed." );
 	}
 
 	private bool TakeAppointResult( Guid request, DrnBusinessRefusal refusal )
@@ -190,10 +184,10 @@ public partial class DrnCityPage
 		if ( refusal == DrnBusinessRefusal.None )
 		{
 			appointFor = null;
-			SetPayNote( "Head appointed.", false );
+			PayResult( DrnNotifyKind.Success, "Head appointed." );
 			RequestPay();
 		}
-		else SetPayNote( DrnBusinessText.Reason( refusal ), true );
+		else PayResult( DrnNotifyKind.Warning, DrnBusinessText.Reason( refusal ) );
 		return true;
 	}
 }

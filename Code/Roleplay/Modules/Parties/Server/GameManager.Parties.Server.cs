@@ -12,6 +12,7 @@ public sealed partial class GameManager
 	private readonly Dictionary<Guid, double> partyNextRequest = new();
 	private readonly Dictionary<Guid, string> partyPushed = new();
 	private HashSet<long> partyOnlineSeen = new();
+	private HashSet<(long Account, int? Cash)> partyWalletsSeen = new();
 	private RealTimeSince sincePartyTick;
 
 	internal PartyPolicy PartySettings => partyConfig.Current;
@@ -94,12 +95,14 @@ public sealed partial class GameManager
 				refusal = DrnPartyRefusal.Unavailable;
 			}
 		}
+		if ( action is { } logged ) LogParty( caller, logged, player, value, text, refusal );
 		if ( request != Guid.Empty && Connection.All.Contains( caller ) )
 			using ( Rpc.FilterInclude( caller ) )
 				ReceivePartyResult( caller.Id, request, (byte)action.Value, (byte)refusal );
 		if ( refusal == DrnPartyRefusal.None ) PushPartyState( caller );
 	}
 
+	partial void LogParty( Connection caller, DrnPartyAction action, long player, int value, string text, DrnPartyRefusal refusal );
 	private DrnPartyRefusal PartyActor( Connection caller, out long account )
 	{
 		account = 0;
@@ -154,6 +157,7 @@ public sealed partial class GameManager
 			}
 			case DrnPartyAction.GrantFriends: return book.SetFriendsGrant( account, (DrnPartyPermission)value );
 			case DrnPartyAction.ShareWithParty: return book.SetShareWithParty( account, value != 0 );
+			case DrnPartyAction.ClearGrants: return book.ClearGrants( account );
 			case DrnPartyAction.AddFriend:
 			{
 				if ( player == account ) return DrnPartyRefusal.Self;
@@ -219,16 +223,18 @@ public sealed partial class GameManager
 			FriendlyFire = policy.FriendlyFire,
 			DefaultPermissions = policy.DefaultPartyPermissions,
 		};
+		var wallets = PartyWallets.For( book, account, PartyCarried );
 		if ( book.PartyOf( account ) is { } party )
 		{
 			state.Party = new DrnPartyView( party.Id, party.Name, party.Leader, party.Set, policy.MaxMembers,
 				party.Members.OrderByDescending( m => m.Account == party.Leader ).ThenBy( m => m.Joined )
 					.Select( m => new DrnPartyMember( m.Account, online.TryGetValue( m.Account, out var n ) ? DrnPartyRules.CleanPlayerName( n ) : m.Name,
-						online.ContainsKey( m.Account ), m.Account == party.Leader, m.Joined ) ).ToArray(),
+						online.ContainsKey( m.Account ), m.Account == party.Leader, m.Joined,
+						wallets.TryGetValue( m.Account, out var carried ) ? carried : null ) ).ToArray(),
 				party.Leader == account
 					? book.InvitesFrom( party.Id, unix ).Select( i => new DrnPartyOutgoingInvite( i.Target,
 						online.TryGetValue( i.Target, out var n ) ? DrnPartyRules.CleanPlayerName( n ) : "Player", i.Expires ) ).ToArray()
-					: Array.Empty<DrnPartyOutgoingInvite>() );
+					: Array.Empty<DrnPartyOutgoingInvite>(), party.Created );
 		}
 		state.Invites = book.InvitesFor( account, unix ).Select( i => book.Get( i.Party ) is { } p
 			? new DrnPartyInvite( p.Id, p.Name, i.From, i.FromName, p.Members.Length, i.Expires ) : null ).Where( x => x is not null ).ToList();
@@ -256,6 +262,8 @@ public sealed partial class GameManager
 		var expired = partyBook.Invites.Where( i => i.Expires <= unix ).SelectMany( i => new[] { i.Target, i.From } ).ToArray();
 		if ( partyBook.Expire( unix ) ) PushPartyAccounts( expired.Concat( expired.SelectMany( a => partyBook.PartyOf( a )?.Members.Select( m => m.Account ) ?? Array.Empty<long>() ) ) );
 
+		PushPartyWallets();
+
 		// Joins and leaves change online dots, the invite picker and stored names: push everyone once.
 		var online = Connection.All.Where( ProfileReady ).Select( c => c.SteamId.Value ).ToHashSet();
 		if ( online.SetEquals( partyOnlineSeen ) ) return;
@@ -270,7 +278,22 @@ public sealed partial class GameManager
 		PushPartyAll();
 	}
 
+	// Carried money of an online player; null when parties or banking are off. Never the bank balance.
+	private int? PartyCarried( long account ) =>
+		partyConfig.Current.Enabled && BankRules.Enabled( RpConfig.Current ) && PartyOnline( account ) is { } c ? BankLedger?.Cash( c.Id ) : null;
+
+	// Money spent, earned or dropped changes no party record: look once a tick and tell only the parties it touches.
+	private void PushPartyWallets()
+	{
+		var now = Connection.All.Where( c => ProfileReady( c ) && partyBook.PartyOf( c.SteamId.Value ) is not null )
+			.Select( c => (c.SteamId.Value, PartyCarried( c.SteamId.Value )) ).ToHashSet();
+		if ( now.SetEquals( partyWalletsSeen ) ) return;
+		var changed = now.Except( partyWalletsSeen ).Select( x => x.Item1 ).ToArray();
+		partyWalletsSeen = now;
+		PushPartyAccounts( changed.SelectMany( a => partyBook.PartyOf( a )?.Members.Select( m => m.Account ) ?? Array.Empty<long>() ) );
+	}
+
 	/// <summary>False when party members may not hurt each other and these two accounts are in one party.</summary>
 	internal bool PartyDamageAllowed( long attacker, long victim ) =>
-		partyConfig.Current.FriendlyFire || !partyConfig.Current.Enabled || partyBook?.Loaded != true || !partyBook.SameParty( attacker, victim );
+		PartyBook.DamageAllowed( partyBook, partyConfig.Current, attacker, victim );
 }

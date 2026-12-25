@@ -59,13 +59,16 @@ internal sealed partial class DrnHudMount
     // screen; dropping them re-read the layout on every refocus and hid the bar in editor play.
     private bool Available() => DrnFocus.Has && Shown();
 
+    // Whether the slots are drawn at all. Shown() is whether they also take input.
+    private bool Drawable() => !Game.IsMainMenuVisible && Hud.IsVisible( HudElement.Inventory );
+
     private bool Shown() =>
         !Game.IsMainMenuVisible && !Scene.Get<DrnScoreboard>().IsValid() && !Input.Suppressed && !Input.EscapePressed && !Input.Pressed( "Chat" ) &&
         !MenuKeyPressed() &&
         !SpawnMenuHost.IsOpen && !Inventory.IsOpen && !Input.Down( "Score" ) &&
         !Input.Down( "ToolMenu" ) && !Input.Down( "SpawnMenu" ) && !Input.Down( "InspectMenu" ) &&
         InputFocus.Current == null && InputFocus.Next == null &&
-        CityOverlay.ActiveOverlay( Scene ) == null && !CityOverlay.ReportOpen( Scene ) &&
+        CityOverlay.ActiveOverlay( Scene ) == null &&
         !Scene.GetAllComponents<PrivateReplies>().Any( reader => reader.HandlesInput ) &&
         Hud.IsVisible( HudElement.Inventory );
 
@@ -155,13 +158,15 @@ internal sealed partial class DrnHudMount
         }
         var parent = view.Panel.Parent;
         if ( !parent.IsValid() || parent.IsDeleting || !parent.IsVisible ||
-             !TryBarBounds(parent.Box.Rect.Width, parent.Box.Rect.Height, parent.ScaleFromScreen, out var width, out _) || !Shown() )
+             !TryBarBounds(BarArea(parent).Width, BarArea(parent).Height, parent.ScaleFromScreen, out var width, out _) || !Drawable() )
         {
             if ( bar != null ) DetachBar();
             awaitRelease = Mouse.Active || ManageHeld();
             return;
         }
 
+        // The slots are part of the HUD piece: they stay drawn while something else has the keyboard, and take nothing.
+        var live = Shown();
         bool fresh = !Attached();
         if ( fresh )
         {
@@ -177,8 +182,10 @@ internal sealed partial class DrnHudMount
         }
         // Preserve the existing interaction floor until transformed targets are verified.
         // Crossing it with management held must require release on the way back.
-        if ( width < NaturalBarWidth ) awaitRelease = Mouse.Active || ManageHeld();
+        if ( !live ) awaitRelease = true;
+        else if ( width < NaturalBarWidth ) awaitRelease = Mouse.Active || ManageHeld();
         else if ( !Mouse.Active && !ManageHeld() ) awaitRelease = false;
+        bar.Held = live && ManageHeld();
         var captionFrame = Application.FrameCount;
         var captionRole = GameManager.LocalJobRevision;
         var captionDevice = Input.UsingController;
@@ -299,7 +306,7 @@ internal sealed partial class DrnHudMount
             !Input.Down("Forward") && !Input.Down("Backward") && !Input.Down("Left") &&
             !Input.Down("Right") && !Input.Down("Jump") && !Input.Down("Walk") && !Input.Down("Run"))
         {
-            var manage = barLaneFits && ManageKey() != null && ManageArrowsReady();
+            var manage = ManageKey() != null && ManageArrowsReady();
             var assigned = child.Numbers ? AssignedShortcutMask() : 0;
             var digits = 0;
             for (var i = 0; i < DrnLayout.Width; ++i)
@@ -388,7 +395,7 @@ internal sealed partial class DrnHudMount
         if ( displayed != stamp || lastAction == Application.FrameCount || awaitRelease || (fromKeys ? !keyboard || !KeyMode() : !pointer || !Mouse.Active) ||
              !CurrentInventory( out var current ) || !ReferenceEquals( current, inventory ) ||
              !Attached() || !bar.IsVisible || bar.Box.Rect.Width <= 0 || bar.Box.Rect.Height <= 0 ||
-             !barLaneFits || !TryBarBounds(bar.Parent.Box.Rect.Width, bar.Parent.Box.Rect.Height,
+             !TryBarBounds(BarArea(bar.Parent).Width, BarArea(bar.Parent).Height,
                  bar.Parent.ScaleFromScreen, out var width, out _) || width < NaturalBarWidth ||
              !Available() || !SameItems() ) return;
         lastAction = Application.FrameCount;

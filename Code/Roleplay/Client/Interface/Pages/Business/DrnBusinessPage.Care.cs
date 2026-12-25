@@ -16,8 +16,6 @@ public partial class DrnBusinessPage
 	private Guid careRequest;
 	private string careKey;
 	private double careSince;
-	private string careStatus;
-	private bool careGood;
 #if !SERVER
 	private bool careSubscribed;
 #endif
@@ -79,7 +77,6 @@ public partial class DrnBusinessPage
 		careRequest = Guid.NewGuid();
 		careKey = key;
 		careSince = RealTime.NowDouble;
-		careStatus = null;
 	}
 
 	private void AcceptCall( DrnEmsCall call )
@@ -126,11 +123,12 @@ public partial class DrnBusinessPage
 	{
 		if ( request == Guid.Empty || (request != careRequest && request != offerRequest) ) return;
 		if ( request == careRequest ) { careRequest = Guid.Empty; careKey = null; }
-		careGood = refusal == DrnMedicalRefusal.None;
-		careStatus = !string.IsNullOrWhiteSpace( text ) ? text : careGood ? "Done." : DrnMedicalText.Reason( refusal );
+		var good = refusal == DrnMedicalRefusal.None;
+		DrnNotify.Show( good ? DrnNotifyKind.Success : DrnNotifyKind.Warning,
+			!string.IsNullOrWhiteSpace( text ) ? text : good ? "Done." : DrnMedicalText.Reason( refusal ), key: "business-care" );
 		// The patient answered, or the offer failed: nothing more comes for this id.
-		if ( action is DrnMedicalAction.Accept or DrnMedicalAction.Decline || !careGood ) offerRequest = Guid.Empty;
-		if ( careGood && action is DrnMedicalAction.Accept or DrnMedicalAction.Revive ) LoadOverview();
+		if ( action is DrnMedicalAction.Accept or DrnMedicalAction.Decline || !good ) offerRequest = Guid.Empty;
+		if ( good && action is DrnMedicalAction.Accept or DrnMedicalAction.Revive ) LoadOverview();
 	}
 
 	private void TickCare()
@@ -139,15 +137,13 @@ public partial class DrnBusinessPage
 		{
 			careRequest = Guid.Empty;
 			careKey = null;
-			careGood = false;
-			careStatus = "No answer from the server. Try again.";
+			DrnNotify.Show( DrnNotifyKind.Error, "No answer from the server. Try again.", key: "business-care" );
 		}
 	}
 
 	private void HashCare( ref HashCode hash )
 	{
 		hash.Add( careKey );
-		hash.Add( careStatus );
 		foreach ( var call in EmsCalls ) hash.Add( call );
 		// Directions change as the paramedic moves.
 		if ( section == Section.Care && EmsCalls.Count > 0 && Player.FindLocalPlayer() is { } pawn && pawn.IsValid() )

@@ -17,6 +17,7 @@ public sealed class DrnSpawnRouter : GameObjectSystem<DrnSpawnRouter>
 	private DrnObjectCard card;
 	private DrnBuilderWheel wheel;
 	private DrnPickLayer pickLayer;
+	private DrnPropBrowser browser;
 	private Panel sheetHost;
 	private ScreenPanel scaledScreen;
 	private float scaleWritten = 1f;
@@ -26,6 +27,12 @@ public sealed class DrnSpawnRouter : GameObjectSystem<DrnSpawnRouter>
 	{
 		Listen( Stage.FinishUpdate, 20, Update, "DarkRP Next spawn menu" );
 	}
+
+#if !SERVER
+	private StyleSheet sandboxTheme;
+	private Panel frame;
+	private StyleSheet frameSheet;
+#endif
 
 	private void Update()
 	{
@@ -42,10 +49,49 @@ public sealed class DrnSpawnRouter : GameObjectSystem<DrnSpawnRouter>
 		MountWheel();
 		LoadHideSheet( host.Panel );
 		ApplyMenuScale( host );
+		MountBrowser( host.Panel );
+		PaintFrame();
+#if !SERVER
+		DrnSandboxTheme.Bind( host.Panel.FindRootPanel(), ref sandboxTheme );
+#endif
 
 		var mode = SpawnMenuHost.GetActiveMode();
 		if ( mode is not ContextMenuHost context || !context.IsValid() ) { Release(); return; }
 		Attach( context );
+	}
+
+	// One opaque themed frame behind both halves: no strip of the map between them and no see-through tool page.
+	// A player who chose a translucent menu keeps it.
+	private void PaintFrame()
+	{
+#if !SERVER
+		if ( !browser.IsValid() || !browser.Parent.IsValid() ) return;
+		if ( frame != browser.Parent ) { frame = browser.Parent; frameSheet = null; }
+		DrnThemeSheet.Bind( frame, ref frameSheet );
+		frame.SetClass( "drn-surface", DrnThemeSheet.Look.Opacity == DrnMenuLook.Normal.Opacity );
+#endif
+	}
+
+	// Our Props half takes the place of Sandbox's inside its Q menu; the tool half beside it stays where Sandbox put it.
+	private void MountBrowser( Panel hostPanel )
+	{
+		if ( browser.IsValid() && !browser.IsDeleting && browser.Parent.IsValid() )
+		{
+			// Our half is the Props tab: a rule that refuses that tab takes it away, and gives it back when it stops.
+			browser.Style.Display = DrnToolPanelMount.Ours( nameof( PropsPage ) ) ? null : DisplayMode.None;
+			foreach ( var child in browser.Parent.Children )
+				if ( child.HasClass( "spawnmenuleft" ) ) Hide( child );
+			return;
+		}
+		var menu = hostPanel.Descendants.OfType<Sandbox.SpawnMenu>().FirstOrDefault();
+		var container = menu?.Children.FirstOrDefault( x => x.HasClass( "container" ) );
+		if ( container is null ) return;
+		browser = container.AddChild<DrnPropBrowser>();
+		// Placed by flex order, never by child index: each Sandbox re-render moves our half to the end of the list,
+		// and moving it back made the two halves swap sides several times a second.
+		browser.Style.Order = -1;
+		// The two halves meet: Sandbox leaves a strip of the map between them. Set here, above the themed copy of its sheet.
+		container.Style.ColumnGap = 0;
 	}
 
 	// One builder shape wheel on the HUD canvas; it shows itself only while the builder tool's wheel is open.
@@ -146,6 +192,8 @@ public sealed class DrnSpawnRouter : GameObjectSystem<DrnSpawnRouter>
 	{
 		Release();
 		ResetMenuScale();
+		if ( browser.IsValid() ) browser.Delete( true );
+		browser = null;
 		if ( wheel.IsValid() ) wheel.Delete( true );
 		wheel = null;
 		base.Dispose();

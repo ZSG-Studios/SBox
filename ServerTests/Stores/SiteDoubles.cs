@@ -5,6 +5,11 @@ public readonly record struct Vector3( float x, float y, float z )
 	public float Distance( Vector3 other ) => MathF.Sqrt( (x - other.x) * (x - other.x) + (y - other.y) * (y - other.y) + (z - other.z) * (z - other.z) );
 }
 
+public static class Networking
+{
+	public static bool IsHost { get; set; } = true;
+}
+
 namespace DarkRPNext
 {
 	public sealed class DrnStoreSite

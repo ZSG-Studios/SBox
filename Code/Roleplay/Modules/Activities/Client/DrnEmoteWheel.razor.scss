@@ -35,12 +35,10 @@ DrnEmoteWheel {
     .glyph { font-size: calc( $drn-hud-icon * 2 ); }
     .middle {
         position: absolute;
-        left: 50%;
-        top: 50%;
-        width: calc( $drn-tile-large + $drn-tile-size );
-        margin-left: calc( ( $drn-tile-large + $drn-tile-size ) * -0.5 );
-        margin-top: calc( $drn-tile-large * -0.5 );
-        height: $drn-tile-large;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
         flex-direction: column;
         align-items: center;
         justify-content: center;

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-44: counters, shelves, signs, lot props, the ambulance and service van, and the NPC outfits are all there: source,
+       compiled file and everything they point at. Reads files only; how they look needs the editor.
+       Run: dotnet run \-\-project ServerTests/StoreAssets/StoreAssets.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+</Project>

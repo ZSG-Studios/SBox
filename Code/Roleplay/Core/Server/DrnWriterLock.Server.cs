@@ -30,6 +30,11 @@ internal static class DrnWriterLock
 
 	internal static bool Refused => refused;
 
+	private static int claims;
+	/// <summary>A number for the current unbroken claim, 0 while none is held. Anything remembered about the data folder
+	/// is good only while this stays the same: a claim lost and taken again means another server may have written.</summary>
+	internal static int Tenure => held ? claims : 0;
+
 	/// <summary>Refuse every later write with <paramref name="reason"/> (the save-format guard failed, H1-09).</summary>
 	internal static void Block( string reason )
 	{
@@ -66,6 +71,7 @@ internal static class DrnWriterLock
 			return false;
 		}
 		held = true;
+		claims++;
 		nextBeat = RealTime.NowDouble + BeatSeconds;
 		Log.Info( refused
 			? $"The other server's claim went stale; data folder claimed by this server ({instance:N}). Writes resume."
@@ -89,6 +95,17 @@ internal static class DrnWriterLock
 		}
 		try { Write( DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() ); }
 		catch ( Exception e ) { Log.Warning( $"Data folder claim not renewed: {e.Message}" ); }
+	}
+
+	/// <summary>Give the claim up once the last save of a stopping server or ending map is written, so the next server need
+	/// not wait <see cref="StaleSeconds"/>. A later write by this server simply claims again; a crash still goes stale.</summary>
+	internal static void Release()
+	{
+		if ( !held || !Application.IsDedicatedServer ) return;
+		held = false;
+		if ( !TryReadClaim( out var owner, out _ ) || owner != instance ) return;
+		try { Write( 0 ); }
+		catch ( Exception e ) { Log.Warning( $"Data folder claim not released: {e.Message}" ); }
 	}
 
 	private static void Refuse( Guid owner )

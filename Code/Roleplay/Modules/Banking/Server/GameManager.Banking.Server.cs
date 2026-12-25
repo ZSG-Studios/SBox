@@ -125,8 +125,10 @@ public sealed partial class GameManager
 		return true;
 	}
 
+	partial void LogBankResult( Connection caller, DrnBankAction action, DrnBankRefusal refusal );
 	private void SendBankResult( Connection caller, Guid request, DrnBankAction action, DrnBankRefusal refusal )
 	{
+		LogBankResult( caller, action, refusal );
 		if ( request == Guid.Empty || caller is null || !Connection.All.Contains( caller ) ) return;
 		var ledger = BankLedger;
 		long cash = ledger?.Cash( caller.Id ) ?? -1;
@@ -155,6 +157,11 @@ public sealed partial class GameManager
 		};
 	}
 
+	private sealed partial class Session
+	{
+		internal double NextAtmBusyNotice;
+	}
+
 	private void OpenAtmOnHost( Connection caller, Guid atm )
 	{
 		var refusal = BankActor( caller, out var pawn, out var profile, out var settings, out var ledger );
@@ -162,7 +169,18 @@ public sealed partial class GameManager
 		if ( refusal == DrnBankRefusal.None && found is null ) refusal = DrnBankRefusal.TooFar;
 		if ( refusal != DrnBankRefusal.None )
 		{
-			if ( refusal != DrnBankRefusal.Busy ) SendBankResult( caller, atm, DrnBankAction.Open, refusal );
+			if ( atm == Guid.Empty || caller is null ) return;
+			// No ATM screen is listening yet. Explain a denied Use to its caller only.
+			if ( refusal == DrnBankRefusal.Busy )
+			{
+				// Keep throttled requests off the ledger and bound repeat notices.
+				var session = sessions[caller.Id];
+				var now = RealTime.NowDouble;
+				if ( now < session.NextAtmBusyNotice ) return;
+				session.NextAtmBusyNotice = now + BankRules.RequestInterval;
+			}
+			else SendBankResult( caller, atm, DrnBankAction.Open, refusal );
+			Reply( caller, DrnBanking.Reason( refusal ) );
 			return;
 		}
 		using ( Rpc.FilterInclude( caller ) )
@@ -271,6 +289,8 @@ public sealed partial class GameManager
 	}
 
 
+	partial void LogCashPickup( Connection caller, long from, int amount, Vector3 at );
+
 	private void PickupOnHost( Connection caller, Guid id )
 	{
 		var refusal = BankActor( caller, out var pawn, out var profile, out _, out var ledger );
@@ -305,6 +325,7 @@ public sealed partial class GameManager
 				if ( result is BankPostResult.Applied or BankPostResult.Repeated )
 				{
 					Log.Info( $"[drn.bank] {caller.SteamId.Value} picked up ${amount} cash drop {drop.DropId:N} (from {drop.Source})" );
+					LogCashPickup( caller, drop.Source, amount, drop.WorldPosition );
 					drop.GameObject.Destroy();
 					Reply( caller, $"You picked up {DrnBanking.Money( amount )}." );
 				}

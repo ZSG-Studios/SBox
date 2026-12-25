@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Wide M menu pages: which cards share a row (copied from DrnGridLayout.cs), and which pages ask for it.
+       Run: dotnet run \-\-project ServerTests/PageColumns/PageColumns.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(Rp)/**/Drn*Page.razor;$(Rp)/Client/Interface/Theme/DrnComponents.scss;$(Rp)/Client/Interface/Theme/DrnTokens.scss;$(Rp)/Client/Interface/Loadouts/DrnInventoryPage.razor.scss" Link="ui/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CopyHalves" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Grid>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/Theme/DrnGridLayout.cs'))</Grid>
+      <Halves>$([System.Text.RegularExpressions.Regex]::Match($(Grid), '(?s)internal static bool\[\] Halves\(.*?\n\t\}').Value)</Halves>
+    </PropertyGroup>
+    <Error Condition="'$(Halves)' == ''" Text="Halves was not found in DrnGridLayout.cs" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Grid.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using System.Collections.Generic%3B%0Ainternal static partial class Grid {%0A$([MSBuild]::Escape($(Halves)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Grid.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

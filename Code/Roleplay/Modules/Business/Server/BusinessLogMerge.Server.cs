@@ -2,8 +2,8 @@ namespace DarkRPNext;
 
 /// <summary>
 /// The business log across restarts (R-12), pure: rows kept in memory since the host started come first; then ledger
-/// rows older than <paramref name="since"/> (the money history from before the restart), newest first, up to
-/// <paramref name="count"/>. <paramref name="nameOf"/> names an actor account.
+/// rows older than <c>since</c> (the money history from before the restart), newest first, up to
+/// <c>count</c>. <c>nameOf</c> names an actor account.
 /// </summary>
 internal static class BusinessLogMerge
 {
@@ -19,6 +19,19 @@ internal static class BusinessLogMerge
 			.Select( r => new DrnBusinessLogRow( LogKindOf( r.Kind ), Math.Abs( r.Delta ), r.Actor,
 				r.Actor > 0 ? nameOf?.Invoke( r.Actor ) ?? "" : r.Kind is BusinessEntryKind.Funding ? "City" : "", "", r.UnixSeconds ) );
 		return live.Concat( older ).Take( count ).ToArray();
+	}
+
+	/// <summary>
+	/// The log row for an entry that was only confirmed on a retry: a sale, service or contract shows what was paid, the
+	/// rest what the business account gained or lost. Null when there is nothing to show. Wages and funding log themselves.
+	/// </summary>
+	internal static (DrnBusinessLogKind Kind, long Amount)? Confirmed( BusinessEntry entry, long account )
+	{
+		if ( entry is null || entry.Kind is BusinessEntryKind.Wage or BusinessEntryKind.Funding ) return null;
+		var amount = entry.Kind is BusinessEntryKind.Sale or BusinessEntryKind.Service or BusinessEntryKind.Contract
+			? -entry.Legs.Where( l => l.Delta < 0 ).Sum( l => (long)l.Delta )
+			: BusinessPayouts.DeltaFor( entry, account );
+		return amount == 0 ? null : (LogKindOf( entry.Kind ), amount);
 	}
 
 	internal static DrnBusinessLogKind LogKindOf( BusinessEntryKind kind ) => kind switch

@@ -41,7 +41,7 @@ internal static class NeedsChecks
 		var data = FileSystem.Data;
 		var first = new NeedsController();
 		var second = new NeedsController();
-		data.Files[NeedsConfig.Path] = """{"Enabled":true}""";
+		data.Files[NeedsConfig.Path] = """{"Enabled":true,"SecondsPerPoint":60}""";
 		foreach ( var player in new[] { first, second } )
 			check( player.TryReload( out _ ) && player.Advance( 0, true ) && player.Advance( 119.75, true )
 				&& player.Fullness == 99, "independent active clocks" );
@@ -109,7 +109,7 @@ internal static class NeedsChecks
 			check( !hints.TryReload( out _ ) && ReferenceEquals( active, hints.Current ),
 				"bad fullness hint retains complete prior policy " + value );
 		}
-		data.Files[NeedsConfig.Path] = """{"Enabled":true}""";
+		data.Files[NeedsConfig.Path] = """{"Enabled":true,"SecondsPerPoint":60}""";
 		check( hints.TryReload( out _ ) && hints.Current.LowFullnessHint == null && !hints.Current.AllowV4FoodDebits,
 			"omitting threshold turns hint off" );
 		data.Files.Remove( NeedsConfig.Path );
@@ -135,7 +135,7 @@ internal static class NeedsChecks
 
 		// Policy: on by default, per-need switches, master switch, stamina rules handed to the owner.
 		var defaults = NeedsPolicy.Defaults;
-		check( defaults is { Enabled: true, FoodOn: true, WaterOn: true, StaminaOn: true, WaterSecondsPerPoint: 45, LowLevel: 25,
+		check( defaults is { Enabled: true, FoodOn: true, WaterOn: true, StaminaOn: true, WaterSecondsPerPoint: 90, LowLevel: 25,
 			LowStaminaRegenPercent: 50, StarveDamage: 1, StarveIntervalSeconds: 5, StarveMinHealth: 0, RespawnLevel: 50, RememberMinutes: 30 }
 			&& defaults.Stamina == StaminaRules.Default && StaminaRules.Default.Valid,
 			"survival defaults are on and stamina rules match the built-in table" );
@@ -210,7 +210,7 @@ internal static class NeedsChecks
 			"releasing restores only speeds still at our own value; the slowdown applies with stamina off too" );
 
 		// StaminaMeter: pure arithmetic shared by host, owner prediction and the dev session.
-		var rules = StaminaRules.Default;
+		var rules = StaminaRules.Default with { SprintDrainPerSecond = 12, JumpCost = 10 };
 		var meter = new StaminaMeter();
 		check( meter.Value == 100 && !meter.Exhausted && meter.CanSprint( rules ) && meter.CanJump( rules ), "stamina starts full" );
 		meter.Spend( 1, 0, rules );
@@ -361,7 +361,7 @@ internal static class NeedsChecks
 		var reads = data.Reads;
 		var writes = data.Writes;
 		const string apple = "orchardtray.apple";
-		check( setup.TryReload( out _ ) && setup.Policy == NeedsPolicy.Defaults && setup.Policy.SecondsPerPoint == 60 && !setup.DebitsEnabled
+		check( setup.TryReload( out _ ) && setup.Policy == NeedsPolicy.Defaults && setup.Policy.SecondsPerPoint == 120 && !setup.DebitsEnabled
 			&& !setup.Food.TryGetPoints( apple, out _ ) && data.Reads == reads, "missing pair starts with default survival and no food approvals" );
 		data.Files[NeedsConfig.Path] = """{"Enabled":true,"SecondsPerPoint":30,"AllowV4FoodDebits":true}""";
 		data.Files[FoodApprovals.Path] = """{"orchardtray.apple":15}""";
@@ -412,7 +412,7 @@ internal static class NeedsChecks
 		data.FailPath = FoodApprovals.Path;
 		check( Retained(), "food read failure preserves both snapshots" );
 		data.FailPath = null;
-		data.Files[NeedsConfig.Path] = """{"Enabled":true}""";
+		data.Files[NeedsConfig.Path] = """{"Enabled":true,"SecondsPerPoint":60}""";
 		data.Files[FoodApprovals.Path] = """{"orchardtray.apple":15}""";
 		check( setup.TryReload( out _ ) && setup.Policy.Enabled && !setup.DebitsEnabled && setup.Food.TryGetPoints( apple, out _ ),
 			"valid omission revokes debit opt-in while keeping hunger enabled" );
@@ -432,7 +432,7 @@ internal static class NeedsChecks
 	{
 		var data = FileSystem.Data;
 		const string path = NeedsConfig.Path;
-		const string normal = """{"Enabled":true}""";
+		const string normal = """{"Enabled":true,"SecondsPerPoint":60}""";
 		var reads = data.Reads;
 		var writes = data.Writes;
 		var life = new NeedsLifecycle();
@@ -481,7 +481,7 @@ internal static class NeedsChecks
 		var data = FileSystem.Data;
 		var io = (data.Probes, data.Reads, data.Writes);
 		var life = new NeedsLifecycle();
-		var enabled = NeedsPolicy.Parse( """{"Enabled":true,"LowFullnessHint":99,"AllowLowFullnessReminder":true}""" );
+		var enabled = NeedsPolicy.Parse( """{"Enabled":true,"SecondsPerPoint":60,"LowFullnessHint":99,"AllowLowFullnessReminder":true}""" );
 		var a = Guid.NewGuid();
 		var b = Guid.NewGuid();
 		check( life.ApplyPolicy( enabled ) && !life.TryJoin( a, false, out var absent ) && absent == null,
@@ -558,7 +558,7 @@ internal static class NeedsChecks
 		check( !roster.TryJoin( id, out var duplicate ) && duplicate == null && !roster.Leave( id, players[1] )
 			&& !roster.Leave( id, null ) && roster.TryGet( id, out var actual ) && actual == old,
 			"duplicate join and foreign leave retain exact member" );
-		check( Apply( """{"Enabled":true}""" ) && players.All( p => p.Advance( 0, true )
+		check( Apply( """{"Enabled":true,"SecondsPerPoint":60}""" ) && players.All( p => p.Advance( 0, true )
 			&& p.Advance( 90, true ) && p.Fullness == 99 ), "single shared activation across roster" );
 		check( Apply( """{"Enabled":false}""" ) && players.All( p => !p.Enabled && p.Restore( 1 ) == 0 )
 			&& Apply( """{"Enabled":true,"SecondsPerPoint":12}""" ) && !roster.ApplyPolicy( null )
@@ -610,7 +610,7 @@ internal static class NeedsChecks
 		var second = new NeedsController();
 		var reads = data.Reads;
 		var writes = data.Writes;
-		data.Files[NeedsConfig.Path] = """{"Enabled":true}""";
+		data.Files[NeedsConfig.Path] = """{"Enabled":true,"SecondsPerPoint":60}""";
 		check( source.TryReload( out _ ), "one operator read for both sessions" );
 		var shared = source.Current;
 		var probes = data.Probes;
@@ -644,7 +644,7 @@ internal static class NeedsChecks
 		var data = FileSystem.Data;
 		var player = new NeedsController();
 		var approvals = new FoodApprovals();
-		data.Files[NeedsConfig.Path] = """{"Enabled":true}""";
+		data.Files[NeedsConfig.Path] = """{"Enabled":true,"SecondsPerPoint":60}""";
 		data.Files[FoodApprovals.Path] = """{"orchardtray.apple":15}""";
 		check( player.TryReload( out _ ) && player.Advance( 0, true ) && player.Advance( 1200, true )
 			&& player.Fullness == 80 && approvals.TryReload( out _ ), "food preview active fixture" );

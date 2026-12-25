@@ -4,7 +4,8 @@
 @namespace DarkRPNext.Client
 @inherits DrnThemedPanel
 
-@* M-menu Party: invites, create or the member list, inviting, and the saved permissions grid. The host checks every
+@* M-menu Party: three tabs. Members: invites, create or the party summary, member cards and inviting. Sharing:
+   the saved permissions grid. Friends: my list. The host checks every
    request again (GameManager.Parties.Server.cs). Design: Docs/Parties.md. *@
 <root>
 	<DrnPage Title="Party" Subtitle=@Subtitle State=@PageState StateTitle=@StateTitle StateDetail=@StateDetail
@@ -12,231 +13,282 @@
 		<Actions>
 			<DrnButton Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Refresh />
 		</Actions>
+		<Toolbar>
+			<DrnTabs Items=@Tabs Selected=@tab Changed=@((string id) => { OpenTab( id ); }) />
+		</Toolbar>
 		<ChildContent>
-			@if ( !string.IsNullOrEmpty( status ) )
+			@if ( tab == MembersTab )
 			{
-				<Label class=@(statusGood ? "drn-caption drn-success-text" : "drn-caption drn-warning-text") Tokenize=@false Text=@status />
-			}
-			@if ( State?.Invites is { Count: > 0 } invites )
-			{
-				<DrnCard Title="Invites">
-					<ChildContent>
-						<div class="drn-list">
-							@foreach ( var invite in invites )
+				@if ( State?.Invites is { Count: > 0 } invites )
+				{
+					<DrnCard Title="Invites">
+						<ChildContent>
+							<div class="drn-list">
+								@foreach ( var invite in invites )
+								{
+									var offer = invite;
+									<DrnListRow Icon="mail" Title=@offer.PartyName Detail=@InviteDetail( offer )>
+										<ChildContent>
+											<div class="drn-row-layout">
+												<DrnButton Text="Decline" Compact=@true Disabled=@Busy Pressed=@(() => Answer( offer, false )) />
+												<DrnButton Text="Join" Icon="check" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@(Busy || Party != null)
+													Pressed=@(() => Answer( offer, true )) />
+											</div>
+										</ChildContent>
+									</DrnListRow>
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+				}
+				@if ( Party is null )
+				{
+					<DrnCard Title="Start a party" Subtitle=@($"Up to {State?.MaxMembers ?? 0} players. Members can share building, doors and vehicles.")>
+						<ChildContent>
+							<div class="drn-row-layout">
+								<DrnField class="drn-grow" Placeholder="Party name" MaxLength=@DrnPartyRules.MaxNameLength Value=@partyName
+									Changed=@((string text) => { partyName = text; }) />
+								<DrnButton Text="Create" Icon="group_add" Variant=@DrnButton.Kind.Primary
+									Disabled=@(Busy || DrnPartyRules.CleanName( partyName ) is null) Pressed=@Create />
+							</div>
+						</ChildContent>
+					</DrnCard>
+				}
+				else
+				{
+					var party = Party;
+					<DrnCard Title=@party.Name>
+						<Actions>
+							@if ( confirm == Confirm.None )
 							{
-								var offer = invite;
-								<DrnListRow Icon="mail" Title=@offer.PartyName Detail=@InviteDetail( offer )>
+								@if ( IsLeader )
+								{
+									<DrnButton Text="Disband" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => { confirm = Confirm.Disband; }) />
+								}
+								<DrnButton Text="Leave" Icon="logout" Compact=@true Disabled=@Busy Pressed=@(() => { confirm = Confirm.Leave; }) />
+							}
+							else
+							{
+								<Label class="drn-caption drn-warning-text" Tokenize=@false Text=@ConfirmText />
+								<DrnButton Text="Cancel" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { confirm = Confirm.None; }) />
+								<DrnButton Text=@(confirm == Confirm.Leave ? "Leave" : "Disband") Compact=@true Variant=@DrnButton.Kind.Danger
+									Disabled=@Busy Pressed=@ConfirmPressed />
+							}
+						</Actions>
+						<ChildContent>
+							<div class="drn-party-facts">
+								<div class="drn-party-fact">
+									<Label class="drn-heading" Tokenize=@false Text=@LeaderName( party ) />
+									<Label class="drn-caption drn-muted" Text="Leader" />
+								</div>
+								<div class="drn-party-fact">
+									<Label class="drn-heading" Tokenize=@false Text=@($"{party.Members.Count} of {party.MaxMembers}") />
+									<Label class="drn-caption drn-muted" Text="Members" />
+								</div>
+								<div class="drn-party-fact">
+									<Label class="drn-heading" Tokenize=@false Text=@OnlineText( party ) />
+									<Label class="drn-caption drn-muted" Text="Online now" />
+								</div>
+								<div class="drn-party-fact">
+									<Label class="drn-heading" Tokenize=@false Text=@Since( party.CreatedUnix ) />
+									<Label class="drn-caption drn-muted" Text="Formed" />
+								</div>
+							</div>
+						</ChildContent>
+					</DrnCard>
+					<div class=@(IsLeader ? "drn-split" : "drn-column")>
+						<div class=@(IsLeader ? "drn-split-main" : "drn-column")>
+							<div class="drn-grid cols-2 fit">
+								@foreach ( var member in party.Members )
+								{
+									var m = member;
+									<DrnCard @key=@m.Account class="drn-party-member">
+										<ChildContent>
+											<DrnPartyRow Member=@m Info=@DrnPartyCard.Of( live, m ) Face=@true Suffix=@(m.Account == LocalAccount ? " (you)" : "") Note=@JoinedLine( m ) />
+											@if ( IsLeader && !m.Leader )
+											{
+												<div class="drn-row-layout drn-party-wrap">
+													<DrnButton Text="Make leader" Icon="star" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => Promote( m )) />
+													<DrnButton Text="Kick" Icon="person_remove" Compact=@true Variant=@DrnButton.Kind.Danger Disabled=@Busy Pressed=@(() => Kick( m )) />
+												</div>
+											}
+										</ChildContent>
+									</DrnCard>
+								}
+							</div>
+						</div>
+						@if ( IsLeader )
+						{
+							<div class="drn-split-side">
+								<DrnCard Title="Invite players" Subtitle=@InviteSubtitle>
 									<ChildContent>
-										<div class="drn-row-layout">
-											<DrnButton Text="Decline" Compact=@true Disabled=@Busy Pressed=@(() => Answer( offer, false )) />
-											<DrnButton Text="Join" Icon="check" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@(Busy || Party != null)
-												Pressed=@(() => Answer( offer, true )) />
+										<div class="drn-list">
+											@foreach ( var sent in party.Invites )
+											{
+												var s = sent;
+												<DrnListRow Icon="schedule_send" Title=@s.Name Detail=@($"Invited · {Remaining( s.ExpiresUnix )}")>
+													<ChildContent>
+														<DrnButton Text="Cancel" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => CancelInvite( s )) />
+													</ChildContent>
+												</DrnListRow>
+											}
+											@foreach ( var player in Invitable )
+											{
+												var p = player;
+												<DrnListRow Icon="person_add" Title=@p.Name Detail=@(p.InParty ? "In another party" : "Online")>
+													<ChildContent>
+														<DrnButton Text="Invite" Compact=@true Disabled=@(Busy || p.InParty || PartyFull) Pressed=@(() => Invite( p )) />
+													</ChildContent>
+												</DrnListRow>
+											}
+											@if ( party.Invites.Count == 0 && !Invitable.Any() )
+											{
+												<Label class="drn-caption" Tokenize=@false Text="No one else is online right now." />
+											}
 										</div>
 									</ChildContent>
+								</DrnCard>
+							</div>
+						}
+					</div>
+				}
+			}
+			else if ( tab == SharingTab )
+			{
+				<DrnCard Title="Who can use my things" Subtitle="Tick what each person may do. Saved and kept between visits.">
+					<ChildContent>
+						<div class="drn-stack">
+							<div class="drn-party-grid-head">
+								<div class="drn-grow"></div>
+								@foreach ( var column in DrnPartyText.Columns )
+								{
+									<Label class="drn-caption drn-party-col" Tokenize=@false Text=@ColumnName( column ) />
+								}
+								<div class="drn-party-remove"></div>
+							</div>
+							<div class="drn-list drn-party-grid">
+								@if ( Party is { } mine )
+								{
+									<DrnListRow Icon="groups" Title="My party" Detail=@(IsLeader ? "Every member shares these" : "The leader picks these")>
+										<ChildContent>
+											@foreach ( var column in DrnPartyText.Columns )
+											{
+												var flag = column;
+												<DrnButton class="drn-party-col drn-party-box" Icon=@Mark( mine.Permissions, flag ) Tooltip=@ColumnHint( flag ) Variant=@DrnButton.Kind.Ghost
+													Disabled=@(Busy || !IsLeader) Pressed=@(() => ToggleParty( flag )) />
+											}
+											<div class="drn-party-remove"></div>
+										</ChildContent>
+									</DrnListRow>
+								}
+								<DrnListRow Icon="diversity_3" Title="Friends" Detail=@FriendsDetail>
+									<ChildContent>
+										@foreach ( var column in DrnPartyText.Columns )
+										{
+											var flag = column;
+											<DrnButton class="drn-party-col drn-party-box" Icon=@Mark( State?.FriendsPermissions ?? DrnPartyPermission.None, flag ) Tooltip=@ColumnHint( flag )
+												Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => ToggleFriends( flag )) />
+										}
+										<div class="drn-party-remove"></div>
+									</ChildContent>
 								</DrnListRow>
+								@foreach ( var grant in Grants )
+								{
+									var g = grant;
+									<DrnListRow Icon="person" Title=@g.Name Detail=@(g.Online ? "Online" : "Offline")>
+										<ChildContent>
+											@foreach ( var column in DrnPartyText.Columns )
+											{
+												var flag = column;
+												<DrnButton class="drn-party-col drn-party-box" Icon=@Mark( g.Permissions, flag ) Tooltip=@ColumnHint( flag ) Variant=@DrnButton.Kind.Ghost
+													Disabled=@Busy Pressed=@(() => ToggleGrant( g, flag )) />
+											}
+											<DrnButton class="drn-party-remove" Icon="close" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy
+												Pressed=@(() => RemoveGrant( g )) />
+										</ChildContent>
+									</DrnListRow>
+								}
+							</div>
+							@if ( Party != null )
+							{
+								<DrnSettingRow Label="Share with my party" Hint="Give party members the party's permissions on my things">
+									<ChildContent>
+										<DrnToggle Value=@(State?.ShareWithParty ?? true) Disabled=@Busy Changed=@SetShare />
+									</ChildContent>
+								</DrnSettingRow>
+							}
+							@if ( Grantable.Any() )
+							{
+								<DrnSettingRow Label="Add a player" Hint="Online players">
+									<ChildContent>
+										<div class="drn-row-layout drn-party-wrap">
+											@foreach ( var player in Grantable )
+											{
+												var p = player;
+												<DrnButton Text=@p.Name Icon="add" Compact=@true Disabled=@Busy Pressed=@(() => AddGrant( p )) />
+											}
+										</div>
+									</ChildContent>
+								</DrnSettingRow>
 							}
 						</div>
 					</ChildContent>
 				</DrnCard>
-			}
-			@if ( Party is null )
-			{
-				<DrnCard Title="Start a party" Subtitle=@($"Up to {State?.MaxMembers ?? 0} players. Members can share building, doors and vehicles.")>
+				<DrnBuilderAccess Cleared=@ClearSavedGrants />
+				<DrnCard Title="What each one means">
 					<ChildContent>
-						<div class="drn-row-layout">
-							<DrnField class="drn-grow" Placeholder="Party name" MaxLength=@DrnPartyRules.MaxNameLength Value=@partyName
-								Changed=@((string text) => { partyName = text; }) />
-							<DrnButton Text="Create" Icon="group_add" Variant=@DrnButton.Kind.Primary
-								Disabled=@(Busy || DrnPartyRules.CleanName( partyName ) is null) Pressed=@Create />
+						<div class="drn-grid cols-2 fit">
+							@foreach ( var column in DrnPartyText.Columns )
+							{
+								<DrnListRow Icon=@ColumnIcon( column ) Title=@ColumnName( column ) Detail=@ColumnHint( column ) />
+							}
 						</div>
 					</ChildContent>
 				</DrnCard>
 			}
 			else
 			{
-				var party = Party;
-				<DrnCard Title=@party.Name Subtitle=@MembersLine( party )>
-					<Actions>
-						@if ( confirm == Confirm.None )
-						{
-							@if ( IsLeader )
-							{
-								<DrnButton Text="Disband" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => { confirm = Confirm.Disband; }) />
-							}
-							<DrnButton Text="Leave" Icon="logout" Compact=@true Disabled=@Busy Pressed=@(() => { confirm = Confirm.Leave; }) />
-						}
-						else
-						{
-							<Label class="drn-caption drn-warning-text" Tokenize=@false Text=@ConfirmText />
-							<DrnButton Text="Cancel" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { confirm = Confirm.None; }) />
-							<DrnButton Text=@(confirm == Confirm.Leave ? "Leave" : "Disband") Compact=@true Variant=@DrnButton.Kind.Danger
-								Disabled=@Busy Pressed=@ConfirmPressed />
-						}
-					</Actions>
-					<ChildContent>
-						<div class="drn-list">
-							@foreach ( var member in party.Members )
-							{
-								var m = member;
-								<DrnListRow Icon=@(m.Leader ? "star" : "person") Title=@MemberName( m ) Detail=@(m.Leader ? "Leader" : "Member")>
-									<ChildContent>
-										<div class="drn-row-layout">
-											<DrnBadge Text=@(m.Online ? "Online" : "Offline") Kind=@(m.Online ? DrnBadge.Tone.Success : DrnBadge.Tone.Neutral) />
-											@if ( IsLeader && !m.Leader )
-											{
-												<DrnButton Text="Make leader" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => Promote( m )) />
-												<DrnButton Text="Kick" Compact=@true Variant=@DrnButton.Kind.Danger Disabled=@Busy Pressed=@(() => Kick( m )) />
-											}
-										</div>
-									</ChildContent>
-								</DrnListRow>
-							}
-						</div>
-					</ChildContent>
-				</DrnCard>
-				@if ( IsLeader )
-				{
-					<DrnCard Title="Invite players" Subtitle=@InviteSubtitle>
+				<div class="drn-grid cols-2 fit">
+					<DrnCard Title="Friends" Subtitle="The Friends row on the Sharing tab applies to everyone here.">
 						<ChildContent>
 							<div class="drn-list">
-								@foreach ( var sent in party.Invites )
+								@foreach ( var friend in Friends )
 								{
-									var s = sent;
-									<DrnListRow Icon="schedule_send" Title=@s.Name Detail=@($"Invited · {Remaining( s.ExpiresUnix )}")>
+									var f = friend;
+									<DrnListRow Icon="person" Title=@f.Name Detail=@(f.Online ? "Online" : "Offline")>
 										<ChildContent>
-											<DrnButton Text="Cancel" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => CancelInvite( s )) />
+											<DrnButton Text="Remove" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => RemoveFriend( f )) />
 										</ChildContent>
 									</DrnListRow>
 								}
-								@foreach ( var player in Invitable )
+								@if ( Friends.Count == 0 )
 								{
-									var p = player;
-									<DrnListRow Icon="person_add" Title=@p.Name Detail=@(p.InParty ? "In another party" : "Online")>
-										<ChildContent>
-											<DrnButton Text="Invite" Compact=@true Disabled=@(Busy || p.InParty || PartyFull) Pressed=@(() => Invite( p )) />
-										</ChildContent>
-									</DrnListRow>
-								}
-								@if ( party.Invites.Count == 0 && !Invitable.Any() )
-								{
-									<Label class="drn-caption" Tokenize=@false Text="No one else is online right now." />
+									<Label class="drn-caption" Tokenize=@false Text="No friends added yet. Add one from the players online." />
 								}
 							</div>
 						</ChildContent>
 					</DrnCard>
-				}
+					<DrnCard Title="Add a friend" Subtitle="Players online now.">
+						<ChildContent>
+							<div class="drn-list">
+								@foreach ( var player in Befriendable )
+								{
+									var p = player;
+									<DrnListRow Icon="person_add" Title=@p.Name Detail="Online">
+										<ChildContent>
+											<DrnButton Text="Add" Icon="add" Compact=@true Disabled=@Busy Pressed=@(() => AddFriend( p )) />
+										</ChildContent>
+									</DrnListRow>
+								}
+								@if ( !Befriendable.Any() )
+								{
+									<Label class="drn-caption" Tokenize=@false Text="Everyone online is already on your list." />
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+				</div>
 			}
-			<DrnCard Title="Permissions" Subtitle="Who may use your props, doors and vehicles. Saved and kept between visits.">
-				<ChildContent>
-					<div class="drn-stack">
-						<div class="drn-party-grid-head">
-							<div class="drn-grow"></div>
-							@foreach ( var column in DrnPartyText.Columns )
-							{
-								<Label class="drn-caption drn-party-col" Tokenize=@false Text=@ColumnName( column ) />
-							}
-							<div class="drn-party-remove"></div>
-						</div>
-						<div class="drn-list">
-							@if ( Party is { } mine )
-							{
-								<DrnListRow Icon="groups" Title="My party" Detail=@(IsLeader ? "Every member shares these" : "The leader picks these")>
-									<ChildContent>
-										@foreach ( var column in DrnPartyText.Columns )
-										{
-											var flag = column;
-											<DrnButton class="drn-party-col" Icon=@Mark( mine.Permissions, flag ) Compact=@true Variant=@DrnButton.Kind.Ghost
-												Disabled=@(Busy || !IsLeader) Pressed=@(() => ToggleParty( flag )) />
-										}
-										<div class="drn-party-remove"></div>
-									</ChildContent>
-								</DrnListRow>
-							}
-							<DrnListRow Icon="diversity_3" Title="Friends" Detail=@FriendsDetail>
-								<ChildContent>
-									@foreach ( var column in DrnPartyText.Columns )
-									{
-										var flag = column;
-										<DrnButton class="drn-party-col" Icon=@Mark( State?.FriendsPermissions ?? DrnPartyPermission.None, flag ) Compact=@true
-											Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => ToggleFriends( flag )) />
-									}
-									<div class="drn-party-remove"></div>
-								</ChildContent>
-							</DrnListRow>
-							@foreach ( var grant in Grants )
-							{
-								var g = grant;
-								<DrnListRow Icon="person" Title=@g.Name Detail=@(g.Online ? "Online" : "Offline")>
-									<ChildContent>
-										@foreach ( var column in DrnPartyText.Columns )
-										{
-											var flag = column;
-											<DrnButton class="drn-party-col" Icon=@Mark( g.Permissions, flag ) Compact=@true Variant=@DrnButton.Kind.Ghost
-												Disabled=@Busy Pressed=@(() => ToggleGrant( g, flag )) />
-										}
-										<DrnButton class="drn-party-remove" Icon="close" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy
-											Pressed=@(() => RemoveGrant( g )) />
-									</ChildContent>
-								</DrnListRow>
-							}
-						</div>
-						@if ( Party != null )
-						{
-							<DrnSettingRow Label="Share with my party" Hint="Give party members the party's permissions on my things">
-								<ChildContent>
-									<DrnToggle Value=@(State?.ShareWithParty ?? true) Disabled=@Busy Changed=@SetShare />
-								</ChildContent>
-							</DrnSettingRow>
-						}
-						@if ( Grantable.Any() )
-						{
-							<DrnSettingRow Label="Add a player" Hint="Online players">
-								<ChildContent>
-									<div class="drn-row-layout drn-party-wrap">
-										@foreach ( var player in Grantable )
-										{
-											var p = player;
-											<DrnButton Text=@p.Name Icon="add" Compact=@true Disabled=@Busy Pressed=@(() => AddGrant( p )) />
-										}
-									</div>
-								</ChildContent>
-							</DrnSettingRow>
-						}
-					</div>
-				</ChildContent>
-			</DrnCard>
-			<DrnCard Title="Friends" Subtitle="Your own list. The Friends row above applies to everyone on it.">
-				<ChildContent>
-					<div class="drn-list">
-						@foreach ( var friend in Friends )
-						{
-							var f = friend;
-							<DrnListRow Icon="person" Title=@f.Name>
-								<ChildContent>
-									<div class="drn-row-layout">
-										<DrnBadge Text=@(f.Online ? "Online" : "Offline") Kind=@(f.Online ? DrnBadge.Tone.Success : DrnBadge.Tone.Neutral) />
-										<DrnButton Text="Remove" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => RemoveFriend( f )) />
-									</div>
-								</ChildContent>
-							</DrnListRow>
-						}
-						@if ( Friends.Count == 0 )
-						{
-							<Label class="drn-caption" Tokenize=@false Text="No friends added yet." />
-						}
-					</div>
-					@if ( Befriendable.Any() )
-					{
-						<div class="drn-row-layout drn-party-wrap">
-							@foreach ( var player in Befriendable )
-							{
-								var p = player;
-								<DrnButton Text=@p.Name Icon="person_add" Compact=@true Disabled=@Busy Pressed=@(() => AddFriend( p )) />
-							}
-						</div>
-					}
-				</ChildContent>
-			</DrnCard>
 		</ChildContent>
 	</DrnPage>
 </root>

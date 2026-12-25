@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U1-24: every screen reads one shared state source (balance, inventory, permissions, equipment). The screens'
+       sources are read as text: every field that holds a copy of shared state must be listed in Program.cs with the
+       code that keeps it current, and every screen showing balances must read the live pair and rebuild on it.
+       The ATM screen's own cash and bank are run: ReadBalances is copied whole from the game at build time.
+       Not seen: rendered pages, respawn with a page open.
+       Mutant check: -p:Rp=<a changed copy of Code/Roleplay> must fail. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp Condition="'$(Rp)' == ''">../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Rp</_Parameter1>
+      <_Parameter2>$(MSBuildProjectDirectory)/$(Rp)</_Parameter2>
+    </AssemblyAttribute>
+    <Compile Include="../GuardedRunner.cs" />
+  </ItemGroup>
+  <UsingTask TaskName="CopyMethod" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <First ParameterType="System.String" Required="true" />
+      <Output ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var lines = File.ReadAllLines(Source);
+        var start = Array.FindIndex(lines, l => l.Contains(First));
+        if (start < 0) { Log.LogError("Not found: " + First); return false; }
+        var indent = lines[start].Substring(0, lines[start].Length - lines[start].TrimStart('\t').Length);
+        var end = start;
+        while (end < lines.Length && lines[end].TrimEnd() != indent + "}") end++;
+        var body = string.Join("\n", lines, start, end - start + 1);
+        File.WriteAllText(Output, "#undef SERVER\ninternal sealed partial class Atm\n{\n" + body + "\n}\n");
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="CopyReadBalances" BeforeTargets="CoreCompile">
+    <CopyMethod Source="$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/Pages/Payments/DrnAtmScreen.razor.cs" First="private void ReadBalances()" Output="$(IntermediateOutputPath)ReadBalances.g.cs" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)ReadBalances.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

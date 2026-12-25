@@ -205,16 +205,16 @@ public sealed partial class CivicBallotPanel : CityOverlay
 		Close();
 		if ( language != Game.Language?.SelectedCode || !CurrentVote( scene, owner, sender, view ) ||
 			ActiveOverlay( scene ) != null ||
-			ReportOpen( scene ) || Input.EscapePressed ||
+			Input.EscapePressed ||
 			scene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput || reply.CoversEditor ) ) return;
 		callback( view.Id, key );
 #if !SERVER
 		// The callback returns no result and can change the local audience.
 		if ( language != Game.Language?.SelectedCode || !CurrentVote( scene, owner, sender, view ) ||
 			ActiveOverlay( scene ) != null ) return;
-		Sandbox.Platform.Chat.AddText( DrnMenu.FrenchSelected()
+		DrnNotify.Show( DrnNotifyKind.Info, DrnMenu.FrenchSelected()
 			? "Vote soumis localement. Vérifiez la confirmation du serveur dans « Lire les réponses » (F6)."
-			: LocalSubmission );
+			: LocalSubmission, key: "ballot" );
 #endif
 	}
 

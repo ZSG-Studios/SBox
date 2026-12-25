@@ -30,6 +30,23 @@ public partial class DrnMenuShell
 			check( !help.BusinessRail( opening ), "even a role shows no entry without the compiled page" );
 			DrnMenuPageHost.Compiled.Add( "business" );
 			check( help.BusinessRail( opening ) && BusinessRailShown, "a role and the business page: the entry shows" );
+			// U1-44: a system the server switched off leaves the rail; the others stay.
+			foreach ( var id in new[] { "party", "services" } ) DrnMenuPageHost.Compiled.Add( id );
+			var systems = GameManager.MenuSystemRequests;
+			help.BusinessRail( new TopicVisit() );
+			asked++;
+			check( GameManager.MenuSystemRequests == systems + 1, "a menu opening asks which systems are off" );
+			check( BusinessRailShown && ServicesRailShown && PartyRailShown, "all on: all three entries show" );
+			GameManager.MenuSystemsOff = -1;
+			check( !BusinessRailShown && !ServicesRailShown && !PartyRailShown, "before the server's answer none of the three shows" );
+			GameManager.MenuSystemsOff = 1;
+			check( !BusinessRailShown && ServicesRailShown && PartyRailShown, "Business off hides only Business" );
+			GameManager.MenuSystemsOff = 6;
+			check( BusinessRailShown && !ServicesRailShown && !PartyRailShown, "Services and Party off hide only those" );
+			GameManager.MenuSystemsOff = 7;
+			foreach ( var id in new[] { "business", "services", "party" } )
+				check( !TryOpenPage( id ) && !ShowPage( id ), "a switched-off " + id + " page does not open by key or command" );
+			GameManager.MenuSystemsOff = 0;
 			check( help.BusinessRail( new TopicVisit() ) && GameManager.BusinessRequests == asked + 2, "a new menu opening asks again" );
 			help.BusinessRail( null );
 			check( GameManager.BusinessRequests == asked + 2, "no opening never asks" );

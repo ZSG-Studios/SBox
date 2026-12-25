@@ -13,8 +13,8 @@
 | --- | --- | --- |
 | `Enabled` | `true` | Master switch |
 | `FoodEnabled`, `WaterEnabled`, `StaminaEnabled` | `true` | Per-need switch |
-| `SecondsPerPoint` | `60` | Seconds of active play per Food point, 1–3,600 (the earlier fullness rate) |
-| `WaterSecondsPerPoint` | `45` | Seconds of active play per Water point, 1–3,600 |
+| `SecondsPerPoint` | `120` | Seconds of active play per Food point, 1–3,600 |
+| `WaterSecondsPerPoint` | `90` | Seconds of active play per Water point, 1–3,600 |
 | `LowLevel` | `25` | At or below this, Food or Water is low, 0–99 |
 | `LowStaminaRegenPercent` | `50` | Stamina regen while Food or Water is low, 0–100 % |
 | `LowMoveSpeedPercent` | `85` | Walk, run and crouch speed while Food or Water is low, 25–100 % (100 = no slowdown) |
@@ -22,8 +22,10 @@
 | `StarveDamage` | `1` | Health lost per interval while Food or Water is 0, 0–100 (0 = none) |
 | `StarveIntervalSeconds` | `5` | 1–600 |
 | `StarveMinHealth` | `0` | Starvation never takes health below this, 0–99. 0 means it can kill |
-| `SprintDrainPerSecond` | `12` | Stamina per second of sprinting, 0–100 |
-| `JumpCost` | `10` | Stamina per jump, 0–100. A jump needs this much |
+| `SprintDrainPerSecond` | `6` | Stamina per second of sprinting, 0–100 |
+| `JumpCost` | `5` | Stamina per jump, 0–100. A jump needs this much |
+| `ExertionFoodPercent` | `150` | Food drain at empty stamina, percent of the full-stamina rate, 100–500; 100 = no effect |
+| `ExertionWaterPercent` | `200` | The same for Water. Between full and empty stamina the rate rises in a straight line; with stamina off it stays at the base rate |
 | `StaminaRegenPerSecond` | `15` | 0–100 |
 | `StaminaRegenDelayMs` | `1000` | Rest time before regen starts, 0–30,000 ms |
 | `StaminaRecoverAt` | `25` | After running out, no sprint or jump until stamina is back to this, 0–100 |
@@ -116,7 +118,7 @@ $d = './Docs/Configuration'
 & "$d/Test-NeedsSetup.ps1" -Needs "$d/needs.example.json" -FoodApprovals "$d/food-approvals.example.json"
 ```
 
-Both examples show `Enabled=True` (the default) and `SecondsPerPoint=60`. The sample sets both `ShowFoodPicker` and `ShowFoodInfo` to true, so the report shows `FoodPickerEnabled=True`, `FoodInfoEnabled=True` and `DebitsEnabled=False`. The [empty approvals](food-approvals.empty.json) give `ApprovalsEmpty=True` and `ConfiguredProducts=0`. The [apple example](food-approvals.example.json) gives `False` and `1` for those last two fields. Switching Needs off leaves the configured approvals intact. Food IDs and points still have to validate.
+Both examples show `Enabled=True` (the default) and `SecondsPerPoint=120`. The sample sets both `ShowFoodPicker` and `ShowFoodInfo` to true, so the report shows `FoodPickerEnabled=True`, `FoodInfoEnabled=True` and `DebitsEnabled=False`. The [empty approvals](food-approvals.empty.json) give `ApprovalsEmpty=True` and `ConfiguredProducts=0`. The [apple example](food-approvals.example.json) gives `False` and `1` for those last two fields. Switching Needs off leaves the configured approvals intact. Food IDs and points still have to validate.
 
 When `AllowV4FoodDebits` is present, the report also shows its value and the derived `DebitsEnabled` gate. Both default to false when omitted and the original output shape is preserved. These are file values only. The check never reads live settings, discovers products or enables gameplay. To check definitions separately, use the [food comparison](FoodApprovals.md#compare-two-approval-files-offline).
 

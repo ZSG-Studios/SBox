@@ -124,7 +124,7 @@ DarkRP Next will use Sandbox's existing gameplay systems and provide its own pre
  | Builder | Custom construction workspace |
  | Prop placement | Approved catalogue and authorization |
  | Physics manipulation | Custom indicators and contextual controls |
- | Duplicator | Custom duplication workspace and admission checks |
+ | Duplicator | Remove player access and retain saved creations |
  | Permissions | DarkRP capability and ownership rules |
  | Networking | Validated DarkRP requests and private responses |
  | Health and armor | Custom status display and equipment integration |
@@ -762,13 +762,13 @@ Changing bars must never automatically equip an item, consume food, fire a weapo
  |---|---|---|---|
  | 1 | Primary weapon | Physics gun | Food |
  | 2 | Secondary weapon | Builder | Drink |
- | 3 | Melee | Weld | Job item |
- | 4 | Toolgun | Rope | Medical item |
+ | 3 | Melee | No-collide | Job item |
+ | 4 | Toolgun | Available | Medical item |
  | 5 | Camera | Material | Utility |
  | 6 | Food | Color | Available |
- | 7 | Utility | Light | Available |
- | 8 | Available | Button | Available |
- | 9 | Available | Duplicator | Available |
+ | 7 | Utility | Available | Available |
+ | 8 | Available | Available | Available |
+ | 9 | Available | Available | Available |
  | 0 | Available | Remover | Available |
 
 This is an example of player customization. Initial layouts must reflect genuinely available player equipment and registered capabilities.
@@ -901,7 +901,7 @@ Maintain previous saved data during migration.
 │ Construction      │ [     ] [     ] [     ]     │                 │
 │ Materials         │ [     ] [     ] [     ]     │ Description     │
 │ Tools             │                             │ Requirements    │
-│ Duplicator        │                             │ Limits          │
+│                   │                             │ Limits          │
 │ Utilities         │                             │                 │
 │                   │                             │ [Place]         │
 │ Settings          │                             │ [Favorite]      │
@@ -934,17 +934,16 @@ Do not reintroduce unrestricted workshop browsing, arbitrary weapons, NPC spawni
 
  | Category | Included tools |
  |---|---|
- | Selection | Select |
+ | Selection | Select through C |
  | Construction | Builder |
- | Structural | Weld, rope, ball socket, slider, elastic, no-collide |
- | Editing | Remover, color, material, resize |
- | Utilities | Light, button, camera |
- | Duplication | Duplicator |
+ | Structural | No-collide |
+ | Editing | Remover, color, material |
 
-This initial policy comprises sixteen approved tool modes.
+The original sixteen entries included fifteen toolgun modes and Select through C. Q and the middle-mouse picker must offer only the five toolgun modes above. Select remains available through C.
 
 ### Excluded functionality
 
+- Duplicator and player wiring.
 - Powered wheels.
 - Motors.
 - Hydraulics.
@@ -985,21 +984,9 @@ Provide DarkRP-owned interfaces for:
 
 Keep administrative utilities inside permission-aware staff sections.
 
-### Duplicator workspace
+### Duplicator retirement
 
-- Creation library.
-- Preview thumbnails.
-- Save.
-- Load.
-- Rename where supported.
-- Copy.
-- Placement preview.
-- Paste.
-- Ownership requirements.
-- Placement restrictions.
-- Clear failure feedback.
-
-Do not delete a player's saved creation because an updated policy prevents placement.
+Remove the Dupes tab and Duplicator from Quick Tools, Q and the middle-mouse picker. A saved Dupes tab preference must reopen on Props. Reject direct selection and saved paste requests. Keep saved creations and their metadata intact.
 
 ---
 
@@ -1027,12 +1014,12 @@ Replace the inherited inspector and contextual tools.
 - Collision settings.
 - Color.
 - Material.
-- Wiring.
-- Duplication.
 - Removal.
 - Sharing.
 
 Display applicable authorized actions only.
+
+Hide wiring actions and endpoint markers in C and the wiring entry in Q. Reject player requests to create or remove links. Preserve existing map connections and saved settings.
 
 ### Additional presentation migration
 
@@ -1042,7 +1029,6 @@ Display applicable authorized actions only.
 - Selection outlines.
 - Drag indicators.
 - World-space markers.
-- Wiring endpoints.
 - Measurement indicators.
 - Placement guidance.
 - Material and resource selection dialogs.
@@ -1071,7 +1057,7 @@ Maintain one approved capability registry for Q, C, hotbars, presets and server 
  | Editing an object | Validate current permissions and ownership |
  | Spawning an entity | Inspect approved placement |
  | Loading a duplication | Validate serialized contents |
- | Pasting a duplication | Validate the complete graph before publication |
+ | Player paste requests | Refuse every request before placement, including requests for saved creations |
  | Delayed placement | Recheck actor, session and permissions |
 
 Reject unknown tool modes until explicitly reviewed.
@@ -1079,6 +1065,8 @@ Reject unknown tool modes until explicitly reviewed.
 Preserve existing job restrictions, ownership checks, quotas, costs, cleanup rules and authority boundaries.
 
 ### Duplication restrictions
+
+Keep serialized data and full object graph validation as defensive checks. Passing these checks never authorizes a player paste. Preserve existing saved creations.
 
 Inspect:
 
@@ -1733,7 +1721,7 @@ Continue using the existing development group.
 
 Keep one authoritative development plan and one pending-work index.
 
-Use the existing [DarkRP UI master plan](C:/Users/ZacharyR/Documents/Codex/2026-12-12/f/outputs/DarkRP-UI-Plan.md) as the canonical destination for this complete replacement specification.
+Use the existing earlier DarkRP UI master plan (not in this repository) as the canonical destination for this complete replacement specification.
 
 - Preserve the original 33 journey identifiers.
 - Extend the journey registry for every new feature.
@@ -1868,7 +1856,7 @@ A specialist handoff does not automatically mark a feature complete.
 - Presets.
 - Contextual C inspector.
 - Builder radial.
-- Duplicator workspace.
+- Duplicator and Wiring removal with existing map links and saved data preserved.
 - Ownership controls.
 - Server-side restrictions.
 
@@ -1993,7 +1981,7 @@ Reconnect, restore character information, restore saved hotbar layouts, validate
 
 ### Builder
 
-Open Q, search for an approved prop, place it, switch to a structural tool, modify it through C, save a permitted duplication and clean up authorized objects.
+Open Q, search for an approved prop, place it, select No Collide, inspect the prop through C, verify that Dupes and Wiring are absent and clean up authorized objects.
 
 ### Inventory manager
 
@@ -2356,7 +2344,7 @@ The [pending work index](../work/DrnIndependent.json) coordinates delivery. The 
 | v3-section-40 | MAIN | Evidence standards · verify each requirement in §40 | Pending |
 | v3-new-player | MAIN | Join the server, understand the interface, open F4, choose a job, inspect Inventory, obtain an approved item, assign it to a hotbar and use it correctly. | Pending |
 | v3-returning-player | MAIN | Reconnect, restore character information, restore saved hotbar layouts, validate eligible equipment and resume normal gameplay. | Pending |
-| v3-builder | MAIN | Open Q, search for an approved prop, place it, switch to a structural tool, modify it through C, save a permitted duplication and clean up authorized objects. | Pending |
+| v3-builder | MAIN | Open Q, search for an approved prop, place it, select No Collide, inspect the prop through C, verify that Dupes and Wiring are absent and clean up authorized objects. | Pending |
 | v3-inventory-manager | MAIN | Open Inventory, filter items, select a stack, inspect its details, assign a shortcut, move it to another hotbar, clear the previous position and confirm the owned quantity is unchanged. | Pending |
 | v3-equipment-user | MAIN | Equip a weapon and armor, receive damage, change equipment, reconnect and verify that no weapon was duplicated and no armor was restored incorrectly. | Pending |
 | v3-multi-hotbar-user | MAIN | Configure three distinct layouts, switch between all three using Alt combinations, use slot zero, cycle through available shortcuts, open chat and verify that typing does not activate equipment. | Pending |
@@ -2453,7 +2441,7 @@ The [pending work index](../work/DrnIndependent.json) coordinates delivery. The 
 | v3-tool-light | Server / QA | Light · §19 selection, preset, action, placement, late permission change and duplication | Pending |
 | v3-tool-button | Server / QA | Button · §19 selection, preset, action, placement, late permission change and duplication | Pending |
 | v3-tool-camera | Server / QA | Camera · §19 selection, preset, action, placement, late permission change and duplication | Pending |
-| v3-tool-duplicator | Server / QA | Duplicator · §19 selection, preset, action, placement, late permission change and duplication | Pending |
+| v3-tool-duplicator | Server / QA | Duplicator · Verify removal from Q and the wheel, rejection of direct selection and paste, and preservation of saved creations | Pending |
 | v3-tool-powered-wheel | Server / QA | Powered wheel · §19 selection, preset, action, placement, late permission change and duplication | Pending |
 | v3-tool-motor | Server / QA | Motor · §19 selection, preset, action, placement, late permission change and duplication | Pending |
 | v3-tool-hydraulic | Server / QA | Hydraulic · §19 selection, preset, action, placement, late permission change and duplication | Pending |

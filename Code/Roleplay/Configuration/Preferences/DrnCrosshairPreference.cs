@@ -2,7 +2,7 @@ using Sandbox;
 
 namespace DarkRPNext.Client;
 
-/// <summary>Which crosshair the HUD draws (user decision 2026-12-18).</summary>
+/// <summary>Which crosshair the HUD draws (design decision 2026-12-18).</summary>
 public enum DrnCrosshairStyle
 {
 	/// <summary>The DarkRP Next dot. Default.</summary>

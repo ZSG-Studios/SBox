@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- R-24: Services and Reports can be forced into loading and error. DrnDevPageState.cs is compiled as it is; the pages'
+       state, load and tick members are copied unchanged at build time and run against stand-ins. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="$(Rp)/Client/Interface/Pages/Business/DrnDevPageState.cs" />
+  </ItemGroup>
+  <Target Name="PageCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <CopyFile>$(IntermediateOutputPath)Pages.g.cs</CopyFile>
+      <S>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Services/Client/DrnServicesPage.razor.cs'))</S>
+      <R>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Moderation/Client/DrnReportsPage.razor.cs'))</R>
+      <SState>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnPage\.Status PageState =>.*?;').Value)</SState>
+      <SReload>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate void Reload\(\).*?\n\t\}').Value)</SReload>
+      <STick>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tpublic override void Tick\(\).*?\n\t\}').Value)</STick>
+      <RRead>$([System.Text.RegularExpressions.Regex]::Match($(R), '(?s)\tprivate void Read\(\).*?\n\t\}').Value)</RRead>
+      <RCounts>$([System.Text.RegularExpressions.Regex]::Match($(R), '(?s)\tprivate void Counts\(.*?\n\t\}').Value)</RCounts>
+      <RRoom>$([System.Text.RegularExpressions.Regex]::Match($(R), '(?s)\tprivate void Room\(.*?\n\t\}').Value)</RRoom>
+      <RAnswered>$([System.Text.RegularExpressions.Regex]::Match($(R), '(?s)\tprivate void Answered\(\).*?\n\t\}').Value)</RAnswered>
+      <RFail>$([System.Text.RegularExpressions.Regex]::Match($(R), '(?s)\tprivate void Fail\(.*?\n\t\}').Value)</RFail>
+      <RTick>$([System.Text.RegularExpressions.Regex]::Match($(R), '(?s)\tpublic override void Tick\(\).*?\n\t\}').Value)</RTick>
+      <RField>$([System.Text.RegularExpressions.Regex]::Match($(R), '\tprivate int devRevision;').Value)</RField>
+      <SField>$([System.Text.RegularExpressions.Regex]::Match($(S), '\tprivate int devRevision;').Value)</SField>
+    </PropertyGroup>
+    <Error Condition="'$(SState)' == '' Or '$(SReload)' == '' Or '$(STick)' == '' Or '$(RRead)' == '' Or '$(RFail)' == '' Or '$(RTick)' == ''" Text="A page member was not found" />
+    <WriteLinesToFile File="$(CopyFile)" Overwrite="true" Lines="namespace DarkRPNext.Client%3B;public partial class DrnServicesPage {;$([MSBuild]::Escape($(SField)));$([MSBuild]::Escape($(SState)));$([MSBuild]::Escape($(SReload)));$([MSBuild]::Escape($(STick)));};public partial class DrnReportsPage {;$([MSBuild]::Escape($(RField)));$([MSBuild]::Escape($(RRead)));$([MSBuild]::Escape($(RCounts)));$([MSBuild]::Escape($(RRoom)));$([MSBuild]::Escape($(RAnswered)));$([MSBuild]::Escape($(RFail)));$([MSBuild]::Escape($(RTick)));}" />
+    <ItemGroup>
+      <Compile Include="$(CopyFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

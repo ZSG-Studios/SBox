@@ -22,6 +22,8 @@ void RunChecks()
 	}
 	finally { DrnSpawnHooks.Filter -= hideColour; }
 	Check( DrnToolPolicy.Allows( "ColourTool" ), "removing the veto restores the approved tool" );
+	Check( DrnToolPolicy.Allows( "RemoverTool" ), "the remover is a listed tool" );
+	Check( !DrnToolPolicy.Allows( "SelectTool" ) && !DrnToolPolicy.Allows( "DuplicatorTool" ), "Sandbox's other tools are not" );
 	DrnBuildRules.Install();
 	PrefabInstanceChecks.Run( Check );
 	ToolSettingsChecks.Run( Check );
@@ -31,6 +33,9 @@ void RunChecks()
 	ProtectionRowSourceChecks.Run( Check );
 	WiringGuardChecks.Run( Check );
 	PropCapChecks.Run( Check );
+	MaterialPolicyChecks.Run( Check );
+	MapMachineryChecks.Run( Check );
+	CityVehicleChecks.Run( Check );
 	Console.WriteLine( $"BuildAccess passed {checks} checks" );
 }
 

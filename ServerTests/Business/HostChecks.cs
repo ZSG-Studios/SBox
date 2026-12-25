@@ -61,8 +61,9 @@ static partial class P2
 
 		var gm = Source( "GameManager.Business.Server.cs" );
 		var retryUncertain = Body( gm, "private DrnBusinessRefusal? RetryUncertain( Guid receipt )" );
-		check( retryUncertain.Contains( "receipt != Guid.Empty && uncertainEntries.TryGetValue( receipt, out var prior )" )
-			&& retryUncertain.Contains( "? Refusal( PostBusiness( prior ), DrnBusinessRefusal.NotEnoughMoney )" ) && retryUncertain.Contains( ": null;" ),
+		check( retryUncertain.Contains( "if ( receipt == Guid.Empty || !uncertainEntries.TryGetValue( receipt, out var prior ) ) return null;" )
+			&& retryUncertain.Contains( "Refusal( PostBusiness( prior ), DrnBusinessRefusal.NotEnoughMoney )" )
+			&& retryUncertain.Contains( "if ( answer == DrnBusinessRefusal.None ) LogConfirmed( prior );" ),
 			"RetryUncertain: only a kept receipt (never Guid.Empty) is resent; otherwise null so the caller builds a fresh entry" );
 		var post = Body( gm, "internal BankPostResult PostBusiness( BusinessEntry entry )" );
 		int At( string s ) => post.IndexOf( s, StringComparison.Ordinal );

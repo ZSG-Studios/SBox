@@ -6,6 +6,7 @@ public sealed partial class GameManager
 	private readonly LawConfig lawLimits = new();
 	// City event and HUD banner for a staff enactment or repeal (Government.Server.cs); compiles away where not implemented.
 	partial void LawChanged( string title, string body );
+	partial void LawRecorded( string title, string body );
 	private double? lastEnactment;
 
 	internal LawTemplate[] SnapshotLaws() => RpConfig.EnsureLoaded() && RpConfig.Current.Enabled( "Law" )
@@ -124,8 +125,8 @@ public sealed partial class GameManager
 		}
 		activeLaws.Add( law );
 		lastEnactment = now;
-		if ( limits.AnnounceEnactment ) Notify( $"Law enacted: {id}. Enter rp_laws {activeLaws.Count} to read it." );
-		LawChanged( "New law", $"{law.Id}: {law.SuggestedText}" );
+		if ( limits.AnnounceEnactment ) LawChanged( "New law", $"{law.Id}: {law.SuggestedText}" );
+		else LawRecorded( "New law", $"{law.Id}: {law.SuggestedText}" );
 	}
 
 	[ConCmd( "rp_law_active", ConVarFlags.Server | ConVarFlags.Admin,
@@ -166,7 +167,6 @@ public sealed partial class GameManager
 		var law = manager.activeLaws.FirstOrDefault( item => item.Id == id );
 		if ( law is null ) { Log.Warning( "Law is not active." ); return; }
 		manager.activeLaws.Remove( law );
-		manager.Notify( $"Law repealed: {law.Id}." );
 		manager.LawChanged( "Law repealed", $"{law.Id}: {law.SuggestedText}" );
 	}
 

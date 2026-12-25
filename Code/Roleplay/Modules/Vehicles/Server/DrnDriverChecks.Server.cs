@@ -1,9 +1,9 @@
 using DarkRPNext;
 
 /// <summary>
-/// Host driver checks by root tag (Medical's station ambulances, Services' vans). A module registers
-/// <c>SetDriverCheck( "drn_ems_vehicle", caller => ... )</c>; whenever someone sits in the driver seat of a vehicle whose
-/// root carries that tag and the check says no (or throws), the host puts them out of the seat. Passenger seats stay open.
+/// Host driver checks by root tag (job cars, GameManager.JobCars.Server.cs). A module registers
+/// <c>SetVehicleDriverCheck( "drn_job_car", ( caller, root ) => ... )</c>; whenever someone sits in the driver seat of a vehicle whose
+/// root carries that tag and the check says no (or throws), the host puts them out of the seat. Passenger seats are DrnPassengerSeats'.
 /// Owned garage cars keep their own owner rule (DrnOwnedCarGuard). Host only.
 /// </summary>
 public sealed partial class GameManager

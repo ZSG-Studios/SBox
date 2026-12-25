@@ -4,7 +4,7 @@ namespace DarkRPNext;
 public sealed record OwnedVehicleModel( string Id, string Name, string Prefab );
 
 /// <summary>
-/// The cars a player can own and take out of their garage. Built in: the Sandbox buggy, the ambulance and the service van. Addon vehicle packs add every
+/// The cars a player can own and take out of their garage. Built in: DarkRP Next's own cars, and the old buggy id for those who already own one. Addon vehicle packs add every
 /// catalogue vehicle that ships a Prefab (VehicleModel.PrefabPath); metadata-only vehicles can't be owned. A built-in id
 /// wins over a pack id. Shared so client and server agree on names. Granting a car (a dealer sale, an admin) and taking
 /// it out go through the host only.
@@ -15,8 +15,17 @@ public static class OwnedVehicleModels
 
 	private static readonly OwnedVehicleModel[] builtIn =
 	{
-		new( "drn.buggy", "Buggy", "vehicles/buggy/buggy.prefab" ),
-		// R-04: Assets' rigged bodies (ebcb029) on the buggy's drivetrain. Medical and Services use them; stores sell them only if priced.
+		// The car lot's cars (StoreSites.DefaultCarPrices).
+		new( "drn.hatchback", "Yellow hatchback", "prefabs/drn/vehicles/hatchback.prefab" ),
+		new( "drn.hatchback_red", "Red hatchback", "prefabs/drn/vehicles/hatchback_red.prefab" ),
+		new( "drn.pickup", "Blue pickup", "prefabs/drn/vehicles/pickup.prefab" ),
+		new( "drn.pickup_yellow", "Yellow pickup", "prefabs/drn/vehicles/pickup_yellow.prefab" ),
+		// The buggy is gone. Its id stays so a saved one still comes out, as a pickup.
+		new( "drn.buggy", "Blue pickup", "prefabs/drn/vehicles/pickup.prefab" ),
+		// Work vehicles: parked for staff as job cars (GameManager.JobCars.cs); stores sell them only if priced.
+		new( "drn.police", "Police pickup", "prefabs/drn/vehicles/police.prefab" ),
+		new( "drn.taxi", "Taxi", "prefabs/drn/vehicles/taxi.prefab" ),
+		new( "drn.box_truck", "Box truck", "prefabs/drn/vehicles/box_truck.prefab" ),
 		new( "drn.ambulance", "Ambulance", "prefabs/drn/vehicles/ambulance.prefab" ),
 		new( "drn.service_van", "Service van", "prefabs/drn/vehicles/service_van.prefab" ),
 	};

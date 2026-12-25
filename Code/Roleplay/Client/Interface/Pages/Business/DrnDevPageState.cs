@@ -16,7 +16,7 @@ public static class DrnDevPageState
 	public enum Forced { None, Loading, Error }
 
 	/// <summary>Known keys, for the console listing. Pages use these names.</summary>
-	public static readonly string[] Keys = { "business", "business.overview", "business.log", "business.contracts", "atm", "receipts", "jobs.detail", "business.applications", "property", "property.access", "home", "character", "party", "garage", "messages", "messages.board", "shop", "jobs" };
+	public static readonly string[] Keys = { "business", "business.overview", "business.log", "business.contracts", "atm", "receipts", "jobs.detail", "business.applications", "property", "property.access", "home", "character", "party", "garage", "messages", "messages.board", "shop", "jobs", "payments", "services", "reports" };
 
 	private static readonly Dictionary<string, Forced> forced = new( StringComparer.OrdinalIgnoreCase );
 

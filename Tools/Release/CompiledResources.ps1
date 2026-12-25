@@ -17,17 +17,20 @@ function Copy-CompiledResources([string]$From, [string]$StageAssets) {
     if ($fromFull) { $fromC = @(Get-ChildItem -LiteralPath $From -Recurse -File -Force -Filter '*_c') }
     $types = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     foreach ($f in @($fromC) + @($stageFiles | Where-Object { $_.Name -like '*_c' })) { [void]$types.Add([IO.Path]::GetExtension($f.FullName.Substring(0, $f.FullName.Length - 2))) }
+    # Known compiled types, so an empty or partial compile folder cannot hide a whole type (decor.spawn, 2026-12-21).
+    foreach ($e in '.ammo','.clothing','.ddef','.drnprop','.hdef','.lang','.ldef','.prefab','.scene','.semit','.sent','.shader','.sndef','.sound','.spawn','.surface','.tdef','.vmat','.vmdl','.wdef','.bdef','.btndef','.smemit',
+        '.drnboard','.drnbrief','.drngood','.drnjob','.drnlaw','.drnpack','.drnpoll','.drnsettings','.drnveh','.drnvend') { [void]$types.Add($e) }
     $md5 = [Security.Cryptography.MD5]::Create()
     try {
         foreach ($src in $stageFiles) {
             if ($src.Name -like '*_c' -or -not $types.Contains($src.Extension)) { continue }
             $rel = $src.FullName.Substring($stageFull.Length)
-            if (Test-Path -LiteralPath "$($src.FullName)_c") { continue }   # committed _c (Sandbox's compiled-only assets)
+            if ((Test-Path -LiteralPath "$($src.FullName)_c") -and (Get-Item -LiteralPath "$($src.FullName)_c").Length) { continue }   # committed _c (Sandbox's compiled-only assets)
             $ok = $false
             if ($fromFull) {
                 $theirSrc = Join-Path $fromFull $rel
                 $theirC = "$theirSrc`_c"
-                if ((Test-Path -LiteralPath $theirC) -and (Test-Path -LiteralPath $theirSrc)) {
+                if ((Test-Path -LiteralPath $theirC) -and (Get-Item -LiteralPath $theirC).Length -and (Test-Path -LiteralPath $theirSrc)) {
                     $same = [BitConverter]::ToString($md5.ComputeHash([IO.File]::ReadAllBytes($theirSrc))) -eq [BitConverter]::ToString($md5.ComputeHash([IO.File]::ReadAllBytes($src.FullName)))
                     if ($same) { Copy-Item -LiteralPath $theirC -Destination "$($src.FullName)_c"; $result.Copied++; $ok = $true }
                     else { $result.Stale.Add($rel.Replace('\', '/') + ' (compiled from another version)') }
@@ -43,6 +46,9 @@ function Copy-CompiledResources([string]$From, [string]$StageAssets) {
             $dest = Join-Path $stageFull $rel
             $srcRel = $rel.Substring(0, $rel.Length - 2)
             if ((Test-Path -LiteralPath $dest) -or (Test-Path -LiteralPath (Join-Path $stageFull $srcRel))) { continue }
+            # The compile folder has this file's own source but the stage does not: it is not part of this commit.
+            $names = if ($srcRel -like '*.vsnd') { '.wav', '.mp3', '.ogg', '.flac' | ForEach-Object { [IO.Path]::ChangeExtension($srcRel, $_) } } else { $srcRel }
+            if (@($names | Where-Object { (Test-Path -LiteralPath (Join-Path $fromFull $_)) -and !(Test-Path -LiteralPath (Join-Path $stageFull $_)) }).Count) { continue }
             $null = New-Item -ItemType Directory -Force (Split-Path $dest)
             Copy-Item -LiteralPath $c.FullName -Destination $dest
             $result.Copied++

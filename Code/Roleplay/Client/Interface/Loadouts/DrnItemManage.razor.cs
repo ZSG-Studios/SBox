@@ -10,8 +10,6 @@ public partial class DrnItemManage
 {
 	private int amount = 1;
 	private bool confirming;
-	private string status = "";
-	private bool failed;
 	// Per-action discard limit from the host; -1 until it answers, 0 when discarding is off.
 	private int limit = -1;
 	private Guid limitRequest, discardRequest, protectRequest, favoriteRequest;
@@ -27,7 +25,7 @@ public partial class DrnItemManage
 	private DrnInventoryRow reviewedRow;
 	private int renderVersion;
 
-	// A refreshed row can represent the same stack. Keep its feedback until identity changes.
+	// A refreshed row can represent the same stack. Keep its requests until identity changes.
 	private void SyncSelection()
 	{
 		var current = DrnInventoryBrowser.Session;
@@ -47,8 +45,7 @@ public partial class DrnItemManage
 		selectedId = Row?.Id;
 		selection++;
 		amount = 1;
-		confirming = dropping = failed = protectWanted = false;
-		status = "";
+		confirming = dropping = protectWanted = false;
 		discardRequest = protectRequest = favoriteRequest = Guid.Empty;
 		discardId = protectId = favoriteId = null;
 		deadline = 0;
@@ -64,26 +61,21 @@ public partial class DrnItemManage
 		&& selectedId == row.Id && row == Row && row == reviewedRow && DrnInventoryBrowser.Available
 		&& DrnInventoryBrowser.Find( row.Id ) == row && session == DrnInventoryBrowser.Session;
 
-	// Drop into the world (Server 98663d1): the amount picker's value, at most the host's per-request limit.
+	// Drop into the world: the amount picker's value, at most the host's per-request limit.
 	private void Drop( DrnInventoryRow row )
 	{
 		if ( !CurrentRow( row ) || Busy || !DrnItemDrops.Droppable( row ) ) return;
-		status = "";
 		confirming = false;
 		var version = selection;
 		dropping = true;
-		var sent = DrnItemDrops.Send( row, Math.Min( amount, DrnItemDrops.Most( row ) ), ( ok, line ) =>
+		var sent = DrnItemDrops.Send( row, Math.Min( amount, DrnItemDrops.Most( row ) ), ok =>
 		{
 			if ( !CurrentSelection( version ) ) return;
 			dropping = false;
 			if ( ok ) amount = 1;
-			Report( line, !ok );
+			StateHasChanged();
 		} );
-		if ( !sent && CurrentSelection( version ) )
-		{
-			dropping = false;
-			Report( "Dropping is unavailable right now.", true );
-		}
+		if ( !sent && CurrentSelection( version ) ) dropping = false;
 	}
 
 	public DrnItemManage() => AddClass( "drn-item-manage" );
@@ -114,7 +106,7 @@ public partial class DrnItemManage
 		if ( Busy && !dropping && RealTime.NowDouble > deadline )
 		{
 			discardRequest = protectRequest = favoriteRequest = Guid.Empty;
-			Report( "No answer from the server. Try again.", true );
+			Report( DrnNotifyKind.Error, "No answer from the server. Try again." );
 		}
 	}
 
@@ -124,10 +116,9 @@ public partial class DrnItemManage
 		SyncSelection();
 	}
 
-	private void Report( string text, bool bad )
+	private void Report( DrnNotifyKind kind, string text )
 	{
-		status = text;
-		failed = bad;
+		DrnNotify.Show( kind, text, key: "inventory-item" );
 		StateHasChanged();
 	}
 
@@ -140,7 +131,6 @@ public partial class DrnItemManage
 		discardId = row.Id;
 		deadline = RealTime.NowDouble + 8;
 		confirming = false;
-		status = "";
 		GameManager.RequestReviewedDiscard( row.Id, amount, request.ToString(), row.Quantity );
 	}
 
@@ -152,7 +142,6 @@ public partial class DrnItemManage
 		protectId = row.Id;
 		protectWanted = enabled;
 		deadline = RealTime.NowDouble + 8;
-		status = "";
 		GameManager.SetReviewedProtection( row.Id, row.Quantity, row.Flags.HasFlag( DrnItemFlags.Protected ), enabled, false, request );
 	}
 
@@ -160,10 +149,10 @@ public partial class DrnItemManage
 	{
 		if ( !CurrentRow( row ) || Busy || row.Free <= 0 ) return;
 		GameManager.PreviewNearbyInventoryGive( row.Id, Math.Min( amount, 8 ), false );
-		Report( "Check sent. The answer arrives in private replies.", false );
+		Report( DrnNotifyKind.Info, "Check sent. The answer arrives in private replies." );
 	}
 
-	// Saved favourite (Server 2ab4657): the host checks ownership and the cap; the row's Favorite flag follows on re-read.
+	// Saved favourite: the host checks ownership and the cap; the row's Favorite flag follows on re-read.
 	private void Favorite( DrnInventoryRow row, bool favorite )
 	{
 		if ( !CurrentRow( row ) || Busy ) return;
@@ -172,11 +161,10 @@ public partial class DrnItemManage
 		favoriteRequest = request;
 		favoriteId = row.Id;
 		deadline = RealTime.NowDouble + 8;
-		status = "";
 		if ( !GameManager.RequestItemFavorite( request, row.Id, favorite ) )
 		{
 			favoriteRequest = Guid.Empty;
-			Report( "Favorites are unavailable right now.", true );
+			Report( DrnNotifyKind.Warning, "Favorites are unavailable right now." );
 		}
 	}
 
@@ -221,7 +209,7 @@ public partial class DrnItemManage
 	{
 		if ( request == Guid.Empty || request != discardRequest || id != discardId || id != Row?.Id || !CurrentSession() ) return;
 		deadline = RealTime.NowDouble + 8;
-		Report( $"Discarding… {removed} so far.", false );
+		Report( DrnNotifyKind.Info, $"Discarding… {removed} so far." );
 	}
 
 	private void OnDiscarded( Guid request, string id, int removed, int held, DrnDiscardRefusal reason )
@@ -230,7 +218,8 @@ public partial class DrnItemManage
 		discardRequest = Guid.Empty;
 		amount = 1;
 		var done = removed > 0 ? $"Discarded {removed}. You now hold {held}." : "Nothing was discarded.";
-		Report( reason == DrnDiscardRefusal.None ? done : $"{done} {DiscardReason( reason )}", reason != DrnDiscardRefusal.None );
+		var clean = reason == DrnDiscardRefusal.None;
+		Report( clean ? DrnNotifyKind.Success : DrnNotifyKind.Warning, clean ? done : $"{done} {DiscardReason( reason )}" );
 		DrnInventoryBrowser.Reload();
 	}
 
@@ -249,7 +238,9 @@ public partial class DrnItemManage
 	{
 		if ( request == Guid.Empty || request != protectRequest || id != protectId || id != Row?.Id || !CurrentSession() ) return;
 		protectRequest = Guid.Empty;
-		Report( personal == protectWanted ? (personal ? "Protected from discard for this session." : "Protection removed.") : "Not changed. The amount you hold changed; check it and try again.", personal != protectWanted );
+		var changed = personal == protectWanted;
+		Report( changed ? DrnNotifyKind.Success : DrnNotifyKind.Warning,
+			changed ? (personal ? "Protected from discard for this session." : "Protection removed.") : "Not changed. The amount you hold changed; check it and try again." );
 		DrnInventoryBrowser.Reload();
 	}
 
@@ -257,8 +248,8 @@ public partial class DrnItemManage
 	{
 		if ( request == Guid.Empty || request != favoriteRequest || product != favoriteId || product != Row?.Id || !CurrentSession() ) return;
 		favoriteRequest = Guid.Empty;
-		if ( reason.Length > 0 ) Report( reason, true );
-		else Report( favorite ? "Added to Favorites." : "Removed from Favorites.", false );
+		if ( reason.Length > 0 ) Report( DrnNotifyKind.Warning, reason );
+		else Report( DrnNotifyKind.Success, favorite ? "Added to Favorites." : "Removed from Favorites." );
 		DrnInventoryBrowser.Reload();
 	}
 #else

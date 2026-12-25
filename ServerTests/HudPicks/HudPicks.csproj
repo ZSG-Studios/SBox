@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U3-21 preview, U3-54, U3-51, U3-27, U3-22 activity cards, hotbar check mark: source checks on the HUD's picks. PreviewPath is copied unchanged from DrnObjectCard.razor.cs.
+       Run: dotnet run \-\-project ServerTests/HudPicks/HudPicks.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Client>../../Code/Roleplay/Client/Interface</Client>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <None Include="$(Client)/Combat/DrnAmmo.razor;$(Client)/Combat/DrnAmmo.razor.scss;$(Client)/Combat/DrnPickups.razor;$(Client)/Combat/DrnPickups.razor.scss;$(Client)/HUD/DrnNotices.razor;$(Client)/HUD/DrnNotices.Client.cs;$(Client)/HUD/DrnNotices.razor.scss;$(Client)/HUD/DrnPartyCard.razor.scss;$(Client)/Combat/DrnCloudActivity.razor;$(Client)/Settings/DrnControlsSettings.razor;$(Client)/HUD/DrnPartyRow.razor;$(Client)/HUD/DrnPartyRow.razor.scss;$(Client)/HUD/DrnHudCash.razor;$(Client)/HUD/DrnHudCash.razor.scss;$(Client)/Pages/Party/DrnPartyPage.razor;$(Client)/HUD/DrnHudMount.Driving.cs;$(Client)/HUD/DrnLeftStack.cs;$(Client)/HUD/DrnPartyCard.razor;$(Client)/HUD/DrnPartyCard.Parties.cs;$(Client)/HUD/DrnLeftStack.scss;$(Client)/HUD/DrnWeaponBar.razor.scss;$(Client)/Spawn/DrnObjectCard.razor;$(Client)/../../Modules/Medical/Shared/GameManager.Medical.Flow.cs" Link="ui/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CopyPreview" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Card>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Client)/Spawn/DrnObjectCard.razor.cs'))</Card>
+      <Preview>$([System.Text.RegularExpressions.Regex]::Match($(Card), '(?s)internal static string PreviewPath\(.*?\n\t\}').Value)</Preview>
+    </PropertyGroup>
+    <Error Condition="'$(Preview)' == ''" Text="PreviewPath was not found in DrnObjectCard.razor.cs" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Card.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$([MSBuild]::Escape('internal static partial class Card {'))%0A$([MSBuild]::Escape($(Preview)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Card.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

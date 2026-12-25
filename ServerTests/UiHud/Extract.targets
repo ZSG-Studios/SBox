@@ -1,0 +1,63 @@
+<Project>
+  <!-- Members copied unchanged from the game's sources into probe classes that supply stand-ins. -->
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Board>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/Scoreboard/DrnScoreboard.razor.cs'))</Board>
+      <Route>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/Scoreboard/RosterShortcut.cs'))</Route>
+      <Bar>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/HUD/DrnHudMount.BarOptions.cs'))</Bar>
+      <Sorting>$([System.Text.RegularExpressions.Regex]::Match($(Board), '(?s)private void SortBy\(.*?(?=// Right-click a row)').Value)</Sorting>
+      <Picking>$([System.Text.RegularExpressions.Regex]::Match($(Board), '(?s)private void Expand\(.*?(?=private void Profile\()').Value)</Picking>
+      <Actions>$([System.Text.RegularExpressions.Regex]::Match($(Board), '(?s)private void Profile\(.*?(?=// Staff: the roster closes)').Value)</Actions>
+      <Sanctions>$([System.Text.RegularExpressions.Regex]::Match($(Board), '(?s)private static bool CanSanction\(.*?(?=// Remote voice playback)').Value)</Sanctions>
+      <Voices>$([System.Text.RegularExpressions.Regex]::Match($(Board), '(?s)private readonly HashSet&lt;Guid&gt; speakers.*?(?=protected override int BuildHash)').Value)</Voices>
+      <Keys>$([System.Text.RegularExpressions.Regex]::Match($(Route), '(?s)private void Update\(\).*?(?=// First-join hint)').Value)</Keys>
+      <Sizes>$([System.Text.RegularExpressions.Regex]::Match($(Bar), '(?s)internal const float NaturalBarWidth.*?(?=// The piece as drawn)').Value)</Sizes>
+      <Bounds>$([System.Text.RegularExpressions.Regex]::Match($(Bar), '(?s)internal static bool TryBarBounds\(.*?(?=private float appliedBarAlpha)').Value)</Bounds>
+      <Presentation>$([System.Text.RegularExpressions.Regex]::Match($(Bar), '(?s)internal static \(float Scale, float Alpha\) BarPresentation\(.*?(?=private void UpdateBarDisplay)').Value)</Presentation>
+      <Legend>$([System.Text.RegularExpressions.Regex]::Match($(Bar), '(?s)private static bool ValidBarValues\(.*?(?=private int displayedBar)').Value)</Legend>
+      <Tiles>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/HUD/DrnWeaponBar.razor'))</Tiles>
+      <Swap>$([System.Text.RegularExpressions.Regex]::Match($(Tiles), '(?s)internal static bool SwapShown\(.*?;').Value)</Swap>
+      <Damage>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/Combat/DrnDamageCue.cs'))</Damage>
+      <CueState>$([System.Text.RegularExpressions.Regex]::Match($(Damage), '(?s)internal readonly record struct Ticket\(.*?(?=private bool Eligible)').Value)</CueState>
+      <CueOffer>$([System.Text.RegularExpressions.Regex]::Match($(Damage), '(?s)private void Prune\(.*?(?=#endif)').Value)</CueOffer>
+      <CueSector>$([System.Text.RegularExpressions.Regex]::Match($(Damage), 'sector = \(int\)MathF[^\r\n]*;').Value)</CueSector>
+      <Ride>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/HUD/DrnHudMount.Driving.cs'))</Ride>
+      <Holder>$([System.Text.RegularExpressions.Regex]::Match($(Ride), '(?s)internal static bool HolderClear\(.*?return true;\s*\}').Value)</Holder>
+      <Label>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/World/DrnDoorLabel.razor'))</Label>
+      <DoorRead>$([System.Text.RegularExpressions.Regex]::Match($(Label), '(?s)internal static DrnPropertySummary Summary\(.*?summary : null;\s*\}').Value)</DoorRead>
+      <Prompt>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/World/DrnUsePrompt.razor'))</Prompt>
+      <Board2>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Communication/Shared/DrnCommsObjects.cs'))</Board2>
+      <PreviewPick>$([System.Text.RegularExpressions.Regex]::Match($(Prompt), '(?s)private static string\[\] BoardPreview\(.*?ToArray\(\);\s*\}').Value)</PreviewPick>
+      <PreviewData>$([System.Text.RegularExpressions.Regex]::Match($(Board2), '(?s)public IReadOnlyList&lt;string&gt; PreviewLines =&gt;.*?ToArray\(\);').Value)</PreviewData>
+    </PropertyGroup>
+    <Error Condition="'$(Swap)' == ''" Text="Review the extracted Swap rule." />
+    <Error Condition="'$(Sorting)' == '' Or '$(Picking)' == '' Or '$(Keys)' == ''" Text="Review the extracted roster members." />
+    <Error Condition="'$(Actions)' == '' Or '$(Sanctions)' == '' Or '$(Voices)' == ''" Text="Review the extracted roster actions and voice sampler." />
+    <Error Condition="'$(Sizes)' == '' Or '$(Bounds)' == '' Or '$(Presentation)' == '' Or '$(Legend)' == ''" Text="Review the extracted bar members." />
+    <Error Condition="'$(CueState)' == '' Or '$(CueOffer)' == '' Or '$(CueSector)' == ''" Text="Review the extracted damage cue members." />
+    <Error Condition="'$(PreviewPick)' == '' Or '$(PreviewData)' == ''" Text="Review the extracted noticeboard preview members." />
+    <Error Condition="'$(Holder)' == '' Or '$(DoorRead)' == ''" Text="Review the extracted ride holder and door label members." />
+    <ItemGroup>
+      <Member Include="board" Text="$([MSBuild]::Escape('using System%3b using Sandbox%3b using Sandbox.UI%3b using Row = DarkRPNext.Client.DrnRosterModel.Row%3b using SortKey = DarkRPNext.Client.DrnRosterModel.SortKey%3b using Scope = DarkRPNext.Client.DrnRosterModel.Scope%3b namespace DarkRPNext.Client%3b internal sealed partial class BoardProbe {'))%0A$([MSBuild]::Escape($(Sorting)))%0A$([MSBuild]::Escape($(Picking)))%0A$([MSBuild]::Escape($(Actions)))%0A$([MSBuild]::Escape($(Sanctions)))}" />
+      <Member Include="voices" Text="$([MSBuild]::Escape('using System%3b using System.Collections.Generic%3b using Sandbox%3b using Row = DarkRPNext.Client.DrnRosterModel.Row%3b namespace DarkRPNext.Client%3b internal sealed partial class SpeakerProbe {'))%0A$([MSBuild]::Escape($(Voices)))%0A}" />
+      <Member Include="route" Text="$([MSBuild]::Escape('using Sandbox%3b using Sandbox.UI%3b namespace DarkRPNext.Client%3b internal sealed partial class RouteProbe {'))%0A$([MSBuild]::Escape($(Keys)))}" />
+      <Member Include="cue" Text="$([MSBuild]::Escape('using System%3b namespace DarkRPNext.Client%3b internal sealed partial class CueProbe {'))%0A$([MSBuild]::Escape($(CueState)))%0A$([MSBuild]::Escape($(CueOffer)))%0A$([MSBuild]::Escape('internal static int Sector( float yaw, float bearing ) { int sector%3b '))$([MSBuild]::Escape($(CueSector)))$([MSBuild]::Escape(' return sector%3b } }'))" />
+      <Member Include="preview" Text="$([MSBuild]::Escape('using System%3b using System.Collections.Generic%3b using System.Linq%3b namespace DarkRPNext.Client.Boards%3b internal sealed partial class DrnBulletinBoard {'))%0A$([MSBuild]::Escape($(PreviewData)))%0A$([MSBuild]::Escape('} internal static partial class PreviewProbe {'))%0A$([MSBuild]::Escape($(PreviewPick)))%0A$([MSBuild]::Escape('}'))" />
+      <Member Include="holder" Text="$([MSBuild]::Escape('using System%3b namespace DarkRPNext.Client.Rides%3b internal static class HolderProbe {'))%0A$([MSBuild]::Escape($(Holder)))%0A$([MSBuild]::Escape('}'))" />
+      <Member Include="door" Text="$([MSBuild]::Escape('namespace DarkRPNext.Client.Doors%3b internal static partial class DoorProbe {'))%0A$([MSBuild]::Escape($(DoorRead)))%0A$([MSBuild]::Escape('}'))" />
+      <Member Include="bar" Text="$([MSBuild]::Escape('using System%3b namespace DarkRPNext.Client%3b internal static class BarProbe {'))%0A$([MSBuild]::Escape($(Sizes)))%0A$([MSBuild]::Escape($(Bounds)))%0A$([MSBuild]::Escape($(Presentation)))%0A$([MSBuild]::Escape($(Legend)))%0A$([MSBuild]::Escape($(Swap)))}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)%(Member.Identity).g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="%(Member.Text)" />
+    <ItemGroup>
+      <Compile Include="@(Member->'$(IntermediateOutputPath)%(Identity).g.cs')" />
+    </ItemGroup>
+  </Target>
+  <!-- U3-47: the client build leaves out every *.Server.cs, so client-only code under that name is compiled nowhere. -->
+  <Target Name="ClientCodeNotNamedServer" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <ServerNamed Include="$(Ui)/**/*.Server.cs" />
+    </ItemGroup>
+    <Error Condition="$([System.IO.File]::ReadAllText('%(ServerNamed.FullPath)').TrimStart().StartsWith('#if !SERVER'))" Text="%(ServerNamed.Identity) is client-only but the client build excludes *.Server.cs: rename it." />
+  </Target>
+
+</Project>

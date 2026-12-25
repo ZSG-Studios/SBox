@@ -109,7 +109,7 @@ public sealed partial class GameManager
 			if ( sessions.GetValueOrDefault( attempt.Id ) == attempt.Session && Accounts.Get( attempt.Id )?.Receipt == paid.Receipt
 				&& Current == this && Scene == Game.ActiveScene && Networking.IsHost )
 			{
-				Reply( attempt.Session.Owner, $"Salary received: ${credit.Net} after ${credit.Tax} tax." );
+				Reply( attempt.Session.Owner, $"Salary received: {DrnMoney.Text( credit.Net )} after {DrnMoney.Text( credit.Tax )} tax." );
 				// HUD's "+$N to bank" notice, once per payout receipt, to the paid player only.
 				var owner = attempt.Session.Owner;
 				if ( credit.Net > 0 && owner is not null )

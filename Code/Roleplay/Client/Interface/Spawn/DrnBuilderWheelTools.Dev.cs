@@ -4,7 +4,7 @@ using Sandbox;
 #if !SERVER
 namespace DarkRPNext.Client;
 
-/// <summary>Editor dev session helper for screen checks (Docs/Team/screenchecks/ui-tools.md): opens the middle-mouse
+/// <summary>Editor dev session helper for screen checks: opens the middle-mouse
 /// tool picker without the key. Inactive outside the dev session.</summary>
 public partial class DrnBuilderWheelTools
 {

@@ -146,8 +146,12 @@ public sealed partial class GameManager
 	}
 
 	// After the money is in: a staffed sale takes the car from stock, then the car goes to the buyer's garage by receipt.
+	// Implemented by the activity log.
+	static partial void LogCarSold( long buyer, long seller, string model, int cost );
+
 	private void StoreCarPaid( Guid siteKey, string model, int cost, Guid receipt, long buyer, long seller, long actor, string what )
 	{
+		LogCarSold( buyer, seller, model, cost );
 		if ( seller != 0 )
 		{
 			var stock = SpawnFor( siteKey )?.Stock?.Append( StoreStockKind.Sold, model, -1, cost, receipt, seller ) ?? StoreStockResult.Failed;
@@ -166,7 +170,7 @@ public sealed partial class GameManager
 	}
 	private readonly List<StoreCarPayment> storeCarPayments = new();
 
-	// Unknown payment states: None → deliver; Unavailable or another exception → try again later; anything else → log.
+	// Unknown payment states (car sales, and wholesale stock from StoreRestockCore): None → deliver; Unavailable or another exception → try again later; anything else → log.
 	private void RetryStoreCarPayments()
 	{
 		var now = RealTime.NowDouble;
@@ -178,14 +182,14 @@ public sealed partial class GameManager
 			if ( paid == DrnStoreRefusal.None )
 			{
 				storeCarPayments.RemoveAt( i );
-				Log.Info( $"[drn.stores] car payment for receipt {payment.Receipt:N} ({payment.What}) confirmed; delivering" );
+				Log.Info( $"[drn.stores] payment for receipt {payment.Receipt:N} ({payment.What}) confirmed; delivering" );
 				payment.Paid();
 				continue;
 			}
 			if ( (paid != DrnStoreRefusal.Unavailable && !threw) || payment.Tries + 1 >= StoreCarGrantTries )
 			{
 				storeCarPayments.RemoveAt( i );
-				Log.Warning( $"[drn.stores] car payment ${payment.Cost} for receipt {payment.Receipt:N} ({payment.What}) unresolved: {paid}; reconcile the business journal" );
+				Log.Warning( $"[drn.stores] payment ${payment.Cost} for receipt {payment.Receipt:N} ({payment.What}) unresolved: {paid}; reconcile the business journal" );
 				continue;
 			}
 			storeCarPayments[i] = payment with { Tries = payment.Tries + 1, NextTry = now + StoreCarGrantRetrySeconds };

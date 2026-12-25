@@ -30,7 +30,7 @@ public static partial class DrnBuildRefusals
 		if ( mode is null || !TargetingModes.Contains( mode.GetType().Name ) ) return;
 		if ( pawn.EyeTransform.Position.DistanceSquared( root.WorldPosition ) > ReachSquared ) return;
 		if ( target.HasAccess( caller ) ) return;
-		Send( caller, DrnCityLock.IsCity( root ) ? DrnBuildRefusal.CityProperty : DrnBuildRefusal.NotYours );
+		Send( caller, DrnCityLock.IsCity( target ) ? DrnBuildRefusal.CityProperty : DrnBuildRefusal.NotYours );
 #endif
 	}
 }

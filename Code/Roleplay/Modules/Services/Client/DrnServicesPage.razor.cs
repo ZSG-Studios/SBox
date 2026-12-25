@@ -13,10 +13,7 @@ namespace DarkRPNext.Client;
 /// </summary>
 public partial class DrnServicesPage
 {
-	private enum Card { Taxi, Garage, Courier }
-
 	private const double ReplySeconds = 6;
-	private const double NoticeSeconds = 8;
 	private const double LoadSeconds = 6;
 
 	/// <summary>Set by DrnMenuPageHost: switch to another rail id (here "jobs", where company openings are).</summary>
@@ -26,16 +23,11 @@ public partial class DrnServicesPage
 	private bool loaded;
 	private bool failed;
 	private double loadSince;
+	private int devRevision;
 
 	private Guid pending;
 	private string pendingKey;
-	private Card pendingCard;
 	private double pendingSince;
-
-	private Card noticeCard;
-	private string notice;
-	private bool noticeGood;
-	private double noticeUntil;
 
 	public DrnServicesPage() => AddClass( "drn-services-page" );
 
@@ -48,7 +40,9 @@ public partial class DrnServicesPage
 	private bool Busy => pending != Guid.Empty;
 
 	private DrnPage.Status PageState =>
-		Connection.Local is null || GameManager.Current is null || failed ? DrnPage.Status.Error
+		DrnDevPageState.For( "services" ) == DrnDevPageState.Forced.Error ? DrnPage.Status.Error
+		: DrnDevPageState.For( "services" ) == DrnDevPageState.Forced.Loading ? DrnPage.Status.Loading
+		: Connection.Local is null || GameManager.Current is null || failed ? DrnPage.Status.Error
 		: !loaded ? DrnPage.Status.Loading
 		: DrnPage.Status.Ready;
 
@@ -90,19 +84,21 @@ public partial class DrnServicesPage
 
 	private void Reload()
 	{
+		devRevision = DrnDevPageState.Revision;
+		// A forced state sends nothing (rp_dev_page_state services).
+		if ( DrnDevPageState.For( "services" ) != DrnDevPageState.Forced.None ) return;
 		failed = false;
 		loadSince = RealTime.NowDouble;
 		Subscribe();
 		GameManager.RequestServices();
 	}
 
-	private void Send( Card card, string key, Action<Guid> request )
+	private void Send( string key, Action<Guid> request )
 	{
 		if ( Busy ) return;
 		Subscribe();
 		pending = Guid.NewGuid();
 		pendingKey = key;
-		pendingCard = card;
 		pendingSince = RealTime.NowDouble;
 		request( pending );
 	}
@@ -113,15 +109,10 @@ public partial class DrnServicesPage
 		pending = Guid.Empty;
 		pendingKey = null;
 		var good = refusal == DrnServiceRefusal.None;
-		Notice( pendingCard, good ? DoneText( action, detail ) : DrnServiceText.Reason( refusal ), good );
-	}
-
-	private void Notice( Card card, string text, bool good )
-	{
-		noticeCard = card;
-		notice = text;
-		noticeGood = good;
-		noticeUntil = RealTime.NowDouble + NoticeSeconds;
+		var money = good && !string.IsNullOrWhiteSpace( detail ) && action is DrnServiceAction.FareEnd
+			or DrnServiceAction.RepairRequest or DrnServiceAction.RepairDo or DrnServiceAction.CourierDeliver;
+		DrnNotify.Show( !good ? DrnNotifyKind.Warning : money ? DrnNotifyKind.Money : DrnNotifyKind.Success,
+			good ? DoneText( action, detail ) : DrnServiceText.Reason( refusal ), key: "services" );
 	}
 
 	private static string DoneText( DrnServiceAction action, string detail )
@@ -144,9 +135,6 @@ public partial class DrnServicesPage
 			_ => "Done.",
 		};
 	}
-
-	private string NoticeFor( Card card, string fallback ) =>
-		notice != null && noticeCard == card && RealTime.NowDouble < noticeUntil ? notice : fallback;
 
 	// ------------------------------------------------------------------ text
 
@@ -287,6 +275,7 @@ public partial class DrnServicesPage
 			started = true;
 			Reload();
 		}
+		if ( started && devRevision != DrnDevPageState.Revision ) Reload();
 		// The host may have pushed before this page opened.
 		if ( !loaded && !ReferenceEquals( State, DrnServicesState.Empty ) ) loaded = true;
 		var now = RealTime.NowDouble;
@@ -295,7 +284,7 @@ public partial class DrnServicesPage
 		{
 			pending = Guid.Empty;
 			pendingKey = null;
-			Notice( pendingCard, "No answer from the server. Try again.", false );
+			DrnNotify.Show( DrnNotifyKind.Error, "No answer from the server. Try again.", key: "services" );
 		}
 	}
 
@@ -305,8 +294,6 @@ public partial class DrnServicesPage
 		hash.Add( PageState );
 		hash.Add( State );
 		hash.Add( pendingKey );
-		hash.Add( notice );
-		hash.Add( RealTime.NowDouble < noticeUntil );
 		hash.Add( Navigate != null );
 		// Directions and countdowns change as the player moves and time passes.
 		if ( Player.FindLocalPlayer() is { } pawn && pawn.IsValid() )

@@ -105,6 +105,12 @@ public sealed partial class GameManager
 		foreach ( var (product, need) in inputs )
 			if ( before.Inventory.GetValueOrDefault( product ) - EquippedUnits( caller, product ) < need ) { Refuse( DrnProcessRefusal.MissingInputs ); return; }
 
+		// The output must fit once the inputs are gone. Starting keeps that room, so finishing is never refused.
+		var left = before.Inventory.ToDictionary( x => x.Key, x => x.Value );
+		foreach ( var (product, need) in inputs )
+			if ( (left[product] = left.GetValueOrDefault( product ) - need) <= 0 ) left.Remove( product );
+		if ( !DrnInventoryRoom.Fits( left, RpConfig.Current, recipe.Output, recipe.OutputQuantity ) ) { Refuse( DrnProcessRefusal.InventoryFull ); return; }
+
 		var process = ProfileJournal.ProcessIdentity( $"process/{before.Account:X16}/{request:N}" );
 		var due = ProcessClock() + (long)MathF.Ceiling( recipe.Seconds );
 		int sequence;

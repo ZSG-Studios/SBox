@@ -2,19 +2,12 @@
 // the next write throw) and Log.
 public static class FileSystem { public static readonly MemoryData Data = new(); }
 
-public sealed class MemoryData
+public sealed class MemoryData : DrnStandins.TextFiles
 {
-	public readonly Dictionary<string, string> Files = new( StringComparer.Ordinal );
-	public readonly HashSet<string> Folders = new( StringComparer.Ordinal );
 	public bool FailNextWrite, WriteThenFail;
-	public bool DirectoryExists( string path ) => Folders.Contains( path );
-	public void CreateDirectory( string path ) => Folders.Add( path );
-	public bool FileExists( string path ) => Files.ContainsKey( path );
-	public string ReadAllText( string path ) => Files.TryGetValue( path, out var text ) ? text : null;
-	public IEnumerable<string> FindFile( string folder, string pattern ) =>
-		Files.Keys.Where( k => k.StartsWith( folder + "/", StringComparison.Ordinal ) && !k[(folder.Length + 1)..].Contains( '/' )
-			&& k.EndsWith( ".json", StringComparison.Ordinal ) ).Select( k => k[(folder.Length + 1)..] ).ToArray();
-	public void WriteAllText( string path, string text )
+	// Only folders that were made: a file put straight into Files does not make one.
+	public override bool DirectoryExists( string path ) => Folders.Contains( path );
+	public override void WriteAllText( string path, string text )
 	{
 		if ( FailNextWrite ) { FailNextWrite = false; throw new IOException( "disk full" ); }
 		Files[path] = text;

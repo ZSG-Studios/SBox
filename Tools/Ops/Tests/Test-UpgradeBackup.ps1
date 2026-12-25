@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Builds Tools/Ops/Upgrade (DataFormatGuard: the prototype in that folder, or -Guard <file> for the production copy)
-    into %TEMP%/drn-ops and runs it, as the dedicated host's first startup step, on scratch copies only:
+    into .data_drn/build/ops and runs it, as the dedicated host's first startup step, on scratch copies only:
       1. fresh empty folder         -> starts, stamps the current format, no backup
       2. pre-stamp data (format 0)  -> one backup in drn_backups/, then stamped; every original file unchanged;
                                        Restore-DrnData verifies the backup and restores it into a new folder that
@@ -27,9 +27,8 @@ foreach ($pair in @{ MSBUILDDISABLENODEREUSE = '1'; UseSharedCompilation = 'fals
 }
 $dotnet = Join-Path $env:USERPROFILE '.dotnet\dotnet.exe'
 $env:DOTNET_ROOT = Split-Path $dotnet
-$work = Join-Path $env:TEMP "drn-ops\upgrade-test-$([DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss'))"
-$null = New-Item -ItemType Directory -Force $work
-$build = Join-Path $env:TEMP 'drn-ops\upgrade-guard'
+$work = Get-DrnOutput 'runs' 'upgrade-test' -Clean
+$build = Get-DrnOutput 'build' 'upgrade-guard'
 $props = @()
 if ($Guard) { $props += "-p:Guard=$((Resolve-Path $Guard).Path)" }
 $log = & $dotnet build (Join-Path $ops 'Upgrade\Upgrade.Guard.csproj') -c Release --artifacts-path $build -v q -nologo @props 2>&1
@@ -162,13 +161,14 @@ if ($Record) {
     $guardName = if ($Guard) { (Resolve-Path $Guard).Path.Replace($repo, '').TrimStart('\') } else { 'Tools/Ops/Upgrade/DataFormatGuard.Server.cs (prototype)' }
     $md = @(
         '# Pre-upgrade backup (H1-09)', '',
-        "$([DateTime]::UtcNow.ToString('yyyy-MM-dd')), repository at $sha, guard: ``$($guardName.Replace('\', '/'))``. Source data: $(if ($Data) { "a harness data folder ($sourceFiles files)" } else { 'a three-file fixture' }). Scratch copies under %TEMP% only. Made by ``Tools/Ops/Tests/Test-UpgradeBackup.ps1``.", '',
+        "$([DateTime]::UtcNow.ToString('yyyy-MM-dd')), repository at $sha, guard: ``$($guardName.Replace('\', '/'))``. Source data: $(if ($Data) { "a harness data folder ($sourceFiles files)" } else { 'a three-file fixture' }). Scratch copies under .data_drn only. Made by ``Tools/Ops/Tests/Test-UpgradeBackup.ps1``.", '',
         "Result: **$summary.**", '',
         '| Check | Result | Detail |', '|---|---|---|'
-    ) + @($results | ForEach-Object { "| $($_.Check) | $(if ($_.Ok) { 'PASS' } else { 'FAIL' }) | $(([string]$_.Detail).Replace('|', '/').Replace($env:TEMP, '%TEMP%')) |" }) + @('',
+    ) + @($results | ForEach-Object { "| $($_.Check) | $(if ($_.Ok) { 'PASS' } else { 'FAIL' }) | $(([string]$_.Detail).Replace('|', '/').Replace($repo, '.').Replace($env:TEMP, '%TEMP%')) |" }) + @('',
         'Limits: the guard runs through the harness''s FileSystem.Data stand-in on local disk, not the engine; the hook that calls it at host startup is Server''s and is not exercised here.')
     $out = Join-Path $repo "Docs/Team/evidence/ops/upgrade-backup-$stamp.md"
     [IO.File]::WriteAllLines($out, [string[]]$md, (New-Object Text.UTF8Encoding $false))
     Write-Host "recorded $out"
 }
 if ($passed -ne $results.Count) { exit 1 }
+Remove-Item -LiteralPath $work -Recurse -Force

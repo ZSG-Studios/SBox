@@ -7,7 +7,6 @@ Addons talk to DarkRP Next through `DarkRPNext.Api.Rp`. This page covers its sha
 | Group | Side | What |
 |---|---|---|
 | `Rp.Jobs` | Server | Job occupancy, the current job |
-| `Rp.Props` | Server | Prop protection rules |
 | `Rp.Property` | Server | Property reads |
 | `Rp.Economy` | Server | Balances, approved products, product registration, purchase rules |
 | `Rp.Banking` | Server | Player cash and bank (read-only) |
@@ -16,6 +15,7 @@ Addons talk to DarkRP Next through `DarkRPNext.Api.Rp`. This page covers its sha
 | `Rp.Events` | Server | Past-tense observers: job changed, salary paid, product purchased, custody changed, delivery completed, Mayor changed |
 | `Rp.Settings` | Server | Server owner settings, and an addon's own settings from its `.drnsettings` ([how](../Configuration/SettingsApi.md#addon-settings)) |
 | `Rp.Addons` | Server | The addon content list for staff tools |
+| `Rp.CityEvents`, `Rp.Emotes`, `Rp.Clinics`, `Rp.CourierChallenges` | Server | City events, player emotes, extra clinics, courier delivery goals |
 | `Rp.Ui` | Client | Open the city menu on a page; add a rail tab or a HUD element ([below](#addon-tabs-and-hud-elements)) |
 | `Rp.Commands` | Both | Addon console commands: `TryRegister` on the host, `Send` from the addon's own `[ConCmd]` on the client |
 | `Rp.Server` | Server | Trusted compiled modules only: registrations and rules (jobs, products, notices, custody, purchases), staff capabilities, pack order |
@@ -40,7 +40,9 @@ Pack and id are lowercase letters, digits and `_`, up to 32 characters; the drn,
 
 - **Verbs:**
   - `Get`, `TryGet` or `GetAll` for reads.
-  - `Can` or `Is` for yes/no checks.
+  - `Can`, `Is` or `Has` for yes/no checks.
+  - A plain verb for a host action: `Send`, `Appoint`, `Dismiss`.
+  - A few older reads are named for the value they return (`MayorAccount`, `Emergency`, `CustodySecondsLeft`, `LockdownBlocksSpawning`, `LockdownLocksCityDoors`). They keep their names; new reads use `Get` or `TryGet`.
   - `Request` for a client request the host decides on.
   - `Register` or `TryRegister` for contributions. They return an `IDisposable` handle; dispose it to withdraw.
   - `TryObserve` or `Observe` for events. These also return an `IDisposable`.

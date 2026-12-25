@@ -1,0 +1,30 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* The HUD's cash box, for any card: its icon, colour, box and shortened amount. Small is the same at three quarters; Row
+   puts the icon beside the amount for a card with one line per person. The box never changes size, and an amount
+   not known yet leaves it empty: $0 is only ever a real zero. *@
+<root class=@Shape.ToString().ToLowerInvariant() style=@DrnPlayerHud.BoxStyle( Colors )>
+	@if ( Amount is { } cash )
+	{
+		var (side, box) = Shape switch { Look.Small => (13.8f, 22), Look.Row => (11.7f, 20), _ => (18.4f, 28) };
+		<div class="emblem"><div class="cash-glyph"><IconPanel class="cash-icon" Text="payments" style=@(DrnPlayerHud.Glyph( "payments", side, Colors.CashMark, box )) /></div></div>
+		<Label class="amount" Tokenize=@false Text=@DrnPlayerHud.SixSlots( cash ) style=@($"color: {Colors.Text};") />
+	}
+</root>
+
+@code {
+	public enum Look { Full, Small, Row }
+
+	/// <summary>Whole dollars carried, or null while it is not known.</summary>
+	public long? Amount { get; set; }
+	public Look Shape { get; set; }
+
+	private static DrnHudColors.CardColors Colors => DrnHudColors.CardFor( DrnTheme.Current, DrnThemeSheet.HighContrast );
+
+	// A missing number hashes like zero, so whether there is one is told apart.
+	protected override int BuildHash() => HashCode.Combine( Amount.HasValue, Amount, Shape, DrnTheme.Revision, DrnThemeSheet.HighContrast,
+		DrnPlayerHud.BackgroundRevision );
+}

@@ -1,7 +1,7 @@
 namespace DarkRPNext;
 
 /// <summary>Routes host frames to the active GameManager's store service (sites, clerks, handover).</summary>
-internal sealed class DrnStoresSystem : GameObjectSystem<DrnStoresSystem>
+internal sealed partial class DrnStoresSystem : GameObjectSystem<DrnStoresSystem>
 {
 	public DrnStoresSystem( Scene scene ) : base( scene )
 	{

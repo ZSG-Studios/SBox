@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-23 EMS on the host: a call (self or bystander), a paramedic's accept and revive, the NPC crew's revive and who is
+       charged, copied unchanged from GameManager.Medical.Flow.cs at build time, over the real call book. The fee split is
+       the Business suite's; Business and the engine are stood in here. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS0169;CS0414;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Medical/Shared/DrnMedical.cs;$(Rp)/Modules/Medical/Shared/MedicalBackend.cs;$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <S>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Medical/Shared/GameManager.Medical.Flow.cs'))</S>
+      <M1>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate static long MedicalAccount\(.*?;\r?\n').Value)</M1>
+      <M2>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate static bool MedicalInRange\(.*?;\r?\n').Value)</M2>
+      <M3>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate static Vector3 BodyOf\(.*?;\r?\n').Value)</M3>
+      <M4>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate void MedicalMarkApplied\(.*?\r?\n\t\}').Value)</M4>
+      <M5>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate static string Money\(.*?;\r?\n').Value)</M5>
+      <M6>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate IEnumerable&lt;Connection&gt; MedicalResponders\(.*?;\r?\n').Value)</M6>
+      <M7>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate \(DrnMedicalRefusal, string\) MedicalCallEms\(.*?\r?\n\t\}').Value)</M7>
+      <M8>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate \(DrnMedicalRefusal, string\) MedicalCancelCall\(.*?\r?\n\t\}').Value)</M8>
+      <M9>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate \(DrnMedicalRefusal, string\) MedicalAcceptCall\(.*?\r?\n\t\}').Value)</M9>
+      <M10>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate \(DrnMedicalRefusal, string\) MedicalReviveCall\(.*?\r?\n\t\}').Value)</M10>
+      <M11>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate void MedicalNpcRevive\(.*?\r?\n\t\}').Value)</M11>
+    </PropertyGroup>
+    <Error Condition="'$(M1)'=='' or '$(M2)'=='' or '$(M3)'=='' or '$(M4)'=='' or '$(M5)'=='' or '$(M6)'=='' or '$(M7)'=='' or '$(M8)'=='' or '$(M9)'=='' or '$(M10)'=='' or '$(M11)'==''" Text="A copied member was not found in GameManager.Medical.Flow.cs" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using DarkRPNext%3B public sealed partial class GameManager {%0A$([MSBuild]::Escape($(M1)))%0A$([MSBuild]::Escape($(M2)))%0A$([MSBuild]::Escape($(M3)))%0A$([MSBuild]::Escape($(M4)))%0A$([MSBuild]::Escape($(M5)))%0A$([MSBuild]::Escape($(M6)))%0A$([MSBuild]::Escape($(M7)))%0A$([MSBuild]::Escape($(M8)))%0A$([MSBuild]::Escape($(M9)))%0A$([MSBuild]::Escape($(M10)))%0A$([MSBuild]::Escape($(M11)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

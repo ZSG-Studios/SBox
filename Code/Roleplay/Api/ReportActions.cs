@@ -268,7 +268,7 @@ public static partial class ReportActions
 		if ( Connection.Local is not { } local || !Networking.IsActive || Game.IsOnMenu ) return false;
 		var audience = new CityOverlay.Audience( GameManager.Current, local, local.Id );
 		if ( !audience.IsCurrent || Input.EscapePressed || InputFocus.Current is TextEntry
-			|| InputFocus.Next is TextEntry || CityOverlay.ReportOpen( scene )
+			|| InputFocus.Next is TextEntry
 			|| scene.GetAllComponents<CityOverlay>().Any()
 			|| scene.GetAllComponents<StaffInbox>().Any( inbox => inbox.Composer.IsValid() )
 			|| scene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput || reply.CoversEditor ) )
@@ -277,7 +277,7 @@ public static partial class ReportActions
 		GameManager.ComposeStaffMessage();
 
 		return scene == Game.ActiveScene && Networking.IsActive && !Game.IsOnMenu
-			&& audience.IsCurrent && !CityOverlay.ReportOpen( scene )
+			&& audience.IsCurrent
 			&& CityOverlay.ActiveOverlay( scene ) is StaffComposer composer && composer.IsValid()
 			&& !composer.GameObject.IsDestroyed && scene.GetAllComponents<StaffInbox>().Any( inbox =>
 				ReferenceEquals( inbox.Composer, composer ) && inbox.Recipient?.IsCurrent == true

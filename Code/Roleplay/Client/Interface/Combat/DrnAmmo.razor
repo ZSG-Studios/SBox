@@ -10,20 +10,20 @@
 	{
 		var palette = DrnTheme.Current;
 		var edge = ammo.Primary == 0 ? palette.Danger : ammo.Low ? palette.Warning : palette.Accent;
-		<div class="ammo-card" style="background-color: @palette.Panel; color: @palette.Text; border-color: @edge;">
+		<div class="ammo-card @DrnHudCard.Mark" style="background-color: @DrnPlayerHud.PanelBack( DrnHudColors.CardFor( palette, DrnThemeSheet.HighContrast ) ); color: @palette.Text; @DrnHudCard.Outline( palette ) border-right-color: @edge;">
 			<Label class="weapon" Tokenize=@false Text=@ammo.Title />
 			<div class="readout">
-				<label>@(ammo.Clipped ? "Magazine" : "Ammo")</label>
+				<label class="caption" style="color: @palette.Muted;">@(ammo.Clipped ? "Magazine" : "Ammo")</label>
 				<label class="primary">@ammo.Primary</label>
 			</div>
 			@if ( ammo.Reserve is int reserve )
 			{
-				<div class="readout"><label>Reserve</label><label class="count">@reserve</label></div>
+				<div class="readout"><label class="caption" style="color: @palette.Muted;">Reserve</label><label class="count">@reserve</label></div>
 			}
 			@if ( ammo.Secondary is int secondary )
 			{
 				<div class="readout">
-					<label>@(ammo.SecondaryClip ? "Secondary clip" : "Secondary")</label>
+					<label class="caption" style="color: @palette.Muted;">@(ammo.SecondaryClip ? "Secondary clip" : "Secondary")</label>
 					<label class="count">@secondary</label>
 				</div>
 			}
@@ -42,6 +42,9 @@
 	// The HUD owner supplies the exact pawn for this mount, never a camera target.
 	public Player Pawn { get; set; }
 	public float LowAmmoFraction { get; set; } = 0.3f;
+	/// <summary>Which rule last kept the card away, for the editor run's report (U3-54). Null while it shows.</summary>
+	public static string HeldBackBy { get; private set; }
+	private static Reading? Held( string why ) { HeldBackBy = why; return null; }
 
 	private readonly record struct Reading( Player Owner, BaseCombatWeapon Weapon, string Title,
 		bool Clipped, int Primary, int? Reserve, bool SecondaryClip, int? Secondary, bool Low );
@@ -58,24 +61,25 @@
 			!ReferenceEquals( pawn.Network.Owner, local ) || !ReferenceEquals( Player.FindLocalPlayer(), pawn ) ||
 			!GamePreferences.DrawHud || !GamePreferences.DrawAmmo || (pawn.HiddenHud & HudElement.Ammo) != 0 ||
 			(SpawnMenuHost.IsOpen && SpawnMenuHost.GetActiveMode() is not ContextMenuHost) ||
-			!Hud.IsVisible( HudElement.Ammo ) ) return null;
+			!Hud.IsVisible( HudElement.Ammo ) ) return Held( "the player, session or HUD settings" );
 
 		// HUD visibility listeners may retire the active scene or replace its pawn.
 		if ( !ReferenceEquals( scene, Game.ActiveScene ) || scene.IsDestroyed || !ReferenceEquals( local, Connection.Local ) ||
 			!ReferenceEquals( pawn, Player.FindLocalPlayer() ) || !pawn.IsValid() || pawn.GameObject.IsDestroyed ||
-			!pawn.Active || !(pawn.Health > 0) || !ReferenceEquals( pawn.Network.Owner, local ) ) return null;
+			!pawn.Active || !(pawn.Health > 0) || !ReferenceEquals( pawn.Network.Owner, local ) ) return Held( "the pawn changing during the read" );
 
 		if ( scene.GetAllComponents<PlayerObserver>().Any( observer =>
-			observer.IsValid() && observer.Active && ReferenceEquals( observer.Network.Owner, local ) ) ) return null;
+			observer.IsValid() && observer.Active && ReferenceEquals( observer.Network.Owner, local ) ) ) return Held( "spectating" );
 
 		var bag = pawn.GetComponent<PlayerInventory>();
 		if ( !bag.IsValid() || !bag.Active || bag.GameObject.IsDestroyed || !bag.Network.IsOwner ||
-			!ReferenceEquals( bag.Network.Owner, local ) || !ReferenceEquals( bag.Player, pawn ) ) return null;
+			!ReferenceEquals( bag.Network.Owner, local ) || !ReferenceEquals( bag.Player, pawn ) ) return Held( "the inventory" );
 
 		var weapon = bag.ActiveWeapon;
 		if ( !weapon.IsValid() || weapon.GameObject.IsDestroyed || weapon.Scene != scene || !weapon.UsesAmmo ||
-			!ReferenceEquals( weapon.Inventory, bag ) || weapon.Slot < 0 || weapon.Slot >= bag.MaxSlots ||
-			!ReferenceEquals( bag.GetSlot( weapon.Slot ), weapon ) ) return null;
+			!ReferenceEquals( weapon.Inventory, bag ) || weapon.Slot < 0 || weapon.Slot >= bag.MaxSlots )
+			// Read() runs every frame and most hands hold nothing with ammo, so the detail is built for the dev session only.
+			return Held( !weapon.IsValid() ? "no weapon in hand" : !DrnDevSession.Active ? "the weapon" : $"the weapon {weapon.GameObject.Name}: ammo {weapon.UsesAmmo}, slot {weapon.Slot} of {bag.MaxSlots}, carried {ReferenceEquals( weapon.Inventory, bag )}" );
 
 		var title = weapon.DisplayName;
 		if ( title?.StartsWith( "#" ) == true ) title = Game.Language?.GetPhrase( title[1..] );
@@ -90,8 +94,9 @@
 		var low = clipped && weapon.ClipMaxSize > 0 &&
 			primary / (float)weapon.ClipMaxSize <= LowAmmoFraction;
 
+		HeldBackBy = null;
 		return new Reading( pawn, weapon, title, clipped, primary, reserve, secondaryClip, secondary, low );
 	}
 
-	protected override int BuildHash() => HashCode.Combine( Read(), DrnTheme.Revision );
+	protected override int BuildHash() => HashCode.Combine( Read(), DrnTheme.Revision, DrnThemeSheet.HighContrast, DrnPlayerHud.BackgroundRevision );
 }

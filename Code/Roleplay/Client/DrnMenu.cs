@@ -38,7 +38,7 @@ public static partial class DrnMenu
 	/// <summary>Opens the menu's Build workspace on a page (DrnBuild.Page).</summary>
 	public static bool TryOpenBuild( DrnBuild.Page page = DrnBuild.Page.Guide ) => DrnMenuShell.TryOpenBuild( page );
 
-	/// <summary>Opens the Inventory page for the inventory shortcut (GuideShortcut owns the key edge).</summary>
+	/// <summary>Opens the Inventory page for the inventory shortcut (DrnMenuKeys owns the key edge).</summary>
 	public static bool TryOpenInventoryShortcut() => DrnMenuShell.TryOpenInventoryShortcut();
 #endif
 

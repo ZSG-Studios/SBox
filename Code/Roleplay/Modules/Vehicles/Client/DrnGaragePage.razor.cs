@@ -55,13 +55,14 @@ public partial class DrnGaragePage
 			nextCount = reviewDeadline = 0;
 			pending = issuedToken = borrowedToken = grantToken = Guid.Empty;
 			lendReview = null;
-			pendingAction = selectedId = wantedId = lendId = lendAccount = note = guestNote = issuedNote = borrowedNote = null;
+			pendingAction = selectedId = wantedId = lendId = lendAccount = note = guestNote = null;
 			issuedHeld = borrowedHeld = null;
 			issuedCount = borrowedCount = 0;
 			query = "";
 			tab = Fleet;
 			load = Load.Loading;
 			vehicles = new();
+			autoPicked = false;
 			locateRequest?.Dispose();
 			locateRequest = null;
 		}
@@ -73,8 +74,8 @@ public partial class DrnGaragePage
 
 	private bool Listed( Vehicle row ) => CurrentFleet() && vehicles.Any( item => ReferenceEquals( item, row ) );
 	private bool CurrentSelection( Vehicle row ) => Listed( row ) && selectedId == row.Id;
+	// A request under way ("Parking…"); its result goes to DrnNotify.
 	private string note;
-	private bool noteBad;
 
 	// One host request at a time; the reply must carry this ID.
 	private Guid pending;
@@ -91,7 +92,6 @@ public partial class DrnGaragePage
 	private Grant lendReview;
 	private Guid grantToken;
 	private string guestNote;
-	private bool guestNoteBad;
 
 	private Guid issuedToken, borrowedToken;
 	private double reviewDeadline, nextCount;
@@ -106,7 +106,6 @@ public partial class DrnGaragePage
 		AbandonIssued();
 		AbandonBorrowed();
 		issuedHeld = borrowedHeld = null;
-		issuedNote = borrowedNote = null;
 		countQueued = false;
 	}
 
@@ -124,7 +123,6 @@ public partial class DrnGaragePage
 		CountForTab();
 	}
 	private int issuedCount, borrowedCount;
-	private string issuedNote, borrowedNote;
 
 #if !SERVER
 	private bool subscribed;
@@ -162,6 +160,12 @@ public partial class DrnGaragePage
 		SyncFleet();
 		if ( !CurrentFleet() ) return;
 		if ( needsFleet ) RequestList();
+		// Open on a vehicle, not an empty panel. Once per fleet, so clicking the chosen row still clears it.
+		if ( !autoPicked && selectedId == null && vehicles.Count > 0 )
+		{
+			autoPicked = true;
+			selectedId = Ordered( vehicles )[0].Id;
+		}
 		if ( lendReview != null ) AdvanceGrant();
 		ExpireReview();
 		if ( countQueued && !Busy && RealTime.NowDouble >= nextCount ) CountForTab();
@@ -173,6 +177,7 @@ public partial class DrnGaragePage
 			pendingAction = null;
 			vehicles.Clear();
 			selectedId = null;
+			autoPicked = false;
 			RequestList();
 		}
 		if ( pending == Guid.Empty || sincePending < ReplyTimeout ) return;
@@ -180,15 +185,17 @@ public partial class DrnGaragePage
 		pending = Guid.Empty;
 		pendingAction = null;
 		if ( action == "list" && vehicles.Count == 0 ) load = Load.Failed;
-		else if ( action is "lend" or "lend_review" ) Guest( "No reply from the server. Try again.", bad: true );
-		else if ( action is "issued_count" or "borrowed_count" ) { }
-		else if ( action is "issued" or "issued_review" ) issuedNote = "No reply from the server. Try again.";
-		else if ( action is "borrowed" or "borrowed_review" ) borrowedNote = "No reply from the server. Try again.";
-		else Note( "No reply from the server. Try again.", bad: true );
+		else if ( action is not ("issued_count" or "borrowed_count") )
+		{
+			if ( action is "lend" or "lend_review" ) guestNote = null;
+			else note = null;
+			DrnNotify.Show( DrnNotifyKind.Error, "The server didn't answer. Try again.", key: "garage" );
+		}
 	}
 
 	private bool Busy => pending != Guid.Empty;
 
+	private bool autoPicked;
 	private Vehicle Selected => selectedId == null ? null : vehicles.FirstOrDefault( row => row.Id == selectedId );
 
 	// ── Page state ──────────────────────────────────────────────────────────────
@@ -205,8 +212,9 @@ public partial class DrnGaragePage
 	}
 
 	private string StateIcon() => load == Load.Failed ? "cloud_off" : "garage";
-	private string StateTitle() => load == Load.Failed ? "Your garage couldn't load" : load == Load.Ready ? "No vehicles yet" : null;
-	private string StateDetail() => load == Load.Ready && vehicles.Count == 0 ? "Vehicles you buy appear here." : null;
+	private string StateTitle() => load == Load.Failed ? "Your garage didn't load" : load == Load.Ready ? "No vehicles yet" : null;
+	private string StateDetail() => load == Load.Failed ? "No vehicle list came back from the server."
+		: load == Load.Ready && vehicles.Count == 0 ? "Vehicles you buy appear here." : null;
 	private Action RetryAction() => load == Load.Failed ? RequestList : null;
 
 	private void SelectTab( string id )
@@ -245,7 +253,7 @@ public partial class DrnGaragePage
 		if ( !CurrentSelection( row ) ) return;
 		var pin = !Pinned( row );
 		if ( !DrnPlayerSettings.SetGaragePinned( row.Id, pin ) )
-			Note( pin ? $"You can pin up to {DrnPlayerSettings.MaxGaragePins} vehicles." : "Couldn't save that. Try again.", bad: true );
+			Warn( pin ? $"You can pin up to {DrnPlayerSettings.MaxGaragePins} vehicles." : "Couldn't save that. Try again." );
 	}
 
 	private void Select( Vehicle row )
@@ -257,11 +265,7 @@ public partial class DrnGaragePage
 		locateRequest = null;
 	}
 
-	private string NoteClass => noteBad ? "drn-garage-note drn-danger-text" : "drn-garage-note drn-muted";
-	private string GuestNoteClass => guestNoteBad ? "drn-garage-note drn-danger-text" : "drn-garage-note drn-muted";
-
-	private void Note( string text, bool bad = false ) { note = text; noteBad = bad; }
-	private void Guest( string text, bool bad = false ) { guestNote = text; guestNoteBad = bad; }
+	private static void Warn( string text ) => DrnNotify.Show( DrnNotifyKind.Warning, text, key: "garage" );
 
 	// ── Names and pictures ──────────────────────────────────────────────────────
 
@@ -320,7 +324,7 @@ public partial class DrnGaragePage
 		if ( !CurrentSelection( row ) ) return;
 		if ( Busy ) return;
 		var action = row.Parked ? "retrieve" : "park";
-		Note( row.Parked ? "Taking it out…" : "Parking…" );
+		note = row.Parked ? "Taking it out…" : "Parking…";
 		var request = Send( action );
 		GameManager.RequestGarage( action, row.Id, request );
 	}
@@ -334,10 +338,13 @@ public partial class DrnGaragePage
 		{
 			locateRequest = null;
 			if ( !CurrentSelection( row ) ) return;
-			if ( string.IsNullOrEmpty( direction ) ) { Note( "Its location isn't available right now.", bad: true ); return; }
+			note = null;
+			if ( string.IsNullOrEmpty( direction ) ) { Warn( "Its location isn't available right now." ); return; }
 			var meters = (int)MathF.Round( distance * 0.0254f );
-			Note( direction == "near" ? "It's right next to you." : $"About {meters} m {DirectionText( direction )}." );
+			DrnNotify.Show( DrnNotifyKind.Info, direction == "near" ? "It's right next to you." : $"About {meters} m {DirectionText( direction )}.", key: "garage" );
 		};
+		// Set before asking: the answer can arrive inside the call.
+		note = "Finding it…";
 #if SERVER
 		var sent = false;
 #else
@@ -345,7 +352,9 @@ public partial class DrnGaragePage
 			? VehicleActions.TryRequestOwnedParkedLocation( row.Id, receive, out locateRequest )
 			: VehicleActions.TryRequestOwnedLocation( row.Id, receive, out locateRequest );
 #endif
-		Note( sent ? "Finding it…" : "Its location isn't available right now.", bad: !sent );
+		if ( sent ) return;
+		note = null;
+		Warn( "Its location isn't available right now." );
 	}
 
 	private static string DirectionText( string direction ) => direction switch
@@ -380,10 +389,12 @@ public partial class DrnGaragePage
 			{
 				// Stale selection: the vehicle was sold, removed or moved out of this garage since it was picked.
 				selectedId = null;
-				Note( "That vehicle is no longer in your garage.", bad: false );
+				note = null;
+				DrnNotify.Show( DrnNotifyKind.Info, "That vehicle is no longer in your garage.", key: "garage" );
 			}
-			// A full list drops pins for vehicles that are gone, so they never fill the 16 pin slots.
-			if ( status == "list" )
+			// A full list drops pins for vehicles that are gone, so they never fill the 16 pin slots. Not in the editor
+			// dev session: its fleet is made up, and pruning against it would delete this PC's real saved pins.
+			if ( status == "list" && !DrnDevSession.Active )
 				foreach ( var pin in DrnPlayerSettings.GaragePins() )
 					if ( vehicles.All( row => row.Id != pin ) ) DrnPlayerSettings.SetGaragePinned( pin, false );
 			PickWanted();
@@ -393,7 +404,11 @@ public partial class DrnGaragePage
 			load = vehicles.Count > 0 ? Load.Ready : Load.Failed;
 		}
 
-		if ( action is "park" or "retrieve" ) Note( ResultText( status ), bad: status is not ("parked" or "retrieved") );
+		if ( action is "park" or "retrieve" )
+		{
+			note = null;
+			DrnNotify.Show( status is "parked" or "retrieved" ? DrnNotifyKind.Success : DrnNotifyKind.Warning, ResultText( status ), key: "garage" );
+		}
 		CountForTab();
 	}
 
@@ -437,7 +452,7 @@ public partial class DrnGaragePage
 		var car = vehicles.First( row => row.Id == lendId );
 		var guest = GuestConnection( lendAccount );
 		if ( guest == null ) return;
-		Guest( "Giving pass…" );
+		guestNote = "Giving pass…";
 		var review = new Grant( Send( "lend_review" ), car, guest, guest.Id, lendAccount, lendMinutes );
 		lendReview = review;
 		grantToken = Guid.Empty;
@@ -473,7 +488,7 @@ public partial class DrnGaragePage
 		if ( token == Guid.Empty && lendReview != null )
 		{
 			CancelLendReview();
-			Guest( "That player can't get a pass for this vehicle.", bad: true );
+			Warn( "That player can't get a pass for this vehicle." );
 		}
 	}
 
@@ -492,7 +507,7 @@ public partial class DrnGaragePage
 		if ( sincePending >= ReplyTimeout )
 		{
 			CancelLendReview();
-			Guest( "No reply from the server. Try again.", bad: true );
+			DrnNotify.Show( DrnNotifyKind.Error, "The server didn't answer. Try again.", key: "garage" );
 			return;
 		}
 		// The review and confirmation share the host's 250 ms request interval.
@@ -514,15 +529,16 @@ public partial class DrnGaragePage
 		switch ( action )
 		{
 			case "lend":
-				Guest( ok ? "Pass given." : "The server didn't allow that pass.", bad: !ok );
+				guestNote = null;
+				DrnNotify.Show( ok ? DrnNotifyKind.Success : DrnNotifyKind.Warning, ok ? "Pass given." : "The server didn't allow that pass.", key: "garage" );
 				if ( ok ) issuedHeld = null;
 				break;
 			case "issued":
-				issuedNote = ok ? null : "The server didn't take the passes back.";
+				if ( !ok ) Warn( "The server didn't take the passes back." );
 				issuedHeld = null;
 				break;
 			case "borrowed":
-				borrowedNote = ok ? null : "The server didn't take the vehicles back.";
+				if ( !ok ) Warn( "The server didn't take the vehicles back." );
 				borrowedHeld = null;
 				break;
 		}
@@ -545,7 +561,6 @@ public partial class DrnGaragePage
 	{
 		if ( !CurrentFleet() || tab != Guests || Busy || issuedToken != Guid.Empty ) return;
 		reviewDeadline = RealTime.NowDouble + 10;
-		issuedNote = null;
 		GameManager.ReadIssuedRevocation( Send( "issued_review" ) );
 	}
 
@@ -591,7 +606,6 @@ public partial class DrnGaragePage
 	{
 		if ( !CurrentFleet() || tab != Borrowed || Busy || borrowedToken != Guid.Empty ) return;
 		reviewDeadline = RealTime.NowDouble + 10;
-		borrowedNote = null;
 		GameManager.ReadBorrowedReturn( Send( "borrowed_review" ) );
 	}
 
@@ -664,8 +678,8 @@ public partial class DrnGaragePage
 	{
 		SyncFleet();
 		return HashCode.Combine(
-			HashCode.Combine( tab, query, load, selectedId, note, noteBad, pending, DrnPlayerSettings.Revision ),
+			HashCode.Combine( tab, query, load, selectedId, note, pending, DrnPlayerSettings.Revision ),
 			HashCode.Combine( fleetOwner, vehicles, lendId, lendAccount, lendMinutes, guestNote ),
-			HashCode.Combine( issuedToken, issuedNote, borrowedToken, borrowedNote, Connection.All.Count, issuedHeld, borrowedHeld ) );
+			HashCode.Combine( issuedToken, borrowedToken, Connection.All.Count, issuedHeld, borrowedHeld ) );
 	}
 }

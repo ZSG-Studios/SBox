@@ -144,10 +144,10 @@ public static class DrnSurvival
 				list.Add( new( DrnSurvivalEffectKind.Exhausted, DrnSurvivalSeverity.Danger,
 					Meter.SecondsToReach( Rules.RecoverAt, RegenPercent, Rules ), "bolt", "Exhausted", "No sprint or jump until you recover." ) );
 			if ( FoodLow && !foodEmpty )
-				list.Add( new( DrnSurvivalEffectKind.Hungry, DrnSurvivalSeverity.Warning, UntilEmpty( Food, foodSecondsPerPoint ),
+				list.Add( new( DrnSurvivalEffectKind.Hungry, DrnSurvivalSeverity.Warning, UntilEmpty( Food, foodSecondsPerPoint, Rules.FoodFactor( Meter.Value ) ),
 					"restaurant", "Hungry", "Stamina recovers slowly." ) );
 			if ( WaterLow && !waterEmpty )
-				list.Add( new( DrnSurvivalEffectKind.Thirsty, DrnSurvivalSeverity.Warning, UntilEmpty( Water, waterSecondsPerPoint ),
+				list.Add( new( DrnSurvivalEffectKind.Thirsty, DrnSurvivalSeverity.Warning, UntilEmpty( Water, waterSecondsPerPoint, Rules.WaterFactor( Meter.Value ) ),
 					"water_drop", "Thirsty", "Stamina recovers slowly." ) );
 			var move = MoveSpeedPercent;
 			if ( move < 100 )
@@ -174,9 +174,9 @@ public static class DrnSurvival
 	}
 
 
-	// Food and Water are whole points; the host counts down within a point, so this is an estimate to the second.
-	private static float UntilEmpty( int value, int secondsPerPoint ) =>
-		draining && value > 0 && secondsPerPoint > 0 ? value * (float)secondsPerPoint : float.NaN;
+	// Food and Water are whole points and the host counts down within a point; the rate is the one at the present stamina.
+	private static float UntilEmpty( int value, int secondsPerPoint, double factor ) =>
+		draining && value > 0 && secondsPerPoint > 0 ? (float)(value * secondsPerPoint / factor) : float.NaN;
 
 	internal static void Receive( int food, int water, int stamina, int flags )
 	{

@@ -17,21 +17,12 @@
 			<ChildContent>
 				@if ( section == HelpSection.Overview )
 				{
-					<DrnCard Title="Checked when you place">
-						<ChildContent>
-							<label class="drn-caption">Model, ownership, object category and recent placements are checked by the server each time.</label>
-						</ChildContent>
-					</DrnCard>
-					<DrnCard Title="Whole creations count">
-						<ChildContent>
-							<label class="drn-caption">A paste counts every object in it, not just the one you see.</label>
-						</ChildContent>
-					</DrnCard>
-					<DrnCard Title="Supported tools only">
-						<ChildContent>
-							<label class="drn-caption">@ToolPolicyCopy</label>
-						</ChildContent>
-					</DrnCard>
+					<div class="drn-list">
+					<DrnListRow Icon="person" Title="Who can change what" Detail="Your own objects, and ones shared with you. City property is for admins. Hold C and click an object to see its owner or share it." />
+					<DrnListRow Icon="fact_check" Title="Checked when you place" Detail="Model, ownership, object category and recent placements are checked by the server each time." />
+					<DrnListRow Icon="account_tree" Title="Whole creations count" Detail="A paste counts every object in it, not just the one you see." />
+					<DrnListRow Icon="construction" Title="Supported tools only" Detail=@ToolPolicyCopy />
+					</div>
 				}
 				else if ( section == HelpSection.Costs )
 				{
@@ -49,13 +40,6 @@
 				}
 				else if ( section == HelpSection.Refusals )
 				{
-					<div class="drn-list">
-						@foreach ( var item in Refusals )
-						{
-							<DrnListRow @key=@item.Reason @ref="item.Control" Title=@item.Label Selectable=@true Selected=@(refusal == item.Reason)
-								Pressed=@(() => { SelectRefusal( item.Reason ); }) />
-						}
-					</div>
 					@if ( refusal == RefusalReason.None )
 					{
 						<DrnEmptyState Icon="help_outline" Title="Pick the message you saw" />
@@ -76,6 +60,13 @@
 							</ChildContent>
 						</DrnCard>
 					}
+					<div class="drn-list">
+						@foreach ( var item in Refusals )
+						{
+							<DrnListRow @key=@item.Reason @ref="item.Control" Title=@item.Label Selectable=@true Selected=@(refusal == item.Reason)
+								Pressed=@(() => { SelectRefusal( item.Reason ); }) />
+						}
+					</div>
 				}
 				else
 				{

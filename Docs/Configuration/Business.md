@@ -31,7 +31,7 @@ city-run businesses, markups and limits.
 | `InviteSeconds` | `120` | 10–3600 | How long a job invite stays open. |
 | `DutyRadius` | `1200` | 64–20000 | How far from the business site, in world units, a player may go on duty. |
 | `PayIntervalSeconds` | `0` | 0–86400 | Seconds between pay ticks for wages and city funding. 0 uses the salary interval, or 300 when there is none. |
-| `RequestIntervalMs` | `250` | 0–5000 | Least time between two business requests from one player, in milliseconds. |
+| `RequestIntervalMs` | `250` | 0–5000 | Least time between two business actions, or two reads of the same kind, from one player, in milliseconds. |
 | `Types` | built-in list | list | Business types (see below). A type with the same `Id` as a built-in one replaces it. A new `Id` adds a type. |
 | `Seeds` | built-in list | list | Businesses the server always has (see below). Merged with the defaults by `Id` in the same way. |
 

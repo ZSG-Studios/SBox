@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-24 mechanic, courier and taxi jobs on the host: request, accept, work, take, deliver, ride, fare, cancel and expiry, copied unchanged
+       from GameManager.Services.Server.cs at build time. Businesses (duty, fees, money) is stood in. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Services/Shared/DrnServices.cs;$(Rp)/Modules/Services/Server/ServicePosts.Server.cs;$(Rp)/Configuration/ServicesPolicy.Server.cs;$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <S>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Services/Server/GameManager.Services.Server.cs'))</S>
+      <M1>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate sealed class RepairJob\r?\n\t\{.*?\r?\n\t\}').Value)</M1>
+      <M2>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate sealed class Parcel\r?\n\t\{.*?\r?\n\t\}').Value)</M2>
+      <M3>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate static bool IsType\(.*?;\r?\n').Value)</M3>
+      <M4>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate bool ServiceOn\(.*?\};').Value)</M4>
+      <M5>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate static bool Serving\(.*?;\r?\n').Value)</M5>
+      <M6>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate static DrnServiceRefusal FromBusiness\(.*?\};').Value)</M6>
+      <M7>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate static Guid ServiceReceipt\(.*?;\r?\n').Value)</M7>
+      <M8>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate static float Gauge\(.*?;\r?\n').Value)</M8>
+      <M9>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal RepairRequestOnHost\(.*?\r?\n\t\}').Value)</M9>
+      <M10>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal RepairCancelOnHost\(.*?\r?\n\t\}').Value)</M10>
+      <M11>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal RepairAcceptOnHost\(.*?\r?\n\t\}').Value)</M11>
+      <M12>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal RepairDoOnHost\(.*?\r?\n\t\}').Value)</M12>
+      <M13>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal CourierTakeOnHost\(.*?\r?\n\t\}').Value)</M13>
+      <M14>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal CourierCancelOnHost\(.*?\r?\n\t\}').Value)</M14>
+      <M15>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal CourierDeliverOnHost\(.*?\r?\n\t\}').Value)</M15>
+      <M16>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate bool HoldsServiceJob\(.*?;\r?\n').Value)</M16>
+      <M17>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate bool ParcelJobCurrent\(.*?;\r?\n').Value)</M17>
+      <M18>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate bool ParcelCurrent\(.*?;\r?\n').Value)</M18>
+      <M19>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate void ExpireServiceJobs\( double now \)\r?\n\t\{.*?\r?\n\t\}').Value)</M19>
+      <M20>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate sealed class TaxiCall\r?\n\t\{.*?\r?\n\t\}').Value)</M20>
+      <M21>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal TaxiCallOnHost\(.*?\r?\n\t\}').Value)</M21>
+      <M22>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal TaxiCancelOnHost\(.*?\r?\n\t\}').Value)</M22>
+      <M23>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal TaxiAcceptOnHost\(.*?\r?\n\t\}').Value)</M23>
+      <M24>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal FareStartOnHost\(.*?\r?\n\t\}').Value)</M24>
+      <M25>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate int CurrentFare\(.*?\r?\n\t\}').Value)</M25>
+      <M26>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal FareEndOnHost\(.*?\r?\n\t\}').Value)</M26>
+      <M27>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal ChargeFare\(.*?\r?\n\t\}').Value)</M27>
+      <M28>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate void AdvanceTaxis\(.*?\r?\n\t\}').Value)</M28>
+    </PropertyGroup>
+    <Error Condition="'$(M1)'=='' or '$(M2)'=='' or '$(M3)'=='' or '$(M4)'=='' or '$(M5)'=='' or '$(M6)'=='' or '$(M7)'=='' or '$(M8)'=='' or '$(M9)'=='' or '$(M10)'=='' or '$(M11)'=='' or '$(M12)'=='' or '$(M13)'=='' or '$(M14)'=='' or '$(M15)'=='' or '$(M16)'=='' or '$(M17)'=='' or '$(M18)'=='' or '$(M19)'=='' or '$(M20)'=='' or '$(M21)'=='' or '$(M22)'=='' or '$(M23)'=='' or '$(M24)'=='' or '$(M25)'=='' or '$(M26)'=='' or '$(M27)'=='' or '$(M28)'==''" Text="A copied member was not found in GameManager.Services.Server.cs" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using DarkRPNext%3B public sealed partial class GameManager {%0A$([MSBuild]::Escape($(M1)))%0A$([MSBuild]::Escape($(M2)))%0A$([MSBuild]::Escape($(M3)))%0A$([MSBuild]::Escape($(M4)))%0A$([MSBuild]::Escape($(M5)))%0A$([MSBuild]::Escape($(M6)))%0A$([MSBuild]::Escape($(M7)))%0A$([MSBuild]::Escape($(M8)))%0A$([MSBuild]::Escape($(M9)))%0A$([MSBuild]::Escape($(M10)))%0A$([MSBuild]::Escape($(M11)))%0A$([MSBuild]::Escape($(M12)))%0A$([MSBuild]::Escape($(M13)))%0A$([MSBuild]::Escape($(M14)))%0A$([MSBuild]::Escape($(M15)))%0A$([MSBuild]::Escape($(M16)))%0A$([MSBuild]::Escape($(M17)))%0A$([MSBuild]::Escape($(M18)))%0A$([MSBuild]::Escape($(M19)))%0A$([MSBuild]::Escape($(M20)))%0A$([MSBuild]::Escape($(M21)))%0A$([MSBuild]::Escape($(M22)))%0A$([MSBuild]::Escape($(M23)))%0A$([MSBuild]::Escape($(M24)))%0A$([MSBuild]::Escape($(M25)))%0A$([MSBuild]::Escape($(M26)))%0A$([MSBuild]::Escape($(M27)))%0A$([MSBuild]::Escape($(M28)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

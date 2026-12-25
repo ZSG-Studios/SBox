@@ -17,6 +17,7 @@ internal static class BankingChecks
 		Conservation( check );
 		HostOrder( check, source( "GameManager.Banking.Server" ) );
 		Donations( check, source );
+		PendingWrites( check );
 		// Banking 1009ecd: a drop logs "removed unclaimed" only on the host, once published, unclaimed and holding cash.
 		var drop = source( "DrnCashDrop" ).ReplaceLineEndings( "\n" );
 		var destroy = drop.Split( "protected override void OnDestroy()" ) is { Length: 2 } dp ? dp[1].Split( "\n\t}" )[0] : "";
@@ -209,7 +210,7 @@ internal static class BankingChecks
 		check( Enumerable.Range( 0, 2000 ).All( i => DrnBanking.Fee( i * 37, i % 51 ) == RpSettings.Fee( i * 37, i % 51 ) )
 			&& DrnBanking.Fee( -5, 10 ) == 0 && DrnBanking.Fee( 100, -1 ) == 0,
 			"the ATM screen's fee preview equals the fee the host charges" );
-		check( DrnBanking.Money( 1250 ) == "$1,250" && DrnBanking.Money( -5 ) == "-$5" && DrnBanking.Money( 0 ) == "$0", "money text" );
+		check( DrnBanking.Money( 1250 ) == "$1.2K" && DrnBanking.Money( -5 ) == "-$5" && DrnBanking.Money( 0 ) == "$0", "money text" );
 	}
 
 	// The real journal: bank is the old balance, cash only moves through cash rows.
@@ -445,6 +446,53 @@ internal static class BankingChecks
 		check( retryCatch > 0 && retryEnd > retryCatch && !resolve[retryCatch..retryEnd].Contains( "Remove" ),
 			"a retry that throws again stays pending" );
 		check( Body( "internal void AdvanceBanking(" ).Contains( "ResolvePendingCash();" ), "the host retries pending cash on its banking tick" );
+	}
+
+	// R-14: an uncertain death-drop or pickup write is on disk before the host goes on, so a restart sends the same
+	// receipt again. PendingCashStore as it is, on files in memory; a second store on the same files is the restarted host.
+	static void PendingWrites( Action<bool, string> check )
+	{
+		var files = new Dictionary<string, string>( StringComparer.Ordinal );
+		PendingCashStore Open() => new(
+			root => files.Keys.Where( f => f.StartsWith( root + "/", StringComparison.Ordinal ) ).ToArray(),
+			path => files.GetValueOrDefault( path ),
+			( path, bytes ) =>
+			{
+				if ( !files.TryAdd( path, System.Text.Encoding.UTF8.GetString( bytes ) ) ) throw new System.IO.IOException( "exists" );
+			} );
+
+		var death = new CashMove( CashMoveKind.DeathDrop, 250, 0, Guid.NewGuid(), Guid.NewGuid() );
+		var pickup = new CashMove( CashMoveKind.Pickup, 40, 0, Guid.NewGuid(), Guid.NewGuid() );
+		Open().Save( PendingCashRecord.From( 76561198000000001, death, new Vector3( 1, -2, 3.5f ) ) );
+		Open().Save( PendingCashRecord.From( 76561198000000002, pickup, new Vector3( 0, 0, 0 ) ) );
+		var open = Open().LoadOpen( out var broken );
+		var first = open.SingleOrDefault( r => r.Receipt == death.Receipt );
+		check( broken.Count == 0 && open.Count == 2 && first is not null && first.Move == death && first.Account == 76561198000000001
+			&& first.X == 1 && first.Y == -2 && first.Z == 3.5f && open.Single( r => r.Receipt == pickup.Receipt ).Move == pickup,
+			"an uncertain write comes back after a restart with its account, place and the same move and receipt" );
+
+		Open().MarkDone( death.Receipt );
+		Open().MarkDone( death.Receipt );
+		check( Open().LoadOpen( out broken ).Single().Receipt == pickup.Receipt && broken.Count == 0
+			&& files.ContainsKey( PendingCashStore.PendingPath( death.Receipt ) ),
+			"a resolved write is not sent again after a restart, marking twice is harmless and nothing is deleted" );
+
+		var torn = Guid.NewGuid();
+		files[PendingCashStore.PendingPath( torn )] = files[PendingCashStore.PendingPath( pickup.Receipt )][..20];
+		var renamed = Guid.NewGuid();
+		files[PendingCashStore.PendingPath( renamed )] = files[PendingCashStore.PendingPath( pickup.Receipt )];
+		check( Open().LoadOpen( out broken ).Single().Receipt == pickup.Receipt && broken.Count == 2,
+			"a half-written or misnamed file is reported and skipped; the other writes still load" );
+
+		var refused = 0;
+		foreach ( var bad in new[] { PendingCashRecord.From( 0, pickup, new Vector3( 0, 0, 0 ) ),
+			PendingCashRecord.From( 1, new CashMove( CashMoveKind.Deposit, 5, 0, Guid.NewGuid(), Guid.Empty ), new Vector3( 0, 0, 0 ) ),
+			PendingCashRecord.From( 1, pickup, new Vector3( float.NaN, 0, 0 ) ) } )
+		{
+			try { Open().Save( bad ); }
+			catch ( ArgumentException ) { refused++; }
+		}
+		check( refused == 3 && files.Count == 5, "only a valid death drop or pickup is ever saved" );
 	}
 
 	static void Donations( Action<bool, string> check, Func<string, string> source )

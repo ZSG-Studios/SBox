@@ -18,7 +18,7 @@ public sealed partial class GameManager
     private void ReceiveBallotView(Guid recipient, Guid id, string question, string labels, double remaining)
         => views.Add((Rpc.Recipient, recipient, id, question, labels, remaining));
     private readonly List<string> notices = [];
-    private void Notify(string text) => notices.Add(text);
+    private void CityNotice(string text, DarkRPNext.Client.DrnNotifyKind kind = default) => notices.Add(text);
 
     private static void Check(bool ok, string label)
     {
@@ -347,7 +347,7 @@ public sealed partial class GameManager
         Check(!OpenProfile(duplicate), "duplicate account cannot obtain second profile");
         Connection.All.Add(owner); // Repeated enumeration must not increase quorum.
         OpenPoll(host, item.ProposalId);
-        Check(poll != null && notices.SequenceEqual([$"Poll open for 20s. Enter rp_ballot or rp_vote. {item.Question}"]),
+        Check(poll != null && notices.SequenceEqual([$"Poll open for 20s. Vote from the City page. {item.Question}"]),
             "approved host opening");
         var active = poll;
         OpenPoll(host, item.ProposalId);
@@ -423,7 +423,7 @@ public sealed partial class GameManager
         AdvancePoll();
         AdvancePoll();
         Check(replies.Count == count + 1 && recipients.Last() == (other,other.Id) && Rpc.Recipient == null
-            && replies.Last() == ReplyStatus(other) + "Rappel : le sondage consultatif se termine bientôt. Utilisez rp_ballot."
+            && replies.Last() == ReplyStatus(other) + "Rappel : le sondage consultatif se termine bientôt. Votez depuis la page Ville."
             && Reminder(other) == "Poll reminder already sent.", "one private alert at lead boundary and no rearming");
         RealTime.NowDouble = 119.999;
         Request(other, code, 2, "Vote recorded.");
@@ -726,7 +726,7 @@ public sealed partial class GameManager
             var peer = ReferenceEquals(rotatedVoter,other) ? late : other;
             Check(rotatedVoter != null && Rpc.Recipient == null && sessions[rotatedVoter.Id].ReminderPoll == Guid.Empty
                 && recipients.Skip(dueRecipients).Single() == (peer,peer.Id)
-                && replies.Skip(dueOutput).Single() == ReplyStatus(peer) + "Reminder: the advisory poll closes soon. Use rp_ballot."
+                && replies.Skip(dueOutput).Single() == ReplyStatus(peer) + "Reminder: the advisory poll closes soon. Vote from the City page."
                 && sessions[peer.Id].ReminderSettings == null && sessions[peer.Id].ReminderPoll == poll.Id && poll.Turnout == 0,
                 "admission turnover silences only the first voter and nested and repeated ticks deliver exactly one peer alert");
         }

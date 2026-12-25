@@ -1,0 +1,36 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Colours come from the runtime theme sheet (DrnThemedPanel); this sheet is layout only.
+DrnCleanupPanel {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    height: 100%;
+    flex-direction: column;
+    font-family: $drn-font;
+    pointer-events: all;
+
+    .main {
+        flex-direction: column;
+        flex-grow: 1;
+        flex-shrink: 1;
+        flex-basis: 0;
+        gap: $drn-inline-gap;
+        padding: $drn-inline-gap;
+        border-radius: $drn-radius-md;
+        min-width: 0;
+        min-height: 0;
+    }
+    .pane { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-height: 0; min-width: 0; }
+    // The scrollbar floats over the body's right edge; keep the rows clear of it.
+    .pane.drn-scroll-area.flush .drn-scroll-body { padding-right: $drn-space-sm; }
+
+    DrnCleanupView, DrnUndoView {
+        flex-direction: column;
+        gap: $drn-inline-gap;
+        width: 100%;
+    }
+    DrnCleanupView { flex-shrink: 0; }
+    DrnUndoView { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-height: 0; }
+}

@@ -33,7 +33,7 @@ public sealed partial class GameManager
 			var agent = go.Components.Get<NavMeshAgent>( FindMode.EverythingInSelfAndDescendants );
 			if ( agent is null || Scene.NavMesh is not { IsEnabled: true } ) { go.Destroy(); return; }
 			// The NPC's own schedule keeps it at its post: switch it off so the walk isn't undone.
-			if ( go.Components.Get<DrnBusinessNpc>( FindMode.EverythingInSelfAndDescendants ) is { } npc ) npc.Enabled = false;
+			DisableBusinessNpc( go );
 			var back = Rotation.FromYaw( spawn.Spec.Yaw ).Backward;
 			var exit = Scene.NavMesh.GetClosestPoint( spawn.Spec.Position + back * StoreClerkExitDistance ) ?? go.WorldPosition;
 			if ( exit.Distance( go.WorldPosition ) < StoreClerkStuckDistance ) { go.Destroy(); return; }

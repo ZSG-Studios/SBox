@@ -12,7 +12,9 @@ public partial class GameObject
         SetParent(parent);
     }
     internal bool AccessDenied { get; set; }
-    internal bool HasAccess(Connection caller) => caller != null && !AccessDenied;
+    // Ownership as stock Ownable.CallerHasAccess: an owner who is gone counts as none; Grants stands for the patched listener.
+    internal bool HasAccess(Connection caller) => caller != null && !AccessDenied &&
+        (Item?.Owner is not { } owner || owner == caller || caller.IsHost || Helpers.Grants.Contains((caller.Id, this)));
     internal GameObject Network => this;
     internal T AddComponent<T>() where T : Component, new()
     {

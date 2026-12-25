@@ -1,4 +1,6 @@
 param([string]$Root)
+. (Join-Path $PSScriptRoot '..\..\DataFolder.ps1')
+try {
 $ErrorActionPreference = 'Stop'
 $scratch = [IO.Directory]::CreateTempSubdirectory('qa-polls-').FullName
 try {
@@ -35,3 +37,4 @@ try {
         (Get-Item -LiteralPath $resolved).LinkType) { throw 'Unexpected poll cleanup path' }
     Remove-Item -LiteralPath $resolved -Recurse -Force
 }
+} finally { Restore-DrnTemp $drnTempOld }

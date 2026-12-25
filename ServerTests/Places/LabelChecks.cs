@@ -12,7 +12,7 @@ static class Labels
 		{
 			["greeter"] = "City greeter", ["teller"] = "Bank teller", ["clerk"] = "Clerk", ["mechanic"] = "Mechanic", ["dispatcher"] = "Dispatcher",
 			["doctor"] = "Doctor", ["nurse"] = "Nurse", ["paramedic"] = "Paramedic", ["police_officer"] = "Police officer", ["taxi_driver"] = "Taxi driver",
-			["resident"] = "Resident",
+			["resident"] = "Resident", ["permits"] = "Permit clerk",
 		};
 		foreach ( var (role, title) in expected ) check( NpcLabelParts.RoleTitle( role ) == title, $"role title: {role} is \"{title}\"" );
 		check( NpcLabelParts.RoleTitle( "nope" ) == "Staff" && NpcLabelParts.RoleTitle( null ) == "Staff" && NpcLabelParts.RoleTitle( "" ) == "Staff"
@@ -49,5 +49,16 @@ static class Labels
 		check( src.Contains( "go.IsValid() ? go.Root.Components.Get<DrnBusinessNpc>( FindMode.EnabledInSelfAndDescendants ) : null;" ),
 			"label: only a business NPC on the object's root gets a label" );
 		check( Regex.IsMatch( src, @"return use is null \? null : Clean\( DrnStoreSite\.Find\( root\.Scene, use\.Site \)\?\.DisplayTitle \);" ), "label: a store clerk shows its store's title" );
+
+		// B-34, "only up close": the plate is Scoreboard's and engine-bound, so its distance and sight rules are pinned as source.
+		string Read( string file ) => File.ReadAllText( Path.Combine( root, "Code/Roleplay/Client/Interface/RosterWorld", file ) ).ReplaceLineEndings( "\n" );
+		var plate = Read( "DrnNpcNameplate.razor" );
+		var player = Read( "DrnNameplate.razor" );
+		const string range = "private const float Range = 600f;";
+		check( plate.Contains( range ) && player.Contains( range ), "plate: an NPC's name shows within 600 units, the same range as a player's" );
+		check( plate.Contains( "@if ( Label() is { } label && InSight )" ), "plate: nothing is drawn unless the NPC is in sight" );
+		check( plate.Contains( "if ( eye.Distance( head ) > Range ) return false;" )
+			&& plate.Contains( "return !trace.IgnoreGameObjectHierarchy( Npc.GameObject.Root ).Run().Hit && !DrnNpcPlates.Covered( Npc, camera, head, Range );" ),
+			"plate: in sight means within range and nothing solid between the camera and the plate" );
 	}
 }

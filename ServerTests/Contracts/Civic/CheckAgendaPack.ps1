@@ -1,5 +1,7 @@
 # Called after CheckCivic has compiled the real readers and isolated storage.
 param([string]$Root)
+. (Join-Path $PSScriptRoot '..\..\DataFolder.ps1')
+try {
 $ErrorActionPreference = 'Stop'
 $scratch = [IO.Directory]::CreateTempSubdirectory('qa-agenda-').FullName
 try {
@@ -117,3 +119,4 @@ try {
         (Get-Item -LiteralPath $resolved).LinkType) { throw 'Unexpected agenda cleanup path' }
     Remove-Item -LiteralPath $resolved -Recurse -Force
 }
+} finally { Restore-DrnTemp $drnTempOld }

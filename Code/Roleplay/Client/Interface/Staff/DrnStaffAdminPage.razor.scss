@@ -9,6 +9,32 @@
 
 	.notice { white-space: normal; }
 
+	// The Logs tab takes the height left in the page body, so its two columns scroll separately.
+	.drn-staff-logs { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-height: 0; }
+
+	// Card button rows wrap: three buttons are wider than the side column and would spill out to the left.
+	.drn-actions { flex-wrap: wrap; }
+
+	// Players, lookup and groups side column: buttons share each row equally instead of ragged right-aligned wraps.
+	.drn-split-side .drn-actions > .drn-btn { flex-grow: 1; flex-basis: 40%; }
+
+	// The camera buttons would wrap one over the other at different widths: stack them, one full width each.
+	.drn-split-side .drn-actions.staff-stack { flex-direction: column; align-items: stretch; }
+	.drn-split-side .drn-actions.staff-stack > .drn-btn { flex-grow: 0; flex-basis: auto; }
+
+	// Overview: server facts side by side, your permissions three across, so neither leaves a blank column.
+	.staff-facts, .staff-caps { flex-direction: row; flex-wrap: wrap; }
+	.staff-facts > .drn-row { width: 48%; }
+	.staff-caps > .drn-row { width: 32%; }
+
+	// A search or field beside its button takes the rest of the row; number boxes share one width so Save lines up.
+	.drn-row-layout > .drn-search, .staff-add > .drn-field { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+	.staff-number > .drn-field { width: calc( $drn-tile-size * 2 ); }
+
+	// Ten tabs on one line: text only, tighter, so none is left alone on a second row.
+	.staff-tabs .drn-tab { padding: 0 $drn-space-xs; }
+	.staff-tabs .drn-tab .drn-icon { display: none; }
+
 	// Staff desk switcher (when given) above our tabs.
 	.staff-toolbar { flex-direction: column; gap: $drn-space-sm; min-width: 0; }
 

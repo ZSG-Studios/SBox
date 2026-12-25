@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Every HUD and notification setting that Settings offers is read somewhere (U1-30: three were not).
+       Run: dotnet run \-\-project ServerTests/SettingsUsed/SettingsUsed.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(Rp)/**/*.cs;$(Rp)/**/*.razor" Link="rp/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

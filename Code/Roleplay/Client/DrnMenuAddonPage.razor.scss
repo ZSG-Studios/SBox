@@ -11,8 +11,6 @@ DrnMenuAddonPage
 	// rp_dev_addon_tab's sample body (dev session only).
 	.addon-sample
 	{
-		flex-direction: column;
-		gap: $drn-space-sm;
-		font-size: $drn-type-body;
+		width: 100%;
 	}
 }

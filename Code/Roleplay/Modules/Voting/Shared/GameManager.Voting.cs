@@ -14,6 +14,18 @@ public sealed partial class GameManager
 #endif
 	}
 
+	// The ballot panel's choice. Separate from rp_vote, whose replies must keep the command a typing player needs next.
+	[Rpc.Host]
+	private void RequestBallotChoice( string code, int choice )
+	{
+#if SERVER
+		using var screen = ScreenReplies();
+		HandleVote( Rpc.Caller, code, choice );
+#else
+		DevVoteRequest( code, choice );
+#endif
+	}
+
 	/// <summary>Request a private page of approved advisory proposals without opening a ballot.</summary>
 	[ConCmd( "rp_proposals", Help = "Browse approved advisory proposals by page and optional French output. Example: rp_proposals 1 true" )]
 	public static void BrowseProposals( int page = 1, bool french = false ) =>

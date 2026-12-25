@@ -3,11 +3,12 @@
 		Tracked copy of the editor-generated Code/darkrp_next.csproj, for the MSBuild "analyzer build".
 		Tools/PreReport.ps1 builds it in place: the sources are linked from $(DrnCode) (default: the repo's
 		Code/ folder), so nothing is written into Code/. PreReport builds the client and server variants
-		with Tools/Variants.targets and sends obj, bin and game.xml to %TEMP%/drn-<role>/prereport.
+		with Tools/Variants.targets and sends obj, bin and game.xml to .data_drn/build/<role>/prereport.
 		Engine assemblies and analyzers come from the Steam s&box install, read only. Compared with the
 		generated file it adds the assemblies the engine has since split out (Sandbox.Graphics, Sandbox.UI).
 	-->
 	<PropertyGroup>
+		<SboxDir Condition="'$(SboxDir)' == '' and '$(FACEPUNCH_ENGINE)' != ''">$(FACEPUNCH_ENGINE)</SboxDir>
 		<SboxDir Condition="'$(SboxDir)' == ''">C:/Program Files (x86)/Steam/steamapps/common/sbox</SboxDir>
 		<SboxManaged>$(SboxDir)/bin/managed</SboxManaged>
 		<TargetFramework>net11.0</TargetFramework>
@@ -57,5 +58,6 @@
 		<Reference Include="$(SboxManaged)/Microsoft.AspNetCore.Components.dll" />
 		<Reference Include="$(SboxManaged)/Sandbox.Graphics.dll" />
 		<Reference Include="$(SboxManaged)/Sandbox.UI.dll" />
+		<Reference Include="$(SboxManaged)/Sandbox.Projects.dll" Condition="Exists('$(SboxManaged)/Sandbox.Projects.dll')" />
 	</ItemGroup>
 </Project>

@@ -34,7 +34,10 @@ internal sealed class ModerationRoles
 		"drn.sanctions.warn",
 		"drn.sanctions.mute",
 		"drn.sanctions.kick",
-		"drn.sanctions.ban"
+		"drn.sanctions.ban",
+		// Activity log (Docs/Logging.md): search, and separately private messages.
+		"drn.logs.read",
+		"drn.logs.messages"
 	}.AsReadOnly();
 
 	internal static bool Supports( string capability )

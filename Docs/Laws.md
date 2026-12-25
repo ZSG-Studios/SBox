@@ -19,17 +19,19 @@ The elected Mayor, City Hall staff and the police act through server-checked req
 | Action | Who | Console | Effect |
 |---|---|---|---|
 | Announcement | Mayor | `rp_announce "text"` | Public chat line plus the City page's announcement list (last 8). Cooldown `AnnounceCooldownSeconds`. |
-| Emergency | Mayor | `rp_emergency <lockdown\|curfew\|disaster> <minutes> "reason"`, `rp_emergency_end` | Public; at most `EmergencyMaxMinutes`; ends on expiry, early by the Mayor, or with the Mayor's term (`EmergencyEndsWithMayor`). Other modules read `Rp.Government.Emergency(scene)`. |
+| Emergency | Mayor | `rp_emergency <lockdown\|curfew\|disaster> <minutes> "reason"`, `rp_emergency_end <emergency-id>` | Public; at most `EmergencyMaxMinutes`; ends on expiry, early by the Mayor, or with the Mayor's term (`EmergencyEndsWithMayor`). Other modules read `Rp.Government.Emergency(scene)`. |
 | Enact or repeal a law | Mayor | `rp_mayor_law <id>`, `rp_mayor_repeal <id>` | Same approved templates and limits as `rp_law_enact`; extra cooldown `MayorLawCooldownSeconds`. |
 | Advisory poll | Mayor | `rp_mayor_poll <proposal id>` | Same approved proposals as `rp_poll_open`. |
-| Issue or revoke a permit | Mayor; City Hall staff on duty (`cityhall` permits); police on duty (`police` permits) | `rp_permit <player> <id>`, `rp_permit_revoke <player> <id>` | The holder pays the permit's fee from the bank to the city treasury. |
-| Buy a permit at the desk | Anyone, only while no issuer for that permit is on duty and the permit is `SelfService` | `rp_permit_apply <id>` | Fee to the treasury. |
+| Issue or revoke a permit | Mayor; City Hall staff on duty (`cityhall` permits); police on duty (`police` permits) | `rp_permit "<player>" <id> <fee> <minutes>`, `rp_permit_revoke "<player>" <id>` | When you issue a permit to another player, their bank pays the fee to the city treasury. |
+| Buy a permit at the desk | Anyone, only while no issuer for that permit is on duty and the permit is `SelfService` | `rp_permit_apply <id> <fee> <minutes>` | Fee to the treasury. |
 | Fine | Police on duty, within `ActionRange` | `rp_fine <player> <amount> "reason or law id"` | `FineMin`..`FineMax`, from the target's bank to the treasury (Business journals it). `FineNeedsLaw` makes the reason an active law id. |
 | Arrest, release | Police on duty (within range), or staff with `drn.custody.detain` / `drn.custody.release` | `rp_arrest <player> "reason"`, `rp_release <player>` | Custody for `CustodyPolicy.DurationSeconds`; needs Detention and Release markers on the map (see [Custody placement](Custody/Placement.md)). Detained players are put back in their cell if they leave it, respawn or reconnect. |
 | Warrant | Police on duty or the Mayor | `rp_warrant <player> "reason" [minutes]`, `rp_warrant_revoke <player>` | Puts the player on the public wanted list for `WarrantDefaultMinutes` (at most `WarrantMaxMinutes`). Cleared by an arrest, a revoke or expiry. Every change is written to `drn_government/audit.log` (with arrests and curfew fines) and pushed to everyone. Revoke from the wanted list sends the SteamID64 as text with no target. |
 | Baton stun | Police on duty, within range | (the police baton) | No damage; the target cannot move, jump or attack for `BatonStunSeconds`. Not on detained players. |
 | Demotion vote | Any player (not in custody); target holds a job other than Citizen and is not staff or the Mayor | `rp_demote <player> "reason"`, `rp_demote_vote yes|no` | One vote at a time, open `DemoteSeconds`. Everyone online but the target votes once (the starter counts as yes). It counts only with at least `DemoteQuorumPercent` of eligible voters (minimum 2), and passes when yes beats no: the target returns to Citizen (Server's `ReturnToCitizen`). Audited and posted as a city event. See [Demotion votes](Voting/Demotion.md). |
-| Status | Anyone | `rp_gov` | Mayor, emergency, your custody time and permits. |
+| Status | Anyone | `rp_gov` | Mayor, active emergency ID, your custody time, held permits and current permit terms. |
+
+When connected to a server, run `rp_gov` in your console before issuing or buying a permit or ending an emergency. Enter the listed fee in whole dollars without the dollar sign, then the duration in minutes. Use `0` for a free permit in the fee field or for permanent validity in the minutes field. To end an emergency, copy the GUID of the declaration you reviewed. Leave at least 0.25 seconds between commands. If the terms or declaration change, run `rp_gov` again and review the new values before retrying.
 
 ### Emergency rules (off by default)
 
@@ -78,6 +80,9 @@ Every key is optional; unknown keys are refused and the old settings stay. Reloa
 | `DemoteSeconds` | 60 | 20..600 |
 | `DemoteQuorumPercent` | 40 | 1..100 |
 | `DemoteCooldownSeconds`, `DemoteTargetCooldownSeconds` | 300, 600 | 0..86400 (per starter, per target) |
+| `PoliceCarPrefab` | `prefabs/drn/vehicles/police.prefab` | prefab path, or `""` for no police cars |
+| `PoliceCarReturnSeconds` | 180 | 10..3600; a police car left with nobody driving away from its bay goes back after this |
+| `PoliceCarBays` | two downtown bays north of the courthouse | up to 16 of `{ "MapId", "Position": [x, y, z], "Yaw" }`; `[]` for none. Police cars follow the [job car rules](Configuration/VehiclePrices.md#job-cars) |
 | `Permits` | gun (police, $500), business ($250), event ($100, 60 min), construction ($150, 120 min) | up to 16 of `{ "Id", "Name", "Issuer": "cityhall"\|"police", "Fee", "Minutes" (0 = no expiry), "SelfService" }` |
 
 Permits are saved per account in `drn_government/permits.json` (runtime data, with the audit log; ruling R-55) and survive restarts; expired ones are pruned each minute. A server that saved permits before this change in `darkrp/government/permits.json` has them read once from there while the new file does not exist yet; the first save writes the new file and the old one is left in place (delete it by hand once the new file exists).

@@ -17,6 +17,9 @@ public partial class DrnCityPage
 
 	private string tab = Overview;
 	private static string pendingTab;
+	/// <summary>Lets go of what belongs to a removed scene (DrnSceneCleanup).</summary>
+	internal static void ForgetScene() => livePage = null;
+
 	private static DrnCityPage livePage;
 
 	private NoticeLoad noticeLoad = NoticeLoad.NotRead;
@@ -61,7 +64,8 @@ public partial class DrnCityPage
 		if ( id == tab ) return;
 		tab = id;
 		confirmVolunteer = false;
-		if ( tab == NoticesTab && noticeLoad == NoticeLoad.NotRead ) ReadNotices();
+		// Read again while there are none: packs may still have been mounting.
+		if ( tab == NoticesTab && (noticeLoad == NoticeLoad.NotRead || mountedNotices.Count == 0) ) ReadNotices();
 		if ( tab is PlacesTab or MapTab ) OpenPlaces();
 		if ( tab == BudgetTab ) OpenBudget();
 		if ( tab is GovernmentTab or PermitsTab ) OpenGovernment();
@@ -127,7 +131,7 @@ public partial class DrnCityPage
 	private string NoticesStateTitle() => noticeLoad switch
 	{
 		NoticeLoad.Invalid => "Local notices are broken",
-		NoticeLoad.ReadFailed => "Local notices couldn't load",
+		NoticeLoad.ReadFailed => "Local notices didn't load",
 		_ when mountedNotices.Count == 0 => "No local notices",
 		_ => "Nothing matches",
 	};
@@ -142,6 +146,9 @@ public partial class DrnCityPage
 
 	private bool NoticesCanRetry => noticeLoad is NoticeLoad.Invalid or NoticeLoad.ReadFailed || mountedNotices.Count == 0;
 
+	// A server without notice packs gets no empty card.
+	private bool ShowLocalNotices => !(noticeLoad == NoticeLoad.Ready && mountedNotices.Count == 0);
+
 	// ---- City event and boards (host requests; answers arrive as private replies) ----
 
 	private enum EventAsk { Venue, Attendance, Join, Wait, Leave, MyResult, Withdraw }
@@ -150,7 +157,6 @@ public partial class DrnCityPage
 	{
 		if ( !Connected() ) { Note( EventCard, false ); return; }
 		confirmVolunteer = true;
-		notes.Remove( EventCard );
 		Changed();
 	}
 
@@ -164,7 +170,7 @@ public partial class DrnCityPage
 	{
 		confirmVolunteer = false;
 		var connected = Connected();
-		if ( connected ) GameManager.RoleplayCommand( "volunteer" );
+		if ( connected ) GameManager.ScreenRoleplayCommand( "volunteer" );
 		Note( EventCard, connected );
 	}
 
@@ -172,7 +178,7 @@ public partial class DrnCityPage
 	{
 		confirmVolunteer = false;
 		var connected = Connected();
-		if ( connected ) GameManager.RoleplayCommand( "unvolunteer" );
+		if ( connected ) GameManager.ScreenRoleplayCommand( "unvolunteer" );
 		Note( EventCard, connected );
 	}
 
@@ -180,6 +186,46 @@ public partial class DrnCityPage
 	{
 		confirmVolunteer = false;
 		Note( EventCard, SendEventAsk( ask ) );
+	}
+
+	// One picker and one button instead of a button per request.
+	private static readonly (string Id, string Label, string Icon)[] EventActions =
+	{
+		("read", "Read the current event", "event"),
+		("venue", "Ask where to meet", "place"),
+		("check", "Check my seat", "event_seat"),
+		("join", "Join", "how_to_reg"),
+		("wait", "Join the waiting list", "hourglass_empty"),
+		("leave", "Leave the event", "logout"),
+		("volunteer", "Volunteer for the draw", "volunteer_activism"),
+		("result", "My volunteer result", "fact_check"),
+		("withdraw", "Withdraw from the draw", "undo"),
+	};
+
+	private string eventAction = "read";
+
+	private void ChooseEventAction( string id )
+	{
+		if ( !EventActions.Any( x => x.Id == id ) ) return;
+		eventAction = id;
+		Changed();
+	}
+
+	private void SendEventAction( CivicViewer viewer )
+	{
+		switch ( eventAction )
+		{
+			case "read": ReadEvent(); break;
+			case "venue": Ask( EventAsk.Venue ); break;
+			case "check": Ask( EventAsk.Attendance ); break;
+			case "join": Ask( EventAsk.Join ); break;
+			case "wait": Ask( EventAsk.Wait ); break;
+			case "leave": Ask( EventAsk.Leave ); break;
+			case "volunteer": ReviewVolunteer( viewer ); break;
+			case "result": Ask( EventAsk.MyResult ); break;
+			case "withdraw": if ( !confirmVolunteer && VolunteerCurrent( viewer ) ) WithdrawVolunteer(); break;
+		}
+		Changed();
 	}
 
 #if SERVER

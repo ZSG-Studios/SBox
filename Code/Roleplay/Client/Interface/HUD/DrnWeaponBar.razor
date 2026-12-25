@@ -5,7 +5,9 @@
 @namespace DarkRPNext.Client
 @inherits Panel
 
-<root style=@($"position:absolute;left:0;right:0;bottom:{DrnHudSizes.BarEdge}px;height:{DrnHudSizes.BarCell}px;justify-content:center;pointer-events:none;")>
+@* The hotbar rows of the one-piece HUD: ten slots and the three hotbar marks. No position or size here: the mount places
+   and scales the strip over the piece's slot room, and Razor would put its own values back. *@
+<root style="justify-content:center;pointer-events:none;">
     @if ( palette != null && tiles.Length > 0 )
     {
         var stamp = generation;
@@ -33,30 +35,8 @@
         }
         else
         {
-            <div class="rail" @key=@stamp style=@($"height:{DrnHudSizes.BarCell}px;gap:{DrnHudSizes.BarGap}px;pointer-events:none;")>
-                @if ( showIndicator )
-                {
-                    // One marker per hotbar. Clicking only switches bars; it never equips or uses an item.
-                    var canSwitch = interactive && !swapping && SelectBar != null;
-                    <div class="bar-dots" style=@neutral>
-                        @for ( var b = 1; b <= DrnLayout.Bars; b++ )
-                        {
-                            var number = b;
-                            var current = number == BarNumber;
-                            var dot = current
-                                ? $"background-color:{palette.Accent};border-color:{palette.Accent};"
-                                : $"background-color:transparent;border-color:{palette.Text};";
-                            var chord = DrnControls.Label( DrnControl.HotbarSelect1 + (number - 1) );
-                            var tip = current ? $"Hotbar {number} · Active" : chord.Length > 0 ? $"Hotbar {number} · {chord}" : $"Hotbar {number}";
-                            <div class="bar-dot" style=@($"{dot}pointer-events:{(canSwitch && !current ? "all" : "none")};")
-                                 Tooltip=@tip @onclick=@(() => SelectBar?.Invoke( stamp, number - 1 ))></div>
-                        }
-                    </div>
-                }
-                else
-                {
-                    <div class="bar-space"></div>
-                }
+            <div class="rail" @key=@stamp style="pointer-events:none;">
+                <div class="slots" style=@($"height:{DrnHudSizes.SlotHeight}px;gap:{DrnHudSizes.BarGap}px;pointer-events:none;")>
                 @foreach ( var tile in tiles )
                 {
                     var empty = Vacant( tile );
@@ -65,10 +45,12 @@
                     var target = swapping && marked >= 0 && !chosen;
                     var current = tile.Display == cursor;
                     // Selection is the accent border and the check mark only; the slot keeps its fill and size.
-                    var fill = neutral;
+                    // An empty slot is the HUD's light tint over its see-through panel; a filled one stays solid.
+                    var fill = empty && !DrnThemeSheet.HighContrast ? $"background-color:{DrnHudColors.BoxTint( palette.Background, palette.Panel )};color:{palette.Text};" : neutral;
                     var ink = palette.Text;
-                    var edge = current || chosen ? ink : tile.Active ? palette.Accent : DrnThemeSheet.HighContrast ? DrnTheme.Mix( palette.Raised, palette.Text, 55 ) : palette.Raised;
-                    var style = $"{fill}border-color:{edge};pointer-events:{hit};";
+                    // Only a selected slot has an edge; high contrast outlines the rest, as the menu does.
+                    var edge = current || chosen ? ink : tile.Active ? palette.Accent : DrnThemeSheet.HighContrast ? DrnTheme.Mix( palette.Raised, palette.Text, 55 ) : "transparent";
+                    var style = $"{fill}pointer-events:{hit};";
                     var stock = StockFor( layout, BarNumber, tile, state, DrnLoadout.Stock );
                     var hint = empty ? "Empty slot" : tile.Active ? $"{tile.Name} · Equipped" : tile.Name;
                     var digit = (tile.Display + 1) % 10;
@@ -88,12 +70,13 @@
                             empty ? " · Destination only" : " · Choose as source";
                     }
                     <div class="slot @(empty ? "empty" : "filled")" style=@style Tooltip=@hint @onclick=@(() => Pick?.Invoke( stamp, tile.Display ))>
+                        <div class="frame" style="border-color: @edge"></div>
                         <div class="index">
                             @if ( showNumbers )
                             {
                                 @* One plain digit whether or not the key is live right now: the live-key check runs only while the
                                    player is idle, so a framed keycap made the slots flash between two looks. The tooltip says which. *@
-                                <Label class="position" Tokenize=@false Text=@digit.ToString() style=@(DrnThemeSheet.HighContrast ? "opacity:1;" : null) />
+                                <Label class="position" Tokenize=@false Text=@digit.ToString() style=@($"color:{(empty && !DrnThemeSheet.HighContrast ? palette.Muted : palette.Text)};") />
                             }
                             else
                             {
@@ -139,7 +122,30 @@
                         }
                     </div>
                 }
-                @if ( managing )
+                </div>
+                <div class="marks">
+                    @if ( showIndicator )
+                    {
+                        // One mark per hotbar. Clicking only switches bars; it never equips or uses an item.
+                        var canSwitch = interactive && !swapping && SelectBar != null;
+                        // A light theme's soft mark is all but the panel's own colour; take a stronger one there.
+                        var soft = DrnTheme.Mix( palette.Raised, palette.Text, 25 );
+                        if ( DrnTheme.Ratio( soft, palette.Background ) < 1.5f ) soft = DrnTheme.Mix( palette.Background, palette.Text, 45 );
+                        var rest = DrnThemeSheet.HighContrast ? DrnTheme.Mix( palette.Raised, palette.Text, 55 ) : soft;
+                        @for ( var b = 1; b <= DrnLayout.Bars; b++ )
+                        {
+                            var number = b;
+                            var current = number == BarNumber;
+                            var chord = DrnControls.Label( DrnControl.HotbarSelect1 + (number - 1) );
+                            var tip = current ? $"Hotbar {number} · Active" : chord.Length > 0 ? $"Hotbar {number} · {chord}" : $"Hotbar {number}";
+                            <div class="bar-dot" style=@($"pointer-events:{(canSwitch && !current ? "all" : "none")};")
+                                 Tooltip=@tip @onclick=@(() => SelectBar?.Invoke( stamp, number - 1 ))>
+                                <div class="mark" style="background-color: @(current ? palette.Accent : rest)"></div>
+                            </div>
+                        }
+                    }
+                </div>
+                @if ( SwapShown( interactive, swapping, cursor, Held ) )
                 {
                     <div class="swap" style=@($"{(swapping ? highlight : neutral)}pointer-events:{events};")
                          Tooltip=@cancelHint @onclick=@(() => Pick?.Invoke( stamp, -1 ))>
@@ -303,6 +309,12 @@
     public bool Numbers { get; set; } = true;
     public bool Indicator { get; set; } = true;
     internal int BarNumber { get; set; }
+    // The manage key, read by the mount each frame: a cursor alone does not show Swap.
+    internal bool Held { get; set; }
+    // The right end belongs to hotbar management: the manage key held, or a swap already started.
+    // A cursor from another screen (the emote wheel) is not management.
+    internal static bool SwapShown( bool pointer, bool swapping, int cursor, bool held ) =>
+        swapping || cursor >= 0 || (pointer && held);
     internal Action<int,int> Pick { get; set; }
     /// <summary>(presentation stamp, zero-based bar). Pointer fallback for Alt+1–3.</summary>
     internal Action<int,int> SelectBar { get; set; }
@@ -342,6 +354,6 @@
             DrnControls.Label( DrnControl.HotbarSelect2 ), DrnControls.Label( DrnControl.HotbarSelect3 ),
             DrnControls.Label( DrnControl.HotbarCursorLeft ), DrnControls.Label( DrnControl.HotbarCursorRight ) );
         return HashCode.Combine( generation, BarNumber, DrnLoadout.Generation, state, Numbers, Indicator,
-            HashCode.Combine( CurrentKeys( state ), CurrentUnavailable( state ), GearHash( state ), DrnTheme.Revision, DrnThemeSheet.HighContrast ), labels );
+            HashCode.Combine( CurrentKeys( state ), CurrentUnavailable( state ), GearHash( state ), DrnTheme.Revision, DrnThemeSheet.HighContrast ), HashCode.Combine( labels, Held ) );
     }
 }

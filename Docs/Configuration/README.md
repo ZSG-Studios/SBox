@@ -241,7 +241,7 @@ No file means no notice. An invalid file logs a warning on the host and shows no
 
 ## Disabled vehicles
 
-List owned-car model IDs in `DisabledVehicles` in `darkrp/settings.json` ([schema](settings.schema.json)) to stop new sales and grants of those cars, for example `"DisabledVehicles": ["drn.buggy"]`. The car dealer refuses them before taking payment and `rp_vehicle_grant` says why. Players who already own one keep it and can still take it out of the garage. Up to 128 unique `pack.name` IDs; IDs of packs that aren't mounted are accepted. A map file's list replaces the operator list, and `[]` there enables every car on that map. Omit the field for none. Apply with `rp_settings_preview` and `rp_settings_reload`.
+List owned-car model IDs in `DisabledVehicles` in `darkrp/settings.json` ([schema](settings.schema.json)) to stop new sales and grants of those cars, for example `"DisabledVehicles": ["drn.pickup"]`. The car dealer refuses them before taking payment and `rp_vehicle_grant` says why. Players who already own one keep it and can still take it out of the garage. Up to 128 unique `pack.name` IDs; IDs of packs that aren't mounted are accepted. This does not touch the cars parked for jobs: switch those off with an empty prefab path (`AmbulancePrefab`, `PoliceCarPrefab`, `MechanicCarPrefab`, `TaxiCarPrefab`, `CourierCarPrefab`). A map file's list replaces the operator list, and `[]` there enables every car on that map. Omit the field for none. Apply with `rp_settings_preview` and `rp_settings_reload`.
 
 ## Job loadouts
 

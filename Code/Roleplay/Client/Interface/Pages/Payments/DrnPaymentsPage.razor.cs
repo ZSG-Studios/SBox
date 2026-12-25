@@ -43,6 +43,7 @@ public partial class DrnPaymentsPage
 
 	// Receipts view (DrnPaymentsPage.Receipts.cs, U4-07). Empty where that file isn't compiled (the offline Client suite).
 	partial void TickReceipts( double now );
+	partial void TickColumns();
 	partial void HashReceipts( ref HashCode hash );
 	partial void RefreshReceipts();
 	partial void UnsubscribeReceipts();
@@ -119,7 +120,7 @@ public partial class DrnPaymentsPage
 		: Wallet is { } wallet ? $"Wallet {DrnFormat.Money( wallet )}" : null;
 
 	// Always present under the amount field, so an error replaces this line rather than pushing the chips down.
-	private string AmountHint => Spendable is not { } most ? "Whole dollars"
+	private string AmountHint => Spendable is not { } most ? "Waiting for your balance"
 		: kind == Kind.Cash ? $"Whole dollars, up to {DrnFormat.Money( most )} in cash"
 		: CashOn ? $"Whole dollars, up to {DrnFormat.Money( most )} from your bank"
 		: $"Whole dollars, up to {DrnFormat.Money( most )}";
@@ -138,8 +139,21 @@ public partial class DrnPaymentsPage
 		ScanRecipients();
 	}
 
-	private DrnPage.Status PageState => Connection.Local is null || GameManager.Current is null
-		? DrnPage.Status.Error : DrnPage.Status.Ready;
+	// The error state is also forced in the dev session (R-24), so its words depend on the connection, not the state.
+	private static bool Connected => Connection.Local is not null && GameManager.Current is not null;
+
+	private DrnPage.Status PageState
+	{
+		get
+		{
+			var state = Connection.Local is null || GameManager.Current is null ? DrnPage.Status.Error : DrnPage.Status.Ready;
+			ForcePageState( ref state );
+			return state;
+		}
+	}
+
+	// Editor dev session (R-24): DrnPaymentsPage.Forced.cs.
+	partial void ForcePageState( ref DrnPage.Status state );
 
 	private List<Recipient> People => VisibleRecipients().ToList();
 
@@ -153,7 +167,8 @@ public partial class DrnPaymentsPage
 	private int? ParsedAmount =>
 		int.TryParse( amount, NumberStyles.None, CultureInfo.InvariantCulture, out var value ) && value > 0 ? value : null;
 
-	private bool CanReview => !waiting && review == null && selected != null && ParsedAmount != null && VisibleRecipients().Contains( selected );
+	private bool CanReview => !waiting && review == null && selected != null && ParsedAmount != null && Spendable != null
+		&& VisibleRecipients().Contains( selected );
 
 	private void Choose( Recipient person )
 	{
@@ -274,18 +289,18 @@ public partial class DrnPaymentsPage
 		if ( account != person.Account.ToString( CultureInfo.InvariantCulture ) )
 		{
 			GameManager.CancelPaymentReview( code );
-			problem = "The server quoted a different player. Nothing was sent.";
+			DrnNotify.Show( DrnNotifyKind.Error, "The server quoted a different player. Nothing was sent.", key: "payment" );
 			return;
 		}
 		review = new( request, code, person.Account, person.Name, value, RealTime.NowDouble + QuoteSeconds, FeeFor( request, code ) );
 	}
 
-	// The host refused to quote (recipient not ready, balance, amount). Show its reason under the amount at once.
+	// The host refused to quote (recipient not ready, balance, amount). Show its reason at once.
 	private void ReceiveRefusal( Guid request, string message )
 	{
 		if ( !waiting || request != pendingRequest ) return;
 		waiting = false;
-		problem = DrnCommerceText.Reason( message, "The server didn't quote this payment." );
+		DrnNotify.Show( DrnNotifyKind.Warning, DrnCommerceText.Reason( message, "The server didn't quote this payment." ), key: "payment" );
 	}
 
 	private void ConfirmReview()
@@ -294,7 +309,7 @@ public partial class DrnPaymentsPage
 		review = null;
 		if ( RealTime.NowDouble > quote.Expires )
 		{
-			problem = "That quote expired. Review again.";
+			DrnNotify.Show( DrnNotifyKind.Warning, "That quote expired. Review again.", key: "payment" );
 			return;
 		}
 		// Record first: the editor dev host answers inside the send call.
@@ -303,7 +318,7 @@ public partial class DrnPaymentsPage
 			Name = quote.Name, Amount = quote.Amount, Code = quote.Code,
 			Sent = RealTime.NowDouble, State = Outcome.Sent
 		} );
-		GameManager.ConfirmPayment( quote.Code.ToString( "N" ) );
+		GameManager.ScreenConfirmPayment( quote.Code.ToString( "N" ) );
 		amount = "";
 	}
 
@@ -367,6 +382,7 @@ public partial class DrnPaymentsPage
 	public override void Tick()
 	{
 		base.Tick();
+		TickColumns();
 		if ( kind == Kind.Cash && !CashOn ) ChooseKind( nameof( Kind.Bank ) );
 		var now = RealTime.NowDouble;
 		TickReceipts( now );
@@ -378,12 +394,12 @@ public partial class DrnPaymentsPage
 		if ( waiting && now - pendingSince > ReplySeconds )
 		{
 			waiting = false;
-			problem = "The server didn't quote this payment. Check the amount and your balance.";
+			DrnNotify.Show( DrnNotifyKind.Error, "The server didn't quote this payment. Check the amount and your balance.", key: "payment" );
 		}
 		if ( review is { } quote && now > quote.Expires )
 		{
 			review = null;
-			problem = "That quote expired. Review again.";
+			DrnNotify.Show( DrnNotifyKind.Warning, "That quote expired. Review again.", key: "payment" );
 		}
 		foreach ( var row in results )
 		{
@@ -397,6 +413,7 @@ public partial class DrnPaymentsPage
 	protected override int BuildHash()
 	{
 		var hash = new HashCode();
+		hash.Add( PageState );
 		hash.Add( Wallet );
 		hash.Add( Balances );
 		hash.Add( kind );

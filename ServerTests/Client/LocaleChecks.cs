@@ -26,7 +26,16 @@ internal static class LocaleChecks
 		["drn.replies.readerPage"] = "{0}{1}",
 		["drn.replies.rejoinWait"] = "{0}{1}",
 		["drn.replies.rejoinCleared"] = "{0}",
-		["drn.report.wait"] = "{0}"
+		["drn.report.wait"] = "{0}",
+		// Store replies (DrnStoreText.Message), filled with string.Format.
+		["drn.stores.message.offered"] = "{0}{1}{2}{3}",
+		["drn.stores.message.offeredToYou"] = "{0}{1}{2}",
+		["drn.stores.message.restockRange"] = "{0}{1}",
+		["drn.stores.message.businessCantPay"] = "{0}",
+		["drn.stores.message.ordered"] = "{0}{1}{2}{3}",
+		["drn.stores.message.bought"] = "{0}{1}{2}{3}",
+		["drn.stores.message.priceRange"] = "{0}{1}",
+		["drn.stores.message.priceSet"] = "{0}{1}"
 	};
 
 	// Keys whose new English text deliberately has no placeholder while the kept translation still does.

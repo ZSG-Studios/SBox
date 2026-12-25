@@ -9,6 +9,7 @@
   <ItemGroup>
     <Compile Include="../../Code/Roleplay/Extensions/AddonMetadata.cs" />
     <Compile Include="../../Code/Roleplay/Api/Jobs.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Characters/Server/CharacterNames.Server.cs" />
     <Compile Include="../../Code/Roleplay/Configuration/*.Server.cs" />
     <Compile Include="../../Code/Roleplay/Configuration/PartyPolicy.cs;../../Code/Roleplay/Modules/Parties/Shared/DrnParty.cs" />
     <Compile Include="../../Code/Roleplay/Configuration/AddonSettingsResource.cs" />

@@ -2,6 +2,7 @@ namespace DarkRPNext;
 
 public static partial class DrnBuildRefusals
 {
+	static partial void LogRefusal( Connection actor, DrnBuildRefusal reason );
 	// One message per player per window. A refused action can be refused by several layers, and a held
 	// trigger repeats it; the first (most specific) reason wins and the rest are dropped.
 	internal const double Window = 0.75;
@@ -15,6 +16,7 @@ public static partial class DrnBuildRefusals
 	{
 		if ( !Networking.IsHost || actor is null || !Known( reason ) || actor.Id == Guid.Empty ) return;
 		if ( !Admit( actor.Id, RealTime.NowDouble ) ) return;
+		LogRefusal( actor, reason );
 		using ( Rpc.FilterInclude( actor ) )
 		{
 			RpcRefused( (int)reason );

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- R-78, the owning client's half: it moves its own pawn when the host's custody move names it. The file is compiled
+       as it is, client build; ServerTests/ServerRows covers the host that sends it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Custody/Shared/GameManager.CustodyMove.cs" />
+  </ItemGroup>
+</Project>

@@ -23,6 +23,8 @@ SaleChecks.Run( Check );
 StockRpcChecks.Run( Check );
 ShipmentChecks.Run( Check );
 LotChecks.Run( Check );
+AddonApiChecks.Run( Check );
+RpStoresChecks.Run( Check );
 Console.WriteLine( failures == 0 ? $"Stores passed {count} checks" : $"{failures} of {count} stores checks FAILED" );
 return failures == 0 ? 0 : 1;
 

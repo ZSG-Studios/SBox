@@ -3,7 +3,7 @@ namespace DarkRPNext.Api
 	public static partial class Rp
 	{
 		/// <summary>
-		/// Addon console commands (H2-17). s&box can't add console commands at runtime, so an addon keeps its own
+		/// Addon console commands (H2-17). s&amp;box can't add console commands at runtime, so an addon keeps its own
 		/// <c>[ConCmd("rp_pack_name")]</c> and forwards it with <see cref="Send"/>; the host runs what the addon registered
 		/// with <c>Rp.Commands.TryRegister</c> (server). Names are lowercase <c>rp_&lt;pack&gt;_&lt;name&gt;</c>.
 		/// </summary>

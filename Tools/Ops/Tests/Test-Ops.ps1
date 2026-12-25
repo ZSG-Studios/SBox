@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Self-test for Tools/Ops. Builds fixture installs and data folders under %TEMP%\drn-ops\selftest-<id> only,
+    Self-test for Tools/Ops. Builds fixture installs and data folders under .data_drn\runs\ops\selftest only,
     runs every script against them, and checks the results, including tampering and refusal cases.
     Never reads or writes a real server data folder. Prints PASS/FAIL per check; exit 1 on any failure.
 
@@ -13,8 +13,7 @@ $ops = Split-Path $PSScriptRoot
 $repo = Split-Path (Split-Path $ops)
 . (Join-Path $ops 'DrnOps.Common.ps1')
 $schemas = Join-Path $repo 'Docs/Configuration'
-$work = Join-Path ([IO.Path]::GetTempPath()) ("drn-ops\selftest-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
-$null = New-Item -ItemType Directory -Force -Path $work
+$work = Get-DrnOutput 'runs' 'selftest' -Clean
 $script:failed = 0; $script:passed = 0
 $utf8 = New-Object Text.UTF8Encoding $false
 
@@ -55,6 +54,7 @@ function NewData([string]$Root) {
     Put $Root 'drn_transfers/1.json' '{"Version":3,"Index":1,"Business":{}}'
     Put $Root 'drn_property/titles/0000000000000000001.json' '{"Data":{"Grants":[]}}'
     Put $Root 'drn_property/titles/0000000000000000002.json' '{"Data":{"Grants":[]}}'
+    Put $Root 'drn_property/checkpoint/0000000000000000001.json' '{}'   # the server names these D19
     Put $Root 'drn_property/intents/0000000001.json' '{}'
     Put $Root 'drn_stores/gun1/0000000001.json' '{"Seq":1}'
     Put $Root 'drn_stores/gun1/0000000002.json' '{"Seq":2}'

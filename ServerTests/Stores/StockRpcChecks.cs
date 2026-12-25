@@ -141,8 +141,8 @@ static class StockRpcChecks
 				"var ceiling = StaffPriceCeiling( item.Base ) ?? item.Base;", "if ( price < item.Base || price > ceiling )", "return DrnStoreRefusal.OutOfBounds;",
 				"spawn.Stock.Append( StoreStockKind.Price, productId, 0, price," ),
 			"price: base to the staff ceiling, checked before the price row" );
-		check( Body( staff, "private void StoreRestock(" ).Contains( "StoreRestockCore( caller, spawn, staff, productId, units, out var text );" )
-			&& Body( staff, "private void StoreSetPrice(" ).Contains( "StorePriceCore( caller, spawn, productId, price, out var text );" ),
+		check( Body( staff, "private void StoreRestock(" ).Contains( "StoreRestockCore( caller, spawn, staff, productId, units, out var note );" )
+			&& Body( staff, "private void StoreSetPrice(" ).Contains( "StorePriceCore( caller, spawn, productId, price, out var note );" ),
 			"rp_store_restock and rp_store_price share the same cores as the structured requests" );
 		var rows = Body( staff, "private List<DrnStoreStockRow> StoreStockRows(" );
 		check( rows.Contains( "var price = Math.Clamp( stock.StaffPrice( id ) ?? DrnStoreRules.Price( basePrice, spawn.Site.Markup ) ?? basePrice, basePrice, max );" )

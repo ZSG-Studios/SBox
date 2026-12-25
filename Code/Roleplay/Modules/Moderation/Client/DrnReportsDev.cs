@@ -91,6 +91,10 @@ internal sealed class DrnReportsDev
 
 	// Player side --------------------------------------------------------------
 
+	internal string OwnTitles( string ids ) => string.Join( "\n", (ids ?? "").Split( ',' ).Select( Find )
+		.Where( r => r != null && r.Reporter == Self )
+		.Select( r => $"{r.Id:N}\t{(long)Math.Max( 0, Now - r.Filed )}\t{r.Reason}\t{PlayerName( r.Target )}" ) );
+
 	internal (int Waiting, int WithStaff) OwnCounts() =>
 		(Own.Count( r => r.State == State.Waiting ), Own.Count( r => r.State == State.Claimed ));
 

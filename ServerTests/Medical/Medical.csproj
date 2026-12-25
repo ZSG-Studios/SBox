@@ -11,10 +11,11 @@
     <Rp>../../Code/Roleplay</Rp>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
     <Compile Include="../GuardedRunner.cs" />
     <Compile Include="$(Rp)/Modules/Medical/Shared/DrnMedical.cs" />
     <Compile Include="$(Rp)/Configuration/MedicalPolicy.Server.cs" />
-    <None Include="$(Rp)/Modules/Medical/Server/MedicalBackend.Server.cs;$(Rp)/Modules/Medical/Shared/GameManager.Medical.Flow.cs;$(Rp)/Modules/Vehicles/Server/DrnDriverChecks.Server.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Modules/Medical/Server/MedicalBackend.Server.cs;$(Rp)/Modules/Medical/Shared/GameManager.Medical.Flow.cs;$(Rp)/Modules/Vehicles/Server/DrnDriverChecks.Server.cs;$(Rp)/Modules/Vehicles/Shared/GameManager.JobCars.cs;$(Rp)/Modules/Vehicles/Server/GameManager.JobCars.Server.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../Docs/Configuration/medical.example.json" Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="PolicyHelperCopy" BeforeTargets="CoreCompile">

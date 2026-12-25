@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- D-44, "prop safety: no prop damage, ghosting, anti push/surf/climb, lag guards, configurable" (CLAUDE.md, "Prop
+       safety is a core system"). Buildkit Safeguard does this work; its damage, ghosting, motion-guard, collision-rule
+       and rule-setting scripts are compiled as they are over the engine stand-ins in Doubles.cs. Nothing is edited. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Sg>../../Assets/safeguard</Sg>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="$(Sg)/Shared/SafeguardGhostSettings.csx;$(Sg)/Shared/SafeguardCollisionRules.csx" />
+    <Compile Include="$(Sg)/Server/SafeguardDamage.server.csx;$(Sg)/Server/SafeguardPropSafety.server.csx;$(Sg)/Server/SafeguardPhysicsRules.server.csx;$(Sg)/Server/SafeguardPhysicsTags.server.csx;$(Sg)/Server/SafeguardBodies.server.csx" />
+    <Compile Include="$(Sg)/Server/SafeguardGhosting.server.csx;$(Sg)/Server/SafeguardMotionGuards.server.csx;$(Sg)/Server/SafeguardLagAction.server.csx;$(Sg)/Server/SafeguardGuardLog.server.csx;$(Sg)/Server/SafeguardAdminRules.server.csx;$(Sg)/Server/SafeguardLinks.server.csx" />
+    <AssemblyMetadata Include="DrnRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))" />
+  </ItemGroup>
+</Project>

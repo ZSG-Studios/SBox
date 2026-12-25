@@ -15,11 +15,10 @@ public partial class DrnPropertyPage
 
 	private Deal deal;
 	private DealStep dealStep;
-	private PropertyDoorInteraction dealDoor;
+	private DrnPropertySummary dealDoor;
 	private Guid dealToken, dealCode;
 	private int dealAmount;
 	private string dealTitle;
-	private string dealNote;
 	private RealTimeSince sinceDeal;
 	private int dealRevision;
 #if !SERVER
@@ -28,9 +27,12 @@ public partial class DrnPropertyPage
 
 	private bool Dealing => dealStep != DealStep.None;
 
-	private bool CanBuy => facing?.Row?.Ownership == PropertyDoorOwnership.ForSale && !Dealing;
+	private bool CanBuy => !Dealing && facing?.Row?.Ownership == PropertyDoorOwnership.ForSale &&
+		facing.Door.Ownership == PropertyDoorOwnership.ForSale;
 
-	private bool CanSell => facing?.Row is { Mine: true } && !Dealing;
+	private bool CanSell => !Dealing && facing?.Row is { Mine: true } &&
+		facing.Door.Ownership == PropertyDoorOwnership.Owned && facing.Door.OwnerSteamId > 0 &&
+		facing.Door.OwnerSteamId == (long)(Connection.Local?.SteamId.Value ?? 0);
 
 	private string BuyText() => facing?.Row is { Price: > 0 } row ? $"Buy · {DrnFormat.Money( row.Price )}" : "Buy";
 
@@ -38,26 +40,24 @@ public partial class DrnPropertyPage
 		? $"Buy {dealTitle} for {DrnFormat.Money( dealAmount )}?"
 		: dealAmount > 0 ? $"Sell {dealTitle}? You get {DrnFormat.Money( dealAmount )} back." : $"Sell {dealTitle}? You get nothing back.";
 
-	private void StartDeal( Deal kind )
+	private void StartDeal( Deal kind, DrnPropertySummary door )
 	{
-		var door = facing?.Door;
-		if ( !door.IsValid() || door != AimedDoor( Game.ActiveScene ) ) { DealNote( "Look at the door again, then retry." ); return; }
+		if ( kind == Deal.Buy ? !CanBuy : !CanSell ) return;
+		if ( door == null || door != facing?.Door || door != AimedDoor( Game.ActiveScene ) ) { DealResult( "Look at the door again, then retry." ); return; }
 		deal = kind;
 		dealDoor = door;
 		dealStep = DealStep.Asking;
 		dealToken = Guid.NewGuid();
 		dealCode = Guid.Empty;
-		dealNote = null;
-		lockNote = null;
 		sinceDeal = 0;
 		SubscribeDeals( true );
 		if ( kind == Deal.Buy ) SendQuote( dealToken ); else SendRelease( dealToken );
 		DealChanged();
 	}
 
-	private void ConfirmDeal()
+	private void ConfirmDeal( Guid reviewed )
 	{
-		if ( dealStep != DealStep.Offer || dealCode == Guid.Empty ) return;
+		if ( dealStep != DealStep.Offer || dealCode == Guid.Empty || reviewed != dealCode ) return;
 		if ( dealDoor != AimedDoor( Game.ActiveScene ) ) { EndDeal( "Look at the same door to finish." ); return; }
 		dealStep = DealStep.Confirming;
 		sinceDeal = 0;
@@ -67,31 +67,27 @@ public partial class DrnPropertyPage
 
 	private void CancelDeal() => EndDeal( null );
 
-	private void EndDeal( string note )
+	private void EndDeal( string note, DrnNotifyKind kind = DrnNotifyKind.Warning )
 	{
 		dealStep = DealStep.None;
 		dealToken = dealCode = Guid.Empty;
 		dealDoor = null;
-		dealNote = note;
+		if ( note != null ) DealResult( note, kind );
 		DealChanged();
 	}
 
-	private void DealNote( string note )
-	{
-		dealNote = note;
-		DealChanged();
-	}
+	private static void DealResult( string note, DrnNotifyKind kind = DrnNotifyKind.Warning ) =>
+		DrnNotify.Show( kind, note, key: "property-deal" );
 
 	/// <summary>Called from Tick: timeouts, offer expiry, and dropping the offer when the player looks away.</summary>
-	private void TickDeal( PropertyDoorInteraction aimed )
+	private void TickDeal( DrnPropertySummary aimed )
 	{
 		if ( dealStep is DealStep.Asking or DealStep.Confirming && sinceDeal > DealReplyTimeout )
-			EndDeal( "The server didn't answer." );
+			EndDeal( "The server didn't answer.", DrnNotifyKind.Error );
 		else if ( dealStep == DealStep.Offer && sinceDeal > OfferLifetime )
 			EndDeal( "That offer ended." );
-		else if ( dealStep == DealStep.Offer && aimed != dealDoor )
+		else if ( dealStep is DealStep.Asking or DealStep.Offer && aimed != dealDoor )
 			EndDeal( null );
-		if ( aimed == null && dealNote != null && !Dealing ) { dealNote = null; DealChanged(); }
 	}
 
 	private void ReceiveQuote( Guid token, Guid code, int amount, string title, PropertyMarketReason reason ) =>
@@ -104,6 +100,7 @@ public partial class DrnPropertyPage
 	{
 		if ( dealStep != DealStep.Asking || deal != kind || token != dealToken ) return;
 		if ( reason != PropertyMarketReason.None || code == Guid.Empty ) { EndDeal( ReasonText( reason ) ); return; }
+		if ( dealDoor != AimedDoor( Game.ActiveScene ) ) { EndDeal( null ); return; }
 		dealCode = code;
 		dealAmount = Math.Max( 0, amount );
 		dealTitle = string.IsNullOrWhiteSpace( title ) ? facing?.Name ?? "this property" : title;
@@ -115,17 +112,20 @@ public partial class DrnPropertyPage
 	private void ReceivePurchase( Guid code, bool completed, PropertyMarketReason reason )
 	{
 		if ( dealStep != DealStep.Confirming || deal != Deal.Buy || code != dealCode ) return;
+		if ( completed ) sinceRead = 10f;
 		EndDeal( completed
 			? reason == PropertyMarketReason.Pending ? "Payment is going through. The keys follow shortly." : $"You bought {dealTitle}."
-			: ReasonText( reason ) );
+			: ReasonText( reason ), completed ? DrnNotifyKind.Money : DrnNotifyKind.Warning );
 	}
 
 	private void ReceiveRelease( Guid code, bool completed, int refund, PropertyMarketReason reason )
 	{
 		if ( dealStep != DealStep.Confirming || deal != Deal.Sell || code != dealCode ) return;
+		if ( completed ) sinceRead = 10f;
 		EndDeal( !completed ? ReasonText( reason )
 			: reason == PropertyMarketReason.Pending ? $"Sold {dealTitle}. Your refund arrives shortly."
-			: refund > 0 ? $"Sold {dealTitle}. {DrnFormat.Money( refund )} refunded." : $"Sold {dealTitle}." );
+			: refund > 0 ? $"Sold {dealTitle}. {DrnFormat.Money( refund )} refunded." : $"Sold {dealTitle}.",
+			completed ? DrnNotifyKind.Money : DrnNotifyKind.Warning );
 	}
 
 	private static string ReasonText( PropertyMarketReason reason ) => reason switch
@@ -138,6 +138,7 @@ public partial class DrnPropertyPage
 		PropertyMarketReason.Disabled => "Property is turned off on this server.",
 		PropertyMarketReason.Stale => "That offer ended. Try again.",
 		PropertyMarketReason.Pending => "Still settling. Try again shortly.",
+		PropertyMarketReason.Tenanted => "Someone rents a room here. End the leases first.",
 		PropertyMarketReason.NotOwner => "You don't own this property.",
 		PropertyMarketReason.Limit => "You already own as many properties as you're allowed.",
 		_ => "That didn't go through.",

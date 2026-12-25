@@ -21,8 +21,9 @@ public sealed class DrnStartupHost : Component
         !Scene.IsEditor && Scene == Game.ActiveScene && Game.IsOnMenu && menu.IsValid() &&
         menu.Active && menu.GameObject == GameObject;
 
-    private bool Available() => Here() && !Networking.IsConnecting && !Networking.IsActive &&
-        !overlay.IsOpen && !LoadingScreen.IsVisible;
+    // The platform can keep its dock open over the selected game's menu.
+    private bool Visible() => Here() && !Networking.IsConnecting && !Networking.IsActive;
+    private bool Available() => Visible() && !overlay.IsOpen && !LoadingScreen.IsVisible;
 
     private void Browse( string expected )
     {
@@ -62,7 +63,7 @@ public sealed class DrnStartupHost : Component
             return;
         }
         if ( connecting ) EndJoin();
-        if ( !Available() )
+        if ( !Visible() )
         {
             if ( serving ) menu.Suspend();
             serving = false;
@@ -75,10 +76,11 @@ public sealed class DrnStartupHost : Component
         // s&box owns the platform dock. Game.Close is ignored on a menu scene.
         offeredIdent = ident;
         sawFailure = joinFailed;
-        menu.Bind( Available, new DrnStartupView.Actions(
+        menu.Bind( Visible, new DrnStartupView.Actions(
             ident == null ? null : () => Browse( ident ), null,
             Settings: () => Overlay( () => Game.Overlay.ShowSettingsModal( null ) ),
             Controls: () => Overlay( Game.Overlay.ShowBinds ),
+            CanInteract: Available,
             Notice: joinFailed ? "Couldn't join the city. Check your connection, then browse for a server and try again." : null ) );
         serving = menu.Requested;
     }

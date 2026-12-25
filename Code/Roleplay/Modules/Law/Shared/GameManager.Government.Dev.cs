@@ -116,7 +116,7 @@ public sealed partial class GameManager
 			var s = DevGovStatus();
 			Sandbox.Platform.Chat.AddText( s.Emergency != DrnEmergencyKind.None ? $"Emergency {s.EmergencyId}: {s.EmergencyReason}" : $"Mayor: {s.MayorName}" );
 			foreach ( var p in s.Permits )
-				Sandbox.Platform.Chat.AddText( $"Permit {p.Id} · fee ${p.Fee}, minutes {p.Minutes} (0 = permanent)" );
+				Sandbox.Platform.Chat.AddText( $"Permit {p.Id} · fee {DrnMoney.Text( p.Fee )}, minutes {p.Minutes} (0 = permanent)" );
 			return;
 		}
 		var cut = (text ?? "").IndexOf( GovernmentNameSeparator );

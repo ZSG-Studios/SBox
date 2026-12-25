@@ -37,8 +37,6 @@ public partial class DrnDonateCard
 	private Guid pending;
 	private double pendingSince;
 	private int pendingAmount;
-	private string result;
-	private bool resultGood;
 	private string target;
 	private string pendingName;
 	private CityOverlay.Audience audience;
@@ -60,8 +58,10 @@ public partial class DrnDonateCard
 
 #if !SERVER
 	private static (long? Cash, long? Bank) Balances => GameManager.LocalBankBalances;
+	private static bool BalanceKnown => (Balances.Bank ?? GameManager.LocalHudEconomy.Wallet) != null;
 #else
 	private static (long? Cash, long? Bank) Balances => default;
+	private static bool BalanceKnown => false;
 #endif
 
 	private static bool CashOn => Balances.Cash != null;
@@ -70,7 +70,7 @@ public partial class DrnDonateCard
 
 	private bool Waiting => pending != Guid.Empty;
 
-	private bool CanDonate => Bound && !IsDeleting && !Waiting && Amount is not null &&
+	private bool CanDonate => Bound && !IsDeleting && !Waiting && BalanceKnown && Amount is not null &&
 		!string.IsNullOrWhiteSpace( Target ) && !DrnBanking.DonateToPlayer( Target );
 
 	private string ButtonText => Waiting ? "Donating…"
@@ -84,7 +84,7 @@ public partial class DrnDonateCard
 			DrnDonateFrom.Bank => $"From your bank: {DrnFormat.Money( bank )}",
 			_ => $"Cash first ({DrnFormat.Money( cash )}), else your bank ({DrnFormat.Money( bank )})",
 		},
-		_ => "From your wallet",
+		_ => BalanceKnown ? "From your wallet" : "Waiting for your balance",
 	};
 
 	private void ChooseSource( string id )
@@ -100,7 +100,6 @@ public partial class DrnDonateCard
 		pendingSince = RealTime.NowDouble;
 		pendingAmount = Amount.Value;
 		pendingName = TargetName;
-		result = null;
 #if !SERVER
 		GameManager.RequestDonate( Target, pendingAmount.ToString( System.Globalization.CultureInfo.InvariantCulture ), CashOn ? from : DrnDonateFrom.CashFirst, pending );
 #endif
@@ -110,16 +109,17 @@ public partial class DrnDonateCard
 	{
 		if ( !Bound || IsDeleting || action != DrnBankAction.Donate || request != pending || request == Guid.Empty ) return;
 		pending = Guid.Empty;
-		resultGood = refusal == DrnBankRefusal.None;
-		result = resultGood ? $"Thank you. You gave {DrnFormat.Money( pendingAmount )} to {pendingName}." : DrnBanking.Reason( refusal );
-		if ( resultGood && Amount == pendingAmount ) amount = "";
+		var good = refusal == DrnBankRefusal.None;
+		DrnNotify.Show( good ? DrnNotifyKind.Money : DrnNotifyKind.Warning,
+			good ? $"Thank you. You gave {DrnFormat.Money( pendingAmount )} to {pendingName}." : DrnBanking.Reason( refusal ), key: "donate" );
+		if ( good && Amount == pendingAmount ) amount = "";
 	}
 
 	private void ResetCard()
 	{
 		amount = "";
 		from = DrnDonateFrom.CashFirst;
-		result = pendingName = null;
+		pendingName = null;
 		pending = Guid.Empty;
 	}
 
@@ -139,13 +139,12 @@ public partial class DrnDonateCard
 			pending = Guid.Empty;
 			// No reply does not imply refusal. A fresh request ID could charge a second gift.
 			if ( Amount == pendingAmount ) amount = "";
-			resultGood = false;
-			result = "No answer from the bank. Check your balance before trying again.";
+			DrnNotify.Show( DrnNotifyKind.Error, "No answer from the bank. Check your balance before trying again.", key: "donate" );
 		}
 	}
 
 	protected override int BuildHash() =>
-		HashCode.Combine( Target, TargetName, amount, from, pending, result, Balances, HashCode.Combine( Bound, Closed != null ) );
+		HashCode.Combine( Target, TargetName, amount, from, pending, Balances, HashCode.Combine( Bound, Closed != null, BalanceKnown ) );
 
 	public override void OnDeleted()
 	{

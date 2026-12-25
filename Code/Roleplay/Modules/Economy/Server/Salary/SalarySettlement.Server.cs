@@ -10,6 +10,9 @@ internal sealed class SalarySettlement( IProfileSession profiles )
 	private readonly SalarySchedule schedule = new();
 	private bool committing;
 
+	/// <inheritdoc cref="SalarySchedule.TryReadClock"/>
+	internal bool TryReadClock( out double due, out int interval ) => schedule.TryReadClock( out due, out interval );
+
 	internal bool TrySettle( long account, Guid session, Profile expected, string jobId, SalaryPolicy salaries,
 		SalaryTaxPolicy tax, IReadOnlySet<string> activeJobIds, bool eligible, double now, out SalaryBreakdown credited )
 	{

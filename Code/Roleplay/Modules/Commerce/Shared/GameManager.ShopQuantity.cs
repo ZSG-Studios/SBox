@@ -1,6 +1,6 @@
 using DarkRPNext;
 
-// U4-05 shop quantities (Server APIs, PauseReports ruling): a quantity on the shop review and purchase, for stackable items
+// U4-05 shop quantities (Server APIs, project rule): a quantity on the shop review and purchase, for stackable items
 // only (food, drink, ammo, materials), bounded by the stack limit, free inventory room and funds. Weapons, gear, vehicles
 // and anything else stay at one. The review and confirmation are Server's (GameManager.Purchases.Server.cs); its two hooks
 // ShopQuoteIssued / ShopQuoteCompleted are implemented in GameManager.ShopQuantity.Requests.Server.cs. Each unit is its
@@ -34,8 +34,9 @@ public sealed partial class GameManager
 	private void RequestPurchaseReviewQuantity( string productId, int quantity, Guid request )
 	{
 		if ( request == Guid.Empty || !DarkRPNext.AddonMetadata.ValidId( productId ) ) return;
-		quantity = Math.Clamp( quantity, 1, ShopQuantityMax );
 #if SERVER
+		using var screen = ScreenReplies();
+		quantity = Math.Clamp( quantity, 1, ShopQuantityMax );
 		ShopQuantityReview( Rpc.Caller, productId, quantity, request );
 #else
 		DevShopQuantityReview( Rpc.Caller, productId, quantity, request );

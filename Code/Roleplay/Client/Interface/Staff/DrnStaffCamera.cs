@@ -44,6 +44,8 @@ public sealed class DrnStaffCamera : Component, ICameraModifier, Local.IPlayerEv
 		Mode = mode;
 		Target = mode == DrnStaffView.Spectate ? target : Guid.Empty;
 		TargetName = Connection.Find( Target )?.DisplayName ?? "";
+		// Ended or changed: hear from your own place again until the camera finds the new target.
+		DrnCommsVoice.ListenFrom = null;
 		var scene = Game.ActiveScene;
 		if ( mode == DrnStaffView.None || scene is null || !scene.IsValid() )
 		{
@@ -71,6 +73,11 @@ public sealed class DrnStaffCamera : Component, ICameraModifier, Local.IPlayerEv
 	void ICameraModifier.ModifyCamera( CameraComponent camera, ref CameraView view )
 	{
 		if ( camera != Scene.Camera || Mode == DrnStaffView.None ) return;
+		// Never your own first-person arms or held weapon over another view. Your player's camera pass puts the tag
+		// back as it wants it once the staff camera is gone.
+		camera.RenderExcludeTags.Add( "firstperson" );
+		// Watching your own body (only the one-player dev session can): the engine hides it as the first-person viewer's.
+		if ( Target == Connection.Local?.Id ) camera.RenderExcludeTags.Remove( "viewer" );
 		if ( Mode == DrnStaffView.Spectate )
 		{
 			var body = TargetObject();
@@ -93,7 +100,9 @@ public sealed class DrnStaffCamera : Component, ICameraModifier, Local.IPlayerEv
 		angles = new Angles( Math.Clamp( angles.pitch + look.pitch, -89f, 89f ), angles.yaw + look.yaw, 0f );
 		if ( Mode == DrnStaffView.Spectate )
 		{
-			if ( TargetObject() is null ) TargetName = "";
+			var body = TargetObject();
+			if ( body is null ) TargetName = "";
+			ListenAt( body );
 			return;
 		}
 		var speed = Input.Down( "run" ) ? 1200f : 400f;
@@ -101,6 +110,18 @@ public sealed class DrnStaffCamera : Component, ICameraModifier, Local.IPlayerEv
 		position += angles.ToRotation() * new Vector3( move.x, move.y, 0f ) * speed * Time.Delta;
 		if ( Input.Down( "jump" ) ) position += Vector3.Up * speed * Time.Delta;
 		if ( Input.Down( "duck" ) ) position -= Vector3.Up * speed * Time.Delta;
+	}
+
+	// Ears on the watched player, facing where you look: their surroundings sound as they do to them.
+	private void ListenAt( GameObject body )
+	{
+		var ears = GameObject.Components.GetOrCreate<AudioListener>();
+		ears.Enabled = body is not null;
+		if ( body is null ) { DrnCommsVoice.ListenFrom = null; return; }
+		WorldPosition = body.WorldPosition + Vector3.Up * 64f;
+		// Turning alone must move the listener too: it takes the camera's direction when this transform changes.
+		WorldRotation = angles.ToRotation();
+		DrnCommsVoice.ListenFrom = body.WorldPosition;
 	}
 
 	private GameObject TargetObject() =>
@@ -121,6 +142,7 @@ public sealed class DrnStaffCamera : Component, ICameraModifier, Local.IPlayerEv
 
 	protected override void OnDestroy()
 	{
+		if ( instance == this || !instance.IsValid() ) DrnCommsVoice.ListenFrom = null;
 		if ( instance == this ) instance = null;
 	}
 }

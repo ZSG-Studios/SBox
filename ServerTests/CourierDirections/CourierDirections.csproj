@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U3-47, courier directions: what the host puts in the courier's parcel, over the wire, to the Services page line.
+       DrnServices.cs, DrnMedical.cs (Directions) and DrnFormat.cs are compiled whole; the page's ParcelDetail and Here and
+       the host's parcel snapshot are copied out at build time. ObjectiveRows covers the HUD card.
+       Mutant check: -p:Rp=<a changed copy of Code/Roleplay> must fail. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp Condition="'$(Rp)' == ''">../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Services/Shared/DrnServices.cs;$(Rp)/Modules/Medical/Shared/DrnMedical.cs;$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Client/Interface/Theme/DrnFormat.cs" />
+  </ItemGroup>
+  <Target Name="CourierCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <CopyFile>$(IntermediateOutputPath)Courier.g.cs</CopyFile>
+      <Page>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Services/Client/DrnServicesPage.razor.cs'))</Page>
+      <Host>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Services/Server/GameManager.Services.Server.cs'))</Host>
+      <Here>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)\tprivate static string Here\( Vector3 target \).*?\r?\n\t\}').Value)</Here>
+      <Join>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?m)^\tprivate static string Join\( params [^\r\n]*').Value)</Join>
+      <Now>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?m)^\tprivate static long Now [^\r\n]*').Value)</Now>
+      <Detail>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)\tprivate static string ParcelDetail\( DrnCourierParcel parcel \).*?\r?\n\t\}').Value)</Detail>
+      <Snapshot>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)new DrnCourierParcel\( parcel\.Id.*?ServiceUnix\( parcel\.Expires \) \)').Value)</Snapshot>
+    </PropertyGroup>
+    <Error Condition="'$(Here)' == '' Or '$(Join)' == '' Or '$(Now)' == '' Or '$(Detail)' == '' Or '$(Snapshot)' == ''" Text="A courier member was not found" />
+    <WriteLinesToFile File="$(CopyFile)" Overwrite="true" Lines="using DarkRPNext%3B;using DarkRPNext.Client%3B;public static partial class Page {;$([MSBuild]::Escape($(Here)));$([MSBuild]::Escape($(Join)));$([MSBuild]::Escape($(Now)));$([MSBuild]::Escape($(Detail)));};public static partial class Host {;public static DrnCourierParcel Snapshot( Parcel parcel ) => $([MSBuild]::Escape($(Snapshot)))%3B;}" />
+    <ItemGroup>
+      <Compile Include="$(CopyFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

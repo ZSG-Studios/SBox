@@ -30,6 +30,7 @@ internal static class DrnStaffAdminDev
 	private static List<Group> groups;
 	private static List<DrnStaffAuditRow> audit;
 	private static List<DrnStaffSetting> settings;
+	private static readonly Dictionary<string, string> addonSettings = new() { ["stack.max_per_stack"] = "20", ["blueprint.paste_cooldown"] = null, ["safeguard.picking"] = "0" };
 	private static string currentMap = "thieves.rpdowntown3t";
 	private static bool diagnostics;
 	private static RealTimeSince sinceSample;
@@ -111,7 +112,15 @@ internal static class DrnStaffAdminDev
 
 	private static string[] MyCaps => staff ? DrnStaffCapability.All.ToArray() : [];
 
+	// Sample values: each rule's lowest value, or on for a switch.
+	private static readonly Dictionary<string, int> devRules = new();
+	private static DrnStaffSafeguard DevSafeguard() => new( true, DrnSafeguardCatalog.Rules
+		.Select( r => new DrnStaffRule( r.Key, devRules.TryGetValue( r.Key, out var v ) ? v : r.IsSwitch ? 1 : r.Min ) ).ToArray() );
+
 	private static Answer Json( object payload, string message = "" ) => new( true, message, JsonSerializer.Serialize( payload, payload.GetType() ) );
+
+	private static DrnStaffAddonSettings AddonSample() => new( addonSettings
+		.Select( s => new DrnStaffAddonSetting( s.Key, s.Value, s.Key == "stack.max_per_stack" ? "50" : "1" ) ).ToArray() );
 
 	private static Answer Write( string op, string target, string detail, bool ok, string message )
 	{
@@ -286,9 +295,24 @@ internal static class DrnStaffAdminDev
 			case DrnStaffOp.SettingsStatus:
 				return Json( new DrnStaffSettingsText( "Status", "Dev session sample\nSettings: darkrp/settings.json (loaded)\nMap file: none\n\nModules\n"
 					+ string.Join( "\n", settings.Where( s => s.IsModule ).Select( s => $"{s.Key}: {(s.Value != 0 ? "on" : "off")}" ) ), true ) );
+			case DrnStaffOp.Safeguard:
+				return Json( DevSafeguard() );
+			case DrnStaffOp.SetSafeguard:
+				devRules[first] = value;
+				Write( op, first, value.ToString(), true, "" );
+				return Json( DevSafeguard(), "Changed. (Dev session: no rules applied.)" );
 			case DrnStaffOp.SettingsReload:
 				Write( op, "settings", "", true, "Settings reloaded." );
 				return Json( new DrnStaffSettings( true, settings.ToArray() ), "Settings reloaded. (Dev session: nothing read from disk.)" );
+			case DrnStaffOp.SetAddonSetting:
+			{
+				if ( !addonSettings.ContainsKey( first ) ) return Refuse( op, first, "That setting can't be changed." );
+				addonSettings[first] = second.Length == 0 ? null : second;
+				Write( op, first, second.Length == 0 ? "default" : second, true, "Setting saved." );
+				return Json( AddonSample(), "Setting saved." );
+			}
+			case DrnStaffOp.AddonSettings:
+				return Json( AddonSample() );
 			case DrnStaffOp.Addons:
 				return Json( new DrnStaffAddons( true, [
 					new( "drn.taxi_driver", "Taxi driver", "job", true, "drn.taxi_driver · From the sample_jobs pack" ),

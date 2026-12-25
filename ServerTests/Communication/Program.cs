@@ -56,6 +56,7 @@ return GuardedRunner.Run( () =>
 		Check( copy.Outgoing && copy.Read && copy.Other == B && copy.OtherName == "Bob" && copy.Body == "hello Bob" && copy.Id != incoming.Id,
 			"send: the sender keeps an outgoing copy, read, with its own id" );
 		Check( changed.Count == 2 && changed[1].OrderBy( x => x ).SequenceEqual( new[] { A, B } ), "send: Changed names both accounts" );
+		Check( !book.Visible( C ).Any(), "send: a third account sees none of it (R-62)" );
 		Check( files.ContainsKey( CommsStore.AccountPath( A ) ) && files.ContainsKey( CommsStore.AccountPath( B ) ), "send: both files written" );
 		var reloaded = new CommsBook( Store() );
 		Check( reloaded.Visible( B ).Count() == 2 && reloaded.Visible( A ).Count() == 2, "send: a new book reads the same mail back" );

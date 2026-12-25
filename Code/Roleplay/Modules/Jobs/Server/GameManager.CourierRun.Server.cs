@@ -32,6 +32,7 @@ public sealed partial class GameManager
 			var legs = runRules.MinimumDistances.Select( (min, i) => $"{min}–{runRules.MaximumDistances[i]}" );
 			message = (french ? "Tournée — distances au départ en unités : " : "Courier run — pickup distances in units: ")
 				+ string.Join( " → ", legs ) + (french ? ". Aucun bonus." : ". No bonus.");
+			ParcelRunRules( runRules.MinimumDistances.Count, french, ref message );
 			return;
 		}
 		if ( !CurrentChallenger( owner, session ) ) return;
@@ -40,7 +41,9 @@ public sealed partial class GameManager
 		var active = run is not null && run.Completed < run.MinimumDistances.Length;
 		if ( action == "runstart" && !active )
 		{
-			if ( session.Route.Active )
+			var holding = session.Route.Active;
+			HoldingParcel( owner, ref holding );
+			if ( holding )
 			{
 				message = french ? "Terminez la livraison en cours." : "Finish your current delivery first.";
 				return;
@@ -73,8 +76,14 @@ public sealed partial class GameManager
 		return french ? text.Replace( '.', ',' ) + " s" : text.Replace( ',', '.' ) + "s";
 	}
 
+	static partial void ParcelRunRules( int legs, bool french, ref string message );
+	static partial void ParcelRunStatus( int completed, int total, bool french, ref string status );
+
 	private static string RunStatus( CourierRun run, bool french )
 	{
+		string parcel = null;
+		ParcelRunStatus( run.Completed, run.MinimumDistances.Length, french, ref parcel );
+		if ( parcel is not null ) return parcel;
 		var total = run.MinimumDistances.Length;
 		var title = french ? $"Tournée {run.Completed}/{total}" : $"Courier run {run.Completed}/{total}";
 		if ( run.Completed == total ) return title + (french ? " — Terminée." : " — Complete.");
@@ -102,6 +111,22 @@ public sealed partial class GameManager
 		else run.Completed++;
 		message += "\n" + RunStatus( run, run.French );
 
+		TimeRunLeg( session, run, ref message );
+	}
+
+	// A paid NPC parcel is one leg. Dispatchers send parcels much farther than the old ground legs, so no distance band applies.
+	private void AdvanceParcelRun( Connection owner, Session session, ref string message )
+	{
+		var run = session.Run;
+		if ( run is null || run.Completed >= run.MinimumDistances.Length || !runRules.Enabled || !ChallengeHost()
+			|| !IsBuiltinJobEnabled( JobId.Courier ) || !ProfileReady( owner ) || !CurrentChallenger( owner, session ) ) return;
+		run.Completed++;
+		message += "\n" + RunStatus( run, run.French );
+		TimeRunLeg( session, run, ref message );
+	}
+
+	private void TimeRunLeg( Session session, CourierRun run, ref string message )
+	{
 		// Sample every paid leg, including misses. A bad clock retires timing for this attempt only.
 		if ( !runRules.TrackPersonalBest || run.StartedAt is not double start || run.LastSample is not double last ) return;
 		var now = Time.NowDouble;

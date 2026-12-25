@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Door groups to whole buildings (Docs/Property-Buildings.md, Migration). sample/ is saved data from before the change,
+       written by the real title and profile journals. The host's startup repair and refund receipt are copied unchanged at
+       build time. The converter is Doors' own, called through Converter.cs; the host's ConvertUnitTitles is copied too.
+       Run: dotnet run \-\-project ServerTests/BuildingMigration/BuildingMigration.csproj
+       Rewrite the sample: add \-\- \-\-write-sample -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632;CS8618;CS8625;CS8603;CS8604;CS8600;CS8602</NoWarn>
+    <!-- The one path to switch: back to ../../Code/Roleplay once Doors' patch has landed. -->
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Gameplay/TestJournal.cs" />
+    <Compile Include="$(Rp)/Modules/Property/Server/PropertyConversion.Server.cs" />
+    <Compile Include="$(Rp)/Core/Server/Accounts/*.Server.cs" Exclude="$(Rp)/Core/Server/Accounts/LocalStore.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Characters/Server/Profile*.Server.cs;$(Rp)/Modules/Characters/Server/PropertyMarket.Profiles.Server.cs;$(Rp)/Modules/Economy/Server/*.Server.cs" Exclude="$(Rp)/Modules/Economy/Server/PaymentQuotes.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Property/Server/PropertyAccess.Server.cs;$(Rp)/Modules/Property/Server/PropertyAcquisition.Server.cs;$(Rp)/Modules/Property/Server/PropertyJournal.Server.cs;$(Rp)/Modules/Property/Server/PropertyRelease.Server.cs;$(Rp)/Modules/Property/Server/PropertySnapshot.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Economy/Server/PropertyIntents/PropertyIntentJournal.Server.cs;$(Rp)/Api/Jobs.cs" />
+    <None Include="sample/**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The real retired units, written by ServerTests/RetiredUnits. -->
+    <None Include="retired.tsv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Market>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Core/Server/GameManager.PropertyMarket.Server.cs'))</Market>
+      <Refund>$([System.Text.RegularExpressions.Regex]::Match($(Market), '(?s)internal static Guid PropertyRefundReceipt\(.*?%3B').Value)</Refund>
+      <Repair>$([System.Text.RegularExpressions.Regex]::Match($(Market), '(?s)\tprivate bool RepairPropertyMarket\(.*?\r?\n\t\}').Value)</Repair>
+      <Convert>$([System.Text.RegularExpressions.Regex]::Match($(Market), '(?s)\tprivate bool unitTitlesConverted%3B.*?\r?\n\t\}').Value)</Convert>
+    </PropertyGroup>
+    <Error Condition="'$(Refund)' == '' or '$(Repair)' == '' or '$(Convert)' == ''" Text="A copied member was not found" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using DarkRPNext%3B%0Ausing System.Security.Cryptography%3B%0Ausing System.Text%3B%0Ainternal sealed partial class Host {%0A$([MSBuild]::Escape($(Refund)))%0A$([MSBuild]::Escape($(Repair)))%0A$([MSBuild]::Escape($(Convert)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -3,12 +3,13 @@ using Sandbox;
 
 namespace DarkRPNext.Client;
 
-// Inventory capacity (Server 456ccf8, Coordinator ruling R-20): the host's real limit, 4096 different items per
-// player. Asked again after every item read so it follows buys, drops and discards; shown in the Items card subtitle.
+// Inventory capacity (project rule): the limits the host's owner set on different items
+// and on units, if any. Asked again after every item read so it follows buys, drops and discards; shown in the Items card subtitle.
 // Nothing is shown until the host answers: no invented capacity.
 public partial class DrnInventoryPage
 {
 	private int capacityUsed = -1, capacityLimit = -1;
+	private int capacityUnits = 0, capacityUnitLimit = 0; // Only the client assigns them.
 	private Guid capacityRequest;
 	private int capacityGeneration = -1;
 	private double capacityDeadline, nextCapacityRequest;
@@ -56,16 +57,21 @@ public partial class DrnInventoryPage
 			CapacityFailed( RealTime.NowDouble );
 	}
 
-	/// <summary>"N items · M of 4096 kinds" once the host has answered (" · nearly full" from 90%, " · full" at the limit); just the item count before.</summary>
+	/// <summary>"N items · M of L kinds · U of V units", each part only when the host sets that limit (" · nearly full" from 90%, " · full" at it).</summary>
 	private string ItemsSubtitle( int items, int weapons )
 	{
 		var count = ItemCount( items, weapons );
-		return capacityLimit > 0 && capacityUsed >= 0
-			? $"{count} · {DrnFormat.Number( capacityUsed )} of {DrnFormat.Number( capacityLimit )} kinds{CapacityNote}"
-			: count;
+		if ( capacityUsed < 0 ) return count;
+		if ( capacityLimit > 0 ) count += $" · {DrnFormat.Number( capacityUsed )} of {DrnFormat.Number( capacityLimit )} kinds";
+		if ( capacityUnitLimit > 0 ) count += $" · {DrnFormat.Number( capacityUnits )} of {DrnFormat.Number( capacityUnitLimit )} units";
+		return count + CapacityNote;
 	}
 
-	private string CapacityNote => capacityUsed >= capacityLimit ? " · full" : capacityUsed * 10 >= capacityLimit * 9 ? " · nearly full" : "";
+	private string CapacityNote => Reached( 100 ) ? " · full" : Reached( 90 ) ? " · nearly full" : "";
+
+	// Has either limit that is set been filled to this percentage?
+	private bool Reached( int percent ) => capacityLimit > 0 && capacityUsed * 100L >= (long)capacityLimit * percent
+		|| capacityUnitLimit > 0 && capacityUnits * 100L >= (long)capacityUnitLimit * percent;
 
 #if !SERVER
 	private bool capacitySubscribed;
@@ -84,7 +90,7 @@ public partial class DrnInventoryPage
 		GameManager.InventoryCapacityReply -= ReceiveCapacity;
 	}
 
-	private void ReceiveCapacity( Guid request, int used, int limit, int units )
+	private void ReceiveCapacity( Guid request, int used, int limit, int units, int unitLimit )
 	{
 		if ( request == Guid.Empty || !SyncSession() || request != capacityRequest ) return;
 		capacityRequest = Guid.Empty;
@@ -95,8 +101,8 @@ public partial class DrnInventoryPage
 			CapacityFailed( now );
 			return;
 		}
-		if ( DrnDevSession.Active && DrnInventoryBrowser.DevCapacityUsed >= 0 ) used = DrnInventoryBrowser.DevCapacityUsed;
-		(capacityUsed, capacityLimit) = (Math.Max( 0, used ), limit);
+		if ( DrnDevSession.Active && DrnInventoryBrowser.DevCapacityUsed >= 0 ) (used, limit) = (DrnInventoryBrowser.DevCapacityUsed, GameManager.InventoryMaxStacks);
+		(capacityUsed, capacityLimit, capacityUnits, capacityUnitLimit) = (Math.Max( 0, used ), limit, units, unitLimit);
 		StateHasChanged();
 	}
 #else

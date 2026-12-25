@@ -18,8 +18,14 @@ DrnProcessScreen .proc-inputs {
 	flex-shrink: 1;
 }
 
+// Tiles are a box with a name under it: line up on the boxes, and give the names room.
+DrnProcessScreen .proc-recipe { align-items: flex-start; }
+DrnProcessScreen .proc-recipe .drn-item.compact { width: $drn-item-box; }
+
 DrnProcessScreen .proc-arrow {
-	font-family: "Material Icons";
+	height: $drn-item-box-compact;
+	align-items: center;
+	flex-shrink: 0;
 	font-size: $drn-type-title;
 	opacity: 0.7;
 }
@@ -28,7 +34,9 @@ DrnProcessScreen .proc-bar {
 	flex-grow: 1;
 }
 
-DrnProcessScreen .proc-note {
-	flex-direction: row;
-	justify-content: center;
+// The progress bar and its note take what the tile leaves, so the note wraps inside the card.
+DrnProcessScreen .proc-running .proc-bar {
+	flex-shrink: 1;
+	flex-basis: 0;
+	min-width: 0;
 }

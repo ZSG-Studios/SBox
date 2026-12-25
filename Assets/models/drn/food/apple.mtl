@@ -1,0 +1,3 @@
+newmtl apple
+Kd 1 1 1
+map_Kd apple_color.png

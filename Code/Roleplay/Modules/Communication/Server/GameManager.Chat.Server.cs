@@ -666,7 +666,11 @@ public sealed partial class GameManager : IChatEvent
 		}
 		if ( team || whisper || yell )
 		{
-			if ( (whisper && policy.WhisperRange == 0) || (yell && policy.YellRange == 0) ) return;
+			if ( DrnChatRanges.Off( whisper, policy.WhisperRange, yell, policy.YellRange ) is { } off )
+			{
+				DrnCommsHost.Notice( sender, "voice_over_off", off, 3 );
+				return;
+			}
 			var prefix = team ? "/team " : whisper ? "/whisper " : "/yell ";
 			if ( !text.StartsWith( prefix, StringComparison.Ordinal ) ) return;
 			var body = text[prefix.Length..];

@@ -37,7 +37,7 @@ $unpacked = $null
 try {
     $bk = Get-DrnFullPath $Backup
     if ($bk.EndsWith('.zip', [StringComparison]::OrdinalIgnoreCase)) {
-        $unpacked = Join-Path ([IO.Path]::GetTempPath()) "drn-ops-unpack-$stamp-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $unpacked = Join-Path (Get-DrnOutput 'tmp' 'unpack') "$stamp-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
         Expand-Archive -LiteralPath $bk -DestinationPath $unpacked
         $bk = $unpacked
     }
@@ -88,6 +88,7 @@ try {
     if ($manifest.Kind -eq 'Data') {
         if (Test-Path -LiteralPath $tgt) {
             $aside = "$tgt.pre-restore-$stamp"
+            if (Test-Path -LiteralPath $aside) { $aside += "-$([guid]::NewGuid().ToString('N').Substring(0, 4))" }   # a second restore within the same second
             Move-Item -LiteralPath $tgt -Destination $aside
         }
         Move-Item -LiteralPath $staging -Destination $tgt
@@ -95,6 +96,7 @@ try {
         if (-not (Test-Path -LiteralPath $tgt)) { $null = New-Item -ItemType Directory -Path $tgt }
         if ($existing.Count -gt 0) {
             $aside = Join-Path $tgt ".drn-pre-restore-$stamp"
+            if (Test-Path -LiteralPath $aside) { $aside += "-$([guid]::NewGuid().ToString('N').Substring(0, 4))" }
             $null = New-Item -ItemType Directory -Path $aside
             foreach ($e in $existing) { Move-Item -LiteralPath (Join-Path $tgt $e) -Destination (Join-Path $aside $e) }
         }

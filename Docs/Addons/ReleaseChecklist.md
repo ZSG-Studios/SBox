@@ -1,12 +1,12 @@
 # Sample release checklist
 
-**INT-98 · Private testing on this PC only.** Use the [author index](README.md) and the offline steps below with disposable local storage. Keep all bundles, hashes, logs and results private. No uploads, publication, advertised servers, external environments or external test accounts. This checklist authorizes no launch. The same boundary applies to linked guides.
+**Local testing is active.** Use the [current project instructions](../../AGENTS.md). Run editor, host and client checks as needed with private networking and distinct disposable data for each process. Keep evidence private. Record simulation, editor, dedicated and Workshop results separately.
 
 | Work | Current scope |
 | --- | --- |
 | [Local preflight](#private-local-preflight), [overlays](#disposable-public-overlays) and [verification](#verify-staged-files-and-rollback) | Inspect local source and create or compare private scratch copies. The word “public” describes client-visible file types. Keep the copies private. |
-| [Indexed local clients](#indexed-local-clients) | Planning only. MAIN controls the editor. A separate local host run requires confirmed isolation and a distinct disposable DATA root for the host and each client. Stop if either prerequisite is missing. |
-| [Workshop qualification](#clean-client-qualification-still-required) | Deferred. Offline checks cannot establish package delivery or release readiness. |
+| [Indexed local clients](#indexed-local-clients) | A local host run requires confirmed isolation and a distinct disposable DATA root for the host and each client. Stop if either prerequisite is missing. |
+| [Workshop qualification](#clean-client-qualification-still-required) | Offline checks cannot establish package delivery or release readiness. |
 
 Record source checks, simulations, paused-editor observations and live local results separately. Leave unrun cases open.
 
@@ -164,7 +164,7 @@ Expect the stage report to show `status` of `local-only`, `cleanClientVerified` 
 
 ## Indexed local clients
 
-**Local planning only.** These prerequisites apply to a separately authorized private run on this PC. No external service, account or machine may substitute for missing local requirements. If the runtime needs a download or external access, record the dependency and stop.
+**Local testing.** These prerequisites apply to a private run on this PC. No external service, account or machine may substitute for missing local requirements. Record the package versions and any external dependencies.
 
 **Current offline finding.** The installed runtime's seven immediate `addons` projects include neither `local.darkrp_next` nor any of the six staged IDs. The editor remembers the parent in `config/addons.json`. That list and a scratch stage provide no runtime registration. No local mount has been demonstrated.
 
@@ -194,7 +194,7 @@ All five inputs are present in the example projects and absent from the parent A
 
 ### Private acceptance run
 
-**Deferred local scenario.** Only for a separately authorized run under the [indexed local prerequisites](#indexed-local-clients). Keep the host and both clients on this PC.
+**local scenario.** Only for a run under the [indexed local prerequisites](#indexed-local-clients). Keep the host and both clients on this PC.
 
 1. Complete the [parent binding and digest check](#check-the-parent-before-enabling-readers). Compare the baseline without the packs with an isolated copy containing the reviewed assets. Check each resource above, including both scripts, for an initial and a late join. Record overlay results separately from independent mounts.
 2. With Characters and Jobs enabled, merge the [Harbor approval](../Configuration/job-approvals.example.json) into the private job file. Run `rp_jobs_refresh`, select `rp_job harbor.dock_clerk` and check private status. Set the cap to zero and refresh. Expect rejection with the previous two-seat policy retained. Restore the valid file. Remove the approval and refresh successfully before unmounting Harbor. Refresh again and verify no listing or admission.
@@ -305,26 +305,26 @@ Compare the copies with [package inputs](#package-inputs). A successful rehearsa
 
 Keep these cases pending. The [indexed local prerequisites](#indexed-local-clients) apply to every scenario. A scratch comparison does not require a running host.
 
-**Deferred PaperMill scenario.** This requires a separately authorized, isolated run on this PC with two distinct local identities. Keep [shop prices](../Configuration/shop-prices.example.json) in host DATA at `darkrp/shop-prices.json` only. Preserve unrelated prices.
+**PaperMill scenario.** This requires a isolated run on this PC with two distinct local identities. Keep [shop prices](../Configuration/shop-prices.example.json) in host DATA at `darkrp/shop-prices.json` only. Preserve unrelated prices.
 
 1. Enable Characters, Economy, Commerce and Inventory. Refresh with `rp_shop_refresh`. Verify both listings in `rp_shop` and the [vendor display order](Vendors.md). Use two ready accounts with enough funds and room below the limits. Record balances and `rp_inventory` separately. Space requests by at least 0.25 seconds per account.
 2. A requests `rp_buy papermill.postcard` and B requests `rp_buy papermill.notebook`. Check that each sees only their own quote. Each confirms their own code with `rp_buy_confirm <code>` within 30 seconds. Expect one postcard and a debit of 5 for A, one notebook and a debit of 25 for B. Reusing either code must cause no second change.
 3. Request fresh quotes. Remove both price entries and refresh successfully before confirmation. Expect both stale confirmations to fail, fresh vendor lookup to show no stall and both inventories and balances to remain unchanged. Remove the vendor pack first, then the products. Refresh and verify saved product IDs and quantities after reconnect. Restore both packs and approved prices, refresh and request new quotes for any further trial.
 
-**Deferred reader upgrade scenario.** Upgrade the parent first while keeping the previous readers. Confirm their legacy calls still bind. Then switch Ash and Pine together and check freshly opened rp_notice_preview, rp_notice_next cycling and the card closing the previews. Upgrade Bell and Alder only after their respective adapters pass. Stop on unexpected behavior and preserve the failing revision set.
+**reader upgrade scenario.** Upgrade the parent first while keeping the previous readers. Confirm their legacy calls still bind. Then switch Ash and Pine together and check freshly opened rp_notice_preview, rp_notice_next cycling and the card closing the previews. Upgrade Bell and Alder only after their respective adapters pass. Stop on unexpected behavior and preserve the failing revision set.
 
-**Deferred Bell and Alder scenario.** Only for a separately authorized isolated run on this PC.
+**Bell and Alder scenario.** Only for a isolated run on this PC.
 
 1. Record the parent and individual pack revisions. On two indexed local clients with separate DATA, start with neither pack. Verify no rp_notice_card or rp_notice_toggle alder card. Enable Bell alone, then both. Repeat with Alder first. For each combination check a fresh join and a late join, the expected board IDs in `rp_notices` and one listener per installed reader.
 2. Use English on one client and French on the other. Check [Bell rp_notice_card](BellSquare.md#clean-client-acceptance-for-the-coordinator) and [Alder rp_notice_toggle alder](AlderYard.md#verification) independently. Open both one after the other and expect only the last one. Close both, then open rp_notice_toggle alder again. Confirm the other client's HUD stays unchanged.
 3. Remove Bell while both boards are present. Verify `bellsquare.club` disappears and `alderyard.prints` still works. Restore Bell, then remove Alder. Verify the converse. Repeat after reconnect and scene recreation. Record hot unload separately from restart. After each remount expect one card on a fresh press.
 4. In a separate test revision remove the French message, then test without the language file. Expect both English lines each time. Restore the language file and verify both French lines return. Remove the board while retaining the language file and expect no Alder card. Remove both packs and check for residual notices and callbacks.
 
-**Deferred reader rollback scenario.** For a partial reader rollback, keep the newer compatible parent. Restore the previous script and matching board together or leave that pack disabled. An older rp_notice_preview reader can resume while its preview stays open. Restore both rp_notice_preview packs together if consistent input behavior is required. Before downgrading a parent, remove or roll back **every** reader that needs the newer calls. Recheck the exact combination with its matching trusted checkout, stage helper and binding record. Recreate the scene and verify a clean join and a late join.
+**reader rollback scenario.** For a partial reader rollback, keep the newer compatible parent. Restore the previous script and matching board together or leave that pack disabled. An older rp_notice_preview reader can resume while its preview stays open. Restore both rp_notice_preview packs together if consistent input behavior is required. Before downgrading a parent, remove or roll back **every** reader that needs the newer calls. Recheck the exact combination with its matching trusted checkout, stage helper and binding record. Recreate the scene and verify a clean join and a late join.
 
 ## Mount and remove each pack
 
-**Deferred local scenarios.** Apply the [one-PC prerequisites](#indexed-local-clients) before any separately authorized run. Test the unmodified IDs below first. Match namespaced IDs exactly. For a renamed pack, repeat with your own paths, IDs and matching host policy. A refresh failure can leave old state or suspend a listing. Confirm success before proceeding.
+**local scenarios.** Apply the [one-PC prerequisites](#indexed-local-clients) before any run. Test the unmodified IDs below first. Match namespaced IDs exactly. For a renamed pack, repeat with your own paths, IDs and matching host policy. A refresh failure can leave old state or suspend a listing. Confirm success before proceeding.
 
 | Pack | Required setup and live observation | Removal and recovery |
 | --- | --- | --- |
@@ -373,7 +373,7 @@ The source examples contain 13 addon manifests and 22 files under Assets, includ
 
 ### Clean-client qualification still required
 
-**Deferred under INT-98.** These are future evidence requirements only. Leave all boxes open. Do not upload, subscribe, download, launch or use outside accounts to complete them. A private scratch copy or indexed local client cannot qualify Workshop delivery. The [three starting examples](README.md#choose-a-starting-point) cover distinct delivery paths.
+**Workshop evidence.** Check each item after verification. A private scratch copy or indexed local client cannot qualify Workshop delivery. The [three starting examples](README.md#choose-a-starting-point) cover distinct delivery paths.
 
 - [ ] **Quayside data.** Join once at startup and once late. On both clients open `rp_notices` and verify the market heading and body. Unmount, start a fresh scene and reopen the browser. Confirm the old entry is absent.
 - [ ] **BellSquare script.** Verify the packaged reader loads once per client. Open rp_notice_card on one focused client and confirm the other stays unchanged. Check release, focus loss, unmount and remount for stuck or doubled previews.

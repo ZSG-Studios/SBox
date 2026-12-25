@@ -15,7 +15,7 @@
     Roleplay razor is never rewritten, so its own mistakes still fail the analyzer build.
 
 .EXAMPLE
-    powershell -NoProfile -ExecutionPolicy Bypass -File Tools/AnalyzerBuild/ShadowRazor.ps1 -Code Code -Out $env:TEMP/drn-shadow
+    powershell -NoProfile -ExecutionPolicy Bypass -File Tools/AnalyzerBuild/ShadowRazor.ps1 -Code Code -Out .data_drn/build/platform/shadow
     Then build Tools/AnalyzerBuild with -p:DrnCode=<Out>.
 #>
 param(

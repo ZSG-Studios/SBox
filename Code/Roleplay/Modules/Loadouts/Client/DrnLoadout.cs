@@ -34,6 +34,21 @@ internal static class DrnLoadout
         if(Owner() && !(Busy && op=="read"))refreshQueued=true;
     }
 
+    internal static void PushTools(GameManager source,string tools)
+    {
+        if(!Owner() || !ReferenceEquals(source,manager) || revision<0 || !SetTools(tools))return;
+        Generation++;
+    }
+
+    private static bool SetTools(string tools)
+    {
+        if(toolList==tools)return false;
+        toolList=tools??"";
+        ToolNames=toolList.Split('|',StringSplitOptions.RemoveEmptyEntries)
+            .Where(DrnToolPolicy.Allows).Distinct(StringComparer.Ordinal).ToArray();
+        return true;
+    }
+
     internal static void PushAvailability(GameManager source,long version,string projection)
     {
         if(!Owner() || !ReferenceEquals(source,manager) || version<0 || version<latestRevision ||
@@ -52,6 +67,8 @@ internal static class DrnLoadout
     }
 
     internal static string[] ToolNames { get; private set; } = [];
+    /// <summary>True when the host's list has this name, also one that is no tool mode (the turret).</summary>
+    internal static bool Lists(string name)=>toolList.Split('|').Contains(name,StringComparer.Ordinal);
     private static string toolList = "";
     internal static int Generation { get; private set; }
     internal enum FeedbackKind { Unavailable, Pending, Current, Confirmed, Conflict, Retry, Unconfirmed }
@@ -94,6 +111,10 @@ internal static class DrnLoadout
     private static Action<string> editCompleted;
     private static long revision=-1;
     private static double deadline,nextRequest;
+    // The host drops a read it cannot answer yet. Before the first layout, give up after 1.5 and 3 s instead of 6, so
+    // that DrnHudMount.RecoverHotbar asks again soon.
+    private static int firstReads;
+    private static bool FirstRead=>op=="read" && revision<0 && target==0 && mode==0 && argument=="";
     private static string op,argument;
     private static int mode;
     #if !SERVER
@@ -109,8 +130,8 @@ internal static class DrnLoadout
     internal static void Detach(PlayerInventory expected)
     {
         if(!ReferenceEquals(Inventory,expected))return;
-        latestRevision=-1;refreshQueued=false;
-        nextRequest=0;owner=null;manager=null;pawn=null;Inventory=null;pending=Guid.Empty;editCompleted=null;
+        latestRevision=-1;refreshQueued=false;firstReads=0;
+        nextRequest=0;owner=null;manager=null;pawn=null;Inventory=null;pickupSession=null;pending=Guid.Empty;editCompleted=null;
         Layout=new();ClearPage();Query="";feedback=new(FeedbackKind.Unavailable,"");Meals=false;revision=-1;Generation++;
         ToolNames=[];toolList="";stock=[];availability="";ByQuantity=false;
     }
@@ -125,10 +146,24 @@ internal static class DrnLoadout
         }
         if(Busy && RealTime.NowDouble>=deadline)
         {
+            if(FirstRead && firstReads<2)firstReads++;
             revision=-1;availability="";feedback=new(FeedbackKind.Unconfirmed,"No reply · Reload");
             FinishRequest();
         }
         if(refreshQueued && !Busy && RealTime.NowDouble>=nextRequest)Read();
+        else PlacePickup();
+    }
+    private static readonly DrnHotbarPickups pickups=new();
+    private static GameManager pickupSession;
+
+    // A newly picked-up weapon goes to the first free cell of the active bar, as an ordinary assign the host validates.
+    private static void PlacePickup()
+    {
+        if(!ReferenceEquals(pickupSession,manager)){pickupSession=manager;pickups.Reset();}
+        if(!Ready || RealTime.NowDouble<nextRequest)return;
+        var carried=Inventory.Weapons.Select(DrnShortcuts.Weapon);
+        if(pickups.Next(Layout,carried,RealTime.NowDouble) is { } add && Send("assign",add.Slot,0,add.Key))
+            pickups.Sent(add.Key);
     }
     internal static bool Read(int start=0,string query="",bool meals=false,bool byQuantity=false) =>
         Send("read",start,(meals?1:0)|(byQuantity?2:0),query);
@@ -150,10 +185,9 @@ internal static class DrnLoadout
         if(operation=="read")refreshQueued=false;
         nextRequest=RealTime.NowDouble+0.12;
         completePage=false;
-        op=operation;argument=id;mode=b;
+        op=operation;argument=id;mode=b;target=a;
         editCompleted=operation is "assign" or "clear" or "swap" or "select" or "reset" or "reset-all" ? completed : null;
-        pending=Guid.NewGuid();deadline=RealTime.NowDouble+6;
-        target=a;
+        pending=Guid.NewGuid();deadline=RealTime.NowDouble+(FirstRead ? Math.Min(1.5*(1<<firstReads),6) : 6);
         feedback=new(FeedbackKind.Pending,operation switch
         {
             "read" => "Loading…",
@@ -194,16 +228,12 @@ internal static class DrnLoadout
         }
         latestRevision=version;
         refreshQueued=false;
+        firstReads=0;
         feedback=Describe(next,version,status);
         Layout=next;revision=version;
         availability=projection ?? "";
         stock=DrnShortcutStock.Decode(next,quantities);
-        if(toolList!=tools)
-        {
-            toolList=tools??"";
-            ToolNames=toolList.Split('|',StringSplitOptions.RemoveEmptyEntries)
-                .Where(DrnToolPolicy.Allows).Distinct(StringComparer.Ordinal).ToArray();
-        }
+        SetTools(tools);
         if(op=="read")
         {
             Query=argument;Meals=(mode&1)!=0;ByQuantity=(mode&2)!=0;

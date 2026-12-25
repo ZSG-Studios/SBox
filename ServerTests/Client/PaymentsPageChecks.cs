@@ -69,7 +69,7 @@ namespace DarkRPNext.Client
 				check( GameManager.PaymentReviews.Count == reviews && !page.waiting, "only a positive whole amount asks for a review" );
 				page.amount = "3000";
 				page.RequestReview();
-				check( GameManager.PaymentReviews.Count == reviews && page.problem == "You have $2,500." && !page.waiting,
+				check( GameManager.PaymentReviews.Count == reviews && page.problem == "You have $2.5K." && !page.waiting,
 					"an amount above the wallet is stopped locally with the balance" );
 
 				page.amount = "50";
@@ -83,7 +83,7 @@ namespace DarkRPNext.Client
 
 				RealTime.NowDouble += 7;
 				page.Tick();
-				check( !page.waiting && page.problem == "The server didn't quote this payment. Check the amount and your balance.",
+				check( !page.waiting && DrnNotify.Shown[^1].Title == "The server didn't quote this payment. Check the amount and your balance.",
 					"no quote within 6 s ends the wait with a message" );
 
 				page.RequestReview();
@@ -94,7 +94,7 @@ namespace DarkRPNext.Client
 				page.ReceiveReview( page.pendingRequest, "76561198000000033", 50, otherCode );
 				check( page.review == null && !page.waiting && GameManager.PaymentCancellations.Count == cancels + 1
 					&& GameManager.PaymentCancellations.Last() == otherCode
-					&& page.problem == "The server quoted a different player. Nothing was sent.",
+					&& DrnNotify.Shown[^1].Title == "The server quoted a different player. Nothing was sent.",
 					"a quote for a different account is cancelled and never shown" );
 
 				page.RequestReview();
@@ -106,12 +106,12 @@ namespace DarkRPNext.Client
 				check( page.ReviewCountdown( page.review ) == "Expires in 30s", "the quote shows its countdown" );
 				RealTime.NowDouble += 31;
 				page.Tick();
-				check( page.review == null && page.problem == "That quote expired. Review again.", "an expired quote is cleared" );
+				check( page.review == null && DrnNotify.Shown[^1].Title == "That quote expired. Review again.", "an expired quote is cleared" );
 
 				page.RequestReview();
 				var refusedRequest = page.pendingRequest;
 				manager.DeliverPaymentRefusal( local.Id, refusedRequest, "Bob is not ready. Use rp_pay later." );
-				check( !page.waiting && page.problem == "Bob is not ready.", "a refusal shows the host's reason without console text" );
+				check( !page.waiting && DrnNotify.Shown[^1].Title == "Bob is not ready.", "a refusal shows the host's reason without console text" );
 
 				var confirmations = GameManager.PaymentConfirmations.Count;
 				page.RequestReview();
@@ -150,7 +150,7 @@ namespace DarkRPNext.Client
 				RealTime.NowDouble += QuoteSeconds + 1;
 				confirmations = GameManager.PaymentConfirmations.Count;
 				page.ConfirmReview();
-				check( GameManager.PaymentConfirmations.Count == confirmations && page.problem == "That quote expired. Review again.",
+				check( GameManager.PaymentConfirmations.Count == confirmations && DrnNotify.Shown[^1].Title == "That quote expired. Review again.",
 					"Pay on an expired quote sends nothing" );
 
 				for ( var i = 0; i < 6; i++ ) page.AddResult( new Result { Name = "Row" + i, Amount = i, State = Outcome.Paid } );
@@ -177,24 +177,40 @@ namespace DarkRPNext.Client
 					&& ResultTone( new Result { State = Outcome.Refused } ) == DrnBadge.Tone.Danger
 					&& ResultIcon( new Result { State = Outcome.Refused } ) == "error", "a refused payment reads Refused, not Unconfirmed" );
 
+				// Nothing is sent before the host has told this client what it has.
+				Connection.All = [local, bob, alice];
+				GameManager.LocalBankBalances = default;
+				GameManager.LocalHudEconomy = default;
+				var blind = new DrnPaymentsPage();
+				blind.Refresh();
+				blind.Choose( blind.recipients.Single( r => r.Name == "Bob" ) );
+				blind.amount = "100";
+				reviews = GameManager.PaymentReviews.Count;
+				blind.RequestReview();
+				check( !blind.CanReview && blind.AmountHint == "Waiting for your balance" && GameManager.PaymentReviews.Count == reviews,
+					"Send is off, with a reason, while the balance is unknown" );
+				GameManager.LocalHudEconomy = (2500, null, null);
+				check( blind.CanReview, "Send comes on once the balance is known" );
+				blind.OnDeleted();
+
 				// Banking (UI Commerce 31600c6): payments spend the bank, Give cash spends carried cash with no quote.
 				GameManager.LocalBankBalances = default;
 				GameManager.GiveCandidates.Clear();
 				GameManager.BankRequests.Clear();
 				var plain = new DrnPaymentsPage();
-				check( !CashOn && plain.kind == Kind.Bank && plain.WalletLine == "Wallet $2,500" && plain.AmountHint == "Whole dollars, up to $2,500",
+				check( !CashOn && plain.kind == Kind.Bank && plain.WalletLine == "Wallet $2.5K" && plain.AmountHint == "Whole dollars, up to $2.5K",
 					"with one balance the page has no tabs and reads the wallet as before" );
 				GameManager.LocalBankBalances = (300, 2000);
 				var money = new DrnPaymentsPage();
 				money.Refresh();
 				check( CashOn && KindTabs.Select( t => t.Label ).SequenceEqual( ["Bank transfer", "Give cash"] ) && money.kind == Kind.Bank
-					&& money.WalletLine == "Cash $300 · Bank $2,000" && money.AmountHint == "Whole dollars, up to $2,000 from your bank"
+					&& money.WalletLine == "Cash $300 · Bank $2K" && money.AmountHint == "Whole dollars, up to $2K from your bank"
 					&& money.SendText == "Review payment", "with banking the page shows cash and bank and starts on Bank transfer" );
 				money.Choose( money.recipients.Single( r => r.Name == "Bob" ) );
 				reviews = GameManager.PaymentReviews.Count;
 				money.amount = "2100";
 				money.RequestReview();
-				check( GameManager.PaymentReviews.Count == reviews && money.problem == "You have $2,000.",
+				check( GameManager.PaymentReviews.Count == reviews && money.problem == "You have $2K.",
 					"a bank transfer is limited by the bank, not cash plus bank" );
 
 				GameManager.GiveCandidates.Add( new Player { Owner = bob } );

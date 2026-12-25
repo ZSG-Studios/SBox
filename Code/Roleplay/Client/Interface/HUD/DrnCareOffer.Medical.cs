@@ -24,10 +24,10 @@ public partial class DrnCareOffer
 		decline = DrnControls.Label( DrnControl.MedicalDecline );
 	}
 
-	// The keys count only while the offer shows and no answer is in flight.
+	// The keys count only while the offer shows, no answer is in flight and no menu, dialog or reader is above play.
 	partial void Poll()
 	{
-		if ( !Ready || GameManager.LocalMedicalOffer is not { } o ) return;
+		if ( !Ready || Game.IsMainMenuVisible || DrnUsePrompt.OtherUiOwnsHint( Game.ActiveScene ) || GameManager.LocalMedicalOffer is not { } o ) return;
 		var accept = DrnControls.Pressed( DrnControl.MedicalAccept );
 		var decline = !accept && DrnControls.Pressed( DrnControl.MedicalDecline );
 		if ( accept || decline ) GameManager.RequestMedicalOfferAnswer( o.Id, accept, Begin() );

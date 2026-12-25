@@ -78,7 +78,9 @@ public sealed class GarageVehicleThumb : Panel
 	public override void Tick()
 	{
 		base.Tick();
-		var path = GarageVehicleArt.Find( modelId )?.ModelPath;
+		// The prefab shows the whole car; the model alone can be just its rig (the body comes from another model).
+		var car = GarageVehicleArt.Find( modelId );
+		var path = car?.PrefabPath ?? car?.ModelPath;
 		var icon = string.IsNullOrEmpty( path ) ? "" : $"thumb:{path}";
 		if ( icon == applied ) return;
 		if ( icon.Length == 0 )

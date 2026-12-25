@@ -7,7 +7,7 @@ using Sandbox.UI;
 
 namespace DarkRPNext.Client;
 
-/// <summary>The City page's Map tab: a drawn top-down map beside the Places list (PauseReports ruling "City map").
+/// <summary>The City page's Map tab: a drawn top-down map beside the Places list (project rule "City map").
 /// It shows filtered places, the player's position and facing, their current parcel drop, emergency calls for
 /// on-duty paramedics and party members. Pins sit on the menu, never in the world. The map fits
 /// whatever is shown, north (world +X) up; until Assets ships an overview picture the backdrop is a plain surface.</summary>
@@ -26,7 +26,7 @@ public partial class DrnCityPage
 
 	private readonly record struct MapPin( string Id, PinKind Kind, string Icon, string Title, string Detail, float Left, float Top, float Turn );
 
-	private Panel mapArea;
+	private CivicViewer courierSelection;
 	private string mapChosen;
 	private int mapShape;
 	private Vector3? renderedCourier;
@@ -45,7 +45,11 @@ public partial class DrnCityPage
 	{
 		// A click or tab change can render a destination between two map polls.
 		renderedCourier = courierDrop;
-		if ( !courierDrop.HasValue && mapChosen == CourierPinId ) mapChosen = null;
+		if ( mapChosen == CourierPinId && (!courierDrop.HasValue || courierSelection?.Current != true) )
+		{
+			mapChosen = null;
+			courierSelection = null;
+		}
 		var points = new List<(string Id, PinKind Kind, string Icon, string Title, string Detail, Vector3 At, float Yaw)>();
 		foreach ( var view in ShownPlaces() )
 		{
@@ -176,9 +180,11 @@ public partial class DrnCityPage
 	private static string PinTurn( MapPin pin ) =>
 		pin.Kind == PinKind.You ? FormattableString.Invariant( $"transform: rotate({pin.Turn:0}deg);" ) : null;
 
-	private void ChooseMapPin( string id )
+	private void ChooseMapPin( string id, CivicViewer viewer )
 	{
+		if ( id == CourierPinId && (viewer?.Current != true || !CourierMapDestination().HasValue) ) return;
 		mapChosen = mapChosen == id ? null : id;
+		courierSelection = mapChosen == CourierPinId ? viewer : null;
 		Changed();
 	}
 
@@ -201,7 +207,8 @@ public partial class DrnCityPage
 		foreach ( var mate in GameManager.LocalPartyPins() )
 			shape = HashCode.Combine( shape, mate.Account, (int)(mate.Position.x * 0.0254f), (int)(mate.Position.y * 0.0254f) );
 #endif
-		if ( shape == mapShape && Nullable.Equals( renderedCourier, CourierMapDestination() ) ) return;
+		if ( (mapChosen != CourierPinId || courierSelection?.Current == true) &&
+			shape == mapShape && Nullable.Equals( renderedCourier, CourierMapDestination() ) ) return;
 		mapShape = shape;
 		Changed();
 	}

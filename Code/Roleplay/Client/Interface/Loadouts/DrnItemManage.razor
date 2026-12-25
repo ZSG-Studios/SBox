@@ -60,13 +60,6 @@
 				<Label class="drn-caption drn-muted" Tokenize=@false Text="The server keeps this item from being discarded." />
 			}
 		}
-		@if ( !string.IsNullOrEmpty( status ) )
-		{
-			<div class="drn-row-layout">
-				<DrnBadge Text=@(failed ? "Not changed" : "Done") Kind=@(failed ? DrnBadge.Tone.Warning : DrnBadge.Tone.Success) />
-				<Label class="drn-caption drn-grow" Tokenize=@false Text=@status />
-			</div>
-		}
 	}
 </root>
 
@@ -76,5 +69,5 @@
 	/// <summary>Owner's check that this screen may still send requests.</summary>
 	[Parameter] public Func<bool> CanAct { get; set; }
 
-	protected override int BuildHash() => HashCode.Combine( Row, amount, confirming, status, failed, limit, Busy, selection );
+	protected override int BuildHash() => HashCode.Combine( Row, amount, confirming, limit, Busy, selection );
 }

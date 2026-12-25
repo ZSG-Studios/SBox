@@ -74,7 +74,7 @@
         if ( !CloudLoadTracker.IsLoading ||
             (pawn.HiddenHud & HudElement.Crosshair) != 0 || Input.Suppressed ||
             SpawnMenuHost.IsOpen || Inventory.IsOpen || InputFocus.Current != null || InputFocus.Next != null ||
-            CityOverlay.ActiveOverlay( Scene ) != null || CityOverlay.ReportOpen( Scene ) ||
+            CityOverlay.ActiveOverlay( Scene ) != null ||
             Scene.Get<DrnScoreboard>().IsValid() ||
             Scene.GetAllComponents<PrivateReplies>().Any( view => view.HandlesInput || view.CoversEditor ) ||
             Scene.GetAllComponents<PlayerObserver>().Any( ghost => ghost.IsValid() && ghost.Active &&
@@ -85,8 +85,7 @@
             !ReferenceEquals( bag.Network.Owner, viewer ) || !ReferenceEquals( bag.Player, pawn ) ||
             bag.ActiveWeapon is not BaseSandboxWeapon weapon || !weapon.IsValid() || !weapon.Active ||
             weapon.GameObject.IsDestroyed || weapon.Scene != Scene || !ReferenceEquals( weapon.Owner, pawn ) ||
-            !ReferenceEquals( weapon.Inventory, bag ) || weapon.Slot < 0 || weapon.Slot >= bag.MaxSlots ||
-            !ReferenceEquals( bag.GetSlot( weapon.Slot ), weapon ) ) return false;
+            !ReferenceEquals( weapon.Inventory, bag ) || weapon.Slot < 0 || weapon.Slot >= bag.MaxSlots ) return false;
 
         if ( weapon is CameraWeapon or SniperWeapon { IsScoped: true } or IronSightsWeapon { IsAiming: true } ||
             weapon is Physgun physgun && physgun._state.IsValid() ) return false;

@@ -22,5 +22,9 @@ namespace DarkRPNext
 public sealed partial class GameManager
 {
     // Election checks exercise state transitions without the communication event feed.
-    internal void CivicEvent(string icon, string title, string body) { }
+    internal readonly List<string> civicEvents = [];
+    internal void CivicEvent(string icon, string title, string body) => civicEvents.Add(title);
+
+    // Public law news joins the announcements the law checks count; a quiet enactment is only recorded.
+    partial void LawChanged(string title, string body) => notices.Add(title + "|" + body);
 }

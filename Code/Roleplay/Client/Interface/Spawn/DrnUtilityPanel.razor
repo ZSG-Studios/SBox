@@ -1,0 +1,75 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using DarkRPNext
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* The Q menu's settings tab: the building and prop safety pages. Only staff who may change live settings get the tab. *@
+<root class="drn-surface">
+    @{
+        var pages = Pages();
+        var chosen = pages.FirstOrDefault( p => p.Id == selected ) ?? pages.FirstOrDefault();
+    }
+    <div class="side drn-surface">
+        <DrnScrollArea class="pane" Flush=@true><ChildContent>
+            @foreach ( var page in pages )
+            {
+                var shown = page;
+                <DrnListRow @key=@shown.Id Dense=@true Icon=@shown.Icon Title=@shown.Title Selectable=@true Selected=@(shown.Id == chosen?.Id)
+                    Pressed=@(() => { selected = shown.Id; StateHasChanged(); }) />
+            }
+        </ChildContent></DrnScrollArea>
+    </div>
+
+    <div class="main drn-surface">
+        @if ( chosen is null )
+        {
+            <DrnEmptyState Icon="tune" Title="Nothing here" Detail="No utilities are available." />
+        }
+        else
+        {
+            <Label @key=@($"h:{chosen.Id}") class="drn-heading" Tokenize=@false Text=@chosen.Title />
+            <DrnScrollArea @key=@chosen.Id class="pane" Flush=@true><ChildContent>
+                <DrnUtilityHost Page=@chosen.Type />
+            </ChildContent></DrnScrollArea>
+        }
+    </div>
+</root>
+
+@code {
+    private sealed record Entry( string Id, string Title, string Icon, int Order, TypeDescription Type );
+
+    private string selected;
+    private List<Entry> cached;
+    private int cachedKey;
+
+    private static IEnumerable<TypeDescription> Types() => Game.TypeLibrary.GetTypes<UtilityPage>()
+        .Where( t => !t.IsAbstract && (t.TargetType == typeof( DrnBuildingUtility ) || t.TargetType == typeof( DrnAddonSettingsPage ) || t.TargetType.Name == "SafeguardUtilityPage")
+            && DrnSpawnHooks.Allows( "utility", t.TargetType.Name ) );
+
+    // A page's own visibility rule is asked once per change of the things it can depend on.
+    private List<Entry> Pages()
+    {
+        var key = HashCode.Combine( ServerSettings.CanEdit, DrnSpawnTools.PolicyRevision, Game.Language.SelectedCode, DrnStaffAdminAccess.Has( DrnStaffCapability.Settings ) );
+        if ( cached is not null && key == cachedKey ) return cached;
+        cachedKey = key;
+        cached = new();
+        foreach ( var type in Types() )
+        {
+            var page = type.Create<UtilityPage>();
+            if ( page is null ) continue;
+            var visible = page.IsPageVisible();
+            page.Delete();
+            if ( !visible ) continue;
+            var id = type.TargetType.Name;
+            cached.Add( new Entry( id, LocalizedText.Resolve( type.Title ?? id ), string.IsNullOrEmpty( type.Icon ) ? "tune" : type.Icon, type.Order, type ) );
+        }
+        cached = cached.OrderBy( e => e.Order ).ThenBy( e => e.Title, StringComparer.CurrentCultureIgnoreCase ).ToList();
+        return cached;
+    }
+
+    protected override int BuildHash() => HashCode.Combine( selected, ServerSettings.CanEdit, DrnSpawnTools.PolicyRevision, Game.Language.SelectedCode, DrnStaffAdminAccess.Has( DrnStaffCapability.Settings ) );
+}

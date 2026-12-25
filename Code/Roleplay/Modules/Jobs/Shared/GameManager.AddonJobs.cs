@@ -34,6 +34,7 @@ public sealed partial class GameManager
 	private void RequestLocalizedJobApplication( string id, bool french )
 	{
 #if SERVER
+		using var screen = ScreenReplies();
 		HandleAddonJob( Rpc.Caller, id, applicationOnly: true, french: french );
 #else
 		DevJobRequestHook( id, true );

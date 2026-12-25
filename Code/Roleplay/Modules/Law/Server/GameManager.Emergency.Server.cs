@@ -43,7 +43,7 @@ public sealed partial class GameManager
 			}
 			if ( curfewWarned.Add( account ) )
 			{
-				Reply( citizen, $"Curfew is in force. Get indoors within {rules.CurfewIntervalSeconds}s or be fined ${rules.CurfewFine}." );
+				Reply( citizen, $"Curfew is in force. Get indoors within {rules.CurfewIntervalSeconds}s or be fined {DrnMoney.Text( rules.CurfewFine )}." );
 				curfewNextCheck[account] = now + rules.CurfewIntervalSeconds;
 				continue;
 			}
@@ -51,7 +51,7 @@ public sealed partial class GameManager
 			var paid = ChargeCity( citizen, rules.CurfewFine, 0, out _ );
 			if ( paid == DrnGovernmentRefusal.None )
 			{
-				Reply( citizen, $"Curfew fine: ${rules.CurfewFine} from your bank. Get indoors." );
+				Reply( citizen, $"Curfew fine: {DrnMoney.Text( rules.CurfewFine )} from your bank. Get indoors." );
 				AuditGovernment( $"curfew fine ${rules.CurfewFine} on {account} ({citizen.DisplayName})" );
 			}
 		}

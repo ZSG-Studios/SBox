@@ -1,6 +1,6 @@
 {
   "RootObject": {
-    "__guid": "e142fcd6-d293-4c22-8fc8-03b592ed33e5",
+    "__guid": "d103b5db-45f4-5d72-93e7-571e7bd12d72",
     "__version": 2,
     "Flags": 0,
     "Name": "ambulance",
@@ -17,17 +17,14 @@
     "Components": [
       {
         "__type": "Sandbox.Prop",
-        "__guid": "01c3f729-4372-4b9b-9f0b-f9eac09c4f65",
+        "__guid": "61b56cd6-5547-5660-a57d-65302f240b9f",
         "__enabled": true,
         "Flags": 0,
         "BodyGroups": 18446744073709551615,
         "Health": 0,
         "IsStatic": false,
         "MaterialGroup": null,
-        "Model": {
-          "Id": "7e02538e-639e-4453-9ccd-f1f9cf1ea93f",
-          "Path": "models/drn/vehicles/ambulance_drive.vmdl"
-        },
+        "Model": "models/drn/cars/ambulance_drive.vmdl",
         "OnComponentDestroy": null,
         "OnComponentDisabled": null,
         "OnComponentEnabled": null,
@@ -42,7 +39,7 @@
       },
       {
         "__type": "Sandbox.SkinnedModelRenderer",
-        "__guid": "7d01c8f0-1ab6-4c75-b49a-7a63383af84c",
+        "__guid": "2ebe720f-fb2c-5edf-bdce-f454312bd78d",
         "__enabled": true,
         "Flags": 0,
         "Animation": {
@@ -60,10 +57,7 @@
         "MaterialGroup": null,
         "MaterialOverride": null,
         "Materials": null,
-        "Model": {
-          "Id": "7e02538e-639e-4453-9ccd-f1f9cf1ea93f",
-          "Path": "models/drn/vehicles/ambulance_drive.vmdl"
-        },
+        "Model": "models/drn/cars/ambulance_drive.vmdl",
         "Morphs": {},
         "OnComponentDestroy": null,
         "OnComponentDisabled": null,
@@ -90,17 +84,14 @@
       },
       {
         "__type": "Sandbox.ModelCollider",
-        "__guid": "bd976a08-2c77-456f-9b6e-d6f59f26c643",
+        "__guid": "36aec37b-2a7d-5f93-aa13-67e5934d0527",
         "__enabled": true,
         "Flags": 0,
         "ColliderFlags": 0,
         "Elasticity": null,
         "Friction": null,
         "IsTrigger": false,
-        "Model": {
-          "Id": "7e02538e-639e-4453-9ccd-f1f9cf1ea93f",
-          "Path": "models/drn/vehicles/ambulance_drive.vmdl"
-        },
+        "Model": "models/drn/cars/ambulance_drive.vmdl",
         "OnComponentDestroy": null,
         "OnComponentDisabled": null,
         "OnComponentEnabled": null,
@@ -118,7 +109,7 @@
       },
       {
         "__type": "Sandbox.Rigidbody",
-        "__guid": "38d6824e-6ae1-4e79-89dd-631d301864b3",
+        "__guid": "ddf2b53a-f985-5f14-aa97-d04db934c17f",
         "__enabled": true,
         "Flags": 0,
         "AngularDamping": 0,
@@ -138,7 +129,7 @@
           "Roll": false
         },
         "MassCenterOverride": "0,0,0",
-        "MassOverride": 2200,
+        "MassOverride": 1800,
         "MinImpactDamageSpeed": 500,
         "MotionEnabled": true,
         "OnComponentDestroy": null,
@@ -154,15 +145,15 @@
       },
       {
         "__type": "FourWheelVehicle",
-        "__guid": "568656cd-7ece-4016-ad85-5fe8bc4008b8",
+        "__guid": "70a7cb7b-4e7b-5418-902a-749a4d6ed8dd",
         "__enabled": true,
         "Flags": 0,
         "Back": {
           "Action": "Backward"
         },
         "Body": {
-          "MassCenterOverride": "0,0,30",
-          "MassOverride": 2200,
+          "MassCenterOverride": "-14,0,19",
+          "MassOverride": 1800,
           "AddGravity": 0.5,
           "MaxAngularVelocity": 720
         },
@@ -171,16 +162,16 @@
         },
         "BrakeFoot": {
           "_type": "gameobject",
-          "go": "0219506b-2ec4-4078-bcdf-144e4ab3d054"
+          "go": "cad155ea-03fe-5dcb-97e9-6be2df9ae3c3"
         },
         "ClutchShiftTime": 0.3,
         "DrawDebug": false,
         "DriverTilt": 15,
         "Engine": {
-          "Horsepower": 350,
+          "Horsepower": 330,
           "MaxRpm": 4200,
-          "MaxSpeed": 90,
-          "MaxReverseSpeed": 14,
+          "MaxSpeed": 72,
+          "MaxReverseSpeed": 13,
           "AutobrakeSpeedGain": 1.1,
           "AutobrakeSpeedFactor": 3,
           "AxleRatio": 4.56,
@@ -193,10 +184,10 @@
           ],
           "ShiftUpRpm": 4100,
           "ShiftDownRpm": 1600,
-          "BoostForce": 1.5,
+          "BoostForce": 1.05,
           "BoostDuration": 3,
           "BoostDelay": 3,
-          "BoostMaxSpeed": 90,
+          "BoostMaxSpeed": 75,
           "BoostLowSpeedFactor": 1
         },
         "FatalImpactSpeed": 1400,
@@ -206,21 +197,21 @@
           "Action": "Forward"
         },
         "FrontAxle": {
-          "WheelRadius": 16,
-          "TyreWidth": 10,
-          "WheelMass": 100,
+          "WheelRadius": 13.58,
+          "TyreWidth": 9.4,
+          "WheelMass": 75,
           "Friction": 1.337,
           "BrakeFriction": 0.6,
           "SkidFriction": 0.2,
           "RollingResistance": 0.02,
-          "SpringAdditionalLength": 8,
-          "MaximumCompression": 13,
-          "SpringConstant": 30,
-          "SpringDamping": 0.5,
-          "StabilizerConstant": 4,
-          "SpringDampingCompression": 1.5,
-          "TorqueFactor": 0.3,
-          "BrakeFactor": 0.4
+          "SpringAdditionalLength": 4.1,
+          "MaximumCompression": 4,
+          "SpringConstant": 46.5,
+          "SpringDamping": 1,
+          "StabilizerConstant": 11,
+          "SpringDampingCompression": 2.4,
+          "TorqueFactor": 0.4,
+          "BrakeFactor": 0.55
         },
         "Gravity": 600,
         "Handbrake": {
@@ -228,7 +219,7 @@
         },
         "HornHand": {
           "_type": "gameobject",
-          "go": "9b00aff9-39ce-4083-8dcf-c8c5f4f86c02"
+          "go": "70a0c3e7-ebbb-5336-a5df-568eb0c01bfc"
         },
         "HornHandPose": 1,
         "HornHandTime": 0.1,
@@ -239,11 +230,11 @@
         },
         "LeftFoot": {
           "_type": "gameobject",
-          "go": "cfe8ad12-344e-46c4-9510-a175c2efde39"
+          "go": "56bdca9f-95a4-52f4-8d91-993869eaaa00"
         },
         "LeftHand": {
           "_type": "gameobject",
-          "go": "12510d44-fe7c-4bf4-86c5-8595ade36389"
+          "go": "5f9df19c-7330-5a1c-aa9c-984feb39e024"
         },
         "MaxSafeImpactSpeed": 750,
         "MaxSway": 10,
@@ -253,59 +244,67 @@
         "OnComponentFixedUpdate": null,
         "OnComponentStart": null,
         "OnComponentUpdate": null,
+        "PassengerSeats": [
+          {
+            "_type": "component",
+            "component_id": "9142c0bb-21c8-5e15-b590-6d02c05c9257",
+            "go": "f06305aa-2874-5e31-9629-a242c91593c1",
+            "component_type": "BaseChair"
+          }
+        ],
         "PedalTravel": 25,
         "RearAxle": {
-          "WheelRadius": 16,
-          "TyreWidth": 10,
-          "WheelMass": 100,
+          "WheelRadius": 13.58,
+          "TyreWidth": 9.4,
+          "WheelMass": 75,
           "Friction": 1.337,
           "BrakeFriction": 0.6,
           "SkidFriction": 0.2,
           "RollingResistance": 0.02,
-          "SpringAdditionalLength": 8,
-          "MaximumCompression": 13,
-          "SpringConstant": 30,
-          "SpringDamping": 0.5,
-          "StabilizerConstant": 4,
-          "SpringDampingCompression": 1.5,
-          "TorqueFactor": 0.7,
-          "BrakeFactor": 0.6
+          "SpringAdditionalLength": 4.1,
+          "MaximumCompression": 4,
+          "SpringConstant": 63.5,
+          "SpringDamping": 1,
+          "StabilizerConstant": 11,
+          "SpringDampingCompression": 2.4,
+          "TorqueFactor": 0.6,
+          "BrakeFactor": 0.45
         },
         "Right": {
           "Action": "Right"
         },
         "RightFoot": {
           "_type": "gameobject",
-          "go": "d1e80477-121f-4053-bc35-6694b9701151"
+          "go": "b2bfebe8-475e-5a22-a631-56209bad9f2b"
         },
         "RightHand": {
           "_type": "gameobject",
-          "go": "3ecb5e4f-7c48-4634-8153-aa623cf239ef"
+          "go": "097f35d8-e377-5e21-a2e4-9509bc889877"
         },
         "Seat": {
           "_type": "component",
-          "component_id": "655d6db9-bc44-43fb-82ef-42e649301654",
-          "go": "e142fcd6-d293-4c22-8fc8-03b592ed33e5",
+          "component_id": "5301553b-7dca-5098-8cf7-fc7d6bdbf996",
+          "go": "10483475-7870-540a-8714-8998048f108c",
           "component_type": "BaseChair"
         },
         "Steering": {
-          "DegreesSlow": 40,
-          "DegreesFast": 30,
-          "DegreesBoost": 11,
+          "DegreesSlow": 34,
+          "DegreesFast": 16,
+          "DegreesBoost": 10,
           "SteeringExponent": 1.4,
           "SpeedSlow": 14,
           "SpeedFast": 20,
-          "SteeringRateSlow": 4,
-          "SteeringRateFast": 2,
-          "SteeringRestRateSlow": 4,
-          "SteeringRestRateFast": 2,
+          "SteeringRateSlow": 3,
+          "SteeringRateFast": 1.5,
+          "SteeringRestRateSlow": 3,
+          "SteeringRestRateFast": 1.5,
           "TurnThrottleReduceSlow": 0.01,
           "TurnThrottleReduceFast": 2,
           "BrakeSteeringRateFactor": 6,
           "ThrottleSteeringRestRateFactor": 2,
           "BoostSteeringRestRateFactor": 1.7,
           "BoostSteeringRateFactor": 1.7,
-          "PowerSlideAccel": 125
+          "PowerSlideAccel": 40
         },
         "SteeringWheelAngle": 90,
         "SteeringWheelAxis": "-0.939999998,0,0.342000008",
@@ -317,16 +316,16 @@
       },
       {
         "__type": "VehicleCamera",
-        "__guid": "904c6f28-0720-4f03-9178-5f42a3ac0ee7",
+        "__guid": "82e33ad9-55cb-5bb5-ad21-99290bc903ea",
         "__enabled": true,
         "Flags": 0,
         "AccelerationLag": 0.06,
         "BoostFov": 6,
-        "Distance": 340,
+        "Distance": 290,
         "FollowRate": 4,
-        "Height": 150,
+        "Height": 140,
         "LookAhead": 45,
-        "LookHeight": 100,
+        "LookHeight": 82,
         "LookResetDelay": 1.5,
         "LookResetSpeed": 10,
         "OnComponentDestroy": null,
@@ -342,49 +341,8 @@
         "SpeedShake": 0.8
       },
       {
-        "__type": "Sandbox.BaseChair",
-        "__guid": "655d6db9-bc44-43fb-82ef-42e649301654",
-        "__enabled": true,
-        "Flags": 0,
-        "ExitPoints": [
-          {
-            "_type": "gameobject",
-            "go": "109cd293-be78-47ac-81c8-6da3e4309013"
-          },
-          {
-            "_type": "gameobject",
-            "go": "9a99fc66-b45b-45bc-9487-1476853b3024"
-          },
-          {
-            "_type": "gameobject",
-            "go": "72720182-f75c-4f03-b486-6b0ac0741216"
-          }
-        ],
-        "EyePosition": {
-          "_type": "gameobject",
-          "go": "0a2056ad-4a31-4ad9-a058-e17af4d1a4e4"
-        },
-        "OnComponentDestroy": null,
-        "OnComponentDisabled": null,
-        "OnComponentEnabled": null,
-        "OnComponentFixedUpdate": null,
-        "OnComponentStart": null,
-        "OnComponentUpdate": null,
-        "PitchRange": "-90,70",
-        "SeatPosition": {
-          "_type": "gameobject",
-          "go": "3e9d3ca2-431a-4627-aa4f-79a28c52f789"
-        },
-        "SitHeight": 0.115207314,
-        "SitPose": "Chair",
-        "TooltipDescription": "",
-        "TooltipIcon": "directions_car",
-        "TooltipTitle": "Drive",
-        "YawRange": "-120,120"
-      },
-      {
         "__type": "VehicleSounds",
-        "__guid": "ccfc2115-8b22-410a-a5c4-952d9b61709b",
+        "__guid": "da410a90-fe19-5e97-87e8-94fc7b818464",
         "__enabled": true,
         "Flags": 0,
         "BackfireEffect": {
@@ -392,40 +350,31 @@
           "prefab": "vehicles/buggy/buggy_backfire.prefab"
         },
         "BackfireSound": {
-          "Id": "88997ada-10ac-425e-82c4-35eb3bc8ef0d",
+          "Id": "fde16a87-ec9b-4d9c-80a1-af55db1d818f",
           "Path": "sounds/vehicles/buggy/backfire.sound"
         },
-        "CrackleRate": 6,
+        "CrackleRate": 0,
         "CrackleRevs": 0.55,
         "CrashSounds": [
           {
             "MinSpeed": 80,
-            "Sound": {
-              "Id": "760420e4-55cb-4131-a9a5-a440fbc0697c",
-              "Path": "sounds/vehicles/buggy/impact_small.sound"
-            },
+            "Sound": "sounds/Impacts/Melee/impact-melee-metal.sound",
             "DropsToIdle": false
           },
           {
             "MinSpeed": 250,
-            "Sound": {
-              "Id": "46a580eb-ad9f-42f9-a562-b4c5c7fcdb23",
-              "Path": "sounds/vehicles/buggy/impact_medium.sound"
-            },
+            "Sound": "sounds/Impacts/Melee/impact-melee-metal.sound",
             "DropsToIdle": true
           },
           {
             "MinSpeed": 500,
-            "Sound": {
-              "Id": "82efd0bc-f0c8-45c5-adc9-76d295469838",
-              "Path": "sounds/vehicles/buggy/impact_heavy.sound"
-            },
+            "Sound": "sounds/Impacts/Melee/impact-melee-metal.sound",
             "DropsToIdle": true
           }
         ],
         "Exhaust": {
           "_type": "gameobject",
-          "go": "ff5f2392-4aad-4eab-920e-b52479c64761"
+          "go": "722bbcb0-eaf4-5c83-8a57-01b681c53db1"
         },
         "Gears": [
           {
@@ -458,7 +407,7 @@
         },
         "HornFadeTime": 0.1,
         "HornSound": {
-          "Id": "a13dcc3d-3cf1-4856-8048-b421b1397a57",
+          "Id": "39fb423f-8c33-4338-ab73-fe1475c025b6",
           "Path": "sounds/vehicles/buggy/horn.sound"
         },
         "ImpactCooldown": 0.15,
@@ -469,16 +418,16 @@
         "OnComponentFixedUpdate": null,
         "OnComponentStart": null,
         "OnComponentUpdate": null,
-        "ShiftPops": true,
+        "ShiftPops": false,
         "SkidSound": {
-          "Id": "a7c10283-3f42-48c4-964d-25a960996c43",
+          "Id": "d03c333e-eb04-470c-b0ee-487775e63855",
           "Path": "sounds/vehicles/buggy/skid_normalfriction.sound"
         },
         "States": [
           {
             "State": "StartIdle",
             "Sound": {
-              "Id": "b4f436be-4fea-4097-88db-7d8e30fcf241",
+              "Id": "d9340982-a610-42ae-bce5-1076a85ac699",
               "Path": "sounds/vehicles/buggy/engine_start.sound"
             },
             "MinTime": 4
@@ -486,7 +435,7 @@
           {
             "State": "Idle",
             "Sound": {
-              "Id": "9cad7e46-35f8-4035-96cb-88fca0a33a45",
+              "Id": "09346dc3-6760-4cfb-a53f-f2b4968debeb",
               "Path": "sounds/vehicles/buggy/engine_idle.sound"
             },
             "MinTime": 0
@@ -494,7 +443,7 @@
           {
             "State": "Reverse",
             "Sound": {
-              "Id": "030c0f26-d643-44a5-b51f-ed7612b86bad",
+              "Id": "ff7dbb58-f0d8-4f3e-98da-cf6bf3116015",
               "Path": "sounds/vehicles/buggy/reverse.sound"
             },
             "MinTime": 0.5
@@ -502,7 +451,7 @@
           {
             "State": "Gear0",
             "Sound": {
-              "Id": "971bb830-cb42-4747-bc5d-c6c8dd82745c",
+              "Id": "777df3b6-1b28-4929-87e8-258437090cac",
               "Path": "sounds/vehicles/buggy/rev.sound"
             },
             "MinTime": 0.5
@@ -510,7 +459,7 @@
           {
             "State": "Gear0Resume",
             "Sound": {
-              "Id": "9cad7e46-35f8-4035-96cb-88fca0a33a45",
+              "Id": "09346dc3-6760-4cfb-a53f-f2b4968debeb",
               "Path": "sounds/vehicles/buggy/engine_idle.sound"
             },
             "MinTime": 0.75
@@ -518,7 +467,7 @@
           {
             "State": "Gear1",
             "Sound": {
-              "Id": "5b5a736b-ee1f-4f43-ad68-f18ddc8d5ba3",
+              "Id": "8ef29b78-d983-42bf-9063-648672af44e9",
               "Path": "sounds/vehicles/buggy/firstgear.sound"
             },
             "MinTime": 0.5
@@ -526,7 +475,7 @@
           {
             "State": "Gear1Resume",
             "Sound": {
-              "Id": "5b5a736b-ee1f-4f43-ad68-f18ddc8d5ba3",
+              "Id": "8ef29b78-d983-42bf-9063-648672af44e9",
               "Path": "sounds/vehicles/buggy/firstgear.sound"
             },
             "MinTime": 0.5
@@ -534,7 +483,7 @@
           {
             "State": "Gear2",
             "Sound": {
-              "Id": "f75ab875-4531-42e2-b215-1da5798f7174",
+              "Id": "bb6ed7c6-a484-4264-b10e-42f414f57c48",
               "Path": "sounds/vehicles/buggy/secondgear.sound"
             },
             "MinTime": 0.5
@@ -542,7 +491,7 @@
           {
             "State": "Gear2Resume",
             "Sound": {
-              "Id": "5b5a736b-ee1f-4f43-ad68-f18ddc8d5ba3",
+              "Id": "8ef29b78-d983-42bf-9063-648672af44e9",
               "Path": "sounds/vehicles/buggy/firstgear.sound"
             },
             "MinTime": 0.5
@@ -550,7 +499,7 @@
           {
             "State": "Gear3",
             "Sound": {
-              "Id": "3af7bce2-566a-4011-9e68-04a28a2ca840",
+              "Id": "6a293297-e32b-4803-a709-80d0ece3bd69",
               "Path": "sounds/vehicles/buggy/thirdgear.sound"
             },
             "MinTime": 0.5
@@ -558,7 +507,7 @@
           {
             "State": "Gear3Resume",
             "Sound": {
-              "Id": "5b5a736b-ee1f-4f43-ad68-f18ddc8d5ba3",
+              "Id": "8ef29b78-d983-42bf-9063-648672af44e9",
               "Path": "sounds/vehicles/buggy/firstgear.sound"
             },
             "MinTime": 0.5
@@ -566,7 +515,7 @@
           {
             "State": "Gear4",
             "Sound": {
-              "Id": "81fa5a0c-e1a9-4dff-ad2e-2293815f8479",
+              "Id": "97cfb859-bfa0-4c31-9b05-e0950a7f8736",
               "Path": "sounds/vehicles/buggy/fourthgear.sound"
             },
             "MinTime": 0.5
@@ -574,7 +523,7 @@
           {
             "State": "Gear4Resume",
             "Sound": {
-              "Id": "81fa5a0c-e1a9-4dff-ad2e-2293815f8479",
+              "Id": "97cfb859-bfa0-4c31-9b05-e0950a7f8736",
               "Path": "sounds/vehicles/buggy/fourthgear.sound"
             },
             "MinTime": 0.5
@@ -582,7 +531,7 @@
           {
             "State": "SlowdownHighSpeed",
             "Sound": {
-              "Id": "d5cad4a8-e868-40e3-973a-282585dccce4",
+              "Id": "eec3741a-9c86-4431-918a-ae66b66c693f",
               "Path": "sounds/vehicles/buggy/throttleoff_fastspeed.sound"
             },
             "MinTime": 2
@@ -590,7 +539,7 @@
           {
             "State": "Slowdown",
             "Sound": {
-              "Id": "b130afaf-97d6-4d36-acfb-829a74bfbec6",
+              "Id": "10affe72-51db-416f-9c68-4abf8fb7cfed",
               "Path": "sounds/vehicles/buggy/throttleoff_slowspeed.sound"
             },
             "MinTime": 2
@@ -598,7 +547,7 @@
           {
             "State": "Turbo",
             "Sound": {
-              "Id": "caf3eef4-efd2-45aa-a4ad-d17abc5193e9",
+              "Id": "2cc6212c-6623-45d8-8e3a-e85b02d2a954",
               "Path": "sounds/vehicles/buggy/turbo_on.sound"
             },
             "MinTime": 2.5
@@ -606,7 +555,7 @@
           {
             "State": "Shutdown",
             "Sound": {
-              "Id": "ff1022b6-4f29-4ca0-85c1-3a049e68f315",
+              "Id": "fd9b8462-8400-46c6-9a67-781d29795da5",
               "Path": "sounds/vehicles/buggy/engine_stop.sound"
             },
             "MinTime": 0
@@ -616,36 +565,36 @@
         "SuspensionMaxSpeed": 300,
         "SuspensionMinSpeed": 80,
         "SuspensionSound": {
-          "Id": "56d19b2a-8f3a-4bbe-8ceb-2838c6a848fc",
+          "Id": "a893935a-3e7e-40f7-beeb-97d41c671d4c",
           "Path": "sounds/vehicles/buggy/suspension.sound"
         },
         "Vehicle": {
           "_type": "component",
-          "component_id": "568656cd-7ece-4016-ad85-5fe8bc4008b8",
-          "go": "e142fcd6-d293-4c22-8fc8-03b592ed33e5",
+          "component_id": "70a7cb7b-4e7b-5418-902a-749a4d6ed8dd",
+          "go": "d103b5db-45f4-5d72-93e7-571e7bd12d72",
           "component_type": "FourWheelVehicle"
         }
       },
       {
         "__type": "VehicleLights",
-        "__guid": "978b77ca-b0d1-4728-86ed-2108813b927d",
+        "__guid": "98d0d29b-e291-56d8-8b6a-39fcd7262240",
         "__enabled": true,
         "Flags": 0,
         "HighBeamBrightness": 28,
         "HighBeamCone": 44,
-        "HighBeamCookie": "vehicles/buggy/textures/headlight_high.png",
+        "HighBeamCookie": null,
         "HighBeamRange": 4000,
         "HighBeams": [
           {
             "_type": "component",
-            "component_id": "5d980807-465d-447e-944d-b77a9e6f4601",
-            "go": "3ede76f3-fd68-497b-8c0d-2844306f380f",
+            "component_id": "b094ebc9-85c6-541f-a766-c105c4162019",
+            "go": "d5ec4a24-9354-5b96-badf-07846593dd61",
             "component_type": "SpotLight"
           },
           {
             "_type": "component",
-            "component_id": "1da98937-d6f2-42c1-8c28-1f6666b1564c",
-            "go": "8e02dbda-86e4-42ce-a393-b837478d5ee1",
+            "component_id": "ea85f3b5-bee4-5e40-a3ce-c20e3e9fd7cb",
+            "go": "5d777c2e-bd17-5ee4-a3ce-1de83fce0dcb",
             "component_type": "SpotLight"
           }
         ],
@@ -653,19 +602,19 @@
         "LightColor": "1,0.94,0.84,1",
         "LowBeamBrightness": 14,
         "LowBeamCone": 62,
-        "LowBeamCookie": "vehicles/buggy/textures/headlight_low.png",
+        "LowBeamCookie": null,
         "LowBeamRange": 1800,
         "LowBeams": [
           {
             "_type": "component",
-            "component_id": "3a5a5240-3d8d-4669-90a7-c45d44fd8f94",
-            "go": "11ba6774-9212-497e-b890-c747b0aa062c",
+            "component_id": "45acd142-00b5-52e4-9c85-e8e5062e0829",
+            "go": "f99f604a-1ff2-5bf7-a4b4-57041421ad24",
             "component_type": "SpotLight"
           },
           {
             "_type": "component",
-            "component_id": "6be0e52d-3e6c-490a-bce0-d8311facc5de",
-            "go": "a7f47518-3c5c-4feb-94ed-756ba8069a5f",
+            "component_id": "b0a20b32-662e-5d12-98ed-733a6ffd1a95",
+            "go": "b8e0c63d-0496-5677-9eac-ac0dd311a71c",
             "component_type": "SpotLight"
           }
         ],
@@ -678,18 +627,12 @@
         "Switch": {
           "Action": "Flashlight"
         },
-        "SwitchOffSound": {
-          "Id": "d3e54a0c-79a6-435b-90e1-90fcc25b7b66",
-          "Path": "sounds/flashlight/flashlight-off.sound"
-        },
-        "SwitchOnSound": {
-          "Id": "b565b5f0-5312-4753-ad9e-d6882711409b",
-          "Path": "sounds/flashlight/flashlight-on.sound"
-        },
+        "SwitchOffSound": "weapons/physgun/sounds/physgun.button.out.1.sound",
+        "SwitchOnSound": "weapons/physgun/sounds/physgun.button.in.1.sound",
         "Vehicle": {
           "_type": "component",
-          "component_id": "568656cd-7ece-4016-ad85-5fe8bc4008b8",
-          "go": "e142fcd6-d293-4c22-8fc8-03b592ed33e5",
+          "component_id": "70a7cb7b-4e7b-5418-902a-749a4d6ed8dd",
+          "go": "d103b5db-45f4-5d72-93e7-571e7bd12d72",
           "component_type": "FourWheelVehicle"
         },
         "WarmUpTime": 0.12
@@ -697,7 +640,7 @@
     ],
     "Children": [
       {
-        "__guid": "baa58c52-bd89-499b-b945-b36779d7e7af",
+        "__guid": "10483475-7870-540a-8714-8998048f108c",
         "__version": 2,
         "Flags": 0,
         "Name": "driver_seat",
@@ -711,15 +654,57 @@
         "NetworkOrphaned": 0,
         "NetworkTransmit": true,
         "OwnerTransfer": 1,
-        "Components": [],
+        "Components": [
+          {
+            "__type": "Sandbox.BaseChair",
+            "__guid": "5301553b-7dca-5098-8cf7-fc7d6bdbf996",
+            "__enabled": true,
+            "Flags": 0,
+            "ExitPoints": [
+              {
+                "_type": "gameobject",
+                "go": "3307acc1-4429-5fd1-b0bf-61eb3fb8af06"
+              },
+              {
+                "_type": "gameobject",
+                "go": "f2d8fa51-a45a-5bfb-a26c-6a3422091c9a"
+              },
+              {
+                "_type": "gameobject",
+                "go": "54069d2a-4462-599c-8e9e-5bebc6f56997"
+              }
+            ],
+            "EyePosition": {
+              "_type": "gameobject",
+              "go": "ed035715-40ad-55be-b9a9-d0b18484cbf3"
+            },
+            "OnComponentDestroy": null,
+            "OnComponentDisabled": null,
+            "OnComponentEnabled": null,
+            "OnComponentFixedUpdate": null,
+            "OnComponentStart": null,
+            "OnComponentUpdate": null,
+            "PitchRange": "-90,70",
+            "SeatPosition": {
+              "_type": "gameobject",
+              "go": "401a8231-b81f-520b-a989-cf956b975cb1"
+            },
+            "SitHeight": 0.115207314,
+            "SitPose": "Chair",
+            "TooltipDescription": "",
+            "TooltipIcon": "directions_car",
+            "TooltipTitle": "Drive",
+            "YawRange": "-120,120"
+          }
+        ],
         "Children": [
           {
-            "__guid": "3e9d3ca2-431a-4627-aa4f-79a28c52f789",
+            "__guid": "401a8231-b81f-520b-a989-cf956b975cb1",
             "__version": 2,
             "Flags": 0,
             "Name": "sit",
-            "Position": "66,20,40",
-            "Rotation": "0,0,0,1",
+            "Position": "8,16,18",
+            "Rotation": "0,-0.168995306,0,0.985617101",
             "Scale": "1,1,1",
             "Tags": "",
             "Enabled": true,
@@ -732,11 +717,11 @@
             "Children": []
           },
           {
-            "__guid": "0a2056ad-4a31-4ad9-a058-e17af4d1a4e4",
+            "__guid": "ed035715-40ad-55be-b9a9-d0b18484cbf3",
             "__version": 2,
             "Flags": 0,
             "Name": "eye",
-            "Position": "60,20,72",
+            "Position": "-6.5,16,61.4",
             "Rotation": "0,0,0,1",
             "Scale": "1,1,1",
             "Tags": "",
@@ -750,11 +735,11 @@
             "Children": []
           },
           {
-            "__guid": "107efd0b-3c9a-4ffe-bad1-7c9a7085d289",
+            "__guid": "6b8e1ba6-343e-58f2-b4cf-c0d7603142f6",
             "__version": 2,
             "Flags": 0,
             "Name": "exit",
-            "Position": "60,20,6",
+            "Position": "8,0,8",
             "Rotation": "0,0,0,1",
             "Scale": "1,1,1",
             "Tags": "",
@@ -767,11 +752,11 @@
             "Components": [],
             "Children": [
               {
-                "__guid": "109cd293-be78-47ac-81c8-6da3e4309013",
+                "__guid": "3307acc1-4429-5fd1-b0bf-61eb3fb8af06",
                 "__version": 2,
                 "Flags": 0,
                 "Name": "left",
-                "Position": "0,50,0",
+                "Position": "0,68,0",
                 "Rotation": "0,0,0,1",
                 "Scale": "1,1,1",
                 "Tags": "",
@@ -785,11 +770,11 @@
                 "Children": []
               },
               {
-                "__guid": "9a99fc66-b45b-45bc-9487-1476853b3024",
+                "__guid": "f2d8fa51-a45a-5bfb-a26c-6a3422091c9a",
                 "__version": 2,
                 "Flags": 0,
                 "Name": "right",
-                "Position": "0,-95,0",
+                "Position": "0,-68,0",
                 "Rotation": "0,0,0,1",
                 "Scale": "1,1,1",
                 "Tags": "",
@@ -803,11 +788,11 @@
                 "Children": []
               },
               {
-                "__guid": "72720182-f75c-4f03-b486-6b0ac0741216",
+                "__guid": "54069d2a-4462-599c-8e9e-5bebc6f56997",
                 "__version": 2,
                 "Flags": 0,
                 "Name": "back",
-                "Position": "-190,-20,0",
+                "Position": "-148,0,0",
                 "Rotation": "0,0,0,1",
                 "Scale": "1,1,1",
                 "Tags": "",
@@ -825,11 +810,296 @@
         ]
       },
       {
-        "__guid": "ff5f2392-4aad-4eab-920e-b52479c64761",
+        "__guid": "f06305aa-2874-5e31-9629-a242c91593c1",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "passenger_seat",
+        "Position": "0,0,0",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.BaseChair",
+            "__guid": "9142c0bb-21c8-5e15-b590-6d02c05c9257",
+            "__enabled": true,
+            "Flags": 0,
+            "ExitPoints": [
+              {
+                "_type": "gameobject",
+                "go": "427b1faf-d1ac-57f7-8f88-e6dc30b386ed"
+              },
+              {
+                "_type": "gameobject",
+                "go": "224f640e-54e2-5243-bf07-9c3c2f8f8df2"
+              },
+              {
+                "_type": "gameobject",
+                "go": "fdc94239-0a95-5e22-a92c-0203b995d83b"
+              }
+            ],
+            "EyePosition": {
+              "_type": "gameobject",
+              "go": "ef1c3051-0d8a-5e5d-95f0-cac17ecb0756"
+            },
+            "OnComponentDestroy": null,
+            "OnComponentDisabled": null,
+            "OnComponentEnabled": null,
+            "OnComponentFixedUpdate": null,
+            "OnComponentStart": null,
+            "OnComponentUpdate": null,
+            "PitchRange": "-90,70",
+            "SeatPosition": {
+              "_type": "gameobject",
+              "go": "b732fc10-73d0-55ce-b3a9-fee67f8e0b92"
+            },
+            "SitHeight": 0.115207314,
+            "SitPose": "Chair",
+            "TooltipDescription": "",
+            "TooltipIcon": "airline_seat_recline_normal",
+            "TooltipTitle": "Sit",
+            "YawRange": "-120,120"
+          }
+        ],
+        "Children": [
+          {
+            "__guid": "b732fc10-73d0-55ce-b3a9-fee67f8e0b92",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "sit",
+            "Position": "8,-16,18",
+            "Rotation": "0,-0.168995306,0,0.985617101",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 2,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [],
+            "Children": []
+          },
+          {
+            "__guid": "ef1c3051-0d8a-5e5d-95f0-cac17ecb0756",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "eye",
+            "Position": "-6.5,-16,61.4",
+            "Rotation": "0,0,0,1",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 2,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [],
+            "Children": []
+          },
+          {
+            "__guid": "d928a42a-f6ba-5401-a6af-163120d1f6a0",
+            "__version": 2,
+            "Flags": 0,
+            "Name": "exit",
+            "Position": "8,0,8",
+            "Rotation": "0,0,0,1",
+            "Scale": "1,1,1",
+            "Tags": "",
+            "Enabled": true,
+            "NetworkMode": 2,
+            "NetworkFlags": 0,
+            "NetworkOrphaned": 0,
+            "NetworkTransmit": true,
+            "OwnerTransfer": 1,
+            "Components": [],
+            "Children": [
+              {
+                "__guid": "427b1faf-d1ac-57f7-8f88-e6dc30b386ed",
+                "__version": 2,
+                "Flags": 0,
+                "Name": "right",
+                "Position": "0,-68,0",
+                "Rotation": "0,0,0,1",
+                "Scale": "1,1,1",
+                "Tags": "",
+                "Enabled": true,
+                "NetworkMode": 2,
+                "NetworkFlags": 0,
+                "NetworkOrphaned": 0,
+                "NetworkTransmit": true,
+                "OwnerTransfer": 1,
+                "Components": [],
+                "Children": []
+              },
+              {
+                "__guid": "224f640e-54e2-5243-bf07-9c3c2f8f8df2",
+                "__version": 2,
+                "Flags": 0,
+                "Name": "left",
+                "Position": "0,68,0",
+                "Rotation": "0,0,0,1",
+                "Scale": "1,1,1",
+                "Tags": "",
+                "Enabled": true,
+                "NetworkMode": 2,
+                "NetworkFlags": 0,
+                "NetworkOrphaned": 0,
+                "NetworkTransmit": true,
+                "OwnerTransfer": 1,
+                "Components": [],
+                "Children": []
+              },
+              {
+                "__guid": "fdc94239-0a95-5e22-a92c-0203b995d83b",
+                "__version": 2,
+                "Flags": 0,
+                "Name": "back",
+                "Position": "-148,0,0",
+                "Rotation": "0,0,0,1",
+                "Scale": "1,1,1",
+                "Tags": "",
+                "Enabled": true,
+                "NetworkMode": 2,
+                "NetworkFlags": 0,
+                "NetworkOrphaned": 0,
+                "NetworkTransmit": true,
+                "OwnerTransfer": 1,
+                "Components": [],
+                "Children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "__guid": "c3135060-a7e2-57de-bd30-e774edccd49d",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "body",
+        "Position": "0,0,0",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.SkinnedModelRenderer",
+            "__guid": "eb82aec7-a0e3-5b24-b194-3fa63f18c29f",
+            "__enabled": true,
+            "Flags": 0,
+            "Animation": {
+              "Graph": null,
+              "Parameters": {}
+            },
+            "AnimationGraph": null,
+            "BodyGroups": 18446744073709551615,
+            "BoneMergeTarget": {
+              "_type": "component",
+              "component_id": "2ebe720f-fb2c-5edf-bdce-f454312bd78d",
+              "go": "d103b5db-45f4-5d72-93e7-571e7bd12d72",
+              "component_type": "SkinnedModelRenderer"
+            },
+            "CreateAttachments": false,
+            "CreateBoneObjects": false,
+            "DeformationMode": "Normal",
+            "LodOverride": null,
+            "LowDetailAnimation": false,
+            "MaterialGroup": null,
+            "MaterialOverride": null,
+            "Materials": null,
+            "Model": "pickup_car/models/pickup_car.vmdl",
+            "Morphs": {},
+            "OnComponentDestroy": null,
+            "OnComponentDisabled": null,
+            "OnComponentEnabled": null,
+            "OnComponentFixedUpdate": null,
+            "OnComponentStart": null,
+            "OnComponentUpdate": null,
+            "Parameters": {},
+            "PlaybackRate": 1,
+            "RenderOptions": {
+              "GameLayer": true,
+              "OverlayLayer": false,
+              "BloomLayer": false,
+              "AfterUILayer": false
+            },
+            "RenderType": "On",
+            "Sequence": {
+              "Name": null,
+              "Looping": true,
+              "Blending": false
+            },
+            "Tint": "1,1,1,1",
+            "UseAnimGraph": true
+          }
+        ],
+        "Children": []
+      },
+      {
+        "__guid": "cb92e968-33ff-563a-ada1-9bfd985778eb",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "truck_body",
+        "Position": "0,0,0",
+        "Rotation": "0,0,0,1",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.ModelRenderer",
+            "__guid": "4248e02f-2b2c-5a9e-8d33-8ffb48cc98e4",
+            "__enabled": true,
+            "Flags": 0,
+            "BodyGroups": 18446744073709551615,
+            "CreateAttachments": false,
+            "LodOverride": null,
+            "MaterialGroup": null,
+            "MaterialOverride": null,
+            "Materials": null,
+            "Model": "models/drn/cars/ambulance_body.vmdl",
+            "OnComponentDestroy": null,
+            "OnComponentDisabled": null,
+            "OnComponentEnabled": null,
+            "OnComponentFixedUpdate": null,
+            "OnComponentStart": null,
+            "OnComponentUpdate": null,
+            "RenderOptions": {
+              "GameLayer": true,
+              "OverlayLayer": false,
+              "BloomLayer": false,
+              "AfterUILayer": false
+            },
+            "RenderType": "On",
+            "Tint": "1,1,1,1"
+          }
+        ],
+        "Children": []
+      },
+      {
+        "__guid": "722bbcb0-eaf4-5c83-8a57-01b681c53db1",
         "__version": 2,
         "Flags": 0,
         "Name": "exhaust",
-        "Position": "-118,-30,18",
+        "Position": "-102,-22,14",
         "Rotation": "-0.309693903,-0.0565609969,-0.933708072,0.170527935",
         "Scale": "1,1,1",
         "Tags": "",
@@ -843,11 +1113,11 @@
         "Children": []
       },
       {
-        "__guid": "11ba6774-9212-497e-b890-c747b0aa062c",
+        "__guid": "f99f604a-1ff2-5bf7-a4b4-57041421ad24",
         "__version": 2,
         "Flags": 0,
         "Name": "headlight_l",
-        "Position": "117,32,45",
+        "Position": "88,29.4,39",
         "Rotation": "7.11651925E-15,2.33310218E-20,3.27843168E-06,1",
         "Scale": "1,1,1",
         "Tags": "light_spot,light",
@@ -860,7 +1130,7 @@
         "Components": [
           {
             "__type": "Sandbox.SpotLight",
-            "__guid": "3a5a5240-3d8d-4669-90a7-c45d44fd8f94",
+            "__guid": "45acd142-00b5-52e4-9c85-e8e5062e0829",
             "__enabled": false,
             "Flags": 0,
             "__version": 1,
@@ -929,11 +1199,11 @@
         "Children": []
       },
       {
-        "__guid": "a7f47518-3c5c-4feb-94ed-756ba8069a5f",
+        "__guid": "b8e0c63d-0496-5677-9eac-ac0dd311a71c",
         "__version": 2,
         "Flags": 0,
         "Name": "headlight_r",
-        "Position": "117,-32,45",
+        "Position": "88,-29.4,39",
         "Rotation": "0,0,0,1",
         "Scale": "1,1,1",
         "Tags": "light_spot,light",
@@ -946,7 +1216,7 @@
         "Components": [
           {
             "__type": "Sandbox.SpotLight",
-            "__guid": "6be0e52d-3e6c-490a-bce0-d8311facc5de",
+            "__guid": "b0a20b32-662e-5d12-98ed-733a6ffd1a95",
             "__enabled": false,
             "Flags": 0,
             "__version": 1,
@@ -1015,11 +1285,11 @@
         "Children": []
       },
       {
-        "__guid": "3ede76f3-fd68-497b-8c0d-2844306f380f",
+        "__guid": "d5ec4a24-9354-5b96-badf-07846593dd61",
         "__version": 2,
         "Flags": 0,
-        "Name": "lightbar_l",
-        "Position": "40,12,113",
+        "Name": "highbeam_l",
+        "Position": "88,29.4,41",
         "Rotation": "0,0.0174524058,0,0.99984771",
         "Scale": "1,1,1",
         "Tags": "light_spot,light",
@@ -1032,7 +1302,7 @@
         "Components": [
           {
             "__type": "Sandbox.SpotLight",
-            "__guid": "5d980807-465d-447e-944d-b77a9e6f4601",
+            "__guid": "b094ebc9-85c6-541f-a766-c105c4162019",
             "__enabled": false,
             "Flags": 0,
             "__version": 1,
@@ -1101,11 +1371,11 @@
         "Children": []
       },
       {
-        "__guid": "8e02dbda-86e4-42ce-a393-b837478d5ee1",
+        "__guid": "5d777c2e-bd17-5ee4-a3ce-1de83fce0dcb",
         "__version": 2,
         "Flags": 0,
-        "Name": "lightbar_r",
-        "Position": "40,-12,113",
+        "Name": "highbeam_r",
+        "Position": "88,-29.4,41",
         "Rotation": "0,0.0174524058,0,0.99984771",
         "Scale": "1,1,1",
         "Tags": "light_spot,light",
@@ -1118,7 +1388,7 @@
         "Components": [
           {
             "__type": "Sandbox.SpotLight",
-            "__guid": "1da98937-d6f2-42c1-8c28-1f6666b1564c",
+            "__guid": "ea85f3b5-bee4-5e40-a3ce-c20e3e9fd7cb",
             "__enabled": false,
             "Flags": 0,
             "__version": 1,
@@ -1187,7 +1457,7 @@
         "Children": []
       },
       {
-        "__guid": "dfd30d4d-8ba2-4d30-8f27-95456bd60043",
+        "__guid": "d05d60b3-6e53-5a2d-97ad-11bf70c7faf2",
         "__version": 2,
         "Flags": 0,
         "Name": "root",
@@ -1204,7 +1474,7 @@
         "Components": [],
         "Children": [
           {
-            "__guid": "70e6a112-03cd-4b23-a8db-02a8653ff4ef",
+            "__guid": "5e5c9339-4423-5844-9570-3570e4c22a32",
             "__version": 2,
             "Flags": 0,
             "Name": "steering_wheel",
@@ -1221,7 +1491,7 @@
             "Components": [],
             "Children": [
               {
-                "__guid": "12510d44-fe7c-4bf4-86c5-8595ade36389",
+                "__guid": "5f9df19c-7330-5a1c-aa9c-984feb39e024",
                 "__version": 2,
                 "Flags": 0,
                 "Name": "Hand L Position",
@@ -1239,7 +1509,7 @@
                 "Children": []
               },
               {
-                "__guid": "3ecb5e4f-7c48-4634-8153-aa623cf239ef",
+                "__guid": "097f35d8-e377-5e21-a2e4-9509bc889877",
                 "__version": 2,
                 "Flags": 0,
                 "Name": "Hand R Position",
@@ -1259,7 +1529,7 @@
             ]
           },
           {
-            "__guid": "bd640709-1fc2-4a8a-bc40-a55417299183",
+            "__guid": "3187f247-dec3-5303-9f7e-0861f033a2a6",
             "__version": 2,
             "Flags": 0,
             "Name": "wheel_fl",
@@ -1276,7 +1546,7 @@
             "Components": [],
             "Children": [
               {
-                "__guid": "da91ec99-89d9-4e66-96b0-ee70c0815452",
+                "__guid": "e935eda5-0004-51d2-bcbe-70d6d7e74ae3",
                 "__version": 2,
                 "Flags": 0,
                 "Name": "wheel_fl_steer",
@@ -1293,7 +1563,7 @@
                 "Components": [],
                 "Children": [
                   {
-                    "__guid": "7ee49ea5-a164-4305-860c-e9106aa9c897",
+                    "__guid": "fc0048a2-ff12-5324-b458-6a7c5f1c1fe4",
                     "__version": 2,
                     "Flags": 0,
                     "Name": "wheel_fl_spin",
@@ -1315,7 +1585,7 @@
             ]
           },
           {
-            "__guid": "ad8e6b96-be18-4c8a-8d54-1a76d870de94",
+            "__guid": "3452525d-6757-5bf3-bb0d-09d945286cc6",
             "__version": 2,
             "Flags": 0,
             "Name": "wheel_fr",
@@ -1332,7 +1602,7 @@
             "Components": [],
             "Children": [
               {
-                "__guid": "f2fdba1c-47f6-4aa1-80e7-366e61a99369",
+                "__guid": "f17e0e31-a958-506c-b9e6-3733c61f3864",
                 "__version": 2,
                 "Flags": 0,
                 "Name": "wheel_fr_steer",
@@ -1349,7 +1619,7 @@
                 "Components": [],
                 "Children": [
                   {
-                    "__guid": "3eb04cf2-e293-43e7-9a57-c47eeab2b873",
+                    "__guid": "54f0b917-8459-5c18-ae04-80c53f40dd11",
                     "__version": 2,
                     "Flags": 0,
                     "Name": "wheel_fr_spin",
@@ -1371,7 +1641,7 @@
             ]
           },
           {
-            "__guid": "ac21cf56-0b0e-4d76-beac-9f8c28a29e8f",
+            "__guid": "3e0d72af-f5fe-582d-8cd7-0302de3f46cf",
             "__version": 2,
             "Flags": 0,
             "Name": "wheel_rl",
@@ -1388,7 +1658,7 @@
             "Components": [],
             "Children": [
               {
-                "__guid": "0083f540-b3ac-40bb-9729-12afba1cc30e",
+                "__guid": "5f7fa84e-8d1a-51db-96bf-ed54e331b30b",
                 "__version": 2,
                 "Flags": 0,
                 "Name": "wheel_rl_spin",
@@ -1408,7 +1678,7 @@
             ]
           },
           {
-            "__guid": "a479c78e-3791-44c6-879a-1de16f3e56d0",
+            "__guid": "9eeb1b26-27a9-5172-924c-8f82cfbb07ad",
             "__version": 2,
             "Flags": 0,
             "Name": "wheel_rr",
@@ -1425,7 +1695,7 @@
             "Components": [],
             "Children": [
               {
-                "__guid": "3ecdd319-1516-4947-bedd-08ea3c7248b7",
+                "__guid": "d533fd23-69a1-5652-8eaf-d19f3ad7b37f",
                 "__version": 2,
                 "Flags": 0,
                 "Name": "wheel_rr_spin",
@@ -1445,7 +1715,7 @@
             ]
           },
           {
-            "__guid": "aaa540eb-92cd-4add-9b34-dc63b75c1ac8",
+            "__guid": "6d118683-6eda-5b06-871a-ea1b0135c6a5",
             "__version": 2,
             "Flags": 0,
             "Name": "pedal_brake",
@@ -1462,7 +1732,7 @@
             "Components": [],
             "Children": [
               {
-                "__guid": "0219506b-2ec4-4078-bcdf-144e4ab3d054",
+                "__guid": "cad155ea-03fe-5dcb-97e9-6be2df9ae3c3",
                 "__version": 2,
                 "Flags": 0,
                 "Name": "Foot Brake",
@@ -1482,7 +1752,7 @@
             ]
           },
           {
-            "__guid": "98648e18-9619-4662-9579-84003280b000",
+            "__guid": "b76624d0-69df-5c76-b58c-8dc71dbf236c",
             "__version": 2,
             "Flags": 0,
             "Name": "pedal_gas",
@@ -1499,7 +1769,7 @@
             "Components": [],
             "Children": [
               {
-                "__guid": "d1e80477-121f-4053-bc35-6694b9701151",
+                "__guid": "b2bfebe8-475e-5a22-a631-56209bad9f2b",
                 "__version": 2,
                 "Flags": 0,
                 "Name": "Foot Gas",
@@ -1519,7 +1789,7 @@
             ]
           },
           {
-            "__guid": "b92e8748-e1fc-47dd-a303-1b77ee82254a",
+            "__guid": "d94d1a94-054a-551f-947e-6095daaa8023",
             "__version": 2,
             "Flags": 0,
             "Name": "pedal_clutch",
@@ -1536,7 +1806,7 @@
             "Components": [],
             "Children": [
               {
-                "__guid": "cfe8ad12-344e-46c4-9510-a175c2efde39",
+                "__guid": "56bdca9f-95a4-52f4-8d91-993869eaaa00",
                 "__version": 2,
                 "Flags": 0,
                 "Name": "Foot Clutch",
@@ -1556,11 +1826,11 @@
             ]
           },
           {
-            "__guid": "9b00aff9-39ce-4083-8dcf-c8c5f4f86c02",
+            "__guid": "70a0c3e7-ebbb-5336-a5df-568eb0c01bfc",
             "__version": 2,
             "Flags": 0,
             "Name": "Hand Horn Position",
-            "Position": "8.62451267,13.1204433,41.3775406",
+            "Position": "12.1,15,49.9",
             "Rotation": "0,-0.382683456,0,0.923879504",
             "Scale": "1,1,1",
             "Tags": "",
@@ -1604,6 +1874,8 @@
   "MenuPath": null,
   "MenuIcon": null,
   "DontBreakAsTemplate": false,
-  "__references": [],
+  "__references": [
+    "danduw.pickupcar#106975"
+  ],
   "__version": 2
 }

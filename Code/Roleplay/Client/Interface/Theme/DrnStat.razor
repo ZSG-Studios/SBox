@@ -8,7 +8,7 @@
 	@if ( !string.IsNullOrEmpty( Icon ) )
 	{
 		var iconClass = "drn-icon drn-stat-icon " + ToneClass();
-		<IconPanel class=@iconClass Text=@Icon />
+		<IconPanel class=@iconClass style=@(DrnIconCentre.Balance( Icon )) Text=@Icon />
 	}
 	<div class="drn-stat-text">
 		<Label class="drn-stat-value" Tokenize=@false Text=@Value />

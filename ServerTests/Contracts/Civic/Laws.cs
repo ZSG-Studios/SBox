@@ -140,7 +140,7 @@ public sealed partial class GameManager
         data["darkrp/settings.json"] = "{}";
         RpConfig.ReloadCommand(host);
         EnactLaw(host, arcade.TemplateId);
-        Check(notices.Single() == $"Law enacted: {arcade.TemplateId}. Enter rp_laws 1 to read it."
+        Check(notices.Single() == $"New law|{arcade.TemplateId}: {arcade.SuggestedText}"
             && activeLaws.Single().SuggestedText == arcade.SuggestedText, "one enactment announcement");
         Check(Read(owner) == $"Law 1/1 ({arcade.TemplateId})\n{arcade.SuggestedText}"
             && Read(owner, elapsed: 0) == null && Read(peer, 0) == "Use rp_laws 1 through 1.", "private law and per-caller throttle");
@@ -193,7 +193,7 @@ public sealed partial class GameManager
         RepealLaw(owner, arcade.TemplateId);
         Check(activeLaws.Count == 2 && notices.Count == 2, "player cannot repeal after unload");
         RepealLaw(host, arcade.TemplateId);
-        Check(notices.Last() == $"Law repealed: {arcade.TemplateId}."
+        Check(notices.Last() == $"Law repealed|{arcade.TemplateId}: {arcade.SuggestedText}"
             && Read(owner) == $"Law 1/1 ({ferry.TemplateId})\n{ferry.SuggestedText}", "host repeal after unload compacts pages");
         RepealLaw(host, arcade.TemplateId);
         Check(Lookup(owner, arcade.TemplateId) == "Law is not active."
@@ -214,7 +214,7 @@ public sealed partial class GameManager
             "quiet enactment preserves page and exact private lookup");
         Reject("quiet enactment still starts cooldown", ferry.TemplateId);
         RepealLaw(host, arcade.TemplateId);
-        Check(notices.Count == 5 && notices.Last() == $"Law repealed: {arcade.TemplateId}."
+        Check(notices.Count == 5 && notices.Last() == $"Law repealed|{arcade.TemplateId}: {arcade.SuggestedText}"
             && Lookup(peer, arcade.TemplateId) == "Law is not active.", "quiet enactment preserves public repeal");
         data[policy] = limits;
         string Index(int page)

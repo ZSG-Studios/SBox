@@ -1,0 +1,363 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Staff Logs tab (Docs/Logging.md): search the server's activity log by player, category, time and text, newest
+   first. Results on the left, the chosen entry, the player's history and the category filter on the right; each column
+   scrolls on its own. The host checks the permission and audits every read. Nothing here can change the log. *@
+<root>
+	<div class="drn-split fill">
+		<div class="drn-split-main">
+			<div class="drn-row-layout">
+				<DrnSearch Placeholder="Name or SteamID64" Value=@player MaxLength=@(32) Changed=@((string v) => { player = v ?? ""; focus = focusName = ""; Changed(); }) />
+				<DrnSearch Placeholder="And this player" Value=@with MaxLength=@(32) Changed=@((string v) => { with = v ?? ""; Changed(); }) />
+				<DrnSearch Placeholder="Words in entry" Value=@text MaxLength=@(64) Changed=@((string v) => { text = v ?? ""; Changed(); }) />
+				<DrnButton Icon="search" Text="Search" Variant=@DrnButton.Kind.Primary Disabled=@loading Pressed=@(() => { Read( 0 ); }) />
+				<DrnButton Icon="filter_alt_off" Text="Reset" Variant=@DrnButton.Kind.Ghost Disabled=@(loading || !Filtered) Pressed=@(() => { Reset(); }) />
+			</div>
+			<DrnTabs Chips=@true Selected=@time Items=@TimeItems() Changed=@((string v) => { time = v; if ( v != "around" ) around = 0; Read( 0 ); }) />
+			@if ( error != null )
+			{
+				<DrnEmptyState Icon="cloud_off" Title="The log couldn't be read" Detail=@error>
+					<ChildContent>
+						<DrnButton Icon="refresh" Text="Retry" Pressed=@(() => { Read( asked ); }) />
+					</ChildContent>
+				</DrnEmptyState>
+			}
+			else if ( page == null )
+			{
+				<DrnEmptyState Icon="hourglass_empty" Title="Searching…" />
+			}
+			else
+			{
+				@if ( page.MessagesHidden )
+				{
+					<Label class="drn-caption drn-muted staff-log-note" Tokenize=@false Text="Private messages, letters, asides and votes need their own permission and aren't shown." />
+				}
+				@if ( page.Truncated )
+				{
+					<Label class="drn-caption drn-warning-text staff-log-note" Tokenize=@false Text="Only the newest part of the log was searched. Narrow the time to reach older entries." />
+				}
+				@if ( (page.Rows?.Length ?? 0) == 0 )
+				{
+					<DrnEmptyState Icon="search_off" Title="Nothing matches" Detail="Widen the time, clear a category or reset the search." />
+				}
+				@foreach ( var day in (page.Rows ?? []).GroupBy( e => Local( e ).Date ) )
+				{
+					<Label class="drn-caption drn-muted staff-log-day" Tokenize=@false Text=@DayName( day.Key ) />
+					<div class="drn-list">
+						@foreach ( var e in day )
+						{
+							var entry = e;
+							<DrnListRow Icon=@Icon( e.Category ) Title=@Title( e ) Detail=@Short( e ) Selectable=@true Selected=@ReferenceEquals( opened, e ) Pressed=@(() => { Open( entry ); })>
+								<ChildContent>
+									<div class="drn-meta">
+										<DrnBadge Text=@CategoryName( entry.Category ) Kind=@Tone( entry.Category ) />
+										@if ( marked.Contains( entry.Actor ) || marked.Contains( entry.Target ) )
+										{
+											<DrnBadge Text="Highlighted" Kind=@DrnBadge.Tone.Accent />
+										}
+										<Label class="drn-caption drn-muted" Tokenize=@false Text=@Local( entry ).ToString( "HH:mm:ss" ) />
+									</div>
+								</ChildContent>
+							</DrnListRow>
+						}
+					</div>
+				}
+				@if ( page.Page > 0 || page.More )
+				{
+					<div class="drn-actions">
+						<DrnButton Icon="chevron_left" Text="Newer" Disabled=@(loading || page.Page == 0) Pressed=@(() => { Read( page.Page - 1 ); }) />
+						<Label class="drn-caption drn-muted" Tokenize=@false Text=@($"Page {page.Page + 1}") />
+						<DrnButton Icon="chevron_right" Text="Older" Disabled=@(loading || !page.More) Pressed=@(() => { Read( page.Page + 1 ); }) />
+					</div>
+				}
+			}
+		</div>
+		<div class="drn-split-side">
+			@if ( opened is { } o )
+			{
+				<DrnCard Title=@o.Action Subtitle=@($"{CategoryName( o.Category )} · {Local( o ):d MMM HH:mm:ss}")>
+					<ChildContent>
+						<Label class="drn-label staff-log-detail" Tokenize=@false Text=@(o.Detail.Length > 0 ? o.Detail : "No detail.") />
+						<div class="drn-list">
+							@if ( o.Actor.Length > 0 )
+							{
+								<DrnListRow Dense=@true Icon="person" Title=@Name( o.ActorName, o.Actor ) Detail=@($"Did it · {o.Actor}{Also( o.ActorState )}") Pressed=@(() => { History( o.Actor, o.ActorName ); }) />
+							}
+							@if ( o.Target.Length > 0 )
+							{
+								<DrnListRow Dense=@true Icon="person_pin" Title=@Name( o.TargetName, o.Target ) Detail=@($"Done to · {o.Target}{Also( o.TargetState )}") Pressed=@(() => { History( o.Target, o.TargetName ); }) />
+							}
+							@if ( o.Position.Length > 0 )
+							{
+								<DrnListRow Dense=@true Icon="location_on" Title=@o.Position Detail="Where" />
+							}
+						</div>
+						<div class="drn-actions">
+							<DrnButton Icon="more_time" Text="5 minutes around" Compact=@true Disabled=@loading Pressed=@(() => { Around( o ); }) />
+							<DrnButton Icon="content_copy" Text="Copy line" Compact=@true Pressed=@(() => { Copy( Line( o ) ); }) />
+							<DrnButton Icon="playlist_add" Text="Add to evidence" Compact=@true Disabled=@(evidence.Contains( o )) Pressed=@(() => { evidence.Add( o ); revision++; }) />
+							@if ( o.Actor.Length > 0 )
+							{
+								<DrnButton Icon="badge" Text="Copy ID" Compact=@true Pressed=@(() => { Copy( o.Actor ); }) />
+								<DrnButton Icon="highlight" Text=@(marked.Contains( o.Actor ) ? "Stop highlighting" : "Highlight player") Compact=@true Pressed=@(() => { Mark( o.Actor ); }) />
+							}
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+			@if ( evidence.Count > 0 )
+			{
+				<DrnCard Title="Evidence" Subtitle=@($"{evidence.Count} kept until you leave this tab")>
+					<ChildContent>
+						<div class="drn-list">
+							@foreach ( var kept in evidence )
+							{
+								var item = kept;
+								<DrnListRow Dense=@true Icon="close" Title=@Title( item ) Detail=@Local( item ).ToString( "d MMM HH:mm:ss" ) Pressed=@(() => { evidence.Remove( item ); revision++; }) />
+							}
+						</div>
+						<div class="drn-actions">
+							<DrnButton Icon="content_copy" Text="Copy all" Compact=@true Pressed=@(() => { Copy( string.Join( "\n", evidence.OrderBy( e => e.Time ).Select( Line ) ) ); }) />
+							<DrnButton Icon="delete_sweep" Text="Clear" Compact=@true Pressed=@(() => { evidence.Clear(); revision++; }) />
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+			@if ( focus.Length > 0 )
+			{
+				<DrnCard Title=@($"History of {Name( focusName, focus )}") Subtitle=@focus>
+					<ChildContent>
+						<Label class="drn-caption drn-muted staff-log-note" Tokenize=@false Text=@FocusSummary() />
+						<div class="drn-actions">
+							<DrnButton Icon="close" Text="Show everyone" Compact=@true Disabled=@loading Pressed=@(() => { player = focus = focusName = ""; Read( 0 ); }) />
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+			<DrnCard Title="Categories">
+				<ChildContent>
+					<div class="drn-list">
+						<DrnListRow Dense=@true Icon="apps" Title="Everything" Selectable=@true Selected=@(mask == 0) Pressed=@(() => { mask = 0; Read( 0 ); }) />
+						@foreach ( var c in Enum.GetValues<DrnLogCategory>() )
+						{
+							var bit = 1 << (int)c;
+							<DrnListRow Dense=@true Icon=@Icon( c ) Title=@CategoryName( c ) Selectable=@true Selected=@((mask & bit) != 0) Pressed=@(() => { mask ^= bit; Read( 0 ); }) />
+						}
+					</div>
+				</ChildContent>
+			</DrnCard>
+		</div>
+	</div>
+</root>
+
+@code {
+	/// <summary>SteamID64 or name to search for when the tab opens ("show this player's history").</summary>
+	[Parameter] public string Start { get; set; }
+
+	private string player = "", with = "", text = "", time = "all";
+	// Accounts picked out in the results, and entries collected to copy out.
+	private readonly HashSet<string> marked = new();
+	private readonly List<DrnLogEntry> evidence = new();
+	private RealTimeSince sinceLive;
+	// The account whose history is shown; empty while the search box is free text.
+	private string focus = "", focusName = "";
+	// Bit (1 << category) per category wanted; 0 is everything.
+	private int mask;
+	// Unix seconds of the entry "5 minutes around" was pressed on; 0 when off.
+	private long around;
+	private DrnLogPage page;
+	// The page last asked for, so Retry asks for it again after a failed read.
+	private int asked;
+	private DrnLogEntry opened;
+	private string error;
+	private bool loading, started, pending;
+	private int revision;
+	private RealTimeSince sinceEdit;
+
+	private bool Filtered => player.Length > 0 || with.Length > 0 || text.Length > 0 || mask != 0 || time != "all";
+
+	private IReadOnlyList<DrnTabs.Tab> TimeItems()
+	{
+		var items = new List<DrnTabs.Tab>
+		{
+			new( "all", "Any time" ), new( "live", "Live", "sensors" ), new( "1", "Last hour" ), new( "24", "Last 24 hours" ), new( "168", "Last 7 days" ), new( "720", "Last 30 days" )
+		};
+		if ( around > 0 ) items.Add( new( "around", $"Around {DateTimeOffset.FromUnixTimeSeconds( around ).ToLocalTime():d MMM HH:mm}", "more_time" ) );
+		return items;
+	}
+
+	public DrnStaffLogs()
+	{
+		AddClass( "drn-staff-logs" );
+		StyleSheet.Load( "/Roleplay/Client/Interface/Staff/DrnStaffLogs.razor.scss" );
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		DrnStaffLogsLink.Pump();
+		if ( !started )
+		{
+			started = true;
+			player = Start ?? "";
+			// A report or the staff page opens this on an account: show it as that player's history.
+			if ( player.Length == 17 && player.All( char.IsDigit ) ) focus = player;
+			Read( 0 );
+		}
+		// Typing searches once it pauses: the host takes one search a second.
+		if ( pending && !loading && sinceEdit > 1.1f ) Read( 0 );
+		// The live view asks again every few seconds, unless the reader has an entry open or went back a page.
+		else if ( time == "live" && !loading && opened == null && asked == 0 && sinceLive > 3 ) Read( 0 );
+	}
+
+	private void Changed()
+	{
+		pending = true;
+		sinceEdit = 0;
+	}
+
+	private void Reset()
+	{
+		player = with = text = focus = focusName = "";
+		time = "all";
+		mask = 0;
+		around = 0;
+		Read( 0 );
+	}
+
+	private void History( string account, string name )
+	{
+		player = focus = account;
+		focusName = name;
+		with = text = "";
+		time = "all";
+		mask = 0;
+		around = 0;
+		Read( 0 );
+	}
+
+	private void Mark( string account )
+	{
+		if ( !marked.Remove( account ) ) marked.Add( account );
+		revision++;
+	}
+
+	private static void Copy( string text ) => Clipboard.SetText( text );
+
+	private static string Also( string state ) => string.IsNullOrEmpty( state ) ? "" : $" · {state}";
+
+	/// <summary>One entry as a line of text, for a report.</summary>
+	private static string Line( DrnLogEntry e ) =>
+		$"{Local( e ):yyyy-MM-dd HH:mm:ss} [{CategoryName( e.Category )}] {Title( e )}"
+		+ (e.Actor.Length > 0 ? $" ({e.Actor}{(e.Target.Length > 0 ? $" -> {e.Target}" : "")})" : "")
+		+ (e.Detail.Length > 0 ? $": {e.Detail}" : "");
+
+	// Everything by everyone in the five minutes either side of an entry: who else was there.
+	private void Around( DrnLogEntry entry )
+	{
+		around = entry.Time / 1000;
+		time = "around";
+		player = with = text = focus = focusName = "";
+		mask = 0;
+		Read( 0 );
+	}
+
+	private void Read( int number )
+	{
+		pending = false;
+		sinceLive = 0;
+		asked = Math.Max( 0, number );
+		loading = true;
+		error = null;
+		opened = null;
+		revision++;
+		long from = 0, to = 0;
+		if ( time == "around" ) { from = around - 300; to = around + 300; }
+		else if ( time == "live" ) from = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 600;
+		else if ( time != "all" ) from = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - long.Parse( time ) * 3600;
+		var query = new DrnLogQuery { Player = player.Trim(), With = with.Trim(), Text = text.Trim(), From = from, To = to, Page = asked, Categories = mask };
+		DrnStaffLogsLink.Send( query, r =>
+		{
+			if ( !this.IsValid() || IsDeleting ) return;
+			loading = false;
+			page = r.Ok ? r.Page : null;
+			error = r.Ok ? null : r.Message?.Length > 0 ? r.Message : "Refused.";
+			if ( focus.Length > 0 && focusName.Length == 0 )
+				focusName = page?.Rows?.Select( e => e.Actor == focus ? e.ActorName : e.Target == focus ? e.TargetName : "" ).FirstOrDefault( n => n.Length > 0 ) ?? "";
+			revision++;
+			StateHasChanged();
+		} );
+	}
+
+	private void Open( DrnLogEntry entry )
+	{
+		opened = ReferenceEquals( opened, entry ) ? null : entry;
+		revision++;
+	}
+
+	private string FocusSummary()
+	{
+		var rows = page?.Rows ?? [];
+		return $"On this page: {rows.Count( e => e.Actor == focus )} by them, {rows.Count( e => e.Target == focus )} done to them.";
+	}
+
+	private static string Name( string name, string account ) => name.Length > 0 ? name : account;
+
+	private static string Title( DrnLogEntry e )
+	{
+		var actor = e.ActorName.Length > 0 || e.Actor.Length > 0 ? Name( e.ActorName, e.Actor ) : "Server";
+		var target = e.TargetName.Length > 0 || e.Target.Length > 0 ? $" → {Name( e.TargetName, e.Target )}" : "";
+		return $"{actor} · {e.Action}{target}";
+	}
+
+	private static DateTime Local( DrnLogEntry e ) => DateTimeOffset.FromUnixTimeMilliseconds( e.Time ).ToLocalTime().DateTime;
+
+	private static string DayName( DateTime day ) =>
+		day == DateTime.Now.Date ? "Today" : day == DateTime.Now.Date.AddDays( -1 ) ? "Yesterday" : day.ToString( "dddd d MMMM" );
+
+	private static string Short( DrnLogEntry e ) => e.Detail.Length > 140 ? e.Detail[..140] + "…" : e.Detail;
+
+	private static DrnBadge.Tone Tone( DrnLogCategory c ) => c switch
+	{
+		DrnLogCategory.Combat => DrnBadge.Tone.Danger,
+		DrnLogCategory.Suspicious => DrnBadge.Tone.Warning,
+		DrnLogCategory.Money => DrnBadge.Tone.Success,
+		DrnLogCategory.Staff => DrnBadge.Tone.Accent,
+		_ => DrnBadge.Tone.Neutral
+	};
+
+	private static string CategoryName( DrnLogCategory c ) => c switch
+	{
+		DrnLogCategory.Session => "Joins and names",
+		DrnLogCategory.Message => "Private messages",
+		DrnLogCategory.Police => "Police and government",
+		DrnLogCategory.Money => "Money and items",
+		DrnLogCategory.Job => "Jobs",
+		DrnLogCategory.Command => "Commands",
+		_ => c.ToString()
+	};
+
+	private static string Icon( DrnLogCategory c ) => c switch
+	{
+		DrnLogCategory.Session => "login",
+		DrnLogCategory.Chat => "chat",
+		DrnLogCategory.Message => "mail",
+		DrnLogCategory.Combat => "swords",
+		DrnLogCategory.Police => "local_police",
+		DrnLogCategory.Building => "construction",
+		DrnLogCategory.Property => "door_front",
+		DrnLogCategory.Money => "payments",
+		DrnLogCategory.Job => "work",
+		DrnLogCategory.Command => "terminal",
+		DrnLogCategory.Suspicious => "warning",
+		_ => "shield"
+	};
+
+	protected override int BuildHash() => HashCode.Combine( revision, player, with, text, time, mask, loading, error );
+}

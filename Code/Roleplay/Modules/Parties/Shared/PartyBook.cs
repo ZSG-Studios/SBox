@@ -220,6 +220,10 @@ internal sealed class PartyBook( PartyStore store )
 		return DrnPartyRules.Valid( result );
 	}
 
+	/// <summary>False only when friendly fire is off and both are in one loaded party.</summary>
+	internal static bool DamageAllowed( PartyBook book, PartyPolicy policy, long attacker, long victim ) =>
+		policy.FriendlyFire || !policy.Enabled || book?.Loaded != true || !book.SameParty( attacker, victim );
+
 	// ------------------------------------------------------------------ party actions
 
 	internal DrnPartyRefusal Create( long account, string accountName, string name, PartyPolicy policy, long unix )
@@ -411,6 +415,14 @@ internal sealed class PartyBook( PartyStore store )
 	{
 		var g = GrantsOf( owner );
 		return share == g.ShareWithParty ? DrnPartyRefusal.None : Commit( g with { ShareWithParty = share, Revision = g.Revision + 1 } );
+	}
+
+	/// <summary>One write: no rows, no friends ticks, nothing shared with my party. The friends list itself stays.</summary>
+	internal DrnPartyRefusal ClearGrants( long owner )
+	{
+		var g = GrantsOf( owner );
+		return g.Rows.Length == 0 && g.FriendsPermissions == 0 && !g.ShareWithParty ? DrnPartyRefusal.None
+			: Commit( g with { Rows = Array.Empty<PartyGrantRowRecord>(), FriendsPermissions = 0, ShareWithParty = false, Revision = g.Revision + 1 } );
 	}
 
 	internal DrnPartyRefusal AddFriend( long owner, long target, string targetName, PartyPolicy policy )

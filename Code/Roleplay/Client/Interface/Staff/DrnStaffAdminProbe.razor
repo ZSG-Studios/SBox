@@ -39,6 +39,13 @@
 		Panel.StyleSheet.Load( "/Roleplay/Client/Interface/Staff/DrnStaffAdminPage.razor.scss" );
 	}
 
+	// The probe is a scene object; a static must not outlive its scene.
+	protected override void OnDestroy()
+	{
+		if ( instance == this ) instance = null;
+		base.OnDestroy();
+	}
+
 	protected override void OnUpdate()
 	{
 		if ( !DrnDevSession.Active ) GameObject.Destroy();

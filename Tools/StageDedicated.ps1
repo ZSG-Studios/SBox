@@ -6,8 +6,11 @@ param([string]$ExpectedPackage)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $rootPrefix = (Resolve-Path -LiteralPath $root).Path.TrimEnd('\') + '\'
-# Ruling "Dedicated staging": never under .drn-data (live data). Stage beside Platform & Release's other outputs.
-$stage = Join-Path ([IO.Path]::GetTempPath()) ('drn-platform/dedicated/' + [guid]::NewGuid().ToString('N'))
+# Ruling "Dedicated staging": never under .drn-data (live data). One folder, replaced by each run.
+. (Join-Path $PSScriptRoot 'DataRoot.ps1')
+$stage = Get-DrnData runs 'platform\dedicated'
+if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+Remove-Item -LiteralPath "$stage.sha256" -ErrorAction SilentlyContinue
 $project = 'darkrp_next.sbproj'
 function Get-DedicatedInputs {
     $project
@@ -18,7 +21,7 @@ function Get-DedicatedInputs {
             if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked path $entry" }
             if ($entry.PSIsContainer) { continue }
             $relative = $entry.FullName.Substring($rootPrefix.Length).Replace('\','/')
-            if ($relative -match '(^|/)(obj|bin|\.git|\.vs|\.drn-data|\.reference)/|\.(csproj|user|slnx|pdb)$') { continue }
+            if ($relative -match '(^|/)(obj|bin|\.git|\.vs|\.data_drn|\.drn-data|\.reference)/|\.(csproj|user|slnx|pdb)$') { continue }
             $relative
         }
     }

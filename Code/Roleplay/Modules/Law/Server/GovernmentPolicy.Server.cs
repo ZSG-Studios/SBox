@@ -8,6 +8,9 @@ namespace DarkRPNext;
 /// <summary>One permit type. Issuer is "cityhall" (Mayor or City Hall staff on duty) or "police" (police on duty, and the Mayor).</summary>
 internal sealed record PermitTemplate( string Id, string Name, string Issuer, int Fee, int Minutes, bool SelfService );
 
+/// <summary>Where one police car is parked on a map.</summary>
+internal sealed record PoliceCarBay( string MapId, float X, float Y, float Z, float Yaw );
+
 /// <summary>
 /// City government settings (<c>darkrp/government.json</c>): permits, emergency limits, police fines and arrests,
 /// announcements and automatic Mayor elections. Every key is optional; unknown keys are refused.
@@ -59,6 +62,23 @@ internal sealed class GovernmentPolicy
 
 	/// <summary>Seconds a police baton strike stuns a player (no damage). 0 turns the stun off.</summary>
 	internal int BatonStunSeconds { get; private set; } = 3;
+
+	/// <summary>The car parked at each police bay (the drn.police car), for police on duty. "" = no police cars.</summary>
+	internal string PoliceCarPrefab { get; private set; } = "prefabs/drn/vehicles/police.prefab";
+	/// <summary>Seconds a police car may stand away from its bay with nobody driving before it is parked back there.</summary>
+	internal int PoliceCarReturnSeconds { get; private set; } = 180;
+	/// <summary>Police parking bays per map. Without the list in the file, the built-in downtown bays.</summary>
+	internal IReadOnlyList<PoliceCarBay> PoliceCarBays { get; private set; } = DowntownPoliceBays();
+
+	// A method, not a static field: Defaults above is built before any later static field is set.
+	// North of the courthouse, nose to the road. Measured by Downtown offline, not yet seen in game.
+	private static PoliceCarBay[] DowntownPoliceBays() => new PoliceCarBay[]
+	{
+		new( "thieves.rpdowntown3t", -580, -1040, 0, 90 ),
+		new( "thieves.rpdowntown3t", -420, -1040, 0, 90 )
+	};
+
+	internal const int MaxPoliceCarBays = 16;
 
 	/// <summary>Players can vote a job holder back to Citizen (P-19).</summary>
 	internal bool DemoteEnabled { get; private set; } = true;
@@ -137,6 +157,13 @@ internal sealed class GovernmentPolicy
 				case nameof( WarrantDefaultMinutes ): p.WarrantDefaultMinutes = Int( v, f.Name, 1, 1440 ); break;
 				case nameof( CellCapacity ): p.CellCapacity = Int( v, f.Name, 1, 4 ); break;
 				case nameof( BatonStunSeconds ): p.BatonStunSeconds = Int( v, f.Name, 0, 10 ); break;
+				case nameof( PoliceCarPrefab ): p.PoliceCarPrefab = CarPrefab( v, f.Name ); break;
+				case nameof( PoliceCarReturnSeconds ): p.PoliceCarReturnSeconds = Int( v, f.Name, 10, 3600 ); break;
+				case nameof( PoliceCarBays ):
+					if ( v.ValueKind != JsonValueKind.Array || v.GetArrayLength() > MaxPoliceCarBays )
+						throw new JsonException( $"PoliceCarBays must be a list of at most {MaxPoliceCarBays} bays." );
+					p.PoliceCarBays = v.EnumerateArray().Select( ParseBay ).ToArray();
+					break;
 				case nameof( DemoteEnabled ): p.DemoteEnabled = Bool( v, f.Name ); break;
 				case nameof( DemoteMinPlayers ): p.DemoteMinPlayers = Int( v, f.Name, 2, 256 ); break;
 				case nameof( DemoteSeconds ): p.DemoteSeconds = Int( v, f.Name, 20, 600 ); break;
@@ -160,6 +187,44 @@ internal sealed class GovernmentPolicy
 		if ( p.WarrantDefaultMinutes > p.WarrantMaxMinutes ) throw new JsonException( "Need WarrantDefaultMinutes <= WarrantMaxMinutes." );
 		if ( p.PoliceType == p.CityHallType ) throw new JsonException( "PoliceType and CityHallType must differ." );
 		return p;
+	}
+
+	private static string CarPrefab( JsonElement v, string name )
+	{
+		var text = v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+		return text == "" || text is { Length: >= 8 and <= 160 } && text.EndsWith( ".prefab", StringComparison.Ordinal ) && !text.Contains( ".." )
+			&& text.All( c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '/' or '.' or '-' ) ? text
+			: throw new JsonException( $"{name} must be a lowercase prefab path such as prefabs/drn/vehicles/police.prefab, or empty for none." );
+	}
+
+	private static float Number( JsonElement v, string name, double limit ) =>
+		v.ValueKind == JsonValueKind.Number && v.TryGetDouble( out var d ) && double.IsFinite( d ) && Math.Abs( d ) <= limit ? (float)d
+		: throw new JsonException( $"{name} must be a number from -{limit:0} to {limit:0}." );
+
+	private static PoliceCarBay ParseBay( JsonElement item )
+	{
+		if ( item.ValueKind != JsonValueKind.Object ) throw new JsonException( "Each police car bay is an object." );
+		string map = null;
+		float[] at = null;
+		var yaw = 0f;
+		foreach ( var f in item.EnumerateObject() )
+		{
+			switch ( f.Name )
+			{
+				case "MapId":
+					map = Text( f.Value, "MapId", 128 );
+					if ( map != map.ToLowerInvariant() ) throw new JsonException( "MapId must be a lowercase package id or a decimal Workshop id." );
+					break;
+				case "Position":
+					if ( f.Value.ValueKind != JsonValueKind.Array || f.Value.GetArrayLength() != 3 ) throw new JsonException( "Position must be [x, y, z]." );
+					at = f.Value.EnumerateArray().Select( n => Number( n, "Position", 1_000_000 ) ).ToArray();
+					break;
+				case "Yaw": yaw = Number( f.Value, "Yaw", 360 ); break;
+				default: throw new JsonException( $"Unknown police car bay field {f.Name}." );
+			}
+		}
+		if ( map is null || at is null ) throw new JsonException( "A police car bay needs MapId and Position." );
+		return new PoliceCarBay( map, at[0], at[1], at[2], yaw );
 	}
 
 	private static PermitTemplate ParsePermit( JsonElement item )

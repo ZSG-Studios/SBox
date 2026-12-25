@@ -1,8 +1,36 @@
 @import "/Roleplay/Client/Interface/Theme/DrnSurface.scss";
 
+// Sizes only this shell uses. Shared ones come from Theme's tokens (DrnSurface).
+$drn-shell-tight: 4px;
+$drn-shell-step: 6px;
+$drn-shell-gap: 8px;
+$drn-shell-pad: 12px;
+$drn-shell-pad-page: 20px;
+// Inner space between the screen edge and the menu's content, the same on all four sides.
+$drn-shell-edge: $drn-space-md;
+$drn-shell-type-strong: 17px;
+$drn-shell-type-rail-icon: 21px;
+$drn-shell-type-avatar-icon: 30px;
+$drn-shell-type-avatar: 42px;
+$drn-shell-scrollbar: 12px;
+$drn-shell-focus-ring: 2px;
+$drn-shell-grip: 6px;
+$drn-shell-topic-min: 134px;
+$drn-shell-page-tab: 150px;
+$drn-shell-inventory-tab: 136px;
+$drn-shell-link-tab: 176px;
+$drn-shell-rail-min: 170px;
+$drn-shell-rail-min-wide: 178px;
+$drn-shell-profile-height: 86px;
+$drn-shell-profile-compact: 74px;
+$drn-shell-avatar: 44px;
+$drn-shell-row-tall: 46px;
+$drn-shell-rail-row: 36px;
+$drn-shell-rail-row-min: 30px;
+
 DrnMenuShell {
 	// Fill the screen root's content box (not absolute edges), so the menu centres in the area the window really
-	// gives it, including rp_dev_viewport's preview (Theme DrnViewportPreview shrinks the root with a border).
+	// gives it.
 	width: 100%;
 	height: 100%;
 	flex-shrink: 0;
@@ -10,7 +38,30 @@ DrnMenuShell {
 	justify-content: center;
 	pointer-events: all;
 	font-family: $drn-font;
-	font-size: 16px;
+	font-size: $drn-type-body;
+
+	DrnMenuScrollbars {
+		position: absolute;
+		top: 0; left: 0; width: 100%; height: 100%;
+		pointer-events: none;
+		.drn-menu-rail {
+			position: absolute;
+			width: $drn-shell-scrollbar;
+			pointer-events: all;
+			cursor: pointer;
+			&.hidden { display: none; }
+		}
+		.drn-menu-grip {
+			position: absolute;
+			left: $drn-inset-tight; width: $drn-shell-grip;
+			border-radius: $drn-inset-tight;
+			pointer-events: none;
+		}
+	}
+	.drn-menu-gutter { padding-right: $drn-space-md; }
+	.drn-page { padding-bottom: $drn-space-md; }
+	.drn-page-body { padding: $drn-shell-step $drn-shell-gap $drn-space-sm; }
+	.drn-page-body.drn-menu-gutter { padding-right: $drn-space-md; }
 
 	// Key relay wraps the whole menu (CityKeyRelay); it lays out like the root it fills.
 	> .city-key-relay {
@@ -18,23 +69,24 @@ DrnMenuShell {
 		align-items: center; justify-content: center;
 	}
 
+	// Also the empty frame shown for the moment before an old topic moves to its page: it fills the screen like the rest.
 	.guide-frame {
 		font-family: $drn-font;
-		border-radius: $drn-radius;
-		width: 920px;
-		max-width: 95%;
-		max-height: 94%;
+		width: 100%;
+		max-width: 100%;
+		height: 100%;
+		max-height: 100%;
 		flex-direction: column;
 		padding: $drn-gap;
 		gap: $drn-gap;
 	}
-	.guide-frame.construction-guide { height: 94%; min-height: 0; min-width: 0; }
+	.guide-frame.construction-guide { width: 100%; max-width: 100%; height: 100%; max-height: 100%; min-height: 0; min-width: 0; border-radius: 0; }
 	.guide {
 		min-height: 0;
 		flex-shrink: 1;
 		flex-direction: column;
 		overflow-y: scroll;
-		padding: 4px;
+		padding: $drn-shell-tight;
 		gap: $drn-gap;
 	}
 	.bar, .topics, .links, .pages {
@@ -48,7 +100,7 @@ DrnMenuShell {
 	label { min-width: 0; word-break: break-word; }
 	.identity { flex-direction: column; min-width: 0; flex-grow: 1; flex-shrink: 1; }
 	.title { font-size: $drn-type-label; font-weight: 700; }
-	.active-topic, .heading { font-size: $drn-type-title; font-weight: 700; }
+	.heading { font-size: $drn-type-title; font-weight: 700; }
 	.heading { margin-top: $drn-grid; }
 	.navigation, .hint { flex-shrink: 0; font-size: $drn-type-caption; white-space: normal; }
 
@@ -57,376 +109,125 @@ DrnMenuShell {
 		min-width: 0;
 		white-space: normal;
 	}
-	button.current, .body button.entry-primary {
+	button.current {
 		@include drn-primary;
 		font-weight: 700;
 	}
-	.bar button { padding: $drn-grid 12px; }
+	.bar button { padding: $drn-grid $drn-shell-pad; }
 	.topics button, .links button, .pages button { flex-grow: 1; }
-	.topics button { flex-basis: 22%; min-width: 134px; padding: $drn-grid; }
-	.pages button { flex-basis: 150px; }
-	.pages.inventory button { flex-basis: 136px; padding: $drn-grid; }
-	.links button { flex-basis: 176px; }
-	.section-links button { min-height: 44px; }
-	.selected-page { width: 100%; font-weight: 700; }
+	.topics button { flex-basis: 22%; min-width: $drn-shell-topic-min; padding: $drn-grid; }
+	.pages button { flex-basis: $drn-shell-page-tab; }
+	.pages.inventory button { flex-basis: $drn-shell-inventory-tab; padding: $drn-grid; }
+	.links button { flex-basis: $drn-shell-link-tab; }
 	.clear, .guide > .textentry, .guide > .feedback, .body button, .body label { flex-shrink: 0; }
-	.body, .topic-drawer, .request { flex-direction: column; flex-shrink: 0; gap: $drn-grid; }
-	.body { padding-right: 4px; gap: 12px; }
-	.topic-drawer { @include drn-card; }
-	.topic-drawer .textentry { flex-shrink: 0; }
-	.retained-hidden { display: none; }
+	.body, .request { flex-direction: column; flex-shrink: 0; gap: $drn-grid; }
+	.body { padding-right: $drn-shell-tight; gap: $drn-shell-pad; }
 	.textentry {
 		@include drn-field;
-		width: 100%; min-width: 0; font-size: 17px; align-items: center;
+		width: 100%; min-width: 0; font-size: $drn-shell-type-strong; align-items: center;
 	}
-	.held-item, .stack-quantity { min-width: 0; white-space: normal; word-break: break-all; }
+	// A box inside a field or search bar is already framed: never draw a second one.
+	.drn-field-box .textentry, .drn-search .textentry { border: 0; background-color: transparent; box-shadow: none; &:focus { border: 0; box-shadow: none; } }
 	.browse { font-weight: 600; }
-	.model-comparison { white-space: pre-wrap; }
 	.result { padding-bottom: $drn-grid; }
-	.request-note {
-		@include drn-card;
-		flex-shrink: 0; padding: 12px;
-		white-space: normal; word-break: break-word;
-	}
-	.quote-time { font-size: 18px; font-weight: 700; }
-
-	.guide-back {
-		.back-icon { font-size: 18px; }
-		.back-icon, label { pointer-events: none; }
-	}
-	.task-panel {
-		@include drn-card;
-		min-width: 0;
-		.heading { margin-top: 0; }
-	}
-	.task-title { font-size: 18px; font-weight: 700; margin-top: $drn-grid; }
-	.shop-list {
-		.held-item { justify-content: flex-start; }
-		.offer-review {
-			@include drn-card;
-		}
-		.private-quote {
-			margin-top: $drn-grid;
-		}
-	}
 
 	.guide-frame.home-frame {
-		width: 94%; max-width: 1160px; height: 740px; max-height: 90%; flex-direction: row;
+		width: 100%; max-width: 100%; height: 100%; max-height: 100%; flex-direction: row; border-radius: 0;
 		padding: 0; gap: 0; overflow: hidden;
-		.home-nav > button, .home-close, .home-actions > button, .action-grid > button, .home-staff > button {
+		.home-nav > button, .home-close {
 			justify-content: flex-start;
 			flex-shrink: 0;
 			label { flex-shrink: 1; white-space: normal; pointer-events: none; }
 		}
 		// Rail icons only: mounted pages keep Theme's own icon sizes (item tiles, empty states).
-		.profile-rail iconpanel { flex-shrink: 0; font-size: 21px; pointer-events: none; }
+		.profile-rail iconpanel { flex-shrink: 0; font-size: $drn-shell-type-rail-icon; pointer-events: none; }
 	}
 	.profile-rail {
-		width: 20%; min-width: 170px; flex-shrink: 0; flex-direction: column;
-		padding: 12px; gap: $drn-gap;
+		width: 20%; min-width: $drn-shell-rail-min; flex-shrink: 0; flex-direction: column;
+		padding: $drn-shell-pad; gap: $drn-gap;
 	}
 	.home-profile {
 		align-items: center; gap: $drn-grid; flex-shrink: 0;
-		height: 86px; padding: $drn-grid; border-radius: $drn-radius;
+		height: $drn-shell-profile-height; padding: $drn-grid; border-radius: $drn-radius;
 	}
 	.home-frame .home-avatar {
-		width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0;
-		font-size: 42px;
+		width: $drn-shell-avatar; height: $drn-shell-avatar; border-radius: 50%; flex-shrink: 0;
+		font-size: $drn-shell-type-avatar;
 	}
-	.profile-space { flex-direction: column; flex-grow: 1; min-width: 0; max-height: 100%; overflow-y: scroll; gap: 3px; }
+	.profile-space { flex-direction: column; flex-grow: 1; min-width: 0; max-height: 100%; overflow-y: scroll; gap: $drn-inset-tight; }
 	.profile-name {
-		font-size: 17px; font-weight: 700; width: 100%; flex-shrink: 0;
+		font-size: $drn-shell-type-strong; font-weight: 700; width: 100%; flex-shrink: 0;
 		white-space: normal; word-break: break-all; pointer-events: all;
 	}
 	.home-job { font-size: $drn-type-label; flex-shrink: 0; white-space: normal; }
-	.home-nav { flex-direction: column; flex-grow: 1; min-height: 0; overflow-y: scroll; gap: $drn-grid; }
+	.home-nav { flex-direction: column; flex-grow: 1; min-height: 0; overflow-y: scroll; gap: $drn-grid; padding: $drn-space-xs $drn-nudge; }
+	.home-nav.drn-menu-gutter { padding-right: $drn-space-md; }
 	.home-current {
-		align-items: center; flex-shrink: 0; min-height: 46px; gap: $drn-grid; padding: 10px;
+		align-items: center; flex-shrink: 0; min-height: $drn-shell-row-tall; gap: $drn-grid; padding: $drn-space-sm;
 		border-radius: $drn-radius; justify-content: flex-start;
 		font-weight: 700;
 	}
-	.dashboard { flex-grow: 1; flex-basis: 0; flex-direction: column; gap: $drn-gap; min-width: 0; padding: 20px; }
-	.home-heading { align-items: center; gap: 12px; flex-shrink: 0; }
-	.home-heading .active-topic { font-size: 24px; }
-	.home-stats, .home-sections { width: 100%; gap: $drn-gap; }
-	.home-stats { flex-shrink: 0; }
-	.stat {
-		padding: $drn-gap; border-radius: $drn-radius;
-		flex-basis: 0; flex-grow: 1; min-width: 0; align-items: center; gap: $drn-gap;
-		iconpanel { font-size: 34px; }
-	}
-	.stat-copy { min-width: 0; flex-direction: column; }
-	.stat-label { font-size: $drn-type-label; }
-	.stat-value { font-size: 30px; font-weight: 700; }
-	.stat.economy {
-		flex-grow: 1.35; gap: $drn-grid;
-		iconpanel { font-size: 24px; }
-		.stat-copy { flex-shrink: 1; }
-		label { font-size: $drn-type-label; white-space: normal; }
-		.stat-value { font-size: $drn-type-title; word-break: break-all; }
-	}
-	.home-sections { flex-grow: 1; flex-basis: 0; min-height: 0; }
-	.home-actions, .home-staff { min-height: 0; min-width: 0; flex-basis: 0; }
-	.guide.home-actions { flex-grow: 2; gap: $drn-grid; padding: 0 6px 0 0; }
-	.group-title { flex-shrink: 0; font-size: 17px; font-weight: 700; padding: 6px 0; }
-	.home-actions > DrnPreferences { flex-shrink: 0; width: 100%; height: 460px; max-height: 460px; }
-	.home-staff { flex-grow: 1; flex-direction: column; gap: $drn-grid; overflow-y: scroll; }
-	.staff-info {
-		@include drn-card;
-		flex-direction: column; align-items: center; flex-shrink: 0; padding: 24px 12px;
-		iconpanel { font-size: 36px; }
-		label { text-align: center; white-space: normal; }
-	}
-
-	.held-results { @include drn-card; padding: 10px; }
-	.stack-row {
-		width: 100%; min-height: 46px; padding: $drn-grid 12px;
-		justify-content: flex-start; gap: 12px;
-		label, iconpanel { pointer-events: none; }
-		.stack-icon { font-size: 20px; }
-		.stack-id { flex-grow: 1; flex-shrink: 1; word-break: break-all; font-size: 16px; }
-		.stack-count { flex-shrink: 0; font-size: 18px; font-weight: 700; }
-		.stack-arrow { font-size: 18px; }
-	}
-	.legacy-choices, .legacy-choice { width: 100%; flex-direction: column; flex-shrink: 0; }
-	.legacy-choices { gap: 5px; }
-	.legacy-choice label { pointer-events: none; }
-	.tile-state {
-		width: 100%; min-height: 64px; flex-shrink: 0;
-		border-radius: $drn-radius;
-		padding: 10px; white-space: normal; word-break: break-word;
-	}
-	.held-grid .held-cell button.stack-row {
-		flex-shrink: 0;
-		.stack-name, .stack-count, .stack-icon, .tile-footer, .tile-footer label { pointer-events: none; }
-	}
-	.detail-icon { pointer-events: none; flex-shrink: 0; font-size: 22px; margin-right: 5px; }
-	.detail-caption { pointer-events: none; flex-shrink: 1; white-space: normal; word-break: break-all; }
-	.body button.bag-return {
-		width: 100%; min-height: 64px; padding: 10px; gap: 10px;
-		align-items: center; justify-content: flex-start;
-		.stack-icon { font-size: 30px; flex-shrink: 0; }
-		.return-copy { flex-direction: column; flex-grow: 1; flex-basis: 0; min-width: 0; gap: 5px; }
-		.return-action { flex-shrink: 0; }
-		label, iconpanel, .return-copy { pointer-events: none; }
-	}
-	.held-grid {
-		width: 100%; flex-shrink: 0; flex-wrap: wrap; align-items: flex-start;
-		gap: 5px; justify-content: center;
-	}
-	.held-cell {
-		width: 206px; flex-shrink: 0; flex-direction: column; gap: 5px;
-		.tile-footer {
-			width: 100%; min-height: 24px; align-items: center; justify-content: flex-end;
-			flex-shrink: 0; gap: 5px; font-size: 14px; pointer-events: none;
-			label { flex-grow: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-		}
-		button.stack-row {
-			width: 206px; height: 206px; padding: 10px; gap: 10px;
-			flex-direction: column; align-items: stretch; justify-content: flex-start;
-			.tile-summary {
-				width: 100%; align-items: center; flex-shrink: 0; gap: 5px;
-				padding-bottom: 8px;
-				pointer-events: none;
-			}
-			.stack-icon { font-size: 30px; flex-shrink: 0; }
-			.stack-count { flex-grow: 1; font-size: 17px; white-space: nowrap; }
-			.stack-name {
-				width: 100%; flex-basis: 0; flex-grow: 1; min-height: 0;
-				font-size: 17px; font-weight: 600; white-space: normal;
-				word-break: break-word; overflow: hidden; text-overflow: ellipsis;
-			}
-		}
-	}
-	.stack-title { width: 100%; white-space: normal; word-break: break-word; font-size: 20px; font-weight: 700; }
-	.item-summary {
-		@include drn-card;
-		flex-shrink: 0; flex-direction: column;
-		.item-id { font-size: 19px; font-weight: 700; word-break: break-all; }
-		.item-action { padding: 4px $drn-grid; border-radius: $drn-radius; font-weight: 700; }
-	}
-	button.item-summary { align-items: flex-start; }
-	button.item-summary label { width: 100%; white-space: normal; pointer-events: none; }
-	.body button.item-summary:focus, .body button.stack-row:focus, .body button.stack-back:focus, .body button.give-preview:focus {
-	}
-	.body button.discard-open:focus {
-	}
-	.stack-management { gap: $drn-grid; }
-	.discard-review {
-		@include drn-card;
-		flex-direction: column; flex-shrink: 0;
-		.discard-title { font-weight: 700; font-size: 21px; }
-		.discard-amount { font-size: 20px; font-weight: 700; }
-		.pages { margin-top: $drn-grid; }
-		.discard-approve {
-			min-height: 48px;
-		}
-	}
+	.dashboard { flex-grow: 1; flex-basis: 0; flex-direction: column; gap: $drn-gap; min-width: 0; padding: $drn-shell-pad-page; }
+	.group-title { flex-shrink: 0; font-size: $drn-shell-type-strong; font-weight: 700; padding: $drn-shell-step 0; }
 }
 // Responsive layout
 DrnMenuShell .guide-frame.home-frame {
- width: 94%; max-width: 1160px; height: 90%; max-height: 760px;
- .profile-rail { padding: 10px; gap: 5px; min-width: 164px; }
- .home-profile { height: 74px; padding: 6px; }
- .home-avatar { align-items: center; justify-content: center; text-align: center; width: 36px; height: 36px; font-size: 30px; }
- .avatar-initial { overflow: hidden; label { font-size: 17px; font-weight: 700; color: $drn-text; } }
- .home-nav { gap: 5px; flex-basis: 0; }
+ width: 100%; max-width: 100%; height: 100%; max-height: 100%;
+ .profile-rail { padding: $drn-shell-edge; gap: $drn-space-sm; min-width: $drn-shell-rail-min-wide; }
+ .home-profile { height: $drn-shell-profile-compact; padding: $drn-space-sm; }
+ .home-avatar { align-items: center; justify-content: center; text-align: center; width: $drn-button-compact; height: $drn-button-compact; font-size: $drn-shell-type-avatar-icon; }
+ .avatar-initial { overflow: hidden; label { font-size: $drn-shell-type-strong; font-weight: 700; color: $drn-text; } }
+ .home-nav { gap: $drn-space-xs; flex-basis: 0; }
  .home-nav button, .home-current, .home-close {
-  padding: 0 5px 0 0; min-height: 45px; gap: 5px; font-size: 14px;
-  iconpanel { width: 45px; align-items: center; justify-content: center; text-align: center; }
+  padding: 0 $drn-space-xs 0 0; min-height: $drn-button; gap: $drn-space-xs; font-size: $drn-type-label;
+  iconpanel { width: $drn-button; align-items: center; justify-content: center; text-align: center; }
  }
  .home-current {
-  border-left-width: 0;
+  // The selected Home row is a div: give it the border the button rows have, so selecting moves nothing.
+  border: $drn-hairline solid transparent;
   iconpanel, label { color: inherit; }
  }
  .profile-space { min-height: 0; flex-shrink: 1; }
  .profile-space .home-job { word-break: break-word; }
- .profile-rail .reply-note, .home-close iconpanel, .home-nav iconpanel { color: inherit; }
- .dashboard { padding: 10px; gap: 10px; }
- .home-heading { gap: 10px; }
- .home-stats, .home-sections { gap: 10px; }
- .home-stats { flex-wrap: wrap; }
- .stat { flex-basis: 20%; min-width: 166px; justify-content: center; padding: 4px 8px; gap: 8px; min-height: 8vh; }
- .stat iconpanel { font-size: 30px; }
- .stat-copy { flex-shrink: 1; }
- .stat-value { font-size: 24px; }
- .guide.home-actions, .home-staff { background-color: transparent; border-radius: 8px; padding: 10px; gap: 5px; }
- .home-staff { flex-basis: 25%; flex-grow: 0; min-width: 112px; max-width: 214px; padding: 10px 5px; }
- .home-staff > button { flex-direction: column; align-items: center; justify-content: center; text-align: center; }
- .home-staff > button iconpanel, .action-grid .tile-icon { color: inherit; }
- .group-title { padding: 4px 0; font-size: 16px; }
- .action-grid { flex-shrink: 0; flex-wrap: wrap; gap: 5px; width: 100%; }
+ .home-close iconpanel, .home-nav iconpanel { color: inherit; }
+ .dashboard { padding: $drn-space-sm; gap: $drn-space-sm; }
+ .group-title { padding: $drn-shell-tight 0; font-size: $drn-type-body; }
  // The frame supplies live Text and Background. The rail supplies Panel and the selected row supplies AccentInk.
- .home-nav > button, .home-close, .action-grid > button, .home-staff > button, .guide.home-actions > .colors-toggle {
+ .home-nav > button, .home-close {
   background-color: transparent;
   color: inherit;
-  border: 1px solid transparent;
-  min-height: 45px;
+  border: $drn-hairline solid transparent;
+  min-height: $drn-button;
   max-width: 100%;
   font-weight: 700;
   label { color: inherit; }
-  &:hover { background-color: transparent; border-color: currentColor; }
-  &:focus { background-color: transparent; border-color: currentColor; box-shadow: 0 0 0 2px currentColor inset; }
+  &:hover { border-color: currentColor; }
+  &:focus { border-color: currentColor; box-shadow: 0 0 0 $drn-shell-focus-ring currentColor inset; }
  }
- .action-grid > button, .home-staff > button {
-  border-color: currentColor; padding: 8px; gap: 5px; font-size: 15px;
-  &:hover { box-shadow: 0 0 0 1px currentColor inset; }
-  &:focus { box-shadow: 0 0 0 2px currentColor inset; }
- }
- .action-grid button { width: 126px; height: 126px; flex-grow: 0; flex-direction: column; align-items: center; justify-content: center; }
- .action-grid button label { text-align: center; flex-grow: 0; flex-shrink: 0; font-size: 14px; width: 100%; }
- .action-grid { justify-content: center; align-items: flex-start; }
+ .profile-name { font-size: $drn-type-label; }
+ .home-profile { gap: $drn-shell-tight; }
 
- .stat.economy { flex-grow: 1; }
- .stat-copy label { font-size: 14px; }
- .stat-copy .stat-value { font-size: 20px; }
- .profile-name { font-size: 14px; }
- .home-profile { gap: 4px; }
-
- .guide.home-actions { overflow-y: scroll; }
- .guide.home-actions > DrnPreferences { min-width: 0; max-width: 100%; }
- .guide.home-actions .group-title { padding: 2px 0; }
- .guide.home-actions > .colors-toggle {
-  width: 100%; gap: 8px; padding: 5px 8px;
-  justify-content: flex-start; font-size: 14px; font-weight: 500;
-  iconpanel { width: 20px; font-size: 18px; color: inherit; }
-  label { min-width: 0; flex-shrink: 1; text-align: left; word-break: break-word; }
- }
- .guide.home-actions .action-grid button { min-height: 126px; padding: 10px; gap: 5px; }
- .guide.home-actions .group-title, .home-staff .group-title { text-align: center; }
- .home-stats { min-height: 0; }
-
- .stat .stat-copy { justify-content: center; }
- .stat iconpanel { font-size: 32px; }
- .profile-rail .reply-note { text-align: center; padding: 6px; font-size: 13px; }
- .home-heading { justify-content: center; }
- .home-stats { max-height: 36%; overflow-y: scroll; }
- .stat.economy .stat-value { font-size: 18px; }
 
  .home-current label, .home-nav button label { flex-shrink: 1; white-space: normal; word-break: break-word; }
- .action-grid .tile-icon { font-size: 28px; }
- .action-grid .tile-arrow { display: none; }
- .staff-info { padding: 16px 6px; justify-content: center; flex-grow: 1; }
- .staff-info iconpanel { font-size: 32px; }
- .hint { font-size: 14px; }
-}
-
-
-// Every frame that shows the brand (Home and the Build workspace): without a size here the mark
-// collapsed to an orange sliver against "DarkRP Next" in the workspace header.
-DrnMenuShell .home-heading {
- .home-brand {
-  flex-shrink: 0;
-  align-items: center;
-  height: 28px;
-  gap: 6px;
-  padding: 2px 9px 2px 4px;
-  border-radius: 6px;
-  pointer-events: none;
- }
- .home-mark { width: 24px; height: 24px; flex-shrink: 0; pointer-events: none; }
- .brand-name { font-weight: 700; white-space: nowrap; }
+ .hint { font-size: $drn-type-label; }
 }
 
 DrnMenuShell {
- .topic-drawer .finder-keys {
-  width: 100%; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
- }
- .topic-drawer .finder-empty { width: 100%; min-height: 45px; font-weight: 700; }
  .guide-frame.home-frame {
-  .home-nav button.home-origin, .action-grid button.home-origin, .home-staff button.home-origin {
+  .home-nav button.home-origin {
    // A return landmark, distinct from the filled Dashboard selection and inset focus ring.
    label { text-decoration: underline; }
   }
  }
 }
-DrnMenuShell .body .clarification-flow {
-	width: 100%; min-width: 0; gap: 5px;
-	.note-step { font-weight: 700; font-size: 17px; }
-	.note-entry, .note-review { gap: 5px; min-width: 0; }
-	.note-entry .textentry { flex-shrink: 0; }
-	.note-actions {
-		flex-shrink: 0; flex-wrap: wrap; width: 100%; gap: 5px;
-		button { flex-basis: 208px; flex-grow: 1; min-height: 45px; }
-	}
-	.note-review { padding: 10px; }
-	.note-copy, .feedback, .hint, .note-step {
-		width: 100%; flex-shrink: 0; white-space: normal; word-break: break-word;
-	}
-	.note-copy { word-break: break-all; }
-	.result { min-width: 0; flex-shrink: 0; }
-	.retained-hidden { display: none; }
-}
-DrnMenuShell .body .ride-lookup {
-	width: 100%; min-width: 0; gap: 5px;
-	.title-lookup, .seat-lists { width: 100%; min-width: 0; gap: 5px; }
-	.title-lookup { padding-top: 5px; }
-	.title-rule { margin-top: 5px; }
-	.ride-pair {
-		width: 100%; flex-shrink: 0; flex-wrap: wrap; gap: 5px;
-		> .request, > button { flex-grow: 1; flex-basis: 230px; min-width: 0; gap: 5px; }
-	}
-	.title-pages {
-		width: 100%; gap: 5px;
-		button { min-width: 100px; flex-basis: 100px; }
-		.field { flex-shrink: 0; text-align: center; padding: 0 5px; }
-	}
-	.textentry { min-width: 0; width: 100%; flex-shrink: 0; }
-	.ride-pair button, .title-pages button, .held-item { min-height: 45px; white-space: normal; word-break: break-word; }
-	.ride-target { width: 100%; word-break: break-all; padding-left: 10px; }
-}
 
 // F4 rail: every primary destination (Docs/UI-Plan.md section 8) as a compact row.
 DrnMenuShell .guide-frame.home-frame {
- .home-nav { gap: 2px; }
- .home-nav button, .home-current { min-height: 36px; }
- .home-nav iconpanel { width: 36px; font-size: 20px; }
- .home-nav .rail-divider { width: auto; margin: 5px 4px; }
+ .home-nav { gap: $drn-nudge; }
+ .home-nav button, .home-current { min-height: $drn-button-compact; }
+ .home-nav iconpanel { width: $drn-button-compact; font-size: $drn-icon; }
+ .home-nav .rail-divider { width: auto; margin: $drn-space-xs $drn-shell-tight; }
  .home-nav button.rail-settings.active { border-color: currentColor; }
- // Six destinations: three per row so no tile wraps alone.
- .quick-grid { justify-content: center; }
- .quick-grid button { width: 160px; height: 84px; min-height: 84px; }
- .guide.home-actions .quick-grid button { min-height: 84px; }
 }
 
 // M-menu shell: a rail destination fills the whole content area; its DrnPage supplies padding and scroll.
@@ -434,14 +235,37 @@ DrnMenuShell .guide-frame.home-frame .dashboard.shell-content { padding: 0; gap:
 DrnMenuShell .drn-shell-page { width: 100%; height: 100%; min-width: 0; min-height: 0; flex-grow: 1; }
 // Every rail page fills the content area; DrnPage gives all of them the same column (Theme a072c7b).
 DrnMenuShell .dashboard.shell-content > * { width: 100%; height: 100%; min-width: 0; min-height: 0; flex-grow: 1; }
+DrnMenuShell .dashboard.shell-content .drn-page { padding: $drn-shell-edge; }
+DrnMenuShell .dashboard.shell-content .drn-page-body { padding: 0; }
+DrnMenuShell .dashboard.shell-content .drn-page-body.drn-menu-gutter { padding-right: $drn-space-md; }
 DrnMenuShell .shell-sheet { flex-direction: column; width: 100%; min-width: 0; flex-shrink: 0; gap: $drn-section-gap; }
-DrnMenuShell .shell-sheet > DrnPreferences { flex-shrink: 0; width: 100%; height: auto; max-height: 100000px; } // lifts DrnPreferences' own cap; s&box rejects "none"
+DrnMenuShell .shell-sheet > DrnPreferences { flex-shrink: 0; width: 100%; height: auto; max-height: $drn-max-uncapped; } // lifts DrnPreferences' own cap; s&box rejects "none"
 // Inside the Settings page the page body scrolls; the colour editor shows all its fields at full height.
 DrnMenuShell .shell-sheet > DrnPreferences .fields { overflow-y: visible; flex-shrink: 0; flex-grow: 0; }
-DrnMenuShell .shell-sheet .help-entry {
-	min-height: 64px; justify-content: flex-start; align-items: center; gap: $drn-inline-gap; padding: $drn-card-pad;
-	iconpanel { font-size: 24px; }
-	label, iconpanel { pointer-events: none; }
-}
 DrnMenuShell .drn-shell-page .placeholder-actions { flex-wrap: wrap; gap: $drn-inline-gap; }
-DrnMenuShell .home-nav .rail-badge { margin-left: auto; flex-shrink: 0; }
+DrnMenuShell .home-nav .rail-badge { margin-left: auto; margin-right: $drn-space-xs; flex-shrink: 0; }
+
+// Every rail entry stays on screen: with all of them shown the rows shrink, and only below the minimum does the rail scroll.
+DrnMenuShell .guide-frame.home-frame .home-nav > button, DrnMenuShell .guide-frame.home-frame .home-nav > .home-current {
+ height: $drn-shell-rail-row; min-height: $drn-shell-rail-row-min; flex-shrink: 1; padding-top: 0; padding-bottom: 0;
+}
+
+// Help and Settings are pinned under the list; only the destinations above them scroll.
+DrnMenuShell .guide-frame.home-frame .home-nav.home-foot { flex-grow: 0; flex-shrink: 0; flex-basis: auto; overflow-y: visible; }
+
+// Small screens (UI-Plan §36, DrnSmallScreen): the rail is a drawer behind one button, and Inventory shows an item on its own.
+DrnMenuShell .drn-rail-drawer, DrnMenuShell .inv-back { display: none; }
+DrnMenuShell .guide-frame.home-frame.small {
+ .drn-rail-drawer { display: flex; flex-shrink: 0; align-items: flex-start; padding: $drn-space-xs; }
+ .profile-rail { display: none; }
+ .inv-back { display: flex; }
+ .inv-side > .drn-detail-slot { display: none; }
+ .inv-columns.viewing {
+  .inv-main, .inv-equip-card { display: none; }
+  .inv-side { flex-basis: 100%; flex-shrink: 1; max-width: 100%; }
+  .inv-side > .drn-detail-slot { display: flex; }
+ }
+}
+DrnMenuShell .guide-frame.home-frame.small.rail-open .profile-rail {
+ display: flex; position: absolute; left: $drn-button; top: 0; height: 100%; width: $drn-shell-rail-min-wide; z-index: 10;
+}

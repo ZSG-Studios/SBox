@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- UI Detail: source rules for the screens in Client/Interface/{Spawn,Loadouts,Theme,Build,Settings,Staff} (theme tokens,
+       one font, selection never resizes, item art has no outline) and for hotkeys across Code/Roleplay. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <None Include="$(Rp)/**/*.scss;$(Rp)/**/*.cs;$(Rp)/**/*.razor" Link="rp/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

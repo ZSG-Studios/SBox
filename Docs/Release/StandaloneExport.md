@@ -18,7 +18,7 @@ Source: the s&box docs on [exporting](https://sbox.game/dev/doc/exporting) and [
 
 - **Servers.** On the platform, operators run `sbox-server` with the local bundle ([Hosting.md](Hosting.md)) and server-only code stays out of what players receive. How dedicated servers, `*.Server.cs` and `#if SERVER` behave for an exported game is **not documented** yet; it has to be proved on an export before we promise operators anything. If exported clients would carry the server code, the server/client split needs a new design before any export ships.
 - **Addons.** Workshop addons name `ParentPackage` = the s&box game package. Whether an exported game can load Workshop addons is not documented; until it is, assume an export runs without them and that addon content must be built in.
-- **Sandbox base.** DarkRP Next runs on the unedited Sandbox gamemode as its core layer. An export ships that code inside our product, so Sandbox's licence terms for redistribution must be checked first.
+- **Sandbox base.** DarkRP Next runs on the official Sandbox gamemode, with our own small hooks, as its core layer. An export ships that code inside our product, so Sandbox's licence terms for redistribution must be checked first.
 - **Assets.** Map (`thieves.rpdowntown3t`), Facepunch and cloud assets are referenced as packages today. An export must include them or replace them, and each must allow redistribution.
 - **Release IDs.** The platform release ID question (all IDs are `local.*` today) is separate. An export gets its own Steam App ID on top.
 

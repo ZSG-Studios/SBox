@@ -27,6 +27,8 @@
 	{
 		base.Tick();
 		SetClass( "disabled", Disabled );
+		// Settings · Controls shows one line of Hint; the whole text is in the tooltip.
+		if ( Parent?.HasClass( "control-entry" ) == true ) Tooltip = Hint;
 	}
 
 	protected override int BuildHash() => HashCode.Combine( Revision, Label, Hint, Disabled, ChildContent );

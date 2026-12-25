@@ -8,7 +8,7 @@ public sealed partial class DrnPlayerHud
 	// On duty for a business (Docs/Business-Plan.md): the role is the player's job while on duty, so the card's job
 	// line reads "Clerk · Gun Store" with a work mark in the accent colour. Off duty it shows the city job as before.
 	// The host pushes LocalBusinesses on change; the HUD asks once per game manager so a fresh join has it too.
-	private static object businessesAskedFor;
+	private static readonly System.WeakReference businessesAskedFor = new( null );
 
 	internal static string DutyTitle( IReadOnlyList<DrnMyBusiness> mine )
 	{
@@ -28,9 +28,9 @@ public sealed partial class DrnPlayerHud
 	{
 		var manager = GameManager.Current;
 		if ( manager == null ) return null;
-		if ( !ReferenceEquals( businessesAskedFor, manager ) )
+		if ( !ReferenceEquals( businessesAskedFor.Target, manager ) )
 		{
-			businessesAskedFor = manager;
+			businessesAskedFor.Target = manager;
 			try { GameManager.RequestMyBusinesses(); }
 			catch ( System.Exception ) { }
 		}

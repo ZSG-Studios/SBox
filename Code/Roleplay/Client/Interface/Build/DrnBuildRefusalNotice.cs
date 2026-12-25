@@ -24,15 +24,16 @@ public static partial class DrnBuildRefusals
 		DrnBuildRefusal.NoFunds => "You can't afford that.",
 		DrnBuildRefusal.PropLimit => "You've reached this city's prop limit. Remove something first.",
 		DrnBuildRefusal.WireLimit => "Wiring is unavailable.",
+		DrnBuildRefusal.ToolJob => "Your job can't use that tool.",
+		DrnBuildRefusal.PlayerBuildsOnly => "That tool only works on things players built.",
+		DrnBuildRefusal.TurretNotAllowed => "You can't place turrets in this city.",
 		_ => null
 	};
 
 	static partial void Show( DrnBuildRefusal reason )
 	{
 		if ( Text( reason ) is not { } text ) return;
-		// The player's theme colour for refusals; plain red only if the palette value cannot be read.
-		var danger = Color.TryParse( DarkRPNext.Client.DrnTheme.Current?.Danger, out var c ) ? c : Color.Red;
-		Notices.AddNotice( "block", danger, text, 4 );
+		DarkRPNext.Client.DrnNotify.Show( DarkRPNext.Client.DrnNotifyKind.Warning, text, key: "build-refusal", icon: "block", seconds: 4 );
 	}
 }
 #endif

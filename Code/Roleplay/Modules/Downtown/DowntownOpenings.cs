@@ -178,8 +178,24 @@ internal static class DowntownOpenings
 
 	internal static IReadOnlyList<DowntownOpening> Surveyed { get; } = BuildSurveyed();
 
+	// Surveyed public passages are separate from the fitted property inventory.
+	internal static IReadOnlyList<DowntownOpening> PublicSingles { get; } = Array.AsReadOnly( new DowntownOpening[]
+	{
+		Door( "downtown.door018", 1124f, 1408f, 54f, 0f, 48f, 108f ) with { Style = DowntownDoorStyle.Metal },
+		Door( "downtown.door029", -1884f, 3776f, -82f, 0f, 48f, 108f ),
+		Door( "downtown.door042", -1360f, -1508f, 342f, 90f, 48f, 108f ),
+	} );
+
+	internal static bool IsPublicSingle( DowntownOpening opening )
+	{
+		foreach ( var row in PublicSingles )
+			if ( row == opening ) return true;
+		return false;
+	}
+
 	internal static bool IsExtraSingle( DowntownOpening opening ) =>
-		opening.Kind == DowntownOpeningKind.Door && opening.Id?.StartsWith( "downtown.single", StringComparison.Ordinal ) == true;
+		opening.Kind == DowntownOpeningKind.Door &&
+		(opening.Id?.StartsWith( "downtown.single", StringComparison.Ordinal ) == true || IsPublicSingle( opening ));
 
 	private static IReadOnlyList<DowntownOpening> BuildSurveyed()
 	{
@@ -325,7 +341,7 @@ internal static class DowntownDoubleFrameCandidates
 		new Frame( "downtown.pair015", new Vector3( -960f, 444f, 0f ), 90f, 473 ),
 		new Frame( "downtown.pair016", new Vector3( 684f, -2383.90f, 0f ), 0f, 463 ),
 		new Frame( "downtown.pair017", new Vector3( 996f, -1951.90f, 0f ), 0f, 463 ),
-		new Frame( "downtown.pair018", new Vector3( -1122f, -2368f, 168f ), 180f, 0 ),
+		new Frame( "downtown.pair018", new Vector3( -1124f, -2368f, 168f ), 0f, 0 ),
 		new Frame( "downtown.pair019", new Vector3( 1924f, -640f, 384f ), 0f, 483 ),
 		new Frame( "downtown.pair020", new Vector3( 1924f, 32f, 0f ), 0f, 470 ),
 		new Frame( "downtown.pair021", new Vector3( 1956f, -180f, 224f ), 0f, 479 ),

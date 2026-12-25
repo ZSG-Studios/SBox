@@ -50,8 +50,8 @@ internal static class VoiceChecks
 			"listener: range 0 hears everyone; otherwise a speaker without a live body, or beyond range + slack, is dropped" );
 		check( InOrder( Body( voice, "public static IEnumerable<Connection> OutOfRange()" ), "if ( Range <= 0 ) return Array.Empty<Connection>();",
 			"var from = PositionOf( Connection.Local );", "!ReferenceEquals( c, Connection.Local )",
-			"(from is not { } f || PositionOf( c ) is not { } p || p.Distance( f ) > Range + Slack)" ),
-			"speaker: range 0 excludes nobody; otherwise everyone beyond range + slack, and everyone when the speaker has no live body" );
+			"(from is not { } f || (!DrnStaffAdmin.IsVoiceListener( c.Id ) && (PositionOf( c ) is not { } p || p.Distance( f ) > Range + Slack)))" ),
+			"speaker: range 0 excludes nobody; otherwise everyone beyond range + slack who may not spectate, and everyone when the speaker has no live body" );
 		check( voice.Contains( "public const float Slack = 64;" ), "edge slack is a fixed 64 units" );
 		check( InOrder( Body( voice, "private void Tick()" ), "if ( range > 0 )", "original.TryAdd( voice, voice.Distance );", "voice.Distance = range;",
 			"else if ( original.Remove( voice, out var distance ) ) voice.Distance = distance;" ), "fade: range sets each voice's distance; 0 restores Sandbox's own" );

@@ -257,6 +257,10 @@ public sealed partial class GameManager
 								DrnBusinessStaffing.Npc, 0, true, 6, false, 0, 0, 0 ),
 							new DrnBusinessDirectoryRow( "drn.taxi", "City Cabs", "Taxi company", DrnBusinessGroup.Service, 0, "City", true,
 								DrnBusinessStaffing.Closed, 0, false, 7, false, 0, 0, 0 ),
+							new DrnBusinessDirectoryRow( "drn.mechanic", "Downtown Garage", "Mechanic", DrnBusinessGroup.Service, 0, "City", true,
+								DrnBusinessStaffing.Closed, 0, true, 7, false, 0, 0, 0 ),
+							new DrnBusinessDirectoryRow( "drn.courier", "City Couriers", "Courier company", DrnBusinessGroup.Service, 0, "City", true,
+								DrnBusinessStaffing.Closed, 0, true, 7, false, 0, 0, 0 ),
 						} );
 					ReceiveBusinessDirectory( local.Id, request, DrnBusinessWire.Pack( rows ) );
 					return;

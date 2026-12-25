@@ -12,11 +12,15 @@ public static class DrnMoneyNotices
 {
 	private const float Seconds = 4;
 
+	/// <summary>When the host last reported a deposit (RealTime); the HUD's pay ring restarts there.</summary>
+	internal static double LastDeposit { get; private set; }
+
 	/// <summary>A confirmed salary (or other) deposit into the local player's bank: "+$50 to bank".</summary>
 	public static void BankDeposit( long amount )
 	{
 		if ( amount <= 0 ) return;
-		Notices.AddNotice( "account_balance", $"{DrnFormat.MoneyChange( amount )} to bank", Seconds );
+		LastDeposit = Sandbox.RealTime.NowDouble;
+		DrnNotify.Show( DrnNotifyKind.Money, $"{DrnFormat.MoneyChange( amount )} to bank", icon: "account_balance", seconds: Seconds );
 	}
 }
 #endif

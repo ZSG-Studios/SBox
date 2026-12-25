@@ -1,0 +1,56 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* The HUD's bar, for any card that shows one: a pill edged in its own colour, the fill draining toward the badge end,
+   divided into 5% steps. It takes its parent's width. For the icon end put a DrnHudBadge beside it, and for the
+   warning colours and the flash ask DrnHudBar.Look. *@
+<root class="track @(TowardRight ? "toward-right" : "toward-left")" style=@Edge()>
+	<div class="inner">
+		@if ( Value > 0 )
+		{
+			<div class="fill @(Flash ? "flash" : "")" style=@Filled()></div>
+		}
+		<DrnBarSteps Color=@(StepColor ?? DrnTheme.Current.Panel) />
+	</div>
+</root>
+
+@code {
+	public int Value { get; set; }
+	public int Maximum { get; set; } = 100;
+	/// <summary>The fill, "#RRGGBB"; the edge is the same at 60%.</summary>
+	public string FillColor { get; set; }
+	/// <summary>Behind the fill.</summary>
+	public string TrackColor { get; set; }
+	/// <summary>The dividers: the colour of whatever the bar lies on. Left out, the theme's panel.</summary>
+	public string StepColor { get; set; }
+	public bool Flash { get; set; }
+	/// <summary>True when the badge is on the right: the fill keeps that end.</summary>
+	public bool TowardRight { get; set; }
+	/// <summary>The bar's height in its card's units. Left at 0, the HUD's 14.</summary>
+	public float Tall { get; set; }
+
+	/// <summary>The HUD's warnings for a meter with its own colours: orange under 25%, red and flashing at 10% or less.</summary>
+	internal static (string Fill, string Track, bool Flash) Look( int value, int maximum, (string Fill, string Track) own,
+		DrnHudColors.CardColors card )
+	{
+		var full = Math.Max( 1, maximum );
+		if ( value * 100 <= full * 10 ) return (card.Critical.Fill, card.Critical.Track, true);
+		if ( value * 100 < full * 25 ) return (card.Low.Fill, card.Low.Track, false);
+		return (own.Fill, own.Track, false);
+	}
+
+	private string Edge()
+	{
+		var edge = FillColor is { Length: 7 } ? DrnItemTints.Alpha( FillColor, "0.6" ) : "transparent";
+		var size = Tall > 0 ? FormattableString.Invariant( $"height:{Tall}px;border-radius:{Tall}px;" ) : "";
+		return $"background-color:{TrackColor};border-color:{edge};{size}";
+	}
+
+	private string Filled() => FormattableString.Invariant(
+		$"background-color:{FillColor};width:{Math.Clamp( Value / (float)Math.Max( Maximum, 1 ), 0f, 1f ) * 100:0.#}%" );
+
+	protected override int BuildHash() =>
+		HashCode.Combine( HashCode.Combine( Value, Maximum, FillColor, TrackColor ), StepColor, Flash, TowardRight, Tall, DrnTheme.Revision );
+}

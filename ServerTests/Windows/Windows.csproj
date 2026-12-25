@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows: the saved upgrade book and the refusal rules (DowntownGlass.Book.cs, compiled as it is), break and
+       repair (DowntownGlass.cs on the stand-ins in Stubs.cs), and the host wiring read as source. Owner: Windows.
+       Mutant check: dotnet run -p:Book=<path to a changed copy of DowntownGlass.Book.cs>, or -p:Glass=<changed copy
+       of DowntownGlass.cs>, must fail. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Down>../../Code/Roleplay/Modules/Downtown</Down>
+    <Book Condition="'$(Book)' == ''">$(Down)/DowntownGlass.Book.cs</Book>
+    <Glass Condition="'$(Glass)' == ''">$(Down)/DowntownGlass.cs</Glass>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs;Program.cs;Stubs.cs;Repair.cs" />
+    <Compile Include="$(Book)" />
+    <Compile Include="$(Glass)" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(Down)/DowntownGlass.cs;$(Down)/DowntownGlass.Upgrade.cs;$(Down)/DowntownGlass.Saved.Server.cs;$(Down)/DowntownWindows.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

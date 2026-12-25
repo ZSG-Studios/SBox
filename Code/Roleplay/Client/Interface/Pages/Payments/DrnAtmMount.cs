@@ -42,8 +42,8 @@ internal sealed class DrnAtmMount : GameObjectSystem
 			var glow = new GameObject( signs, true, "drn_atm_glow" );
 			glow.LocalPosition = new Vector3( 14, 0, 51 );
 			var light = glow.Components.Create<PointLight>();
-			light.Radius = 32;
-			light.LightColor = new Color( 1f, 0.87f, 0.68f ) * 0.24f;
+			light.Radius = 40;
+			light.LightColor = new Color( 1f, 0.87f, 0.68f ) * 1.2f;
 			light.Shadows = false;
 			signs.Enabled = true;
 		}

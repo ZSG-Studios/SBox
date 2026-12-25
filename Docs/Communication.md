@@ -27,6 +27,8 @@ Everything lives on one M-menu page, **Messages**, with tabs:
 - **Blocked**: your block and mute lists, with Unblock and Unmute.
 
 Mailboxes and bulletin boards are real objects in the city. Press Use on them. There are no floating markers.
+The street mailbox, the personal mailbox and the notice board are our own matching models (`models/drn/comms`, built by
+`build_post.py` there).
 Looking at a bulletin board shows its newest titles (HUD).
 
 Console (bindable, the page is the usual way): `rp_messages` (open the page), `rp_pm <name or SteamID64> <text>`, `rp_p <text>` (party),

@@ -13,6 +13,10 @@ public sealed partial class GameManager
 	// How close the host must see a client-owned pawn to the exit before the exit counts as made (network lag).
 	private const float CustodyOwnerArrival = 48f;
 
+	// The exit each account was last sent to, for one pending token and map stamp. The player standing on it blocks that
+	// spot for the next lookup, so arrival is checked here before a new exit is looked up.
+	private readonly Dictionary<long, (Guid Token, Guid Stamp, Vector3 Position)> custodyExitSent = new();
+
 	// Release or expiry for a client-owned pawn: ask the owner to move to the exit each retry, and complete the exact
 	// pending token only once the host observes the pawn there, with the same map, markers and generation stamp.
 	private bool TryOwnerCustodyExit( CustodyTransitions state, Connection target, long account, Guid token, Vector3 observed )
@@ -21,11 +25,18 @@ public sealed partial class GameManager
 		var scene = Scene;
 		var stamp = generation( scene );
 		if ( stamp == Guid.Empty ) return false;
+		bool Complete()
+		{
+			custodyExitSent.Remove( account );
+			return state.TryGetPendingRecovery( account, out var pending ) && pending == token && state.TryCompleteRecovery( account, token );
+		}
+		if ( custodyExitSent.TryGetValue( account, out var sent ) && sent.Token == token && sent.Stamp == stamp
+			&& observed.Distance( sent.Position ) <= CustodyOwnerArrival ) return Complete();
 		var unchanged = CaptureCustodyMap();
 		if ( unchanged is null || !TryRecoveryDestination( target, out var destination, unchanged ) || !unchanged()
 			|| !ReferenceEquals( CustodyMapGeneration, generation ) || generation( scene ) != stamp ) return false;
-		if ( observed.Distance( destination.Position ) <= CustodyOwnerArrival )
-			return state.TryGetPendingRecovery( account, out var pending ) && pending == token && state.TryCompleteRecovery( account, token );
+		if ( observed.Distance( destination.Position ) <= CustodyOwnerArrival ) return Complete();
+		custodyExitSent[account] = (token, stamp, destination.Position);
 		move( target, destination );
 		return false;
 	}

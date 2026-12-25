@@ -11,6 +11,12 @@ public sealed partial class GameManager
 #if !SERVER
 	/// <summary>Grace period in the dev session, shorter than the default 60 s so the return can be watched.</summary>
 	private const int DevStoreGraceSeconds = 15;
+
+	private static bool DevStoreBuyerValid( string buyer ) =>
+		DrnDevSession.Active && !string.IsNullOrWhiteSpace( buyer ) && buyer.Length <= 64;
+
+	private static bool DevStoreBusinessValid( string business ) =>
+		DrnDevSession.Active && StoreBusinessId( business );
 	private (Guid Code, Guid Site, string Product, int Cost, double Expires)? devStoreQuote;
 
 	private static DrnStoreSite DevTestStore( Scene scene ) =>
@@ -19,6 +25,7 @@ public sealed partial class GameManager
 	/// <summary>Per frame in the dev session: run the handover for the test store.</summary>
 	internal void DevStoresTick()
 	{
+		DevBuiltInStoresTick();
 		if ( DevSessionFor( Connection.Local ) is null || DevTestStore( Scene ) is not { } site ) return;
 		var state = DevBusinessState;
 		var (mode, ends) = DrnStoreRules.Next( site.Mode, site.GraceEnds, state.Owner, state.OnDuty ? 1 : 0,
@@ -61,7 +68,11 @@ public sealed partial class GameManager
 	// What the dev test store sells: the dev shop's products of its kind, or for a car store the dev cars into a pretend
 	// garage of DevGarageLimit (as the host's CarPrices and GrantVehicle).
 	private sealed record DevStoreItem( string Id, string Name, int Cost, int Limit );
-	private static readonly DevStoreItem[] DevCars = { new( "drn.buggy", "Buggy", 2500, DevGarageLimit ) };
+	private static readonly DevStoreItem[] DevCars =
+	{
+		new( "drn.hatchback", "Yellow hatchback", 2500, DevGarageLimit ), new( "drn.hatchback_red", "Red hatchback", 2500, DevGarageLimit ),
+		new( "drn.pickup", "Blue pickup", 3200, DevGarageLimit ), new( "drn.pickup_yellow", "Yellow pickup", 3200, DevGarageLimit )
+	};
 	private const int DevGarageLimit = 10;
 	private int devGarageCars;
 
@@ -199,7 +210,7 @@ public sealed partial class GameManager
 		devStoreTrade = (site.SiteKey, productId, RealTime.NowDouble + 60);
 		using ( Rpc.FilterInclude( local ) )
 			ReceiveStoreOpened( local.Id, site.SiteKey, site.DisplayTitle, (byte)site.Kind, (byte)site.Mode, site.Markup, DrnStoreRules.Pack( rows ) );
-		Answer( DrnStoreRefusal.None, $"offered {rows[0].Name} for ${rows[0].Price} to yourself; buy it within 60 s from anywhere" );
+		Answer( DrnStoreRefusal.None, $"offered {rows[0].Name} for {DrnMoney.Text( rows[0].Price )} to yourself; buy it within 60 s from anywhere" );
 	}
 
 	partial void DevStoreCancel( Connection caller, Guid code )
@@ -232,7 +243,7 @@ public sealed partial class GameManager
 		switch ( action )
 		{
 			case "stock":
-				var lines = devStoreStock.Where( x => x.Value > 0 ).Select( x => $"{x.Key} · {x.Value} left · ${devStorePrices.GetValueOrDefault( x.Key )}" );
+				var lines = devStoreStock.Where( x => x.Value > 0 ).Select( x => $"{x.Key} · {x.Value} left · {DrnMoney.Text( devStorePrices.GetValueOrDefault( x.Key ) )}" );
 				Log.Info( "[drn.stores dev] stock: " + string.Join( "; ", lines.DefaultIfEmpty( "none" ) ) );
 				return;
 			case "restock" when !listed:
@@ -286,7 +297,9 @@ public sealed partial class GameManager
 		if ( !DevPaced( dev ) ) { refusal = DrnStoreRefusal.Busy; return null; }
 		var site = DevTestStore( Scene );
 		if ( site is null || (business != "dev.store" && business != site.SiteId) ) return null;
-		refusal = DevBusinessState.OnDuty ? DrnStoreRefusal.None : DrnStoreRefusal.NoPermission;
+		// As on a server: stock and prices are managed from the business screen on duty or not, by a role that may.
+		// Of the dev roles that is the owner; the test clerk only sells.
+		refusal = DevBusinessState.Owner ? DrnStoreRefusal.None : DrnStoreRefusal.NoPermission;
 		return refusal == DrnStoreRefusal.None ? site : null;
 	}
 
@@ -400,7 +413,8 @@ namespace DarkRPNext
 
 		private void Tick()
 		{
-			if ( !DrnDevSession.Active || GameManager.Current is not { } manager || manager.Scene != Scene ) return;
+			if ( GameManager.Current is not { } manager || manager.Scene != Scene ) return;
+			if ( !DrnDevSession.Active ) { manager.DevClearBuiltInStores(); return; }
 			try { manager.DevStoresTick(); }
 			catch ( Exception e ) { Log.Warning( $"Dev store tick skipped: {e.Message}" ); }
 		}

@@ -16,7 +16,7 @@ public partial class DrnBuildingUtility
 	private void Open( int page )
 	{
 #if !SERVER
-		if ( !Current() || CityOverlay.ActiveOverlay( this.Scene ) != null || CityOverlay.ReportOpen( this.Scene ) ) return;
+		if ( !Current() || CityOverlay.ActiveOverlay( this.Scene ) != null ) return;
 		Input.ReleaseAction( "spawnmenu" );
 		Input.ReleaseAction( "inspectmenu" );
 		Input.ReleaseAction( "attack1" );

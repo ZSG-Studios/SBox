@@ -67,7 +67,7 @@ public sealed partial class GameManager
 				string.Join( "\n", rows.Skip( first ).Take( ShopListingPageSize ) ) );
 	}
 
-	private static string DevListing( DevProduct p ) => $"{p.English} ({p.Id}) — ${p.Cost} each, limit {p.StockLimit}";
+	private static string DevListing( DevProduct p ) => $"{p.English} ({p.Id}) — {DrnMoney.Text( p.Cost )} each, limit {p.StockLimit}";
 
 	/// <summary>Same three-row layout and next-page line as the host's shop pages.</summary>
 	private static string DevShopPage( IEnumerable<DevProduct> source, int page, string nextCommand, string empty )
@@ -132,7 +132,7 @@ public sealed partial class GameManager
 				ReceiveShopReview( Connection.Local.Id, request, quote.Product, quote.Cost, quote.Code );
 			return;
 		}
-		DevReply( dev, $"Buy 1 × {product.Id} for ${product.Cost}? No charge yet. Confirm within {DevQuoteSeconds} seconds with rp_buy_confirm {quote.Code:N}" );
+		DevReply( dev, $"Buy 1 × {product.Id} for {DrnMoney.Exact( product.Cost )}? No charge yet. Confirm within {DevQuoteSeconds} seconds with rp_buy_confirm {quote.Code:N}" );
 	}
 
 	private void DevPurchaseCancel( Connection caller, Guid code )
@@ -180,7 +180,7 @@ public sealed partial class GameManager
 		dev.Inventory[product.Id] = DevOwned( dev, product.Id ) + 1;
 		dev.InventoryRevision++;
 		DevPushJob( dev, Player.FindLocalPlayer() );
-		var message = $"Bought 1 × {product.Id} for ${quote.Cost}. See rp_inventory.";
+		var message = $"Bought 1 × {product.Id} for {DrnMoney.Text( quote.Cost )}. See rp_inventory.";
 		DevShopQuoteCompleted( quote.Code, product.Id, quote.Cost, ref message );
 		DevCommerceResult( dev, code, true, true, message );
 	}

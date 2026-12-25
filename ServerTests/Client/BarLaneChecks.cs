@@ -1,82 +1,40 @@
 using DarkRPNext.Client;
 
-// The active hotbar sits bottom centre, clear of the vitals card (user decision 2026-12-18). DrnHudMount.BarLane,
-// FitLane and AmmoBottom are compiled unchanged from DrnHudMount.BarOptions.cs (Client.csproj BarLane.g.cs).
-// HUD 0b81aab made the bar bigger (86-unit cells, 1010 natural): at 1440 (4:3) it no longer fits centred beside the
-// card, so it moves into the lane right of the card at 100% instead of shrinking or overlapping.
+// The one-piece HUD sits bottom centre (user approved, hud-slim.html): 1006x178 units, 20 above the screen bottom,
+// its ten slots inside it; the chat box and the ammo card share its bottom line. PieceScale, PieceLeft, PieceTop,
+// SidesLift and SideBottom are compiled unchanged from DrnHudMount.BarOptions.cs (Client.csproj BarLane.g.cs).
 static class BarLaneChecks
 {
 	internal static void Run( Action<bool, string> check )
 	{
-		var natural = DrnBarLaneProbe.NaturalBarWidth;
-		check( DrnBarLaneProbe.BarEdge == 24, "the bar and the vitals card keep Theme's $drn-hud-edge (24) from the screen edge" );
-		check( DrnBarLaneProbe.BarLane( 1920, 1 ) == (0, 0) && DrnBarLaneProbe.BarLane( 2560, 1 ) == (0, 0),
-			"at 16:9 and 21:9 the natural bar stays bottom centre" );
-		check( DrnBarLaneProbe.BarLane( 1920, 1.3f ) == (0, 0) && DrnBarLaneProbe.BarLane( 2560, 1.3f ) == (0, 0),
-			"at 16:9 and 21:9 a 130% vitals card still leaves the natural bar centred" );
-		// 1440 (4:3): centred, the bar would start at (1440 - 1010) / 2 = 215, inside the card's 308. It takes the lane instead.
-		check( DrnBarLaneProbe.BarLane( 1440, 1 ) == (308, 24),
-			"a natural bar on a 1440-wide (4:3) layout sits in the lane right of the vitals card: insets (308, 24)" );
-		check( 1440 - 308 - 24 == 1108 && DrnBarLaneProbe.FitLane( 1f, 1108f ) == 1f,
-			"that 1108-wide lane holds the natural bar at 100%" );
-		check( DrnBarLaneProbe.BarLane( 1440, 1.3f ) is var (l13, r13) && l13 == 2 * 24 + 260 * 1.3f && MathF.Round( l13 ) == 386 && r13 == 24,
-			"at HUD scale 130% the card pushes the 1440 lane to insets (386, 24)" );
-		check( 1440 - 386 - 24 == 1030 && DrnBarLaneProbe.FitLane( 1f, 1440 - l13 - r13 ) == 1f,
-			"the 1030-wide lane at HUD scale 130% still holds the natural bar at 100%" );
-		check( DrnBarLaneProbe.BarLane( 1440, 1, natural * 1.5f ) == (308, 24),
-			"a 150% bar on a 1440-wide layout moves to the lane right of the card: (308, 24)" );
-		check( DrnBarLaneProbe.BarLane( 1440, 1.3f, natural * 1.5f ) is var (left, right) && left == 2 * 24 + 260 * 1.3f && right == 24,
-			"a larger card (HUD scale 130%) pushes the lane further right" );
-		check( DrnBarLaneProbe.BarLane( 1440, 1.2f ) == (360, 24),
-			"at 4:3 a 120% vitals card (360 with its edges) keeps the natural bar in the lane right of it" );
-		check( DrnBarLaneProbe.BarLane( 700, 1 ) == (0, 0), "too narrow for a lane beside the card: centred on the screen" );
-		// The bar never overlaps the card: wherever a lane is used, the bar as drawn starts at or right of the card's edge.
-		var overlaps = new List<string>();
-		foreach ( var width in new[] { 1280f, 1366f, 1440f, 1600f, 1920f, 2560f } )
-			foreach ( var cardScale in new[] { 1f, 1.2f, 1.3f } )
-				foreach ( var size in new[] { .8f, 1f, 1.5f } )
-				{
-					var (lane, inset) = DrnBarLaneProbe.BarLane( width, cardScale, natural * size );
-					var space = width - lane - inset;
-					var scale = lane > 0 ? DrnBarLaneProbe.FitLane( size, space ) : size;
-					var barLeft = lane + (space - natural * scale) * .5f;
-					var card = 2 * 24 + 260 * cardScale;
-					if ( barLeft < card - .01f ) overlaps.Add( $"{width}@{cardScale}x{size}" );
-				}
-		check( overlaps.Count == 0, $"the drawn bar never starts inside the vitals card ({string.Join( ", ", overlaps )})" );
-		// HUD 0b81aab: 11 cells of 86 + 4 gap plus 20 for the dots = 1010 (790 at 9eceb32, 746 at e8d7feb, 565 before).
-		check( natural == 1010 && DrnBarLaneProbe.BarCell == 86 && DrnBarLaneProbe.BarGap == 4 && DrnBarLaneProbe.BarDots == 20,
-			"the natural hotbar is 1010 wide (86-unit cells, 4 gaps, 20 for the dots)" );
-		// HUD f60e509: while pickups show, the bar's height is capped at PickupBarCap; 20 of it is the keycap and dots row,
-		// so a natural cell (86) still fits and the bar never shrinks for pickups.
-		check( DrnBarLaneProbe.PickupBarCap == 106 && (DrnBarLaneProbe.PickupBarCap - 20) / DrnBarLaneProbe.BarCell >= 1,
-			"the pickup height cap (106) leaves a natural 86-unit cell, so pickups never shrink the bar" );
-		// BarPresentation caps the scale with FitLane (HUD 175a2ef): never wider than a real lane, no cap without one.
-		check( DrnBarLaneProbe.FitLane( 1.5f, 308f ) == 308f / natural && DrnBarLaneProbe.FitLane( 1f, 1440f ) == 1f,
-			"a bar scale is capped to lane / natural width, and a wide lane leaves it alone" );
-		check( DrnBarLaneProbe.FitLane( 1.2f, float.PositiveInfinity ) == 1.2f && DrnBarLaneProbe.FitLane( 1.2f, 0 ) == 1.2f
-			&& DrnBarLaneProbe.FitLane( 1.2f, float.NaN ) == 1.2f && DrnBarLaneProbe.FitLane( 1.2f, -5 ) == 1.2f,
-			"no lane (infinite, zero, NaN or negative) means no cap" );
-		// The ammo card (bottom right) lifts to just above the bar when the drawn bar reaches under its column.
-		check( DrnBarLaneProbe.AmmoBottom( 1920, 0, 0, 1 ) == 75 && DrnBarLaneProbe.AmmoBottom( 2560, 0, 0, 1 ) == 75,
-			"a centred bar at 16:9 and 21:9 leaves the ammo card at rest (75)" );
-		check( DrnBarLaneProbe.AmmoBottom( 1440, 308, 24, 1 ) == 118,
-			"the 4:3 lane bar reaches under the ammo card, which lifts above it (24 + 86 + 8 = 118)" );
-		check( DrnBarLaneProbe.AmmoBottom( 1440, 386, 24, 1 ) == 118 && DrnBarLaneProbe.AmmoBottom( 1440, 308, 24, .9f ) == MathF.Ceiling( 24 + 86 * .9f + 8 ),
-			"the lift follows the bar's drawn height" );
-		var buried = new List<string>();
-		foreach ( var width in new[] { 1280f, 1440f, 1920f, 2560f } )
-			foreach ( var cardScale in new[] { 1f, 1.3f } )
-				foreach ( var size in new[] { 1f, 1.5f } )
-				{
-					var (lane, inset) = DrnBarLaneProbe.BarLane( width, cardScale, natural * size );
-					var scale = lane > 0 ? DrnBarLaneProbe.FitLane( size, width - lane - inset ) : size;
-					var barRight = (lane + width - inset) * .5f + natural * scale * .5f;
-					var lift = DrnBarLaneProbe.AmmoBottom( width, lane, inset, scale );
-					if ( barRight > width - 24 - DrnBarLaneProbe.AmmoColumn && lift < 24 + 86 * scale ) buried.Add( $"{width}@{cardScale}x{size}" );
-				}
-		check( buried.Count == 0, $"whenever the bar reaches under the ammo column the card sits above the bar ({string.Join( ", ", buried )})" );
-		check( DrnBarLaneProbe.AmmoBottom( float.NaN, 0, 0, 1 ) == 75 && DrnBarLaneProbe.AmmoBottom( 1440, 308, 24, 0 ) == 75,
-			"a bad width or scale leaves the ammo card at rest" );
+		check( DrnBarLaneProbe.CardWidth == 1005 && DrnBarLaneProbe.CardHeight == 158 && DrnBarLaneProbe.PieceBottom == 20,
+			"the piece is 1005 by 158, 20 above the screen bottom" );
+		check( DrnBarLaneProbe.BarCell == 56 && DrnBarLaneProbe.SlotHeight == 56 && DrnBarLaneProbe.BarGap == 5
+			&& MathF.Abs( DrnBarLaneProbe.NaturalBarWidth + 2 * DrnBarLaneProbe.SlotSide - DrnBarLaneProbe.CardWidth ) < 0.01f,
+			"ten square 56 slots with 5 gaps sit centred as one group in the piece" );
+		check( DrnBarLaneProbe.MarksBottom + DrnBarLaneProbe.SlotStripHeight + 91 == DrnBarLaneProbe.CardHeight,
+			"the slot strip ends where the drawing's slots and marks do" );
+		check( DrnBarLaneProbe.BarEdge == 24, "the chat box and ammo card sit 24 from their edges" );
+		check( DrnBarLaneProbe.PieceScale( 1920, 1 ) == 1 && DrnBarLaneProbe.PieceLeft( 1920, 1 ) == 457.5f,
+			"at 16:9 and 100% it is drawn as in the drawing, centred" );
+		check( DrnBarLaneProbe.PieceScale( 1440, 1.2f ) == 1.2f && DrnBarLaneProbe.PieceScale( 1280, 1.5f ) == 1240f / 1005f,
+			"a narrower screen shrinks it only as far as it must" );
+		check( DrnBarLaneProbe.PieceScale( float.NaN, 1 ) == 1 && DrnBarLaneProbe.PieceScale( 1920, float.NaN ) == 1,
+			"a bad width or size draws it at its own size" );
+		check( !DrnBarLaneProbe.SidesLift( 1920, 1 ) && DrnBarLaneProbe.SideBottom( 1, false ) == 20,
+			"at 16:9 chat and ammo stand beside the piece on its bottom line" );
+		check( DrnBarLaneProbe.SidesLift( 1440, 1 ) && DrnBarLaneProbe.SideBottom( 1, true ) == 186,
+			"at 4:3 both go above it" );
+		check( DrnBarLaneProbe.SidesLift( 1920, 1.2f ) && !DrnBarLaneProbe.SidesLift( 2560, 1.2f ),
+			"a larger HUD leaves no room at 16:9, and 21:9 keeps it" );
+		check( !DrnBarLaneProbe.SidesLift( 1920, 1, 1, 1.3f ) && DrnBarLaneProbe.SideBottom( 1, false, 1.3f ) == 16
+			&& DrnBarLaneProbe.SidesLift( 1920, 1, 1.3f, 1 ),
+			"a card on a canvas grown by the Interface scale counts at its drawn size" );
+		check( DrnBarLaneProbe.SidesLift( 1920, 1, 1.3f, 1.3f ), "at interface 130 chat and ammo both go above the piece at 16:9" );
+		check( DrnBarLaneProbe.DownedMeetsChat( 1440, 1.3f, 1.3f ) && !DrnBarLaneProbe.DownedMeetsChat( 1440 )
+			&& !DrnBarLaneProbe.DownedMeetsChat( 1920, 1.3f, 1.3f ),
+			"the downed card gives way to the chat only where they would meet (4:3 at interface 130)" );
+		check( !DrnBarLaneProbe.SidesLift( float.NaN, 1 ) && !DrnBarLaneProbe.SidesLift( 1440, 0 ),
+			"a bad width or scale leaves them at rest" );
 	}
 }

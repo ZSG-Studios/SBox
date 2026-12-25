@@ -295,6 +295,24 @@ public sealed class DrnCommsRules
 	}
 }
 
+/// <summary>Why a ranged chat command does nothing on this server, so the sender is told instead of seeing silence.</summary>
+internal static class DrnChatRanges
+{
+	/// <summary>The message for a command whose range the server owner left at zero; null when it works.</summary>
+	internal static string Off( bool whisper, int whisperRange, bool yell, int yellRange ) =>
+		whisper && whisperRange <= 0 ? "Whispers are off on this server."
+		: yell && yellRange <= 0 ? "Yelling is off on this server." : null;
+}
+
+/// <summary>Where a map's built-in mailboxes and boards come from. The module that knows the map registers itself here,
+/// so Communication never names it.</summary>
+internal static class DrnCommsBuiltInSites
+{
+	internal static Func<string, DrnCommsSiteList> Source;
+
+	internal static DrnCommsSiteList For( string map ) => Source?.Invoke( map );
+}
+
 public sealed class DrnCommsSiteList
 {
 	public string Map { get; set; } = "*";

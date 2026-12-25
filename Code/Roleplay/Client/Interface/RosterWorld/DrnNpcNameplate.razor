@@ -69,7 +69,8 @@
         var trace = Scene.Trace.Ray( eye, head ).WithoutTags( "player", "trigger" );
         var local = global::Player.FindLocalPlayer();
         if ( local.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( local.GameObject );
-        return !trace.IgnoreGameObjectHierarchy( Npc.GameObject.Root ).Run().Hit;
+        // Two plates never draw over each other: the nearer NPC's is the one that shows.
+        return !trace.IgnoreGameObjectHierarchy( Npc.GameObject.Root ).Run().Hit && !DrnNpcPlates.Covered( Npc, camera, head, Range );
     }
 
     protected override int BuildHash() => System.HashCode.Combine( Label(), InSight, DrnTheme.Revision );

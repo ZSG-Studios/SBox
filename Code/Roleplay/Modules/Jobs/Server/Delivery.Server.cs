@@ -10,6 +10,13 @@ internal sealed class Delivery<T>
 	// The session owns this route object across pickups and cancellations.
 	internal long CompletedCount { get; private set; }
 	internal long EarnedTotal { get; private set; }
+	// A delivery paid outside this route (an NPC parcel) counts toward the same session totals.
+	internal void Count( int pay )
+	{
+		CompletedCount++;
+		EarnedTotal += pay;
+	}
+
 	private double earliest;
 
 	internal void Cancel()

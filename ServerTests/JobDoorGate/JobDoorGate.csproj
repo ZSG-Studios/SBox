@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-07 job-door enforcement: the real gate (DrnJobDoors), config file loading and refusal text. That each door module
+       refuses when the gate says no is in the Doors and Downtown suites, which stand the gate in. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Core/Shared/DrnJobDoors.cs;$(Rp)/Core/Server/GameManager.JobDoors.Server.cs;$(Rp)/Configuration/JobDoorConfig.Server.cs;$(Rp)/Modules/Downtown/GameManager.DoorRefusal.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Loadout>$([System.IO.File]::ReadAllText('$(Rp)/Configuration/JobLoadoutConfig.Server.cs'))</Loadout>
+      <Valid>$([System.Text.RegularExpressions.Regex]::Match($(Loadout), '(?s)\t\tinternal static bool ValidJobId\( string id \)\r?\n\t\t\{.*?\r?\n\t\t\}').Value)</Valid>
+    </PropertyGroup>
+    <Error Condition="'$(Valid)'==''" Text="ValidJobId not found in JobLoadoutConfig.Server.cs" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using System%3B namespace DarkRPNext { internal static class JobLoadoutConfig {%0A$([MSBuild]::Escape($(Valid)))%0A} }" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

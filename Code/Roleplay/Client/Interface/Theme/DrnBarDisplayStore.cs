@@ -50,6 +50,7 @@ internal sealed class DrnBarDisplayStore : DrnBarPreferences.IStore
     }
 
     // Validate the CFG-3136 wire format. CFG-3137 controls which switches are editable.
+    // 'C' is the removed Compact mode: still read, so the rest of a saved record is kept (it reads as Always).
     private static bool Supported(string data) => data is { Length: 5 } && data[0] == '1' &&
         data[1] is 'A' or 'S' or 'C' && data[2] is '0' or '1' && data[3] is '0' or '1' &&
         data[4] is 'S' or 'M' or 'L';

@@ -22,7 +22,7 @@ public enum DrnControl
 	HotbarCursorRight,
 	/// <summary>While managing hotbars: starts or cancels a swap (HUD a687f97).</summary>
 	HotbarBarUp,
-	/// <summary>While managing hotbars: picks the slot under the cursor.</summary>
+	/// <summary>Managing hotbars: picks the slot under the cursor.</summary>
 	HotbarBarDown,
 	// Engine keys (DrnControlCatalog.Engine): each drives one s&box action through DrnEngineKeys. Not in DrnControlCatalog.All.
 	SpawnMenu,
@@ -47,7 +47,6 @@ public enum DrnControl
 	Undo,
 	Flashlight,
 	View,
-	PhotoMode,
 	Voice,
 	Reload,
 	Drop,
@@ -66,6 +65,17 @@ public enum DrnControl
 	HotbarClear,
 	PartyMenu,
 	Messages,
+	// Engine keys for the mouse wheel over the hotbar (U2-26).
+	HotbarNext,
+	HotbarPrevious,
+	// Engine key for the previous-item mouse button (U2-26).
+	HotbarLast,
+	Chat,
+	// Keys an add-on reads itself (DrnControlCatalog.Addon); DrnAddonKeys hands them over.
+	CircuitHelp,
+	CircuitWireKeep,
+	CircuitWireNext,
+	CircuitWireClose,
 }
 
 /// <summary>One keyboard key, optionally with Alt. <see cref="Off"/> means no binding.</summary>
@@ -113,6 +123,10 @@ public sealed record DrnControlDefinition( DrnControl Id, string SettingId, stri
 {
 	/// <summary>True for an engine key (Q, C, Tab, E, 1–0, driving, ...) that DrnEngineKeys applies to its s&amp;box action.</summary>
 	public bool IsEngine => EngineAction != null;
+
+	/// <summary>False for a key whose action nothing reads yet: it is not listed and raises no conflict. The key, its
+	/// s&amp;box action and a saved binding stay, so the row comes back when the feature exists (Spray: nothing sprays).</summary>
+	public bool Offered => Id != DrnControl.Spray;
 }
 
 public enum DrnConflictKind
@@ -146,8 +160,8 @@ public sealed record DrnControlConflict( DrnControl Control, DrnChord Chord, Drn
 
 public static class DrnControlCatalog
 {
-	// Letters, digits, arrows, Tab, Space, Delete, Backspace and F2–F9. Escape, Enter, the console key, F1 and F10–F12
-	// belong to the platform, chat or common overlays and are never offered.
+	// Letters, digits, arrows, Tab, Space, Delete, Backspace and F2–F9. Escape, the console key, F1 and F10–F12
+	// belong to the platform or common overlays and are never offered. Enter only as the chat key's default.
 	// F-keys never reach game input on sbox-public: they are offered only with a ConsoleOnly warning.
 	private static readonly string[] functionKeys = { "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9" };
 
@@ -172,7 +186,10 @@ public static class DrnControlCatalog
 	/// <summary>Shift, Ctrl or Alt alone. Only engine keys accept them (<see cref="Accepts"/>).</summary>
 	public static bool IsModifierKey( string key ) => modifierKeys.Contains( key );
 
-	public static bool Bindable( string key ) => IsDigit( key ) || IsLetter( key ) || IsArrow( key ) || wideKeys.Contains( key ) || modifierKeys.Contains( key ) || functionKeys.Contains( key );
+	// The mouse wheel and the fourth mouse button, by their engine names. Never picked or captured: only the control that has one as its default may hold it.
+	internal static bool IsMouse( string key ) => key is "MWHEELUP" or "MWHEELDOWN" or "MOUSE4";
+
+	public static bool Bindable( string key ) => key == "ENTER" || IsMouse( key ) || IsDigit( key ) || IsLetter( key ) || IsArrow( key ) || wideKeys.Contains( key ) || modifierKeys.Contains( key ) || functionKeys.Contains( key );
 
 	/// <summary>Readable key text: "Left arrow" for LEFTARROW, the key itself otherwise.</summary>
 	public static string KeyLabel( string key ) => key switch
@@ -182,12 +199,20 @@ public static class DrnControlCatalog
 		"UPARROW" => "Up arrow",
 		"DOWNARROW" => "Down arrow",
 		"TAB" => "Tab",
+		"ENTER" => "Enter",
 		"SPACE" => "Space",
 		"DEL" => "Delete",
 		"BACKSPACE" => "Backspace",
 		"SHIFT" => "Shift",
 		"CTRL" => "Ctrl",
 		"ALT" => "Alt",
+		"MWHEELUP" => "Mouse wheel up",
+		"MWHEELDOWN" => "Mouse wheel down",
+		"MOUSE1" => "Left mouse",
+		"MOUSE2" => "Right mouse",
+		"MOUSE3" => "Middle mouse",
+		"MOUSE4" => "Mouse button 4",
+		"MOUSE5" => "Mouse button 5",
 		_ => key,
 	};
 
@@ -227,21 +252,21 @@ public static class DrnControlCatalog
 		Define( DrnControl.PrivateReplies, "controls.replies", "Private replies", "P", "Opens private replies when one arrives." ),
 		Define( DrnControl.PrivateRepliesAlternate, "controls.repliesAlternate", "Private replies (second key)", "off",
 			"Second key for private replies." ),
-		Define( DrnControl.ScoreboardToggle, "controls.scoreboardToggle", "Toggle scoreboard", "O", "Opens or closes the scoreboard. Holding Score still works.", console: "rp_roster" ),
+		Define( DrnControl.ScoreboardToggle, "controls.scoreboardToggle", "Toggle scoreboard", "O", "Opens or closes the scoreboard. Holding still works.", console: "rp_roster" ),
 		Define( DrnControl.HotbarManage, "controls.hotbarManage", "Manage hotbars", "H", "Opens quick hotbar management." ),
-		Define( DrnControl.HotbarSelect1, "controls.hotbar1", "Select hotbar 1", "ALT+1", "Makes hotbar 1 active. Alt alone still walks and snaps.", true ),
+		Define( DrnControl.HotbarSelect1, "controls.hotbar1", "Select hotbar 1", "ALT+1", "Uses hotbar 1. Alt alone still walks and snaps.", true ),
 		Define( DrnControl.HotbarSelect2, "controls.hotbar2", "Select hotbar 2", "ALT+2", "Makes hotbar 2 active.", true ),
 		Define( DrnControl.HotbarSelect3, "controls.hotbar3", "Select hotbar 3", "ALT+3", "Makes hotbar 3 active.", true ),
 		Define( DrnControl.HotbarCursorLeft, "controls.hotbarLeft", "Hotbar cursor left", "LEFTARROW", "While managing hotbars: moves the cursor left." ),
 		Define( DrnControl.HotbarCursorRight, "controls.hotbarRight", "Hotbar cursor right", "RIGHTARROW", "While managing hotbars: moves the cursor right." ),
-		Define( DrnControl.HotbarBarUp, "controls.hotbarUp", "Hotbar swap", "UPARROW", "While managing hotbars: starts or cancels swapping two slots." ),
-		Define( DrnControl.HotbarBarDown, "controls.hotbarDown", "Hotbar pick slot", "DOWNARROW", "While managing hotbars: picks the slot under the cursor." ),
+		Define( DrnControl.HotbarBarUp, "controls.hotbarUp", "Hotbar swap", "UPARROW", "Managing hotbars: starts or cancels a slot swap." ),
+		Define( DrnControl.HotbarBarDown, "controls.hotbarDown", "Hotbar pick slot", "DOWNARROW", "Managing hotbars: picks the slot under the cursor." ),
 		Define( DrnControl.HotbarClear, "controls.hotbarClear", "Hotbar clear slot", "DEL", "While editing hotbars: clears the selected slot." ),
-		// Y and J: free of every other default (N is Photo mode). Only act while a care offer is up (GameManager.LocalMedicalOffer).
+		// Y and J: free of every other default. Only act while a care offer is up (GameManager.LocalMedicalOffer).
 		Define( DrnControl.MedicalAccept, "controls.medicalAccept", "Accept care offer", "Y", "Accepts a doctor's care offer while it is shown.", console: "rp_medical_accept" ),
-		Define( DrnControl.MedicalDecline, "controls.medicalDecline", "Decline care offer", "J", "Declines a doctor's care offer while it is shown.", console: "rp_medical_decline" ),
+		Define( DrnControl.MedicalDecline, "controls.medicalDecline", "Decline care offer", "J", "Declines a doctor's care offer while it is shown.", console: "rp_medical_decline" ) with { Shares = "j" },
 		// I: the last letter no other default or check uses. Read with DrnControls.Held (Activities).
-		Define( DrnControl.Emotes, "controls.emotes", "Emotes", "I", "Hold to open the emote wheel; aim and release to perform. Releasing in the centre stops the current emote.", console: "rp_emotes" ),
+		Define( DrnControl.Emotes, "controls.emotes", "Emotes", "I", "Hold for the wheel. Release in the center to stop.", console: "rp_emotes" ),
 	} );
 
 	private static DrnControlDefinition EngineKey( DrnControl id, string setting, string label, string action, string defaultKey,
@@ -265,6 +290,7 @@ public static class DrnControlCatalog
 		EngineKey( DrnControl.InspectMenu, "controls.inspectMenu", "Object card", "InspectMenu", "C", "Building", "Opens the C card for what you're looking at." ),
 		EngineKey( DrnControl.Undo, "controls.undo", "Undo", "Undo", "Z", "Building", "Removes the last thing you built." ),
 		EngineKey( DrnControl.ScoreboardHold, "controls.scoreboardHold", "Scoreboard (hold)", "Score", "TAB", "Menus", "Shows the scoreboard while held." ),
+		EngineKey( DrnControl.Chat, "controls.chat", "Chat", "Chat", "ENTER", "Menus", "Opens the chat box." ),
 		EngineKey( DrnControl.Voice, "controls.voice", "Voice", "Voice", "X", "Menus", "Talks while held." ),
 		EngineKey( DrnControl.HotbarSlot1, "controls.slot1", "Hotbar slot 1", "Slot1", "1", "Hotbars", "Uses slot 1 of the active hotbar." ),
 		EngineKey( DrnControl.HotbarSlot2, "controls.slot2", "Hotbar slot 2", "Slot2", "2", "Hotbars", "Uses slot 2 of the active hotbar." ),
@@ -276,10 +302,12 @@ public static class DrnControlCatalog
 		EngineKey( DrnControl.HotbarSlot8, "controls.slot8", "Hotbar slot 8", "Slot8", "8", "Hotbars", "Uses slot 8 of the active hotbar." ),
 		EngineKey( DrnControl.HotbarSlot9, "controls.slot9", "Hotbar slot 9", "Slot9", "9", "Hotbars", "Uses slot 9 of the active hotbar." ),
 		EngineKey( DrnControl.HotbarSlot10, "controls.slot10", "Hotbar slot 10", "Slot0", "0", "Hotbars", "Uses slot 10 of the active hotbar." ),
-		EngineKey( DrnControl.Use, "controls.use", "Use", "Use", "E", "World", "Opens doors, ATMs, stores and NPCs, and gets in or out of vehicles." ),
+		EngineKey( DrnControl.HotbarNext, "controls.slotNext", "Next hotbar item", "SlotNext", "MWHEELDOWN", "Hotbars", "Moves to the next item on the active hotbar." ),
+		EngineKey( DrnControl.HotbarPrevious, "controls.slotPrev", "Previous hotbar item", "SlotPrev", "MWHEELUP", "Hotbars", "Moves to the previous item on the active hotbar." ),
+		EngineKey( DrnControl.HotbarLast, "controls.slotLast", "Last used item", "invprev", "MOUSE4", "Hotbars", "Goes back to the weapon held before." ),
+		EngineKey( DrnControl.Use, "controls.use", "Use", "Use", "E", "World", "Doors, ATMs, stores, NPCs and vehicles." ),
 		EngineKey( DrnControl.Flashlight, "controls.flashlight", "Flashlight", "Flashlight", "F", "World", "Turns the flashlight on or off." ),
 		EngineKey( DrnControl.View, "controls.view", "Third person", "View", "B", "World", "Switches between first and third person." ),
-		EngineKey( DrnControl.PhotoMode, "controls.photoMode", "Photo mode", "PhotoMode", "N", "World", "Opens photo mode." ),
 		EngineKey( DrnControl.MoveForward, "controls.forward", "Forward / accelerate", "Forward", "W", "Driving", "Walks forward; drives forward in a vehicle." ),
 		EngineKey( DrnControl.MoveBackward, "controls.backward", "Back / brake and reverse", "Backward", "S", "Driving", "Walks back; brakes, then reverses in a vehicle." ),
 		EngineKey( DrnControl.MoveLeft, "controls.left", "Left / steer left", "Left", "A", "Driving", "Steps left; steers left in a vehicle." ),
@@ -297,8 +325,24 @@ public static class DrnControlCatalog
 		EngineKey( DrnControl.Die, "controls.die", "Respawn (kill yourself)", "Die", "U", "World", "Kills your character so you respawn." ),
 	} );
 
+	private static DrnControlDefinition AddonKey( DrnControl id, string setting, string label, string defaultKey, string purpose,
+		string shares = null ) =>
+		Define( id, setting, label, defaultKey, purpose ) with { Group = "Circuit", Shares = shares };
+
+	/// <summary>
+	/// Keys an add-on reads itself; DrnAddonKeys gives it the player's choice. The wire panel's defaults are the add-on's own.
+	/// The guide key is off: the add-on's H is our hotbar key. A default gives way when the player uses that key elsewhere.
+	/// </summary>
+	public static IReadOnlyList<DrnControlDefinition> Addon { get; } = Array.AsReadOnly( new[]
+	{
+		AddonKey( DrnControl.CircuitHelp, "controls.circuitHelp", "Circuit guide", "off", "Opens the Circuit guide for what you're looking at." ),
+		AddonKey( DrnControl.CircuitWireKeep, "controls.circuitKeep", "Keep wire panel", "K", "While wiring: keeps the panel on this device." ),
+		AddonKey( DrnControl.CircuitWireNext, "controls.circuitNext", "Next wire device", "L", "While wiring: moves the panel to the next device." ),
+		AddonKey( DrnControl.CircuitWireClose, "controls.circuitClose", "Close wire panel", "J", "While wiring: closes the panel.", "j" ),
+	} );
+
 	/// <summary>Shortcuts then engine keys: every key the player can rebind, in screen order. Conflicts are checked across all of them.</summary>
-	public static IReadOnlyList<DrnControlDefinition> Every { get; } = Array.AsReadOnly( All.Concat( Engine ).ToArray() );
+	public static IReadOnlyList<DrnControlDefinition> Every { get; } = Array.AsReadOnly( All.Concat( Engine ).Concat( Addon ).ToArray() );
 
 	private static readonly HashSet<string> engineActions =
 		new( Engine.Select( d => d.EngineAction ), StringComparer.OrdinalIgnoreCase );
@@ -315,6 +359,7 @@ public static class DrnControlCatalog
 		if ( definition == null ) return false;
 		if ( definition.Choices != null ) return definition.Choices.Contains( chord.Encode() );
 		if ( chord.IsOff ) return true;
+		if ( IsMouse( chord.Key ) || chord.Key == "ENTER" ) return chord == definition.Default;
 		if ( IsModifierKey( chord.Key ) && !definition.IsEngine ) return false;
 		return definition.AltDigitsOnly ? chord.Alt : !chord.Alt;
 	}
@@ -330,11 +375,18 @@ public static class DrnControlCatalog
 		if ( bindings == null ) return found;
 		foreach ( var definition in Every )
 		{
-			if ( !bindings.TryGetValue( definition.Id, out var chord ) || chord.IsOff ) continue;
+			if ( !definition.Offered || !bindings.TryGetValue( definition.Id, out var chord ) || chord.IsOff ) continue;
 			foreach ( var other in Every )
 			{
-				if ( other.Id == definition.Id || !bindings.TryGetValue( other.Id, out var second ) || second != chord ) continue;
+				if ( other.Id == definition.Id || !other.Offered || !bindings.TryGetValue( other.Id, out var second ) || second != chord ) continue;
 				if ( definition.Shares != null && definition.Shares == other.Shares ) continue;
+				// An add-on's key still on its default is the one that goes off; the key the player chose stays.
+				if ( other.Group != null && !other.IsEngine && second == other.Default ) continue;
+				if ( definition.Group != null && !definition.IsEngine && chord == definition.Default )
+				{
+					found.Add( new DrnControlConflict( definition.Id, chord, DrnConflictKind.GameAction, null, new[] { other.Label } ) );
+					continue;
+				}
 				found.Add( new DrnControlConflict( definition.Id, chord, DrnConflictKind.Duplicate, other.Id, Array.Empty<string>() ) );
 			}
 			if ( IsFunctionKey( chord.Key ) )

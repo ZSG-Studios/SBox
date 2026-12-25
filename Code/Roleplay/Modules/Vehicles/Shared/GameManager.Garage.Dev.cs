@@ -5,12 +5,12 @@ public sealed partial class GameManager
 	/// <summary>
 	/// Editor dev session only (<see cref="DrnDevSession.Active"/>): stands in for the dedicated host's garage so the whole
 	/// vehicle loop can be played in the editor. A throwaway fleet of three cars lives in memory: list, take out (the car is
-	/// cloned from <see cref="DevGaragePrefab"/> on clear ground in front of you, owned by you), drive it with Sandbox's own
+	/// cloned from its model's prefab, or <see cref="DevGaragePrefab"/> when set, on clear ground in front of you, owned by you), drive it with Sandbox's own
 	/// vehicle, park it (empty, stopped, within <see cref="DevParkReach"/>) and locate it. Never active on a dedicated server,
 	/// in a SERVER build or outside the editor. Nothing is stored.
 	/// </summary>
-	[ConVar( "rp_dev_garage_prefab", Help = "Editor dev session only: the vehicle prefab the test garage takes out." )]
-	public static string DevGaragePrefab { get; set; } = "vehicles/buggy/buggy.prefab";
+	[ConVar( "rp_dev_garage_prefab", Help = "Editor dev session only: a vehicle prefab the test garage takes out for every car. Empty: each car's own." )]
+	public static string DevGaragePrefab { get; set; } = "";
 
 	private const float DevParkReach = 256f, DevParkSpeed = 40f;
 
@@ -100,10 +100,11 @@ public sealed partial class GameManager
 		}
 
 		if ( car.Out ) return "blocked";
-		var prefab = ResourceLibrary.Get<PrefabFile>( DevGaragePrefab );
+		var path = string.IsNullOrEmpty( DevGaragePrefab ) ? OwnedVehicleModels.Find( car.ModelId )?.Prefab : DevGaragePrefab;
+		var prefab = path is null ? null : ResourceLibrary.Get<PrefabFile>( path );
 		if ( prefab is null )
 		{
-			Log.Warning( $"[drn.garage dev] vehicle prefab not found: {DevGaragePrefab}" );
+			Log.Warning( $"[drn.garage dev] no vehicle prefab for {car.ModelId}: {path}" );
 			return "unavailable";
 		}
 		if ( GarageSpawnPose( Scene, pawn ) is not { } pose ) return "obstructed";

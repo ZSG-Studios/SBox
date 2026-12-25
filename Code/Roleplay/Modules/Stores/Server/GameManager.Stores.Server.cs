@@ -392,6 +392,34 @@ public sealed partial class GameManager
 	}
 	private readonly List<StoreCredit> storeCredits = new();
 
+	// NPC markup the buyer paid but Business couldn't credit yet, retried by the same settlement receipt.
+	private readonly List<StoreCredit> storeMarkups = new();
+
+	private void RetryStoreMarkups()
+	{
+		var now = RealTime.NowDouble;
+		for ( var i = storeMarkups.Count - 1; i >= 0; i-- )
+		{
+			var credit = storeMarkups[i];
+			if ( now < credit.NextTry ) continue;
+			bool paid;
+			try { paid = StoreBusiness.Current.CreditMarkup( credit.BusinessId, credit.Amount, credit.Receipt ); }
+			catch ( Exception error )
+			{
+				Log.Error( error );
+				paid = false;
+			}
+			if ( !paid && credit.Tries + 1 < StoreCreditTries )
+			{
+				storeMarkups[i] = credit with { Tries = credit.Tries + 1, NextTry = now + StoreCreditRetrySeconds };
+				continue;
+			}
+			storeMarkups.RemoveAt( i );
+			if ( !paid ) Log.Warning( $"[drn.stores] markup ${credit.Amount}, settlement {credit.Receipt:N} ({credit.What}) not credited after "
+				+ $"{StoreCreditTries} tries; reconcile from the buyer's journal" );
+		}
+	}
+
 	// Credited, Retry (business side unavailable, or an exception: the row may or may not exist, and a retry by the same
 	// receipt can't pay twice) or Refused (stop: logged for reconciliation).
 	private static StoreCreditResult TryStoreCredit( StoreCredit credit, Connection seller )
@@ -445,8 +473,10 @@ public sealed partial class GameManager
 			Log.Error( error );
 			paid = false;
 		}
-		if ( !paid && !ReferenceEquals( business, StoreBusiness.NoBusiness ) )
-			Log.Warning( $"[drn.stores] markup ${share} for purchase {receipt:N}, settlement {settlement:N} ({reason}) not credited; reconcile from the buyer's journal" );
+		if ( paid || ReferenceEquals( business, StoreBusiness.NoBusiness ) || Current is not { } manager ) return;
+		Log.Warning( $"[drn.stores] markup ${share} for purchase {receipt:N}, settlement {settlement:N} ({reason}) not credited yet; retrying" );
+		manager.storeMarkups.Add( new StoreCredit( offer.BusinessId, Guid.Empty, (int)share, settlement, $"{reason}, purchase {receipt:N}" )
+			{ NextTry = RealTime.NowDouble + StoreCreditRetrySeconds } );
 	}
 
 	// ---------------------------------------------------------------- sites, clerks and handover
@@ -457,6 +487,7 @@ public sealed partial class GameManager
 		if ( !Application.IsDedicatedServer || !Networking.IsHost || !OwnsActiveScene() || sinceStoreTick < 0.25f ) return;
 		sinceStoreTick = 0;
 		if ( storeCredits.Count > 0 ) RetryStoreCredits();
+		if ( storeMarkups.Count > 0 ) RetryStoreMarkups();
 		if ( storeCarGrants.Count > 0 ) RetryStoreCarGrants();
 		if ( storeCarPayments.Count > 0 ) RetryStoreCarPayments();
 		if ( storeLeaving.Count > 0 ) AdvanceLeavingClerks();
@@ -681,7 +712,7 @@ public sealed partial class GameManager
 			go.Flags |= GameObjectFlags.NotSaved;
 			go.Components.Create<DrnStoreUse>().Site = spawn.Site.SiteKey;
 			// Server's DrnBusinessNpc (on Assets' outfit prefabs) turns to its Yaw on start and stays at its post.
-			if ( go.Components.Get<DrnBusinessNpc>( FindMode.EverythingInSelfAndDescendants ) is { } npc ) npc.Yaw = spawn.Spec.Yaw;
+			SetBusinessNpcFacing( go, spawn.Spec.Yaw );
 			go.Enabled = true;
 			go.NetworkSpawn();
 			return go;

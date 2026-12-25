@@ -14,8 +14,55 @@ static class SiteChecks
 	static string Shelf( string product, float x, float y = 200, float z = 0 ) =>
 		$$"""{"Product":"{{product}}","Position":[{{x}},{{y}},{{z}}],"Yaw":45}""";
 
+	// B-42: every store phrase the code asks for is in Localization/en, and the rp_store_ commands are declared.
+	// P-40: walking away or a full inventory is found again at confirm, before any money moves. Read as source.
+	static void RefusedConfirm( Action<bool, string> check )
+	{
+		var host = Read( "GameManager.Stores.Server.cs" );
+		var confirm = host.Split( "private void StoreConfirmOnHost(" ) is { Length: 2 } c ? c[1].Split( "\n\t}" )[0] : "";
+		int At( string text ) => confirm.IndexOf( text, StringComparison.Ordinal );
+		var debit = At( "Accounts.TryPurchase(" );
+		var away = At( "if ( spawn is null ) { Fail( DrnStoreRefusal.TooFar ); return; }" );
+		var full = At( "Fail( PurchaseQuotes.CapacityRefusal( quote.Buyer, settings, id ) is not null ? DrnStoreRefusal.Capacity : DrnStoreRefusal.Funds );\n\t\t\treturn;" );
+		check( debit > 0 && confirm.LastIndexOf( "Accounts.TryPurchase(", StringComparison.Ordinal ) == debit && At( "NearStore( pawn, offer.Site )" ) is > 0 and var near && near < away && away < debit,
+			"P-40 a buyer who walked away is refused TooFar before the one debit" );
+		check( At( "if ( PurchaseLimitReason( quote.Buyer, settings, id, offer.Cost ) is not null )" ) is > 0 and var limit && limit < full && full < debit,
+			"P-40 a full inventory is refused Capacity before the debit" );
+		check( At( "storeOffers.Remove( caller.Id );" ) is > 0 and var spent && spent < debit, "P-40 the offer is spent before the debit, so a resent confirm finds none" );
+	}
+
+	static void ShelfAndCounter( Action<bool, string> check )
+	{
+		var shelf = Read( "DrnStoreShelf.cs" );
+		check( shelf.Contains( "new Component.IPressable.Tooltip( name, \"shelves\", Describe( site.Mode, Price, Stock ) )" ) && !shelf.Contains( "TextRenderer" ) && !shelf.Contains( "WorldPanel" ),
+			"B-18 the shelf says its price in the look-at prompt and draws no floating label" );
+		check( shelf.Contains( "GameManager.RequestStoreOpen( Site );" ) && Read( "DrnStoreSite.cs" ).Contains( "RequestStoreOpen(" )
+			&& Read( "GameManager.Stores.cs" ).Contains( "\"rp_store_trade\"" ), "B-17 the counter, the shelf and a staff trade each lead to a purchase" );
+	}
+
+	static void NamesAndCommands( Action<bool, string> check )
+	{
+		var lang = System.Text.Json.JsonSerializer.Deserialize<System.Collections.Generic.Dictionary<string, string>>( File.ReadAllText( Path.Combine( AppContext.BaseDirectory, "lang", "drn_stores.json" ) ) );
+		var asked = new System.Collections.Generic.HashSet<string>();
+		var before = DarkRPNext.DrnStoreRules.Phrase;
+		DarkRPNext.DrnStoreRules.Phrase = key => { asked.Add( key ); return lang.TryGetValue( key, out var text ) ? text : key; };
+		foreach ( var method in typeof( DarkRPNext.DrnStoreRules ).GetMethods( System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static ) )
+			if ( method.GetParameters() is [var one] && one.ParameterType.IsEnum && method.ReturnType == typeof( string ) )
+				foreach ( var value in Enum.GetValues( one.ParameterType ) ) method.Invoke( null, new[] { value } );
+		foreach ( var key in System.Text.RegularExpressions.Regex.Matches( string.Concat( Read( "GameManager.StoreStaff.Server.cs" ), Read( "GameManager.StoreTrade.Server.cs" ) ), "(?:note = new\\[\\] { |new\\[\\] { |StoreSay\\( (?:caller|buyer), )\"([A-Za-z]+)\"" ) ) DarkRPNext.DrnStoreRules.Message( ((System.Text.RegularExpressions.Match)key).Groups[1].Value, "1", "2", "3", "4" );
+	DarkRPNext.DrnStoreRules.Phrase = before;
+		var missing = System.Linq.Enumerable.ToArray( System.Linq.Enumerable.Where( asked, k => !lang.TryGetValue( k, out var text ) || text.Length == 0 ) );
+		check( asked.Count >= 20 && missing.Length == 0, $"B-42 every drn.stores reason and kind key asked for is in Localization/en ({asked.Count} asked; missing: {string.Join( ", ", missing )})" );
+		var commands = new System.Collections.Generic.HashSet<string>();
+		foreach ( System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches( Read( "GameManager.Stores.cs" ), "ConCmd\\( *\"(rp_store_[a-z_]+)\"" ) ) commands.Add( m.Groups[1].Value );
+		check( commands.Count >= 10, $"B-42 the rp_store_ commands are declared ({commands.Count})" );
+	}
+
 	internal static void Run( Action<bool, string> check )
 	{
+		ShelfAndCounter( check );
+		RefusedConfirm( check );
+		NamesAndCommands( check );
 		// Wire and reasons.
 		check( DrnStoreRules.MaxMarkup == 200 && DrnStoreRules.ValidMarkup( 200 ) && !DrnStoreRules.ValidMarkup( 201 ) && !DrnStoreRules.ValidMarkup( -1 ),
 			"markups are whole percents 0-200" );
@@ -30,6 +77,26 @@ static class SiteChecks
 
 		// Store file.
 		const string map = "thieves.rpdowntown3t";
+		var all = StoreSites.Default( map ).Sites;
+		// B-13 / D-24: a founded store's counter is kept in the same file under its business id, so a restart reads it back.
+		var own = new StoreSiteSpec( "biz.b5", DrnStoreKind.General, "Ann Mart", new Vector3( 1, 2, 3 ), 90f, "downtown.shop_1", Array.Empty<string>() );
+		var kept = StoreSites.Parse( StoreSites.Write( StoreSites.Default( map ) with { Sites = all.Append( own ).ToArray() } ), map, out var why );
+		check( kept?.Sites.SingleOrDefault( x => x.Id == own.Id ) is { Kind: DrnStoreKind.General, Title: "Ann Mart", Group: "downtown.shop_1", Yaw: 90f } read
+			&& read.Position == own.Position && kept.Sites.Count == all.Count + 1, $"a founded store's counter survives the store file ({why})" );
+		check( all.Count == 7 && all.Select( s => s.Id ).Distinct().Count() == 7 && all.All( s => StoreSites.ValidSiteId( s.Id ) )
+			&& all.All( a => all.All( b => a.Id == b.Id || a.Position.Distance( b.Position ) > 300 ) )
+			&& all.Count( s => s.Kind == DrnStoreKind.Gun ) == 2 && all.Count( s => s.Kind == DrnStoreKind.General ) == 2
+			&& all.Count( s => s.Kind == DrnStoreKind.Armour ) == 1, "downtown has seven built-in stores, apart from each other, two gun, two general, one armour" );
+		check( all.Where( s => s.Kind == DrnStoreKind.Car ).ToList() is [{ Id: "downtown.car_1", Group: "", Lot: null, MapCounter: false, Products.Count: 0 }],
+			"the one car dealer is a desk without a lot or a property group, selling every priced car" );
+		check( all.Where( s => s.Group != "" ).Select( s => (s.Id, s.Group) ).SequenceEqual( new[] { ("downtown.gun_1", "downtown.trade_door086"),
+			("downtown.hardware_1", "downtown.trade_pair008"), ("downtown.general_1", "downtown.trade_pair015"),
+			("downtown.armour_1", "downtown.trade_singlesite161"), ("downtown.general_2", "downtown.trade_door020"), ("downtown.gun_2", "downtown.bldg_p410") } ),
+			"every built-in shop belongs to its building's property group; the car desk has none" );
+		var hardware = all.Single( s => s.Id == "downtown.hardware_1" );
+		check( hardware.MapCounter && hardware.Yaw == 180f && hardware.Position == new Vector3( -1932, 24, 0 )
+			&& hardware.Position.x + StoreSites.ClerkBehind == -1912f,
+			"Parker uses the long map counter with its clerk on the clear staff side facing west" );
 		var site = File.ReadAllText( Path.Combine( AppContext.BaseDirectory, "sources", "DrnStoreSite.cs" ) );
 		check( site.Contains( $"public const string DefaultCounterModel = \"{DrnStoreSite.DefaultCounterModel}\";" ),
 			"the counter model stand-in matches DrnStoreSite.cs" );

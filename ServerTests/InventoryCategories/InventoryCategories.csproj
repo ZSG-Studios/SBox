@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U2-09: inventory categories incl. Favorites, unsupported ones hidden. The item definitions and wire form are
+       compiled unchanged; the host's browse block and the page's tab list, fallback and labels are copied unchanged from
+       their sources at build time.
+       Run: dotnet run \-\-project ServerTests/InventoryCategories/InventoryCategories.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+    <Ui>$(Rp)/Client/Interface/Loadouts</Ui>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Rp)/Modules/Equipment/Shared/DrnItemDefinition.cs;$(Rp)/Modules/Equipment/Shared/DrnInventoryWire.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Host>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Equipment/Server/GameManager.Equipment.Server.cs'))</Host>
+      <Rows>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)var all = new List&lt;DrnInventoryRow&gt;\(\);.*?var page = matches\.Skip\( offset \)\.Take\( count \);').Value)</Rows>
+      <Page>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/DrnInventoryPage.razor.cs'))</Page>
+      <Tabs>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)private IReadOnlyList&lt;DrnTabs\.Tab&gt; CategoryTabs\(\).*?return list;\s*\}').Value)</Tabs>
+      <Fallback>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)if \( DrnInventoryBrowser\.Available &amp;&amp; DrnInventoryBrowser\.Category == category\s.*?selected = null;\s*\}').Value)</Fallback>
+      <Browser>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/DrnInventoryBrowser.cs'))</Browser>
+      <Labels>$([System.Text.RegularExpressions.Regex]::Match($(Browser), '(?s)internal static string CategoryLabel\(.*?_ => "inventory_2",\s*\};').Value)</Labels>
+      <Razor>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/DrnInventoryPage.razor'))</Razor>
+      <Empty>$([System.Text.RegularExpressions.Regex]::Match($(Razor), 'rows\.Count == 0 &amp;&amp; weapons\.Length == 0 &amp;&amp; category == DrnInventoryFilters\.Favorites[^\r\n]*(?=\))').Value)</Empty>
+    </PropertyGroup>
+    <Error Condition="'$(Rows)' == '' Or '$(Tabs)' == '' Or '$(Fallback)' == '' Or '$(Labels)' == '' Or '$(Empty)' == ''" Text="A copied inventory member was not found." />
+    <ItemGroup>
+      <Member Include="host" Text="$([MSBuild]::Escape('using DarkRPNext%3b internal sealed partial class Host { private void Browse( string category, string term, int sort, int offset, int count ) {'))%0A$([MSBuild]::Escape($(Rows)))%0AReply( profile.Sequence, offset, matches.Count, DrnInventoryWire.EncodeRows( page ), categories, %22%22 )%3b } }" />
+      <Member Include="page" Text="$([MSBuild]::Escape('using DarkRPNext%3b internal sealed partial class Page {'))%0A$([MSBuild]::Escape($(Tabs)))%0Ainternal void Settle() { $([MSBuild]::Escape($(Fallback))) }%0Ainternal bool NoFavorites( int shown, int held ) { var rows = new int[shown]%3b var weapons = new int[held]%3b return $([MSBuild]::Escape($(Empty)).Replace('rows.Count', 'rows.Length'))%3b } }" />
+      <Member Include="browser" Text="$([MSBuild]::Escape('using DarkRPNext%3b internal static partial class DrnInventoryBrowser {'))%0A$([MSBuild]::Escape($(Labels)))%0A}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)%(Member.Identity).g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="%(Member.Text)" />
+    <ItemGroup>
+      <Compile Include="@(Member->'$(IntermediateOutputPath)%(Identity).g.cs')" />
+    </ItemGroup>
+  </Target>
+</Project>

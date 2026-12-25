@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U3-48: a building refusal reaches the player as one notice. The shared codes, the host's Send and the client's
+       wording are compiled as they are, and one host call runs through to the notice. No network, nothing drawn. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="$(Rp)/Modules/BuildAccess/Shared/DrnBuildRefusal.cs;$(Rp)/Modules/BuildAccess/Server/DrnBuildRefusals.Server.cs;$(Rp)/Client/Interface/Build/DrnBuildRefusalNotice.cs" />
+  </ItemGroup>
+</Project>

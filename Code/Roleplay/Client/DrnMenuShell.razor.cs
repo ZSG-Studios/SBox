@@ -1203,7 +1203,7 @@ public partial class DrnMenuShell : CityOverlay
 		if ( !Networking.IsActive || Game.IsOnMenu || Game.IsMainMenuVisible || Input.EscapePressed ||
 			Connection.Local is not { } local || local.Id == Guid.Empty || !HasLiveRecipient( GameManager.Current, local.Id ) ||
 			InputFocus.Current is TextEntry || InputFocus.Next is TextEntry || ActiveOverlay( scene ) != null ||
-			ReportOpen( scene ) || scene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput || reply.CoversEditor ) )
+			scene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput || reply.CoversEditor ) )
 			return false;
 		open();
 		return scene == Game.ActiveScene && scene.IsValid() && !scene.IsDestroyed && ActiveOverlay( scene ) is T;
@@ -1220,6 +1220,11 @@ public partial class DrnMenuShell : CityOverlay
 	private ColorSession editingColors;
 	private Panel colorButton { get; set; }
 	private Panel homeRail { get; set; }
+	private Panel homeFoot { get; set; }
+
+	private bool InRail( Panel control ) =>
+		homeRail.IsValid() && !homeRail.IsDeleting && control.AncestorsAndSelf.Contains( homeRail ) ||
+		homeFoot.IsValid() && !homeFoot.IsDeleting && control.AncestorsAndSelf.Contains( homeFoot );
 
 	private static bool HomeInputMoving( Panel destination ) =>
 		Input.Keyboard.Pressed( "TAB" ) || Input.Pressed( "Chat" ) || PrivateReplies.KeyPressed ||
@@ -1276,9 +1281,8 @@ public partial class DrnMenuShell : CityOverlay
 			(focus == null || (focus.IsValid() && shown.Editor.IsValid() && focus.AncestorsAndSelf.Contains( shown.Editor )));
 		RetireColors();
 		// Settings lives in the rail; return focus there.
-		if ( restore && colorButton.IsValid() && homeRail.IsValid() &&
-			colorButton.AncestorsAndSelf.Contains( homeRail ) && colorButton.Focus() )
-			homeRail.ScrollIntoView( colorButton.Box.Rect );
+		if ( restore && colorButton.IsValid() && InRail( colorButton ) )
+			colorButton.Focus();
 	}
 
 	// Razor binds each branch separately. Keep CityOverlay's arrow-key target on the active branch
@@ -1316,7 +1320,7 @@ public partial class DrnMenuShell : CityOverlay
 #if !SERVER
 		// Allow the existing shell to close even while it suppresses input or owns focus.
 		if ( active is not DrnMenuShell && (active != null || !CanOpenGuide( scene )) ) return;
-		GuideShortcut.MarkToggle();
+		DrnMenuKeys.MarkToggle();
 #endif
 		var resume = active == null ? closedJobsCard : null;
 		closedJobsCard = null;
@@ -1404,7 +1408,7 @@ public partial class DrnMenuShell : CityOverlay
 				buildHelpButton.AncestorsAndSelf.Contains( Panel ) ? buildHelpButton : null;
 		var button = card == PadColors ? colorButton : card == PadClose ? homeCloseButton : homeTiles[card];
 		if ( !button.IsValid() || button.IsDeleting || button is Button { Disabled: true } || button.Box.Rect == default ||
-			(RailCard( card ) && (!homeRail.IsValid() || homeRail.IsDeleting || !button.AncestorsAndSelf.Contains( homeRail ))) ||
+			(RailCard( card ) && !InRail( button )) ||
 			!button.AncestorsAndSelf.Contains( Panel ) ) return null;
 		return button;
 	}
@@ -1538,7 +1542,7 @@ public partial class DrnMenuShell : CityOverlay
 			Input.Keyboard.Down( "DOWNARROW" ) || Input.Keyboard.Down( "PAGEUP" ) || Input.Keyboard.Down( "PAGEDOWN" ) ||
 			Input.Keyboard.Down( "HOME" ) || Input.Keyboard.Down( "END" ) || Input.Keyboard.Pressed( "ENTER" ) ||
 			(Input.UsingController && (Input.Down( "SlotPrev" ) || Input.Down( "SlotNext" ) || Input.Down( "Reload" ))) ||
-			ReportOpen( scene ) || scene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput || reply.CoversEditor );
+			scene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput || reply.CoversEditor );
 	}
 
 	// Only Toggle arms this. Bookmark returns and later layouts keep their own scroll.
@@ -1655,7 +1659,7 @@ public partial class DrnMenuShell : CityOverlay
 
 	private bool HomeReturnInterrupted() =>
 		InputFocus.Current != null || InputFocus.Next != null || HomeInputMoving( null ) ||
-		ReportOpen( Scene ) || Scene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput || reply.CoversEditor );
+		Scene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput || reply.CoversEditor );
 
 	private protected override bool SessionValid()
 	{
@@ -1739,9 +1743,13 @@ public partial class DrnMenuShell : CityOverlay
 
 	private protected override bool HandleShortcut()
 	{
+#if !SERVER
+		// An open Build workspace takes the whole frame below, so its menu key is read first.
+		if ( workspaceVisit != null && !HomeInputMoving( null ) && DrnMenuKeys.TryToggle( Scene, this ) ) return true;
+#endif
 		if ( HandleWorkspace() ) return true;
 #if !SERVER
-		if ( (!atHome || !HomeInputMoving( null )) && GuideShortcut.TryToggle( Scene, this ) ) return true;
+		if ( (!atHome || !HomeInputMoving( null )) && DrnMenuKeys.TryToggle( Scene, this ) ) return true;
 #endif
 		if ( reopenJobs is { } pendingJobs )
 		{
@@ -2982,7 +2990,7 @@ public partial class DrnMenuShell : CityOverlay
 	{
 		var scene = Game.ActiveScene;
 		return source.IsCurrent( scene ) && ActiveOverlay( scene ) == null &&
-			!ReportOpen( scene ) && !PrivateReplies.CoversQuote( scene );
+			!PrivateReplies.CoversQuote( scene );
 	}
 
 #if !SERVER

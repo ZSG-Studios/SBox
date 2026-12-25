@@ -12,7 +12,7 @@
 	else
 	{
 		<div class="drn-detail-empty">
-			<div class="drn-row-icon"><IconPanel class="drn-icon" Text=@(Icon ?? "touch_app") /></div>
+			<div class="drn-row-icon"><IconPanel class="drn-icon" style=@(DrnIconCentre.Balance( Icon ?? "touch_app" )) Text=@(Icon ?? "touch_app") /></div>
 			<Label class="drn-caption" Tokenize=@false Text=@(Placeholder ?? "Pick an item") />
 		</div>
 	}

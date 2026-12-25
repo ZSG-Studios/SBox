@@ -39,11 +39,6 @@ public partial class DrnJobsPage
 	private string applying;
 	private double applyingSince;
 	private object applyRevision;
-	// A refusal shows on that job's own fact line for a few seconds, so nothing on the page moves.
-	private const double RefusalSeconds = 8;
-	private string refusedId;
-	private string refusedText;
-	private double refusedUntil;
 	private bool started;
 	private CityOverlay.Audience audience;
 	private long account;
@@ -67,11 +62,12 @@ public partial class DrnJobsPage
 			myApplications.Clear();
 			openingVersion++;
 			token = openingsRequest = myApplicationsRequest = openingAction = Guid.Empty;
-			openingKey = openingStatus = openingStatusKey = noteFor = null;
+			openingKey = openingStatusKey = noteFor = null;
 			applyRevision = listedRevision = null;
-			applying = refusedId = refusedText = null;
+			applying = null;
+			courierStopAt = 0;
 			noteText = filter = "";
-			lastInterval = retries = queuedPage = 0;
+			lastInterval = retries = queuedPage = page = 0;
 			loading = failed = false;
 		}
 		if ( Connection.Local is not { } local || !CityOverlay.HasSession( GameManager.Current, local.Id ) ) return false;
@@ -79,6 +75,7 @@ public partial class DrnJobsPage
 		account = local.SteamId.Value;
 		started = true;
 		Reload();
+		queuedAt = requestedAt = RealTime.NowDouble; // First read uses only the remaining shared wait.
 		return true;
 	}
 
@@ -118,6 +115,9 @@ public partial class DrnJobsPage
 	// Dev-session forcing (rp_dev_page_state jobs) lives in the page's .Forced.cs file; these compile away without it.
 	partial void ForcePageState( ref DrnPage.Status state );
 	partial void TickForced();
+	// The square cards' sizes (.Cards.cs).
+	partial void TickCards();
+	partial void HashCards( ref HashCode hash );
 
 	private DrnPage.Status PageState
 	{
@@ -159,22 +159,13 @@ public partial class DrnJobsPage
 		}
 	}
 
-	private static string IconFor( Job job ) => job.Id switch
-	{
-		"drn.citizen" => "person",
-		"drn.courier" => "local_shipping",
-		_ => "work",
-	};
+	private static string IconFor( Job job ) => DrnJobIcons.For( job.Id ).Icon;
 
-	private bool Refused( Job job ) => job.Id == refusedId && RealTime.NowDouble < refusedUntil;
+	private static string Slots( Job job ) => job.Seats > 0 ? $"{job.Occupied}/{job.Seats} slots" : "Open to all";
 
-	private string FactLine( Job job ) => Refused( job ) ? refusedText : Facts( job );
+	private static string Pay( Job job ) => $"{DrnFormat.Money( job.Salary )} salary";
 
-	private static string Facts( Job job )
-	{
-		var slots = job.Seats > 0 ? $"{job.Occupied}/{job.Seats} slots" : "Open to all";
-		return job.Salary > 0 ? $"{DrnFormat.Money( job.Salary )} salary · {slots}" : slots;
-	}
+	private static string Facts( Job job ) => job.Salary > 0 ? $"{Pay( job )} · {Slots( job )}" : Slots( job );
 
 	private void Reload()
 	{
@@ -199,21 +190,33 @@ public partial class DrnJobsPage
 
 	private void RequestPage( int number )
 	{
+		var now = RealTime.NowDouble;
+		if ( !Bound || !double.IsFinite( now ) ) return;
+		if ( !DrnListingPace.TryBegin( audience, account, now, out var due ) )
+		{
+			queuedAt = requestedAt = due;
+			return;
+		}
+		var firstRead = page == 0;
 		queuedPage = 0;
 		page = number;
 		token = Guid.NewGuid();
 		loading = true;
-		requestedAt = RealTime.NowDouble;
+		requestedAt = now;
 		Subscribe();
 #if !SERVER
 		GameManager.ReadJobListing( number, token );
 #endif
+		// Only the editor answers inline. Give a connected host its full reply window.
+		if ( firstRead && DrnDevSession.Active && loading && queuedPage == 0 && token != Guid.Empty )
+			QueuePage( 1 );
 	}
 
 	private void ReceivePage( Guid reply, int number, bool hasNext, string payload )
 	{
 		if ( !Bound || reply == Guid.Empty || reply != token || number != page ) return;
 		token = Guid.Empty;
+		queuedPage = 0;
 		retries = 0;
 		if ( number == 1 ) jobs.Clear();
 		foreach ( var job in Parse( payload ) )
@@ -241,7 +244,6 @@ public partial class DrnJobsPage
 	private void Apply( Job job )
 	{
 		if ( !Bound || applying != null || job.Id == CurrentJobId || job.Current || job.Full ) return;
-		refusedId = null;
 		// Capture first: the editor dev host changes the job inside the send call.
 		applyRevision = JobRevision;
 		var sent = job.Id switch
@@ -252,7 +254,7 @@ public partial class DrnJobsPage
 		};
 		if ( !sent )
 		{
-			Refuse( job.Id, "Couldn't send. Try again in a moment." );
+			Refuse( DrnNotifyKind.Error, "Couldn't send. Try again in a moment." );
 			return;
 		}
 		applying = job.Id;
@@ -261,7 +263,7 @@ public partial class DrnJobsPage
 
 	private static bool SendRoleplay( string action )
 	{
-		GameManager.RoleplayCommand( action );
+		GameManager.ScreenRoleplayCommand( action );
 		return true;
 	}
 
@@ -274,21 +276,18 @@ public partial class DrnJobsPage
 #endif
 	}
 
-	private void Refuse( string id, string text )
-	{
-		refusedId = id;
-		refusedText = text;
-		refusedUntil = RealTime.NowDouble + RefusalSeconds;
-	}
+	private static void Refuse( DrnNotifyKind kind, string text ) => DrnNotify.Show( kind, text, key: "job-apply" );
 
 	public override void Tick()
 	{
 		base.Tick();
 		if ( !SyncAudience() ) return;
 		TickForced();
+		TickCards();
 		if ( applying == null && !ReferenceEquals( listedRevision, JobRevision ) ) Reload();
 		TickOpenings();
 		TickDetail();
+		TickAlerts();
 		var now = RealTime.NowDouble;
 		if ( queuedPage > 0 && now >= queuedAt ) RequestPage( queuedPage );
 		if ( loading && now - requestedAt > PageRetrySeconds )
@@ -308,13 +307,12 @@ public partial class DrnJobsPage
 			if ( CurrentJobId == id || !ReferenceEquals( applyRevision, JobRevision ) )
 			{
 				applying = null;
-				refusedId = null;
 				Reload();
 			}
 			else if ( now - applyingSince > ReplySeconds )
 			{
 				applying = null;
-				Refuse( id, "The server didn't take you on." );
+				Refuse( DrnNotifyKind.Warning, "The server didn't take you on." );
 			}
 		}
 	}
@@ -327,11 +325,12 @@ public partial class DrnJobsPage
 		hash.Add( CurrentJobId );
 		hash.Add( filter );
 		hash.Add( applying );
-		hash.Add( refusedId );
-		hash.Add( refusedId != null && RealTime.NowDouble < refusedUntil );
 		foreach ( var job in jobs ) hash.Add( job );
 		HashOpenings( ref hash );
 		HashDetail( ref hash );
+		hash.Add( alertedJob );
+		hash.Add( courierAlerted );
+		HashCards( ref hash );
 		return hash.ToHashCode();
 	}
 

@@ -235,5 +235,7 @@ public sealed partial class GameManager
 		store.WriteOverride = ( path, text ) => { store.Data.Add( path, text ); Connection.All.Remove( b ); };
 		Call( a, () => ConfirmPayment( code ) );
 		check( Only( a, "Paid $75" ) && store.Load( 102 ).Balance == 725, "no reply to departed recipient" );
+
+		CheckPromptAmounts( check );
 	}
 }

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using DarkRPNext;
 using DarkRPNext.Api;
 using DarkRPNext.Client;
 using Sandbox;
@@ -50,7 +51,7 @@ public sealed class OrchardBrowser : IDisposable
 	{
 		if ( !IsCurrent ) { Dispose(); return false; }
 		return Application.IsFocused && pawn.Health > 0 && InputFocus.Current is not TextEntry
-			&& InputFocus.Next is not TextEntry && !CityOverlay.ReportOpen( scene )
+			&& InputFocus.Next is not TextEntry
 			&& !scene.GetAllComponents<CityOverlay>().Any()
 			&& !scene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput || reply.CoversEditor );
 	}

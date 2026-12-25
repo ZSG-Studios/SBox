@@ -31,12 +31,7 @@ public sealed partial class GameManager
 	internal static bool ShopStackable( string productId )
 	{
 		if ( string.IsNullOrEmpty( productId ) ) return false;
-		var meal = DrnConsumables.TryGet( productId, out _ );
-		var item = DrnItems.Resolve( productId, meal );
-		if ( item.Category is DrnItemCategories.Consumables or DrnItemCategories.Materials ) return true;
-		var name = productId[(productId.LastIndexOf( '.' ) + 1)..];
-		return item.Category is not (DrnItemCategories.Weapons or DrnItemCategories.Armor or DrnItemCategories.Gear or DrnItemCategories.Tools)
-			&& name.StartsWith( "ammo", StringComparison.Ordinal );
+		return StackableInventoryItem( productId, IsShopConsumable( productId ) );
 	}
 
 	/// <summary>The most units <paramref name="buyer"/> could buy now: stack limit, free room, funds; 1 for single-unit items.</summary>
@@ -118,7 +113,7 @@ public sealed partial class GameManager
 			bought++;
 		}
 		message = bought == entry.Quantity
-			? $"Bought {bought} × {product.Id} for ${(long)bought * price.Cost}. See rp_inventory."
-			: $"Bought {bought} of {entry.Quantity} × {product.Id} for ${(long)bought * price.Cost}. {reason} See rp_inventory.";
+			? $"Bought {bought} × {product.Id} for {DrnMoney.Text( (long)bought * price.Cost )}. See rp_inventory."
+			: $"Bought {bought} of {entry.Quantity} × {product.Id} for {DrnMoney.Text( (long)bought * price.Cost )}. {reason} See rp_inventory.";
 	}
 }

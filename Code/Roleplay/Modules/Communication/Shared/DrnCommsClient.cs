@@ -119,7 +119,7 @@ public static class DrnComms
 		Changed?.Invoke();
 #if !SERVER
 		if ( !DarkRPNext.Client.DrnMenu.ShowPage( "messages" ) )
-			Sandbox.UI.Notices.AddNotice( "mail", Color.White, "Open Messages in the menu to continue.", 4 );
+			DarkRPNext.Client.DrnNotify.Show( DarkRPNext.Client.DrnNotifyKind.Info, "Open Messages in the menu to continue.", icon: "mail", seconds: 4 );
 #endif
 	}
 

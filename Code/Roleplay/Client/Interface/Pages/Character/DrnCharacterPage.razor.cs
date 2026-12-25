@@ -24,7 +24,7 @@ public partial class DrnCharacterPage
 	private bool nameBusy { get; set; }
 
 #if !SERVER
-	// The snapshot read (RP name) and the pending name change (GameManager.RequestCharacterNameChange, Server 74ed911).
+	// The snapshot read (RP name) and the pending name change (GameManager.RequestCharacterNameChange, the host).
 	private IDisposable nameRequest;
 	private double nameDeadline;
 	private Guid nameChange;
@@ -69,17 +69,17 @@ public partial class DrnCharacterPage
 		if ( accepted )
 		{
 			characterName = nameSent ?? characterName;
-			nameStatus = $"Your name is now {characterName}.";
+			DrnNotify.Show( DrnNotifyKind.Success, $"Your name is now {characterName}.", key: "character-name" );
 			renaming = false;
 		}
-		else nameStatus = code switch
+		else DrnNotify.Show( DrnNotifyKind.Warning, code switch
 		{
 			DrnNameRefusal.Taken => "That name is taken. Try another.",
 			DrnNameRefusal.Invalid => "Use letters only, with a space between first and last name.",
 			DrnNameRefusal.Cooldown => $"You can rename again in {DrnFormat.Duration( Math.Max( 1, (int)Math.Ceiling( waitMs / 1000.0 ) ) )}.",
 			DrnNameRefusal.NotAllowed => "Names can't be changed right now.",
 			_ => "The server couldn't change your name. Try again in a moment.",
-		};
+		}, key: "character-name" );
 		nameSent = null;
 		// The host is the source of truth: read the name back either way (a refusal can mean the card was out of date).
 		ReadName();
@@ -99,14 +99,13 @@ public partial class DrnCharacterPage
 		var request = Guid.NewGuid();
 		if ( !GameManager.RequestCharacterNameChange( request, characterName ?? "", draft ) )
 		{
-			nameStatus = "The name can't be sent right now.";
+			DrnNotify.Show( DrnNotifyKind.Error, "The name can't be sent right now.", key: "character-name" );
 			StateHasChanged();
 			return;
 		}
 		nameChange = request;
 		nameSent = draft;
 		nameBusy = true;
-		nameStatus = "Checking the name…";
 		nameChangeDeadline = RealTime.NowDouble + NameReplySeconds;
 		StateHasChanged();
 #endif
@@ -128,7 +127,7 @@ public partial class DrnCharacterPage
 			nameChange = Guid.Empty;
 			nameSent = null;
 			nameBusy = false;
-			nameStatus = "No reply from the server.";
+			DrnNotify.Show( DrnNotifyKind.Error, "The server didn't answer.", key: "character-name" );
 			StateHasChanged();
 		}
 #endif

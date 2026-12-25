@@ -27,6 +27,7 @@ public sealed partial class GameManager
 	private void RequestGuidePayment( string recipient, string amount, Guid request )
 	{
 #if SERVER
+		using var screen = ScreenReplies();
 		if ( request != Guid.Empty ) IssuePaymentQuote( Rpc.Caller, recipient, amount, request );
 #else
 		if ( request != Guid.Empty ) DevPaymentQuoteRequest( recipient, amount, request );
@@ -94,6 +95,20 @@ public sealed partial class GameManager
 		IssuePaymentQuote( Rpc.Caller, recipient, amount );
 #else
 		DevPaymentQuoteRequest( recipient, amount, Guid.Empty );
+#endif
+	}
+
+	/// <summary>The Payments and ATM screens' Confirm: the same payment as rp_pay_confirm, answered without command hints.</summary>
+	internal static void ScreenConfirmPayment( string code ) => Current?.RequestScreenPaymentConfirmation( code );
+
+	[Rpc.Host]
+	private void RequestScreenPaymentConfirmation( string code )
+	{
+#if SERVER
+		using var screen = ScreenReplies();
+		CompletePayment( Rpc.Caller, code );
+#else
+		DevPaymentConfirmRequest( code );
 #endif
 	}
 

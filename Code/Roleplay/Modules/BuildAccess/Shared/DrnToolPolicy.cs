@@ -6,8 +6,11 @@ public static class DrnToolPolicy
 	public static bool Allows( string typeName ) => (typeName is
 		"BuilderTool" or "RemoverTool" or
 		"ColourTool" or "MaterialTool" or "NoCollideTool" or
-		"AlignTool" or "StackTool" or "BlueprintTool" or
+		"AlignTool" or "StackTool" or "BlueprintTool" or "SignTool" or "SurfaceTool" or
 		"CircuitWireTool" or "CircuitDoorTool" or "CircuitGateTool" or "CircuitChipTool" or "CircuitSpawnTool") && DrnSpawnHooks.Allows( "tool", typeName );
+
+	/// <summary>The least opacity Surface may give a prop: see-through, never invisible. The host clamps to it.</summary>
+	public const float MinSurfaceOpacity = 0.5f;
 }
 
 /// <summary>Register the same pure veto on client and host. Return false to hide and deny.

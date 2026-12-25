@@ -1,5 +1,4 @@
 // Original dark painted steel for the fitted flush Downtown leaves.
-// Constant color keeps the generated slab readable without a vertex-color stream.
 Layer0
 {
 	shader "shaders/standard.shader"
@@ -8,11 +7,11 @@ Layer0
 	F_SPECULAR 1
 	g_flModelTintAmount "1.000"
 	g_vColorTint "[1.000000 1.000000 1.000000 0.000000]"
-	TextureColor "[0.200000 0.230000 0.250000 0.000000]"
+	TextureColor "materials/drn/door/steel_color.png"
 	g_bFogEnabled "1"
 	TextureMetalness "[0.450000 0.450000 0.450000 0.000000]"
-	TextureNormal "[0.500000 0.500000 1.000000 0.000000]"
-	TextureRoughness "[0.720000 0.720000 0.720000 0.000000]"
+	TextureNormal "materials/drn/door/steel_normal.png"
+	TextureRoughness "materials/drn/door/steel_rough.png"
 	TextureAmbientOcclusion "[1.000000 1.000000 1.000000 0.000000]"
 
 	SystemAttributes

@@ -1,3 +1,5 @@
+using DarkRPNext;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
 // Communication host pins (C-10). DrnCommsHost is engine-bound (Rpc, Connection, Scene), so its request path is read
@@ -31,6 +33,24 @@ internal static class HostChecks
 
 	private static int Count( string text, string part ) => Regex.Matches( text, Regex.Escape( part ) ).Count;
 
+	// Party, business and job chat commands go through this registry (D-62, R-58, C-03).
+	private static void ChannelChecks( Action<bool, string> check )
+	{
+		var got = new List<string>();
+		void Party( Sandbox.Connection sender, string body ) => got.Add( body );
+		check( DrnChatChannels.TryRegister( "/p", Party, out var p ) && !DrnChatChannels.TryRegister( "/P", Party, out _ ), "channels: a command registers once, lower case only" );
+		foreach ( var bad in new[] { "p", "/", "/abcdefghijklm", "/p2", "/a b", null, "/team", "/whisper", "/yell", "/me", "/do", "/aside", "/emote" } )
+			check( !DrnChatChannels.TryRegister( bad, Party, out _ ), $"channels: {bad ?? "null"} is refused" );
+		if ( DrnChatChannels.TryMatch( "/p  hi all ", out var handler, out var text ) ) handler( null, text );
+		check( got.SequenceEqual( new[] { "hi all" } ), "channels: the handler gets the trimmed body" );
+		check( DrnChatChannels.TryMatch( "/P hi", out _, out _ ) && DrnChatChannels.TryMatch( "/p", out _, out var bare ) && bare == "", "channels: matching ignores case; a bare command is matched, not spoken aloud" );
+		check( !DrnChatChannels.TryMatch( "/party hi", out _, out _ ) && !DrnChatChannels.TryMatch( "p hi", out _, out _ ) && !DrnChatChannels.TryMatch( "", out _, out _ ), "channels: nothing else matches" );
+		p.Dispose();
+		check( !DrnChatChannels.TryMatch( "/p hi", out _, out _ ) && DrnChatChannels.TryRegister( "/p", Party, out var again ), "channels: unregistering frees the command" );
+		p.Dispose();
+		check( DrnChatChannels.TryMatch( "/p hi", out _, out _ ), "channels: an old registration cannot remove its replacement" );
+	}
+
 	internal static void Run( Action<bool, string> check )
 	{
 		var dir = Path.Combine( AppContext.BaseDirectory, "sources" );
@@ -39,6 +59,20 @@ internal static class HostChecks
 
 		check( host.Contains( "public static bool Active => Networking.IsHost && (Application.IsDedicatedServer || DrnDevSession.Active);" ),
 			"host: runs only on a dedicated host or the editor dev session" );
+
+		// Downtown's built-in places: valid under the same rules as a config file, and replaced by a list naming the map.
+		check( DrnChatRanges.Off( true, 0, false, 0 ) == "Whispers are off on this server." && DrnChatRanges.Off( false, 0, true, 0 ) == "Yelling is off on this server."
+			&& DrnChatRanges.Off( true, 120, false, 0 ) is null && DrnChatRanges.Off( false, 0, true, 900 ) is null && DrnChatRanges.Off( false, 0, false, 0 ) is null,
+			"chat: a whisper or yell the server left off gets a reason; others don't" );
+		ChannelChecks( check );
+		_ = new DowntownCommsSites( null );
+		var builtIn = DrnCommsBuiltInSites.For( "Thieves.RPDowntown3T" );
+		var rules = DrnCommsRules.Parse( "{}" );
+		rules.Sites = new() { builtIn };
+		check( builtIn is { Mailboxes.Count: 4, Boards.Count: 3 } && rules.Validate() is null && DrnCommsBuiltInSites.For( "facepunch.flatgrass" ) is null,
+			"sites: Downtown registers itself; the downtown map has valid built-in mailboxes and boards, other maps none" );
+		check( InOrder( host, "var lists = rules.Sites.Where(", "if ( !rules.Sites.Any( l => string.Equals( l.Map, map, StringComparison.OrdinalIgnoreCase ) ) && DrnCommsBuiltInSites.For( map )", "foreach ( var list in lists )" ),
+			"sites: built-ins are placed only when the file names no list for the map" );
 
 		// Act: the one client entry point.
 		var act = Body( host, "internal static void Act(", "private DrnCommsRefusal Gate(" );
@@ -142,6 +176,17 @@ internal static class HostChecks
 		check( Body( host, "public static bool Blocks(", "internal static void Refresh(" ).Contains( "b.LoadedAccounts.Contains( recipient )" ), "chat blocks: only loaded accounts, never disk" );
 
 		// Backend: staff mute and readiness come from their owners.
+		// R-40: proximity, team, whisper, yell, /me, /aside and registered channels all start in one handler.
+		var chat = Body( File.ReadAllText( Path.Combine( dir, "GameManager.Chat.Server.cs" ) ).Replace( "\r\n", "\n" ), "void IChatEvent.OnChatMessage(", "\n\t}" );
+		const string gateLine = "if ( DrnStaffAdmin.IsStaffMuted( sender ) )";
+		check( InOrder( chat, "message.Suppress = true;", gateLine, "return;", "DrnChatChannels.TryMatch(", "if ( team || whisper || yell )" )
+			&& chat.Split( gateLine )[0] is var before && !before.Contains( "Rpc." ) && !before.Contains( "Receive" ) && !before.Contains( "Notice(" ),
+			"R-40: a staff mute ends the message before any channel or range relays it" );
+
+		var notice = Body( host, "public static int PostEvent(", "// ------------------------------------------------------------------ toasts" );
+		check( InOrder( notice, "!On || !rules.Events", "count++;", "if ( count > 0 ) LogEvent( title, body );", "return count;" ) && Count( notice, "LogEvent(" ) == 1,
+			"admin log: a city notice is logged once, and only when somebody received it" );
+
 		check( server.Contains( "muted = owner is not null && DrnStaffAdmin.IsStaffMuted( owner );" ), "backend: staff mute from Staff Admin" );
 		check( server.Contains( "ready = GameManager.CommsReady( owner ) && RpConfig.Current?.Enabled( \"Communication\" ) != false;" ), "backend: ready needs a loaded player and the module on" );
 		var members = Body( server, "static partial void BackendMembers(", "\n\t}" );

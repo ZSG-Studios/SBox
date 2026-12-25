@@ -24,7 +24,11 @@ public enum DrnPartyPermission : int
 	Doors = 8,
 	/// <summary>Enter and drive vehicles I own.</summary>
 	Vehicles = 16,
-	All = Physgun | Tool | Use | Doors | Vehicles
+	/// <summary>Remove my props.</summary>
+	Delete = 32,
+	/// <summary>Copy my props with the duplicator.</summary>
+	Duplicate = 64,
+	All = Physgun | Tool | Use | Doors | Vehicles | Delete | Duplicate
 }
 
 /// <summary>Who a grant row is for.</summary>
@@ -59,7 +63,9 @@ public enum DrnPartyAction : byte
 	ShareWithParty = 13,
 	AddFriend = 14,
 	RemoveFriend = 15,
-	CancelInvite = 16
+	CancelInvite = 16,
+	/// <summary>Every grant row and friends tick off, and no sharing with my party.</summary>
+	ClearGrants = 17
 }
 
 /// <summary>Why the host refused a party request. Sent as a byte; the client shows <see cref="DrnPartyText.Reason"/>.</summary>
@@ -122,13 +128,16 @@ public static class DrnPartyText
 		DrnPartyPermission.Use => "Use",
 		DrnPartyPermission.Doors => "Doors and keys",
 		DrnPartyPermission.Vehicles => "Vehicles",
+		DrnPartyPermission.Delete => "Delete",
+		DrnPartyPermission.Duplicate => "Duplicate",
 		_ => permission.ToString()
 	};
 
 	/// <summary>The single flags, in grid column order.</summary>
 	public static readonly DrnPartyPermission[] Columns =
 	{
-		DrnPartyPermission.Physgun, DrnPartyPermission.Tool, DrnPartyPermission.Use, DrnPartyPermission.Doors, DrnPartyPermission.Vehicles
+		DrnPartyPermission.Physgun, DrnPartyPermission.Tool, DrnPartyPermission.Use, DrnPartyPermission.Doors, DrnPartyPermission.Vehicles,
+		DrnPartyPermission.Delete, DrnPartyPermission.Duplicate
 	};
 }
 
@@ -162,10 +171,11 @@ public static class DrnPartyRules
 
 // ---------------------------------------------------------------------- client view (wire)
 
-public sealed record DrnPartyMember( long Account, string Name, bool Online, bool Leader, long JoinedUnix );
+// Cash: carried money only (never the bank), sent to the same party alone; null = not shown (offline, banking or parties off).
+public sealed record DrnPartyMember( long Account, string Name, bool Online, bool Leader, long JoinedUnix, int? Cash = null );
 
 public sealed record DrnPartyView( string Id, string Name, long Leader, DrnPartyPermission Permissions, int MaxMembers,
-	IReadOnlyList<DrnPartyMember> Members, IReadOnlyList<DrnPartyOutgoingInvite> Invites );
+	IReadOnlyList<DrnPartyMember> Members, IReadOnlyList<DrnPartyOutgoingInvite> Invites, long CreatedUnix = 0 );
 
 public sealed record DrnPartyOutgoingInvite( long Account, string Name, long ExpiresUnix );
 

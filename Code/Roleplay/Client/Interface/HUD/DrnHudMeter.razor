@@ -1,0 +1,44 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* One of the HUD's bar boxes, whole, for any card: the box, the bar (DrnHudBar) and its icon end (DrnHudBadge), with
+   the HUD's own colours and warnings. It takes its parent's width. Small is the same at three quarters. *@
+@{
+	var card = DrnHudColors.CardFor( DrnTheme.Current, DrnThemeSheet.HighContrast );
+	var own = Icon switch
+	{
+		"shield" => card.Armour,
+		"restaurant" => card.Food,
+		"water_drop" => card.Water,
+		"bolt" => card.Stamina,
+		_ => card.Health,
+	};
+	var armor = Icon == "shield";
+	var armored = armor && DrnArmorLevels.Of( Tier ) > 0;
+	// No armor left is neutral, not a warning.
+	var tone = armor && Value <= 0 ? (own.Fill, own.Track, false) : DrnHudBar.Look( Value, Maximum, own, card );
+	if ( Critical ) tone = (card.Critical.Fill, card.Critical.Track, true);
+	var (fill, track, flash) = tone;
+}
+<root class="meter at-@Icon @(BadgeRight ? "badge-right" : "badge-left") @(Small ? "small" : "") @(DrnThemeSheet.ReducedMotion ? "drn-reduced-motion" : "")" style=@DrnPlayerHud.BoxStyle( card )>
+	<DrnHudBar TowardRight=@BadgeRight Value=@Value Maximum=@Maximum FillColor=@fill TrackColor=@track StepColor=@card.Zone Flash=@flash />
+	<DrnHudBadge Art=@Icon Tint=@(armor && !armored && Value <= 0 ? card.Muted : fill) CircleColor=@DrnTheme.Current.Raised ShieldTier=@(armored ? Tier : null) Ink=@card.Back />
+</root>
+
+@code {
+	/// <summary>"favorite", "favorite_border", "shield", "restaurant", "water_drop" or "bolt".</summary>
+	public string Icon { get; set; }
+	public int Value { get; set; }
+	public int Maximum { get; set; } = 100;
+	/// <summary>The worn vest ("HG1" to "RF3"), for the armor box only.</summary>
+	public string Tier { get; set; }
+	public bool BadgeRight { get; set; }
+	public bool Small { get; set; }
+	/// <summary>Red and flashing whatever the value: downed, exhausted.</summary>
+	public bool Critical { get; set; }
+
+	protected override int BuildHash() => HashCode.Combine( HashCode.Combine( Icon, Value, Maximum, Tier ), BadgeRight, Small, Critical,
+		DrnTheme.Revision, DrnThemeSheet.HighContrast, DrnThemeSheet.ReducedMotion, DrnPlayerHud.BackgroundRevision );
+}

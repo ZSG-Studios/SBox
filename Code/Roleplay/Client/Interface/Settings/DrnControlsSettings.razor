@@ -13,69 +13,89 @@
 	@if ( Draft != null )
 	{
 		var conflicts = Draft.Conflicts( DrnControls.GameActions );
-		@foreach ( var section in Sections() )
-		{
-			var group = section;
-			<DrnCard @key=@group.Title Title=@group.Title Subtitle=@(group.Controls.Count == 0 ? GameHint : null)>
-			<ChildContent>
-				<div class="drn-settings">
-					@foreach ( var entry in group.Controls )
+		var columns = Columns();
+		<div class="controls-columns">
+			@for ( var column = 0; column < 2; column++ )
+			{
+				<div class="controls-column">
+					@if ( column == 0 )
 					{
-						var control = entry;
-						var value = Draft.Value( control.SettingId );
-						var own = conflicts.Where( c => c.Control == control.Id ).ToArray();
-						var listening = capturing == control.SettingId;
-						var hint = listening ? CaptureHint( control ) : control.Purpose;
-						<div @key=@control.SettingId class="control-entry">
-							<DrnSettingRow Label=@control.Label Hint=@(Draft.Changed( control.SettingId ) ? $"Changed · {hint}" : hint)>
+						<DrnCard Title="Spawn and object menus">
+						<ChildContent>
+							<DrnSettingRow Label="Toggle Q and C" Hint="On: press to open or close. Off: hold the key.">
 							<ChildContent>
-								<DrnButton class="drn-key" Text=@(listening ? "Press a key" : KeyLabel( value ))
-									Icon=@(listening ? "keyboard" : null) Compact=@true
-									Variant=@(listening ? DrnButton.Kind.Primary : own.Any( c => c.Blocking ) ? DrnButton.Kind.Danger : DrnButton.Kind.Secondary)
-									Pressed=@(() => { ToggleCapture( control ); }) />
-								<DrnButton Text="Off" Compact=@true Variant=@DrnButton.Kind.Ghost
-									Disabled=@(value == "off" || !CanTurnOff( control ))
-									Pressed=@(() => { Bind( control, DrnChord.Off ); }) />
-								<DrnButton Icon="restart_alt" Tooltip=@("Reset to " + DefaultLabel( control )) Compact=@true Variant=@DrnButton.Kind.Ghost
-									Disabled=@(value == control.Default.Encode())
-									Pressed=@(() => { ResetOne( control ); }) />
+								<DrnToggle Value=@GamePreferences.ToggleMenus Changed=@SetToggleMenus />
 							</ChildContent>
 							</DrnSettingRow>
-							@foreach ( var conflict in own )
-							{
-								var issue = conflict;
-								<DrnSettingNote @key=@(control.SettingId + issue.Kind + issue.Other) Tag=@(IssueTitle( issue )) Text=@issue.Message
-									Kind=@(issue.Blocking ? DrnBadge.Tone.Danger : DrnBadge.Tone.Warning) />
-							}
-							@if ( refusedFor == control.SettingId && !string.IsNullOrEmpty( refused ) )
-							{
-								<DrnSettingNote Tag="Not allowed" Text=@refused Kind=@DrnBadge.Tone.Warning />
-							}
-						</div>
-					}
-					@foreach ( var entry in group.Game )
-					{
-						var action = entry;
-						var bound = DrnGameControls.Key( action.Action );
-						@* Mouse buttons, modifiers and Enter stay on the s&box binding, so the key is shown, not edited. *@
-						<DrnSettingRow @key=@action.Action Label=@action.Label Hint=@action.Purpose>
-						<ChildContent>
-							<DrnButton class="drn-key" Text=@(string.IsNullOrEmpty( bound ) ? "Unbound" : bound) Compact=@true
-								Variant=@DrnButton.Kind.Ghost Disabled=@true Tooltip=@GameHint />
 						</ChildContent>
-						</DrnSettingRow>
+						</DrnCard>
+					}
+					@foreach ( var section in columns[column] )
+					{
+						var group = section;
+						<DrnCard @key=@group.Title Title=@group.Title Subtitle=@(group.Controls.Count == 0 ? GameHint : null)>
+						<ChildContent>
+							<div class="drn-settings">
+								@foreach ( var entry in group.Controls )
+								{
+									var control = entry;
+									var value = Draft.Value( control.SettingId );
+									var own = conflicts.Where( c => c.Control == control.Id ).ToArray();
+									var listening = capturing == control.SettingId;
+									var hint = listening ? CaptureHint( control ) : control.Purpose;
+									<div @key=@control.SettingId class="control-entry">
+										<DrnSettingRow Label=@control.Label Hint=@(Draft.Changed( control.SettingId ) ? $"Changed · {hint}" : hint)>
+										<ChildContent>
+											<DrnButton class="drn-key" Text=@(listening ? "Press a key" : KeyLabel( value ))
+												Icon=@(listening ? "keyboard" : null) Compact=@true
+												Variant=@(listening ? DrnButton.Kind.Primary : own.Any( c => c.Blocking ) ? DrnButton.Kind.Danger : DrnButton.Kind.Secondary)
+												Pressed=@(() => { ToggleCapture( control ); }) />
+											<DrnButton class="framed" Text="Off" Compact=@true Variant=@DrnButton.Kind.Ghost
+												Disabled=@(value == "off" || !CanTurnOff( control ))
+												Pressed=@(() => { Bind( control, DrnChord.Off ); }) />
+											<DrnButton class="framed" Icon="restart_alt" Tooltip=@("Reset to " + DefaultLabel( control )) Compact=@true Variant=@DrnButton.Kind.Ghost
+												Disabled=@(value == control.Default.Encode())
+												Pressed=@(() => { ResetOne( control ); }) />
+										</ChildContent>
+										</DrnSettingRow>
+										@foreach ( var conflict in own )
+										{
+											var issue = conflict;
+											<DrnSettingNote @key=@(control.SettingId + issue.Kind + issue.Other) Tag=@(IssueTitle( issue )) Text=@issue.Message
+												Kind=@(issue.Blocking ? DrnBadge.Tone.Danger : DrnBadge.Tone.Warning) />
+										}
+										@if ( refusedFor == control.SettingId && !string.IsNullOrEmpty( refused ) )
+										{
+											<DrnSettingNote Tag="Not allowed" Text=@refused Kind=@DrnBadge.Tone.Warning />
+										}
+									</div>
+								}
+								@foreach ( var entry in group.Game )
+								{
+									var action = entry;
+									var bound = DrnGameControls.Key( action.Action );
+									@* Mouse buttons, modifiers and Enter stay on the s&box binding, so the key is shown, not edited. *@
+									<DrnSettingRow @key=@action.Action Label=@action.Label Hint=@action.Purpose>
+									<ChildContent>
+										<DrnButton class="drn-key" Text=@(string.IsNullOrEmpty( bound ) ? "Unbound" : bound) Compact=@true
+											Variant=@DrnButton.Kind.Ghost Disabled=@true Tooltip=@GameHint />
+									</ChildContent>
+									</DrnSettingRow>
+								}
+							</div>
+						</ChildContent>
+						</DrnCard>
 					}
 				</div>
-			</ChildContent>
-			</DrnCard>
-		}
+			}
+		</div>
 	}
 </root>
 
 @code {
 	/// <summary>The Settings page's draft. Null until a local player exists.</summary>
 	[Parameter] public DrnSettingsDraft Draft { get; set; }
-	/// <summary>Called after any edit, so the page can clear its last Saved/Not saved line.</summary>
+	/// <summary>Called after any edit, so the page can clear its review line.</summary>
 	[Parameter] public Action Edited { get; set; }
 
 	/// <summary>One card: rebindable keys (DarkRP Next shortcuts, then engine keys) first, then the read-only game actions of the same group.</summary>
@@ -105,9 +125,28 @@
 
 	private static IEnumerable<Section> Sections() => Order()
 		.Select( title => new Section( title,
-			DrnControlCatalog.Every.Where( c => GroupOf( c ) == title ).ToArray(),
+			DrnControlCatalog.Every.Where( c => c.Offered && GroupOf( c ) == title ).ToArray(),
 			DrnGameControls.All.Where( g => g.Group == title ).ToArray() ) )
 		.Where( s => s.Controls.Count > 0 || s.Game.Count > 0 );
+
+	// Cards in reading order, cut where the two columns come out closest in height. Narrow, the columns stack in the same
+	// order. The Q and C card (two rows high) heads the first one.
+	private static IReadOnlyList<Section>[] Columns()
+	{
+		var all = Sections().ToArray();
+		var weight = all.Select( s => s.Controls.Count + s.Game.Count + 1 ).ToArray();
+		var total = weight.Sum() + 2;
+		var cut = 0;
+		var best = total;
+		var above = 2;
+		for ( var i = 0; i <= all.Length; i++ )
+		{
+			var difference = Math.Abs( total - 2 * above );
+			if ( difference < best ) { best = difference; cut = i; }
+			if ( i < all.Length ) above += weight[i];
+		}
+		return new IReadOnlyList<Section>[] { all.Take( cut ).ToArray(), all.Skip( cut ).ToArray() };
+	}
 
 	/// <summary>The setting id whose key is being captured here, or null. DrnKeyCapture keeps it to one capture at a time.</summary>
 	private string capturing;
@@ -115,6 +154,14 @@
 	private string refusedFor;
 
 	public DrnControlsSettings() => AddClass( "drn-controls-settings drn-stack" );
+
+	// Sandbox's own saved preference (sandbox.menu_toggle), which its Q and C host reads every frame.
+	private void SetToggleMenus( bool on )
+	{
+		if ( !this.IsValid() || IsDeleting || !IsVisible ) return;
+		GamePreferences.ToggleMenus = on;
+		StateHasChanged();
+	}
 
 	public override void OnDeleted()
 	{
@@ -183,7 +230,13 @@
 		pendingModifier = null;
 		// Backspace and Delete are bindable keys (Settings 85a1832); the row's Off button turns a key off.
 		if ( button == "ESCAPE" ) { StopCapture(); return; }
-		if ( button.StartsWith( "MOUSE" ) ) { StopCapture(); return; }
+		if ( button.StartsWith( "MOUSE" ) )
+		{
+			StopCapture();
+			// A left click just cancels. Circuit reads keyboard keys only, so say why another button did nothing.
+			if ( control.Group == "Circuit" && button is not ("MOUSELEFT" or "MOUSE1") ) Refuse( control, "Circuit can't use mouse buttons or the wheel." );
+			return;
+		}
 
 		// Panel names for arrows ("leftarrow", or "left" on some paths) become the catalog's LEFTARROW etc.;
 		// Tab, Space, Delete and Backspace become the catalog's TAB, SPACE, DEL and BACKSPACE.

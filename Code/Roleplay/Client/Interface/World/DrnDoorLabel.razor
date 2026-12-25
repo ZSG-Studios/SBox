@@ -1,5 +1,6 @@
 @using System
 @using System.Globalization
+@using System.Linq
 @using Sandbox
 @using Sandbox.UI
 @namespace DarkRPNext.Client
@@ -11,20 +12,35 @@
 		<div class="door-card">
 			<Label class="door-title" Tokenize=@false Text=@title />
 			<Label class=@($"door-status {statusClass}") Tokenize=@false Text=@status />
+			@if ( roomLine is not null )
+			{
+				<Label class="door-room" Tokenize=@false Text=@roomLine />
+				<Label class=@(overdue ? "door-rent overdue" : "door-rent") Tokenize=@false Text=@rentLine />
+			}
+			@if ( guide is not null )
+			{
+				<Label class="door-guide" Tokenize=@false Text=@guide />
+			}
 		</div>
 	}
 </root>
 
 @code {
-	private PropertyDoorInteraction shownDoor;
+	private GameObject aimedObject;
+	private DrnPropertySummary aimed;
+	private RealTimeUntil nextRead;
 	private string title;
 	private string status;
 	private string statusClass;
+	private string guide;
+	private string roomLine;
+	private string rentLine;
+	private bool overdue;
 	private bool visible;
 
 	/// <summary>
 	/// Passive look-at label for property doors: title, who holds it, price and lock state, read from the
-	/// host-synced summary on <see cref="PropertyDoorInteraction"/>. Unknown ownership requires a published title.
+	/// host-synced state of a native property door, or a Downtown door's published status. Unknown ownership requires a published title.
 	/// Grants nothing and routes no input; use and lock stay host-checked.
 	/// </summary>
 	public DrnDoorLabel()
@@ -36,20 +52,43 @@
 	public override void Tick()
 	{
 		base.Tick();
-		var door = AimedDoor();
+		var target = AimedDoor();
+		// Read again on a new aim and four times a second: the Downtown summary walks every door.
+		if ( target != aimedObject || nextRead <= 0 )
+		{
+			aimedObject = target;
+			nextRead = 0.25f;
+			aimed = target is null ? null : Summary( target );
+		}
+		var door = aimed;
+		// Keys out and not looking at a door: keep the rooms fresh for the next one.
+		if ( door is null && HoldingKeys() ) ReadRoom( null, true );
 		if ( door is null || (door.Ownership == PropertyDoorOwnership.Unknown && string.IsNullOrWhiteSpace( door.PropertyTitle )) )
 		{
 			Hide();
 			return;
 		}
 
-		var nextTitle = string.IsNullOrWhiteSpace( door.PropertyTitle ) ? "Property" : door.PropertyTitle.Trim();
-		var (nextStatus, nextClass) = Describe( door.Ownership, door.OwnerName, door.Price, door.Locked );
-		if ( door.Ownership == PropertyDoorOwnership.Unknown && Game.Language?.SelectedCode?.StartsWith( "fr", StringComparison.OrdinalIgnoreCase ) == true )
-			nextStatus = door.Locked ? "Propriétaire indisponible · Verrouillée" : "Propriétaire indisponible";
-		if ( visible && ReferenceEquals( shownDoor, door ) && title == nextTitle && status == nextStatus ) return;
+		var french = Game.Language?.SelectedCode?.StartsWith( "fr", StringComparison.OrdinalIgnoreCase ) == true;
+		var nextTitle = string.IsNullOrWhiteSpace( door.PropertyTitle ) ? (french ? "Propriété" : "Property") : door.PropertyTitle.Trim();
+		var (nextStatus, nextClass) = Describe( door.Ownership, door.OwnerName, door.Price, door.Locked, french );
+		var holdingKeys = HoldingKeys();
+		var mine = door.OwnerSteamId != 0 && Connection.Local is { } me && door.OwnerSteamId == (long)me.SteamId;
+		var room = ReadRoom( target, holdingKeys );
+		// A rented room is the tenant's: the building owner is not offered its lock.
+		if ( room is not null ) mine = ((DrnRoomRight)room.Rights).HasFlag( DrnRoomRight.Lock );
+		var nextRoom = room is null ? null : $"{room.Building} · {room.Name}";
+		var (nextRent, nextOverdue) = RentLine( room );
+		var nextGuide = Guide( door.Ownership, mine, holdingKeys, DrnControls.Label( DrnControl.City ), DrnControls.Label( DrnControl.Reload ), french );
+		if ( visible && title == nextTitle && status == nextStatus && guide == nextGuide
+			&& roomLine == nextRoom && rentLine == nextRent && overdue == nextOverdue ) return;
 
-		shownDoor = door;
+		roomLine = nextRoom;
+		rentLine = nextRent;
+		overdue = nextOverdue;
+
+		guide = nextGuide;
+
 		title = nextTitle;
 		status = nextStatus;
 		statusClass = nextClass;
@@ -57,17 +96,23 @@
 		StateHasChanged();
 	}
 
-	internal static (string Text, string Class) Describe( PropertyDoorOwnership ownership, string ownerName, int price, bool locked )
+	internal static (string Text, string Class) Describe( PropertyDoorOwnership ownership, string ownerName, int price, bool locked, bool french = false )
 	{
 		var owner = ownerName?.Trim();
-		var text = ownership switch
+		var text = french ? ownership switch
+		{
+			PropertyDoorOwnership.ForSale => price > 0 ? $"À vendre · {DrnFormat.Money( price )}" : "À vendre",
+			PropertyDoorOwnership.Owned => string.IsNullOrEmpty( owner ) ? "Occupée" : $"Appartient à {owner}",
+			PropertyDoorOwnership.City => "Propriété municipale",
+			_ => "Propriétaire indisponible",
+		} : ownership switch
 		{
 			PropertyDoorOwnership.ForSale => price > 0 ? $"For sale · {DrnFormat.Money( price )}" : "For sale",
 			PropertyDoorOwnership.Owned => string.IsNullOrEmpty( owner ) ? "Owned" : $"Owned by {owner}",
 			PropertyDoorOwnership.City => "City property",
 			_ => "Ownership unavailable",
 		};
-		if ( locked ) text += " · Locked";
+		if ( locked ) text += french ? " · Verrouillée" : " · Locked";
 		var css = ownership switch
 		{
 			PropertyDoorOwnership.ForSale => "for-sale",
@@ -78,8 +123,68 @@
 		return (text, css);
 	}
 
+	// What to do at this door, one short line. Keys lock on primary attack, unlock on secondary and knock on Reload.
+	internal static string Guide( PropertyDoorOwnership ownership, bool mine, bool holdingKeys, string menuKey, string reloadKey, bool french = false )
+	{
+		if ( ownership == PropertyDoorOwnership.ForSale )
+		{
+			if ( string.IsNullOrEmpty( menuKey ) ) return french ? "Achat : page Propriété" : "Buy this building on the Property page";
+			return french ? $"Achat : {menuKey}, page Propriété" : $"Buy this building: {menuKey} menu, Property page";
+		}
+		if ( ownership != PropertyDoorOwnership.Owned ) return null;
+		if ( !holdingKeys ) return mine ? french ? "Sortez vos clés pour verrouiller" : "Take out your Keys to lock or unlock" : null;
+		// The server lets only the owner, or someone they gave lock access, turn the key; this client can only tell the owner.
+		if ( !mine )
+		{
+			var locked = french ? "Verrouiller exige l'accord du propriétaire" : "Locking needs the owner's permission";
+			return string.IsNullOrEmpty( reloadKey ) ? locked : locked + (french ? $" · {reloadKey} : frapper" : $" · {reloadKey} knock");
+		}
+		var text = french ? "Clic gauche : verrouiller · Clic droit : déverrouiller" : "Left click lock · Right click unlock";
+		return string.IsNullOrEmpty( reloadKey ) ? text : text + (french ? $" · {reloadKey} : frapper" : $" · {reloadKey} knock");
+	}
+
+	// The room this door is in, from the host's view, which only lists rooms the player owns, rents, is offered or has
+	// rights in. Asked at most every 30 seconds, and only while looking at a property door or holding Keys.
+	private static DrnTenancyRoom ReadRoom( GameObject target, bool holdingKeys )
+	{
+		var marker = target.IsValid() ? target.Components.Get<PropertyDoorMarker>() : null;
+		var key = marker.IsValid() ? marker.DoorKey : null;
+		if ( !holdingKeys && string.IsNullOrEmpty( key ) ) return null;
+		DrnTenancyClient.Tick();
+		DrnTenancyClient.Refresh( 30 );
+		return string.IsNullOrEmpty( key ) ? null : DrnTenancyClient.View?.Rooms.FirstOrDefault( r => r.Doors.Contains( key ) );
+	}
+
+	private static (string Text, bool Overdue) RentLine( DrnTenancyRoom room )
+	{
+		if ( room is null ) return (null, false);
+		if ( room.PaidUntil <= 0 )
+		{
+			if ( room.Offered ) return ($"Offered to you · {DrnTenancyClient.Terms( room.Rent, room.IntervalSeconds )}", false);
+			return (room.Tenant != 0 ? $"Offered to {room.TenantName}" : "Not rented", false);
+		}
+		var who = room.Tenant == DrnTenancyClient.Me ? "Your room" : $"Rented by {room.TenantName}";
+		return ($"{who} · {DrnTenancyClient.Terms( room.Rent, room.IntervalSeconds )} · {DrnTenancyClient.Due( room )}", room.Overdue);
+	}
+
+	// A native property door carries its own state; a Downtown door carries a marker, and the shared summary reads its status.
+	internal static DrnPropertySummary Summary( GameObject target )
+	{
+		var native = target.Components.Get<PropertyDoorInteraction>();
+		if ( native.IsValid() && native.Active )
+			return new( target, "", "", native.Ownership, native.OwnerName, native.OwnerSteamId, native.PropertyTitle, native.Price, native.Locked );
+		var marker = target.Components.Get<PropertyDoorMarker>();
+		return marker.IsValid() && marker.Active && DrnPropertyDoors.TryGetSummary( target, out var summary ) ? summary : null;
+	}
+
+	private static bool HoldingKeys()
+	{
+		var player = Player.FindLocalPlayer();
+		return player.IsValid() && player.GetComponent<PlayerInventory>()?.ActiveWeapon?.GetType().Name == "DowntownKeys";
+	}
+
 	// The same exact eye ray the host uses for door use (Player.HasPropertyDoorAim), not the wider hover sweep.
-	private PropertyDoorInteraction AimedDoor()
+	private GameObject AimedDoor()
 	{
 		var scene = Game.ActiveScene;
 		var local = Connection.Local;
@@ -99,18 +204,17 @@
 		var hit = scene.Trace.Ray( origin, origin + eye.Forward * 110 )
 			.IgnoreGameObjectHierarchy( player.GameObject ).Run();
 		if ( !hit.Hit || hit.StartedSolid || !hit.GameObject.IsValid() || !(origin.Distance( hit.HitPosition ) <= 110) ) return null;
-		var door = hit.GameObject.Components.Get<PropertyDoorInteraction>();
-		return door.IsValid() && door.Active && door.Scene == scene && ReferenceEquals( door.GameObject, hit.GameObject ) ? door : null;
+		return hit.GameObject.Scene == scene ? hit.GameObject : null;
 	}
 
 	private void Hide()
 	{
 		if ( !visible ) return;
 		visible = false;
-		shownDoor = null;
-		title = status = statusClass = null;
+		title = status = statusClass = guide = roomLine = rentLine = null;
+		overdue = false;
 		StateHasChanged();
 	}
 
-	protected override int BuildHash() => HashCode.Combine( visible, title, status, statusClass, DrnTheme.Revision );
+	protected override int BuildHash() => HashCode.Combine( visible, title, status, statusClass, guide, HashCode.Combine( roomLine, rentLine, overdue ), DrnTheme.Revision );
 }

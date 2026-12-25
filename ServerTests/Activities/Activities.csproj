@@ -12,6 +12,8 @@
     <Act>$(Rp)/Modules/Activities</Act>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="../Shared/StandinFiles.cs" />
     <Compile Include="../GuardedRunner.cs" />
     <Compile Include="$(Act)/Shared/DrnActivitiesRules.cs;$(Act)/Shared/DrnEmotes.cs;$(Act)/Shared/DrnActivitiesSnapshot.cs;$(Act)/Shared/DrnActivities.cs" />
     <Compile Include="$(Act)/Shared/DrnActivitiesHost.cs;$(Act)/Shared/DrnActivitiesHost.Schedule.cs;$(Act)/Shared/DrnActivitiesHost.Challenges.cs;$(Act)/Shared/DrnActivitiesHost.Emotes.cs;$(Act)/Shared/DrnActivitiesHost.Status.cs;$(Act)/Shared/DrnActivitiesHost.Requests.Dev.cs" />

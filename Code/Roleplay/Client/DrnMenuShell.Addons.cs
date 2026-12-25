@@ -71,10 +71,21 @@ public partial class DrnMenuShell
 	private static Sandbox.UI.Panel DevSampleTab()
 	{
 		var body = new Sandbox.UI.Panel();
+		// Theme classes and components only, so an addon page looks like the built-in ones.
+		body.AddClass( "drn-card" );
 		body.AddClass( "addon-sample" );
-		body.AddChild( new Sandbox.UI.Label( "This page comes from an addon." ) );
-		body.AddChild( new Sandbox.UI.Label( "Addons add pages with Rp.Ui.TryRegisterTab; the menu supplies the frame and title." ) );
+		Line( "This page comes from an addon.", "drn-heading" );
+		Line( "Addons add pages with Rp.Ui.TryRegisterTab; the menu supplies the frame and title.", "drn-caption" );
+		body.AddChild( new DrnListRow { Icon = "palette", Title = "Shared theme", Detail = "Cards, rows and text follow the player's colours and interface scale." } );
+		body.AddChild( new DrnListRow { Icon = "verified_user", Title = "Host-checked actions", Detail = "Anything a button does here is still a request the server validates." } );
 		return body;
+
+		void Line( string text, string style )
+		{
+			var label = new Sandbox.UI.Label { Text = text };
+			label.AddClass( style );
+			body.AddChild( label );
+		}
 	}
 }
 #endif

@@ -49,7 +49,9 @@ internal enum BusinessEntryKind : byte
 	/// <summary>A business pays a player for a contract it marked done; the receipt is the contract id.</summary>
 	Contract = 14,
 	/// <summary>A player donates from their bank or cash to a business account or the city treasury (Banking).</summary>
-	Donation = 15
+	Donation = 15,
+	/// <summary>Room rent: the tenant bank pays the building owner bank; either may be offline.</summary>
+	Rent = 16
 }
 
 /// <summary>One leg. Deltas of all legs sum to zero; an Outside leg balances what enters or leaves the economy.</summary>

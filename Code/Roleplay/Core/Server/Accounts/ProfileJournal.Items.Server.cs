@@ -51,16 +51,29 @@ internal abstract partial class ProfileJournal : IInventoryCreditStore
 		Append( index, entry );
 		return before with { Sequence = entry.Sequence, Receipt = receipt, Inventory = index.Snapshot() };
 	}
+
+	public bool HoldsReceipt( Profile before, Guid receipt )
+	{
+		if ( inUse || RosterBlocked || before is null || before.Account <= 0 || receipt == Guid.Empty ) return false;
+		var index = RecoverForMutation( before.Account, receipt, out var history );
+		return index is not null && (history.Contains( receipt ) || index.Receipts.Contains( receipt ));
+	}
 }
 
 internal interface IInventoryCreditStore
 {
 	/// <summary>Returns a new snapshot only for a newly committed credit of <paramref name="quantity"/> units (a version 8 row).</summary>
 	Profile TryCreditItem( Profile before, string productId, int quantity, Guid receipt, Guid reference );
+
+	/// <summary>True when the account's saved history already holds the receipt, so what it names was written.</summary>
+	bool HoldsReceipt( Profile before, Guid receipt );
 }
 
 internal interface IInventoryCreditSession
 {
 	/// <summary>A positive sequence identifies a fresh commitment. Zero means refused or repeated.</summary>
 	int TryCreditItem( Guid session, Profile before, string productId, int quantity, Guid receipt, Guid reference );
+
+	/// <summary>True when the ready account already holds the receipt. False when it does not or can't be told.</summary>
+	bool HoldsItemReceipt( Guid session, Profile before, Guid receipt );
 }

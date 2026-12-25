@@ -10,7 +10,13 @@ public sealed partial class GameManager
 
 	private JobTitleVisit pendingJobTitle;
 	private JobTitleVisit jobTitleVisit;
-	private Player jobTitlePawn;
+	// Weak: whatever holds the manager after its scene must not keep the pawn, and through it that scene.
+	private System.WeakReference<Player> jobTitlePawnRef;
+	private Player jobTitlePawn
+	{
+		get => jobTitlePawnRef is { } held && held.TryGetTarget( out var value ) ? value : null;
+		set => jobTitlePawnRef = value is null ? null : new( value );
+	}
 
 	internal static string LocalJobTitle => Current?.ReadLocalJobTitle();
 

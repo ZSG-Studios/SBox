@@ -206,6 +206,14 @@ public sealed partial class DrnActivitiesHost : GameObjectSystem<DrnActivitiesHo
 		}
 	}
 
+	/// <summary>Host: this player's client started over, so show it the others again.</summary>
+	internal void Reintroduce( Guid connection )
+	{
+		if ( !visitors.TryGetValue( connection, out var visitor ) ) return;
+		visitor.LastSnapshot = null;
+		Introduce( visitor );
+	}
+
 	// ---- AFK and inactivity ----
 
 	private void SampleActivity( Visitor visitor, double now, double dt )
@@ -527,15 +535,15 @@ public sealed partial class DrnActivitiesHost : GameObjectSystem<DrnActivitiesHo
 	private static void ReceiveAnnouncement( string icon, string text, float seconds )
 	{
 		if ( Application.IsDedicatedServer || text is null || text.Length > 200 ) return;
-		ShowNotice( icon, text, 0, seconds );
+		// City-wide news is chatter: Settings · Notifications · Important drops it; the Activities card still lists it.
+		ShowNotice( icon, text, 0, seconds, chatter: true );
 	}
 
-	private static void ShowNotice( string icon, string text, int tone, float seconds )
+	private static void ShowNotice( string icon, string text, int tone, float seconds, bool chatter = false )
 	{
 #if !SERVER
-		// HUD v2 draws every Sandbox notice as a DarkRP Next card (DrnNotices): warning yellow, danger red, else accent.
-		var color = tone == 1 ? new Color( 1f, 0.85f, 0.2f ) : tone == 2 ? new Color( 0.35f, 0.85f, 0.45f ) : Color.White;
-		Sandbox.UI.Notices.AddNotice( string.IsNullOrEmpty( icon ) ? "info" : icon, color, text, Math.Clamp( seconds, 2, 15 ) );
+		var kind = tone == 1 ? DarkRPNext.Client.DrnNotifyKind.Warning : tone == 2 ? DarkRPNext.Client.DrnNotifyKind.Success : DarkRPNext.Client.DrnNotifyKind.Info;
+		DarkRPNext.Client.DrnNotify.Show( kind, text, icon: string.IsNullOrEmpty( icon ) ? "info" : icon, seconds: Math.Clamp( seconds, 2, 15 ), chatter: chatter );
 #endif
 	}
 

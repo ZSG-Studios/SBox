@@ -10,9 +10,10 @@
     <Rp>../../Code/Roleplay</Rp>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
     <Compile Include="$(Rp)/Modules/Services/Shared/DrnServices.cs;$(Rp)/Modules/Services/Server/ServicePosts.Server.cs;$(Rp)/Configuration/ServicesPolicy.Server.cs;$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
     <Compile Remove="DeskChecks.cs" />
     <Compile Include="DeskChecks.cs" Condition="$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)$(Rp)/Modules/Services/Shared/DrnServices.cs').Contains('UnpackDesk'))" />
-    <None Include="$(Rp)/Modules/Services/Server/GameManager.Services.Server.cs;$(Rp)/Modules/Services/Server/Shipments.Server.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Modules/Services/Server/GameManager.Services.Server.cs;$(Rp)/Modules/Services/Server/Shipments.Server.cs;$(Rp)/Modules/Vehicles/Shared/GameManager.JobCars.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -54,7 +54,10 @@ settings stay and the host logs why. Reload with `rp_services_reload` (admin).
 | `ShipmentBaseFee` | 30 | 0–1,000,000 | Shipping fee per shipment, added by Stores to the wholesale charge |
 | `ShipmentFeePerUnit` | 2 | 0–10,000 | Plus this per unit |
 | `ShipmentMaxFee` | 400 | 0–1,000,000 | At most this; not below `ShipmentBaseFee` |
-| `VanReturnSeconds` | 120 | 10–3600 | A van-post van left empty more than 200 units from its post for this long is parked back there |
+| `MechanicCarPrefab` | `prefabs/drn/vehicles/service_van.prefab` | prefab path or `""` | The car parked at a mechanic company's van posts; `""` for none |
+| `TaxiCarPrefab` | `prefabs/drn/vehicles/taxi.prefab` | prefab path or `""` | The same for a taxi company |
+| `CourierCarPrefab` | `prefabs/drn/vehicles/box_truck.prefab` | prefab path or `""` | The same for a courier company |
+| `VanReturnSeconds` | 120 | 10–3600 | A van-post car left with nobody driving more than 200 units from its post for this long is parked back there |
 
 Recipients are NPCs, so courier pay enters the economy (like the old courier pay); it is set here, not by the
 business's `delivery` fee, so owners can't raise it. The courier's role cut goes to their bank, the rest to the business
@@ -74,9 +77,9 @@ here on first load; the old file is left as it was.
 - `mechanic`: the garage. The NPC mechanic stands here while no mechanic is on duty; customers ask within `GarageRange`.
   Use on the mechanic opens a screen with the vehicle's gauges and the price of Repair and Refuel.
 - `dispatcher`: the courier depot. The dispatcher NPC always stands here (Use: a screen to take or hand back a parcel).
-- `office`: the taxi company's duty site (no NPC).
+- `office`: the taxi company's duty site (no NPC). Drivers can also go on duty beside one of the company's parked taxis.
 - `recipient`: a front door. The recipient NPC stands there only while a parcel is addressed to them.
-- `van`: a company service van (Settings' drivable `drn.service_van`; the static model if that prefab can't load) parked at the garage or depot while Services is on. No NPC, no duty site, nobody's owned car: only staff on duty at the van post's business can drive it (others are put out of the driver seat; passenger seats stay open), and left empty away from the post for `VanReturnSeconds` it is parked back. A destroyed van comes back at its post.
+- `van`: a company car parked at the garage, taxi office or depot while Services is on: the service van, a taxi or the box truck, by the post's business (`MechanicCarPrefab`, `TaxiCarPrefab`, `CourierCarPrefab`). No NPC, no duty site, nobody's owned car. It follows the [job car rules](VehiclePrices.md#job-cars).
 The first non-recipient post of a business is its duty site and its place on the City page.
 
 Admin commands (dedicated host): `rp_services_place <mechanic|dispatcher|recipient|office|van> <area.name> [business] ["Name"] ["Address"]`
@@ -91,6 +94,10 @@ Every standing spot is **check** (not yet seen in the editor); Downtown's R9 con
 |---|---|---|---|
 | `downtown.svc_dispatcher` | dispatcher | (-1330, 900, 0) yaw 90 | By the garage attendant; R1 found no depot. R9 picks the depot |
 | `downtown.svc_mechanic` | mechanic | (-1570, 900, 0) yaw 90 | By the garage attendant; R1 found no repair yard |
+| `downtown.svc_van` | van | (-728, 2016, 0) yaw 0 | The mechanics' service van |
+| `downtown.svc_courier_van` | van | (-1032, 1808, 0) yaw 90 | The courier company's box truck |
+| `downtown.svc_taxi_office` | office | (-180, 120, 0) | West edge of the central square |
+| `downtown.svc_taxi_1`, `downtown.svc_taxi_2` | van | (-190, -130, 0), (-190, 20, 0) yaw 180 | The taxi company's taxis, by its office |
 | `downtown.to_bank` | recipient | (248, -1174, 0) yaw 90 | Outside the bank (pair450) |
 | `downtown.to_hardware` | recipient | (-2112, 526, 0) yaw 90 | Outside Parker Building Materials (pair008) |
 | `downtown.to_corner` | recipient | (-1064, 534, 0) yaw 90 | Outside the corner shop (pair015) |
@@ -100,8 +107,7 @@ Every standing spot is **check** (not yet seen in the editor); Downtown's R9 con
 | `downtown.to_jobs` | recipient | (392, 1998, 0) yaw 90 | Outside the jobs office (pair029) |
 
 Each recipient stands 90 units outside its door (doors open inward) and 80 to one side, facing the street; it appears
-only while a parcel is addressed to it. Not built in yet: a van post (no car lot found), a taxi office (no stand
-found) and the courthouse door (its steps are custody release points).
+only while a parcel is addressed to it. Not built in yet: the courthouse door (its steps are custody release points).
 
 ## Shipments (with Stores)
 When store staff restock wholesale, Stores charges the wholesale cost plus the shipping fee and posts a shipment. It waits

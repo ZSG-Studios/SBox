@@ -23,6 +23,10 @@ public static class DrnStaffCapability
 	public const string Kick = "drn.sanctions.kick";
 	public const string Ban = "drn.sanctions.ban";
 	public const string Lookup = "drn.players.lookup";
+	/// <summary>Search the activity log (Docs/Logging.md).</summary>
+	public const string Logs = "drn.logs.read";
+	/// <summary>Also see private messages, letters, asides and how people voted in the activity log.</summary>
+	public const string LogMessages = "drn.logs.messages";
 
 	/// <summary>The capability a sanction kind needs.</summary>
 	public static string ForSanction( DrnSanctionKind kind ) => kind switch
@@ -34,13 +38,13 @@ public static class DrnStaffCapability
 	};
 
 	/// <summary>The staff administration capabilities, in page order.</summary>
-	public static IReadOnlyList<string> Admin { get; } = [View, Audit, Groups, Lookup, Warn, Mute, Kick, Ban, Spectate, FreeCam, Diagnostics, Settings, Maps, Cleanup];
+	public static IReadOnlyList<string> Admin { get; } = [View, Audit, Groups, Lookup, Warn, Mute, Kick, Ban, Spectate, FreeCam, Diagnostics, Settings, Maps, Cleanup, Logs, LogMessages];
 
 	/// <summary>Every capability a staff group may grant: administration plus reports, staff messages and custody.</summary>
 	public static IReadOnlyList<string> All { get; } =
 	[
 		View, Audit, Groups, Lookup, Warn, Mute, Kick, Ban, Spectate, FreeCam, Diagnostics, Settings, Maps, Cleanup,
-		"drn.reports.read", "drn.reports.resolve", "drn.staff.message", "drn.custody.detain", "drn.custody.release"
+		"drn.reports.read", "drn.reports.resolve", "drn.staff.message", "drn.custody.detain", "drn.custody.release", Logs, LogMessages
 	];
 
 	public static bool Known( string id )
@@ -67,6 +71,8 @@ public static class DrnStaffCapability
 		Kick => "Kick players",
 		Ban => "Ban players",
 		Lookup => "Look up players",
+		Logs => "Read the activity log",
+		LogMessages => "Read private messages and votes in the log",
 		"drn.reports.read" => "Read reports",
 		"drn.reports.resolve" => "Resolve reports",
 		"drn.staff.message" => "Message players",
@@ -108,6 +114,10 @@ public static class DrnStaffOp
 	public const string SettingsStatus = "settings.status";
 	public const string SettingsReload = "settings.reload";
 	public const string Addons = "addons";
+	public const string Safeguard = "safeguard";
+	public const string SetSafeguard = "safeguard.set";
+	public const string AddonSettings = "addon.settings";
+	public const string SetAddonSetting = "addon.setting.set";
 }
 
 /// <summary>What the caller may do. Ranks order groups: staff act only on groups and people ranked below them.</summary>
@@ -140,6 +150,10 @@ public sealed record DrnStaffPlayer( Guid Id, string Name, string Account, int P
 public sealed record DrnStaffSetting( string Key, string Label, bool IsModule, int Value, int Min, int Max );
 
 public sealed record DrnStaffSettings( bool Available, DrnStaffSetting[] Rows );
+
+public sealed record DrnStaffRule( string Key, int Value );
+
+public sealed record DrnStaffSafeguard( bool Available, DrnStaffRule[] Rows );
 
 public sealed record DrnStaffMaps( string Current, string[] Maps );
 
@@ -182,3 +196,15 @@ public sealed record DrnStaffModule( string Name, bool On );
 public sealed record DrnStaffAddon( string Id, string Title, string Kind, bool Enabled, string Detail );
 
 public sealed record DrnStaffAddons( bool Available, DrnStaffAddon[] Rows );
+
+/// <summary>One add-on limit as the host has it. <c>Value</c> is null while the owner has set none, <c>Default</c> when only the add-on knows it.</summary>
+public sealed record DrnStaffAddonSetting( string Id, string Value, string Default );
+
+public sealed record DrnStaffAddonSettings( DrnStaffAddonSetting[] Rows )
+{
+	private static readonly string[] Addons = ["access.", "align.", "blueprint.", "circuit.", "safeguard.", "stack."];
+
+	/// <summary>The settings staff may see and change: our add-ons', without the switch for Safeguard's own action rules, which are off here.</summary>
+	public static bool Offered( string id ) =>
+		id is not null && id != "safeguard.actions" && Array.Exists( Addons, a => id.StartsWith( a, StringComparison.Ordinal ) );
+}

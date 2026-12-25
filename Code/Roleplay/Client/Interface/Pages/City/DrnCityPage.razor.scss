@@ -46,7 +46,7 @@ DrnCityPage {
 .drn-city-map {
 	position: relative;
 	width: 100%;
-	height: $drn-menu-max-height; // 6 tile units: a large map that still leaves the detail slot on screen at 4:3
+	height: calc( $drn-detail-tall * 3 ); // the full-screen menu: the chosen pin sits beside it, not under it
 	border-radius: $drn-radius-md;
 	overflow: hidden;
 	flex-shrink: 0;
@@ -81,4 +81,28 @@ DrnCityPage {
 	background-size: 100% 100%;
 	background-repeat: no-repeat;
 	pointer-events: none;
+}
+
+// The tabs' columns: cards keep the section gap and their own height; the page scrolls, not the columns.
+// Both classes, so these outrank Theme's list gap between the cards. The columns end level: the last card takes the rest.
+.drn-split.drn-city-cols {
+	align-items: stretch;
+
+	> .drn-split-main > *:last-child { flex-grow: 1; }
+	> .drn-split-side > *:last-child { flex-grow: 1; }
+
+	> .drn-split-main,
+	> .drn-split-side {
+		gap: $drn-section-gap;
+
+		> * {
+			flex-shrink: 0;
+		}
+	}
+
+	// The narrow side column (emergency calls): a row's badge and distance stack, so the call's text keeps its width.
+	> .drn-split-side .drn-row-trailing {
+		flex-direction: column;
+		align-items: flex-end;
+	}
 }

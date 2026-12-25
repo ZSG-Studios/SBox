@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Operator property price files: retired downtown.trade_ ids are skipped, any other unknown group rejects the file.
+       PropertyPrices and PurchasePriceRules are compiled as they are; NamespacedId and NormalizeMapId are stand-ins. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../../Code/Roleplay/Configuration/PropertyPrices.Server.cs" />
+    <Compile Include="../../Code/Roleplay/Configuration/PurchasePriceRules.Server.cs" />
+  </ItemGroup>
+</Project>

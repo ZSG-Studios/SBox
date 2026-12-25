@@ -30,4 +30,20 @@ internal sealed partial class Profiles : IInventoryCreditSession
 		}
 		finally { exclusiveWrite = false; }
 	}
+
+	public bool HoldsItemReceipt( Guid session, Profile before, Guid receipt )
+	{
+		if ( exclusiveWrite || busy.Count != 0 || store is not IInventoryCreditStore journal
+			|| before is null || !ReferenceEquals( Get( session ), before ) || IsPropertyBlocked( before.Account ) ) return false;
+
+		exclusiveWrite = true;
+		try { return journal.HoldsReceipt( before, receipt ); }
+		catch
+		{
+			// Recovery failed. The profile is closed like after a failed write.
+			Close( before.Account, session );
+			throw;
+		}
+		finally { exclusiveWrite = false; }
+	}
 }

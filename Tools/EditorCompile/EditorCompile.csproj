@@ -10,6 +10,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
+    <SboxGame Condition="'$(SboxGame)' == '' and '$(FACEPUNCH_ENGINE)' != ''">$(FACEPUNCH_ENGINE)</SboxGame>
     <SboxGame Condition="'$(SboxGame)' == ''">C:/Program Files (x86)/Steam/steamapps/common/sbox</SboxGame>
     <SboxManaged>$(SboxGame)/bin/managed</SboxManaged>
   </PropertyGroup>
@@ -21,4 +22,11 @@
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="DrnEditorCompile.Managed" Value="$(SboxManaged)" />
   </ItemGroup>
+  <!-- Every compile through this project first makes sure Sandbox's and Buildkit's files are the locked ones (fetches or stops). -->
+  <Target Name="DrnSandboxReady" BeforeTargets="PrepareForBuild" Condition="'$(DRN_MODULE_READY)' != '1' and Exists('$(MSBuildThisFileDirectory)../Sandbox/Ensure.ps1')">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)../Sandbox/Ensure.ps1&quot;" IgnoreExitCode="true" StandardOutputImportance="high">
+      <Output TaskParameter="ExitCode" PropertyName="DrnSandboxExit" />
+    </Exec>
+    <Error Condition="'$(DrnSandboxExit)' != '0'" Text="Sandbox's or Buildkit's files are not the locked version; see the [ensure] lines above. Tools/Sandbox/Ensure.ps1" />
+  </Target>
 </Project>

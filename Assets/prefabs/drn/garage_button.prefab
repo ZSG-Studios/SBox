@@ -1,0 +1,81 @@
+{
+  "RootObject": {
+    "__guid": "7d1e94a3-5c08-4b2f-9e61-04a8c3f7b210",
+    "__version": 2,
+    "Name": "garage_button",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Enabled": true,
+    "NetworkMode": 2,
+    "Components": [
+      {
+        "__type": "ButtonEntity",
+        "__guid": "b83f20c6-1a7d-4e95-8c42-6f9d0e5a1b73",
+        "Cap": { "_type": "gameobject", "go": "2c65a9f0-e714-4d38-a0b6-91e3d47c5f82" },
+        "Mode": "Hold",
+        "Travel": 1.5
+      },
+      {
+        "__type": "Sandbox.BoxCollider",
+        "__guid": "e0947b5d-36a1-4c0f-b7d8-52c1f8a96e04",
+        "Center": "3,0,0",
+        "Scale": "6,10,10"
+      },
+      {
+        "__type": "Sandbox.Rigidbody",
+        "__guid": "415c8e2a-9bf3-47d6-a1e0-7c3d2f608b95",
+        "MotionEnabled": false
+      }
+    ],
+    "Children": [
+      {
+        "__guid": "96a3d1f7-0c2e-4b84-95da-e8f4b7023c61",
+        "__version": 2,
+        "Name": "face",
+        "Position": "0,0,0",
+        "Rotation": "0,0.707106769,0,0.707106769",
+        "Scale": "1,1,1",
+        "Enabled": true,
+        "Children": [
+          {
+            "__guid": "f2b07c49-8d15-4a6e-bc93-3a0e5d91c728",
+            "__version": 2,
+            "Name": "plate",
+            "Position": "0,0,1",
+            "Scale": "0.2,0.2,0.04",
+            "Enabled": true,
+            "Components": [
+              {
+                "__type": "Sandbox.ModelRenderer",
+                "__guid": "58d4e1b2-a369-4f07-8a5c-c19706fd2e3b",
+                "Model": "models/dev/box.vmdl",
+                "MaterialOverride": "materials/drn/door/jamb_steel.vmat",
+                "Tint": "0.35,0.36,0.38,1"
+              }
+            ]
+          },
+          {
+            "__guid": "2c65a9f0-e714-4d38-a0b6-91e3d47c5f82",
+            "__version": 2,
+            "Name": "cap",
+            "Position": "0,0,3.5",
+            "Scale": "0.1,0.1,0.06",
+            "Enabled": true,
+            "Components": [
+              {
+                "__type": "Sandbox.ModelRenderer",
+                "__guid": "c7a1f536-2e84-4bd9-9f10-8b62a4d37e05",
+                "Model": "models/dev/box.vmdl",
+                "MaterialOverride": "materials/drn/door/jamb_steel.vmat",
+                "Tint": "0.85,0.12,0.1,1"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "ResourceVersion": 2,
+  "__version": 2
+}

@@ -5,3 +5,12 @@
 	min-width: 0;
 	min-height: 0;
 }
+
+// The two columns run to the bottom of the menu, and the last card in each takes the height that is left.
+.drn-home-page .drn-page .drn-page-content.drn-columns {
+	flex-direction: column;
+	flex-wrap: nowrap;
+
+	> .drn-grid { flex-grow: 1; align-content: stretch; }
+	> .drn-grid > .drn-column > *:last-child { flex-grow: 1; }
+}

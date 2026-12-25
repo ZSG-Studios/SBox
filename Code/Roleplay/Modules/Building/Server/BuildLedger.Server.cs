@@ -33,6 +33,29 @@ internal sealed partial class BuildLedger : GameObjectSystem<BuildLedger>, Globa
 		item.Owner = actor;
 	}
 
+	/// <summary>
+	/// Host: may <paramref name="actor"/> physgun or carry this root? Sandbox checks ownership for tools but not for either.
+	/// The account that built it always may; anyone else needs the same access the tools ask for. Untracked objects and
+	/// protection switched off keep Sandbox's behaviour; an owned object the ledger never saw asks Sandbox's rule too.
+	/// </summary>
+	internal bool MayHandle( GameObject root, Connection actor ) =>
+		!Enabled || actor is null || actor.IsHost || OwnerAccount( root ) == (long)actor.SteamId
+		|| (HandlingAccess?.Invoke( root, actor ) ?? root.HasAccess( actor ));
+
+	/// <summary>True when the ledger records <paramref name="go"/> as another account's build: cleaning up this account's
+	/// objects must leave it, though the city holds it for an absent owner.</summary>
+	internal bool HeldForAnother( GameObject go, long account ) => OwnerAccount( go ) is { } owner && owner != account;
+
+	/// <summary>Set by BuildAccess (DrnAbsentOwners): the leaver's owned objects, so those the ledger never saw are held and
+	/// handed back with the rest.</summary>
+	internal static Func<Connection, IEnumerable<Ownable>> OwnedUnrecorded { get; set; }
+
+	/// <summary>Set by BuildAccess: access asked as the physgun right, so a tool grant alone never picks a build up.</summary>
+	internal static Func<GameObject, Connection, bool> HandlingAccess { get; set; }
+
+	/// <summary>Set by BuildAccess (DrnBuildHooks.Install): tells a player why a grab or pickup was refused.</summary>
+	internal static Action<Connection> HandlingRefused { get; set; }
+
 	internal void TrackRope( GameObject body, GameObject anchor )
 	{
 		ropeAnchors[body] = anchor;
@@ -121,7 +144,7 @@ internal sealed partial class BuildLedger : GameObjectSystem<BuildLedger>, Globa
 		return true;
 	}
 
-	private static IEnumerable<GameObject> RemovalTargets( IEnumerable<GameObject> roots )
+	internal static IEnumerable<GameObject> RemovalTargets( IEnumerable<GameObject> roots )
 	{
 		var pending = new Stack<GameObject>( roots );
 		var seen = new HashSet<GameObject>();
@@ -164,6 +187,13 @@ internal sealed partial class BuildLedger : GameObjectSystem<BuildLedger>, Globa
 		if ( id <= 0 || departed.Offline( id ) || Connection.All.Any( c => c != actor && (long)c.SteamId == id ) ) return;
 		var grace = RpConfig.Current.DisconnectGraceSeconds;
 		departed.Leave( id, RealTime.NowDouble, grace );
+		if ( Enabled && OwnedUnrecorded is { } owned )
+			foreach ( var item in owned( actor ) ) policies.TryAdd( item, new BuildRecord( id ) );
+		// The city holds what an absent owner left until the
+		// account returns (OnPlayerJoined hands it back), so only staff can touch it meanwhile.
+		if ( Enabled && Connection.Host is { } city && city != actor )
+			foreach ( var (item, policy) in policies )
+				if ( item.IsValid() && policy.Owner == id ) item.Owner = city;
 		if ( grace > 0 && Enabled ) FreezeBuilds( id );
 	}
 

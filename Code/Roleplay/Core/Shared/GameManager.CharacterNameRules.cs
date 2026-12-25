@@ -207,8 +207,8 @@ public sealed partial class GameManager
 
 	/// <summary>
 	/// Set the first character name (<paramref name="expected"/> empty) or rename the exact name shown on the card, with a
-	/// structured <see cref="CharacterNameResult"/>. Same host rules as <see cref="SetFirstCharacterName"/> and
-	/// <see cref="RenameDisplayedCharacter"/>. False when nothing was sent.
+	/// structured <c>CharacterNameResult</c>. Same host rules as <see cref="SetFirstCharacterName(string, bool)"/> and
+	/// <see cref="RenameDisplayedCharacter(string, string, bool)"/>. False when nothing was sent.
 	/// </summary>
 	internal static bool RequestCharacterNameChange( Guid request, string expected, string draft )
 	{

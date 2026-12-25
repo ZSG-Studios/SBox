@@ -27,6 +27,7 @@ public sealed class PlayerData : Component { }
 public sealed class Player : Component
 {
 	internal static Player Current { get; set; }
+	public float Health = 100;
 	internal UndoLog Undo { get; } = new();
 	internal sealed class UndoLog
 	{
@@ -42,7 +43,8 @@ public sealed class Player : Component
 public static class Permissions
 {
 	public const string Admin = "admin";
-	public static bool Has( Connection actor, string key ) => actor.IsHost;
+	public static readonly HashSet<long> Admins = new();
+	public static bool Has( Connection actor, string key ) => actor.IsHost || Admins.Contains( actor.SteamId.Value );
 }
 #if ENGINE
 public readonly ref struct ContextMenuBuilder

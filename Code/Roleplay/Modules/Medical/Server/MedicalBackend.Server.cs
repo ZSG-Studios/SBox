@@ -71,7 +71,6 @@ public sealed partial class GameManager
 		private (int Version, string Map, bool Clinic) built = (-1, null, false);
 		private IDisposable dutyCheck;
 		private string dutyType;
-		private bool driverCheckSet;
 		private double nextCheck;
 
 		internal ServerMedicalBackend( GameManager manager ) => this.manager = manager;
@@ -141,9 +140,9 @@ public sealed partial class GameManager
 				ParamedicPrefab = policy.ParamedicPrefab,
 				Posts = posts,
 				AmbulancePrefab = policy.AmbulancePrefab,
-				AmbulanceModel = policy.AmbulanceModel,
 				AmbulanceReturnSeconds = policy.AmbulanceReturnSeconds,
-				Bays = map is null ? Array.Empty<MedicalBay>()
+				// No ambulance prefab ("") means no ambulances, so EMS duty takes any vehicle again.
+				Bays = map is null || policy.AmbulancePrefab == "" ? Array.Empty<MedicalBay>()
 					: policy.StationsOn( map ).Where( s => s.Bay is not null ).Select( s => new MedicalBay( s.Bay.Value, s.BayYaw ) ).ToArray()
 			};
 		}
@@ -152,12 +151,6 @@ public sealed partial class GameManager
 		// range) or within EmsVehicleRange of a vehicle they drive or own; EmsDutyAnywhere lifts the rule (duty-check seam).
 		private void KeepDutyCheck( MedicalPolicy policy )
 		{
-			// Station ambulances (tagged drn_ems_vehicle) are driven by EMS staff on duty only (Vehicles' driver check, 88c0c60).
-			if ( !driverCheckSet )
-			{
-				driverCheckSet = true;
-				SetDriverCheck( EmsVehicleTag, caller => Serving( caller, manager.medicalConfig.Current.EmsBusiness ) );
-			}
 			var type = Businesses.Get( policy.EmsBusiness )?.Type;
 			if ( type == dutyType && dutyCheck is not null ) return;
 			dutyCheck?.Dispose();

@@ -1,0 +1,179 @@
+{
+  "Title": "Toys and Play",
+  "Description": "Balloons, balls, blocks and playground pieces",
+  "Icon": "toys",
+  "RequiredMount": null,
+  "Parent": null,
+  "Order": 9,
+  "HideInSidebar": true,
+  "Items": [
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Balloons",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/balloonears01.vmdl",
+      "Title": "Ears Balloon",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/balloonheart01.vmdl",
+      "Title": "Heart Balloon",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/balloonregular01.vmdl",
+      "Title": "Round Balloon",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/balloontall01.vmdl",
+      "Title": "Long Balloon",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/playground/balloon/balloon.vmdl",
+      "Title": "Balloon",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/playground/balloon/balloon_circle.vmdl",
+      "Title": "Circle Balloon",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/playground/balloon/balloon_heart.vmdl",
+      "Title": "Heart Foil Balloon",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/playground/balloon/balloon_speech.vmdl",
+      "Title": "Speech Balloon",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/playground/balloon/balloon_star.vmdl",
+      "Title": "Star Balloon",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Balls",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/beachball.vmdl",
+      "Title": "Beach Ball",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/playground/beach_ball/beachball_01.vmdl",
+      "Title": "Large Beach Ball",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Blocks",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/alphabet_blocks/alphabet_blocks_01a.vmdl",
+      "Title": "Alphabet Blocks 01A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/alphabet_blocks/alphabet_blocks_01b.vmdl",
+      "Title": "Alphabet Blocks 01B",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/alphabet_blocks/alphabet_blocks_01c.vmdl",
+      "Title": "Alphabet Blocks 01C",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/number_blocks/number_blocks_011.vmdl",
+      "Title": "Number Blocks 011",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/number_blocks/number_blocks_012.vmdl",
+      "Title": "Number Blocks 012",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/number_blocks/number_blocks_013.vmdl",
+      "Title": "Number Blocks 013",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Playground",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/playground/roundabout/roundabout.vmdl",
+      "Title": "Roundabout",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/playground/sandpit/sandpit.vmdl",
+      "Title": "Sandpit",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/playground/seesaw_plank/seesaw_plank.vmdl",
+      "Title": "Seesaw Plank",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/playground/seesaw_support/seesaw_support.vmdl",
+      "Title": "Seesaw Support",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/playground/spring_rider/spring_rider.vmdl",
+      "Title": "Spring Rider",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Party",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/foamhand.vmdl",
+      "Title": "Foam Hand",
+      "Icon": null
+    }
+  ]
+}

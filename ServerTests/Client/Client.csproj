@@ -30,6 +30,7 @@
     <Compile Include="../../Code/Roleplay/Modules/Commerce/Shared/GameManager.CommerceResults.cs" />
     <Compile Include="../../Code/Roleplay/Modules/Jobs/Shared/PlayerData.PublicJob.cs" />
     <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../NotifyDouble.cs" />
     <Compile Include="../../Code/UI/Notices/NoticePanel.cs" />
     <Compile Include="../../Code/UI/Notices/Hints.cs" />
     <None Include="../../Code/Roleplay/Client/DrnMenuShell.Callbacks.cs" Link="DrnMenuShell.Callbacks.cs" CopyToOutputDirectory="PreserveNewest" />
@@ -84,7 +85,6 @@
     <None Include="../../Code/Roleplay/Client/DrnMenuShell.razor" Link="DrnMenuShell.razor" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../Code/Roleplay/Client/DrnMenuShell.razor.scss" Link="DrnMenuShell.razor.scss" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../Code/Roleplay/Modules/Moderation/Client/StaffComposer.razor.scss;../../Code/Roleplay/Modules/Moderation/Client/StaffInbox.razor.scss" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../Code/Roleplay/Client/PrivateReplies.razor.scss" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../Code/Roleplay/Client/Interface/Theme/DrnSurface.scss" Link="DrnSurface.scss" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../Code/Roleplay/Client/Interface/World/DrnUsePrompt.razor" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../Code/Roleplay/Api/Jobs.cs" />
@@ -174,7 +174,7 @@
     <Compile Include="../../Code/Roleplay/Core/Shared/DrnDevSession.cs" />
     <!-- DowntownServices (the last wayfinding point, Shop) is deleted: the Shop is store clerk NPCs (Stores a38529c5, D-29). -->
     <Compile Include="../../Code/UI/Components/InputHint.cs" />
-    <Compile Include="../../Code/Roleplay/Client/GuideShortcut.cs" />
+    <Compile Include="../../Code/Roleplay/Client/DrnMenuKeys.cs" />
     <!-- Controls model for the rebindable shortcuts; the runtime DrnControls is doubled in ControlsDouble.cs. -->
     <Compile Include="../../Code/Roleplay/Configuration/Preferences/DrnControls.Model.cs" />
     <Compile Include="../../Code/Roleplay/Configuration/Preferences/DrnCrosshairPreference.cs" />
@@ -205,12 +205,9 @@
       <!-- The hotbar lane beside the vitals card (HUD e33d48a): constants and BarLane copied unchanged into a probe class. -->
       <!-- Roster title (Scoreboard 615a53c): ServerTitle copied unchanged into a probe with settable server and lobby names. -->
       <ServerTitleSource>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Client/Interface/Scoreboard/DrnScoreboard.razor.cs')), '(?s)private static string ServerTitle =&gt; .*?"DarkRP Next";').Value)</ServerTitleSource>
-      <BarLaneSource>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Client/Interface/HUD/DrnHudMount.BarOptions.cs')), '(?s)internal const float NaturalBarWidth .*?internal static \(float Left, float Right\) BarLane\(.*?\n    \}.*?internal static float FitLane\([^;]*;').Value)</BarLaneSource>
-      <!-- HUD 0b81aab: the ammo card lifts above a bar that reaches under its column (AmmoColumn, AmmoRest, AmmoBottom unchanged). -->
-      <AmmoLiftSource>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Client/Interface/HUD/DrnHudMount.BarOptions.cs')), '(?s)internal const float AmmoColumn .*?internal static float AmmoBottom\(.*?\n    \}').Value)</AmmoLiftSource>
-      <ReplySource>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Client/PrivateReplies.razor'))</ReplySource>
-      <!-- Reader and inbox use the linked layout expressions unchanged. -->
-      <ReplyMethods>$([System.Text.RegularExpressions.Regex]::Match($(ReplySource), '(?s)private bool copying;.*?private void CopyCommand\(.*?partial void ScrollPage\(.*?\n\t\}').Value)</ReplyMethods>
+      <BarLaneSource>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Client/Interface/HUD/DrnHudMount.BarOptions.cs')), '(?s)internal const float NaturalBarWidth .*?internal static float PieceTop\([^;]*;').Value)</BarLaneSource>
+      <!-- HUD 0b81aab: chat and ammo go above the piece where they do not fit beside it (SidesLift, SideBottom). -->
+      <AmmoLiftSource>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Client/Interface/HUD/DrnHudMount.BarOptions.cs')), '(?s)internal const float ChatWidth = .*?internal static float Grown\([^;]*;').Value)</AmmoLiftSource>
     </PropertyGroup>
     <Error Condition="'$(CivicActions)' == ''" Text="Review DrnMenuShell.OpenBallot (the Voting ballot click)." />
     <Error Condition="'$(DeskOpenCall)' == 'True'" Text="DrnMenuShell calls the retired ReportDesk.Open again (20edc55); the Reports page and staff pages replace it." />
@@ -219,8 +216,7 @@
     <Error Condition="'$(HomeStatsMethod)' == ''" Text="Review DrnMenuShell.HomeStats callback boundaries." />
     <Error Condition="'$(ServerTitleSource)' == ''" Text="Review DrnScoreboard.ServerTitle (the roster title, DrnScoreboard.razor.cs)." />
     <Error Condition="'$(BarLaneSource)' == ''" Text="Review DrnHudMount.BarLane and its constants (DrnHudMount.BarOptions.cs)." />
-    <Error Condition="'$(AmmoLiftSource)' == ''" Text="Review DrnHudMount.AmmoBottom and its constants (DrnHudMount.BarOptions.cs)." />
-    <Error Condition="'$(ReplyMethods)' == ''" Text="Review PrivateReplies callback boundaries." />
+    <Error Condition="'$(AmmoLiftSource)' == ''" Text="Review DrnHudMount.SidesLift and its constants (DrnHudMount.BarOptions.cs)." />
     <Error Condition="'$(PreferencesBody)' == '' Or '$(PreferencesClick)' == '' Or '$(PreferencesPick)' == '' Or '$(PreferencesFocus)' == ''" Text="Review DrnPreferences save gate and rendered Apply callback." />
     <WriteLinesToFile File="$(IntermediateOutputPath)Preferences.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
       Lines="using Sandbox.UI%3B namespace DarkRPNext.Client { public sealed partial class DrnPreferences : Sandbox.UI.Panel { $([MSBuild]::Escape($(PreferencesBody))) $([MSBuild]::Escape($(PreferencesFocus))) public DrnPreferences() { hotbarOpen = false%3B cancelHotbar = null%3B } internal Action CapturePick(int slot, string option) { var epoch = generation%3B var version = edits%3B var language = Game.Language?.SelectedCode%3B return $([MSBuild]::Escape($(PreferencesPick)))%3B } internal Action CaptureApply() { var epoch = generation%3B var version = edits%3B return $([MSBuild]::Escape($(PreferencesClick)))%3B } } }" />
@@ -238,7 +234,7 @@
       <Compile Include="$(IntermediateOutputPath)BarLane.g.cs" />
     </ItemGroup>
     <WriteLinesToFile File="$(IntermediateOutputPath)RazorCallbacks.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true"
-      Lines="using Sandbox.UI%3B namespace DarkRPNext.Client { internal sealed partial class GuideShortcut { $([MSBuild]::Escape($(HintOwnership))) internal bool OtherUiOwnsHint() =&gt; OtherUiOwnsHint( Scene )%3B } public partial class DrnMenuShell { $([MSBuild]::Escape($(HomeStatsMethod))) $([MSBuild]::Escape($(GuideTitles))) $([MSBuild]::Escape($(GuidePersonalRoutes))) $([MSBuild]::Escape($(CivicActions))) } public sealed partial class PrivateReplies { $([MSBuild]::Escape($(ReplyMethods))) } }" />
+      Lines="using Sandbox.UI%3B namespace DarkRPNext.Client { internal sealed partial class DrnMenuKeys { $([MSBuild]::Escape($(HintOwnership))) internal bool OtherUiOwnsHint() =&gt; OtherUiOwnsHint( Scene )%3B } public partial class DrnMenuShell { $([MSBuild]::Escape($(HomeStatsMethod))) $([MSBuild]::Escape($(GuideTitles))) $([MSBuild]::Escape($(GuidePersonalRoutes))) $([MSBuild]::Escape($(CivicActions))) } }" />
     <ItemGroup>
       <Compile Include="$(IntermediateOutputPath)RazorCallbacks.g.cs" />
     </ItemGroup>

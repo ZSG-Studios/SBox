@@ -87,7 +87,6 @@ public static class DrnBanking
 		_ => "Refused."
 	};
 
-	/// <summary>Fee for <paramref name="amount"/> at a whole <paramref name="percent"/>, rounded down, as the host charges it.</summary>
 	/// <summary>The donation source a player typed: "cash", "bank", or anything else for cash first.</summary>
 	public static DrnDonateFrom DonateSource( string word ) =>
 		string.Equals( word?.Trim(), "cash", StringComparison.OrdinalIgnoreCase ) ? DrnDonateFrom.Cash
@@ -96,11 +95,11 @@ public static class DrnBanking
 	/// <summary>"player" names the player you are looking at, for a donation in cash.</summary>
 	public static bool DonateToPlayer( string target ) => string.Equals( target?.Trim(), "player", StringComparison.OrdinalIgnoreCase );
 
+	/// <summary>Fee for <paramref name="amount"/> at a whole <paramref name="percent"/>, rounded down, as the host charges it.</summary>
 	public static long Fee( long amount, int percent ) => amount <= 0 || percent <= 0 ? 0 : amount * percent / 100;
 
-	/// <summary>"$1,250" in the invariant culture.</summary>
-	public static string Money( long amount ) =>
-		(amount < 0 ? "-$" : "$") + Math.Abs( amount ).ToString( "N0", CultureInfo.InvariantCulture );
+	/// <summary>"$1.2K", as DrnMoney writes it.</summary>
+	public static string Money( long amount ) => DrnMoney.Text( amount );
 
 	// Wire format for activity: one row per line, five invariant integers separated by spaces.
 	internal static string Pack( IEnumerable<DrnBankActivityRow> rows )

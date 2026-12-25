@@ -14,7 +14,7 @@
     Writes a Markdown table to -Out. Never touches the source folder.
 
 .EXAMPLE
-    powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Ops/Tests/Test-CrashCuts.ps1 -Data $env:TEMP\drn-ops\load-economy-<sha>-64x20-<utc> -Commit <sha>
+    powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Ops/Tests/Test-CrashCuts.ps1 -Data .data_drn\runs\ops\load\data-economy -Commit <sha>
 #>
 param(
     [Parameter(Mandatory)] [string]$Data,
@@ -28,9 +28,10 @@ $ErrorActionPreference = 'Stop'
 $dotnet = Join-Path $env:USERPROFILE '.dotnet\dotnet.exe'
 $env:DOTNET_ROOT = Split-Path $dotnet
 $sha = (& git rev-parse --short "$Commit^{commit}").Trim()
-$dll = Get-ChildItem (Join-Path $env:TEMP "drn-ops\load-build-economy-$sha") -Recurse -Filter Load.Economy.dll -ErrorAction SilentlyContinue |
+$repo = Split-Path (Split-Path (Split-Path $PSScriptRoot))
+$dll = Get-ChildItem (Join-Path $repo '.data_drn\build\ops\load-economy') -Recurse -Filter Load.Economy.dll -ErrorAction SilentlyContinue |
     Where-Object FullName -match '\\bin\\' | Select-Object -First 1
-if (-not $dll) { throw "No harness build for $sha; run Tools/Ops/Load/Run-DrnLoad.ps1 -Commit $sha first." }
+if (-not $dll) { throw "No harness build for $sha; run Tools/Ops/Load/Run-DrnLoad.ps1 -Commit $sha -KeepData first." }
 
 $src = (Resolve-Path $Data).Path
 $files = @(Get-ChildItem $src -Recurse -File | Sort-Object LastWriteTimeUtc, FullName)
@@ -43,7 +44,7 @@ if ($bounds.Count -eq 0) { throw 'No group boundaries in the chosen span.' }
 $step = [Math]::Max(1, [int][Math]::Floor($bounds.Count / $Cuts))
 $picked = @(for ($i = 0; $i -lt $bounds.Count -and ($i / $step) -lt $Cuts; $i += $step) { $bounds[$i] })
 
-$scratch = Join-Path $env:TEMP "drn-ops\crashcuts-$sha"
+$scratch = Join-Path $repo '.data_drn\tmp\ops\crashcuts'
 $rows = New-Object System.Collections.Generic.List[string]
 $ok = 0
 foreach ($k in $picked) {

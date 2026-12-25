@@ -74,7 +74,6 @@ public sealed partial class GameManager
 	{
 		internal Dictionary<Guid, (string Product, int Condition)> Floor;
 		internal LinkedListNode<long> Retry;
-		internal int AttemptsLeft = 3;
 	}
 	private readonly Dictionary<long, PendingWear> disconnectedWear = new();
 	private readonly LinkedList<long> wearRetries = new();
@@ -87,7 +86,8 @@ public sealed partial class GameManager
 		departing.WearFloor = null;
 	}
 
-	// One account per interval, even on an empty server. Exhaustion stops disk work, not reconnect recovery.
+	// One account per interval, even on an empty server, so failing storage costs one read and write per interval.
+	// Nothing is given up: dropping a loss here would hand the armor back after a restart.
 	private void RetryDisconnectedWear( double now )
 	{
 		if ( wearRetries.First is not { } node || now < nextWearRetry || !double.IsFinite( now ) ) return;
@@ -101,16 +101,32 @@ public sealed partial class GameManager
 			wearRetries.AddLast( node );
 			return;
 		}
-		if ( DrnEquipmentStore.TryRead( account, out var revision, out var raw ) && DrnEquipmentState.Decode( raw ) is { } stored )
+		if ( TryStoreWear( account, pending.Floor ) ) disconnectedWear.Remove( account );
+		else wearRetries.AddLast( node );
+	}
+
+	private static bool TryStoreWear( long account, Dictionary<Guid, (string Product, int Condition)> floor )
+	{
+		if ( !DrnEquipmentStore.TryRead( account, out var revision, out var raw ) || DrnEquipmentState.Decode( raw ) is not { } stored )
+			return false;
+		var merged = MergeWear( stored, floor );
+		return ReferenceEquals( merged, stored ) || DrnEquipmentStore.TryCommit( account, revision, merged.Encode(), out _ );
+	}
+
+	/// <summary>Last write when the scene goes away (map change or server stop): connected players' unsaved wear and every
+	/// loss still waiting. Only lower conditions are written, so it can never undo a newer save.</summary>
+	internal void SaveWearOnShutdown()
+	{
+		foreach ( var session in sessions.Values.ToArray() )
 		{
-			var merged = MergeWear( stored, pending.Floor );
-			if ( ReferenceEquals( merged, stored ) || DrnEquipmentStore.TryCommit( account, revision, merged.Encode(), out _ ) )
-			{
-				disconnectedWear.Remove( account );
-				return;
-			}
+			if ( session.Owner is not { } owner ) continue;
+			if ( session.EquipmentPawn.IsValid() ) SampleWear( session, session.EquipmentPawn, true );
+			if ( session.WearFloor is { Count: > 0 } floor && !TryStoreWear( owner.SteamId.Value, floor ) )
+				Log.Warning( $"Equipment wear for {owner.SteamId.Value} could not be saved at shutdown." );
 		}
-		if ( --pending.AttemptsLeft > 0 ) wearRetries.AddLast( node );
+		foreach ( var (account, pending) in disconnectedWear )
+			if ( !TryStoreWear( account, pending.Floor ) )
+				Log.Warning( $"Equipment wear for {account} could not be saved at shutdown." );
 	}
 
 	private static DrnEquipmentState MergeWear( DrnEquipmentState state, Dictionary<Guid, (string Product, int Condition)> floor )
@@ -303,10 +319,16 @@ public sealed partial class GameManager
 			if ( held is not null ) bag.Remove( held );
 			session.GrantedWeapons.Remove( product );
 			if ( OwnedWeapon( bag, prefab ).IsValid() ) continue;
+			var lent = false;
+			WeaponLent( owner, prefab, ref lent );
+			if ( lent ) continue;
 			if ( bag.Pickup( prefab, false ) && OwnedWeapon( bag, prefab ) is { } given )
 				session.GrantedWeapons[product] = given;
 		}
 	}
+
+	// Implemented by Turrets: this weapon is on the player's turret.
+	static partial void WeaponLent( Connection owner, string prefab, ref bool lent );
 
 	private void AttachPawn( Session session, Player pawn )
 	{
@@ -376,6 +398,7 @@ public sealed partial class GameManager
 			next = Recheck( out removed );
 			if ( next is null ) return;
 		}
+		var catalogChanged = session.ReconciledGeneration >= 0 && session.ReconciledGeneration != DrnItems.Generation;
 		session.ReconciledSequence = profile.Sequence;
 		session.ReconciledGeneration = DrnItems.Generation;
 		session.ReconciledJob = job;
@@ -386,6 +409,8 @@ public sealed partial class GameManager
 		if ( !ReferenceEquals( next, session.Equipment ) && !CommitEquipment( owner, session, next ) ) return;
 		if ( armorChanged || session.SuspendedArmor != Guid.Empty ) ApplyArmor( session, session.EquipmentPawn );
 		if ( removed.Count > 0 ) SendEquipmentUpdate( owner, session, Guid.Empty, "Some equipment was removed" );
+		else if ( catalogChanged && session.Equipment.InSlot( DrnEquipmentSlotDefinition.Armor ) is not null )
+			SendEquipmentUpdate( owner, session, Guid.Empty, "" );
 	}
 
 	/// <summary>Per-frame host service: attach pawns, fold armor wear, reconcile and save.</summary>

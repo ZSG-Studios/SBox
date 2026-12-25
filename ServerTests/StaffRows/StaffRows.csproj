@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Behaviour checks for R-40, R-41, R-42, R-43 and R-57: the real staff request handler and stores on small
+       stand-ins. Run: dotnet run \-\-project ServerTests/StaffRows/StaffRows.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Mod>../../Code/Roleplay/Modules/Moderation</Mod>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Mod)/Shared/DrnStaffAdmin.Types.cs;$(Mod)/Shared/DrnSafeguardCatalog.cs;$(Mod)/Server/StaffGroups.Server.cs;$(Mod)/Server/StaffRecords.Server.cs;$(Mod)/Server/StaffAudit.Server.cs" />
+    <Compile Include="$(Mod)/Server/DrnStaffAdmin.Server.cs;$(Mod)/Server/DrnStaffAdmin.Sanctions.Server.cs;$(Mod)/Server/StaffLiveSettings.Server.cs" />
+  </ItemGroup>
+</Project>

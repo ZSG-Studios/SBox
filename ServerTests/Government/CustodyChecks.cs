@@ -184,5 +184,16 @@ static class CustodyChecks
 			"TryReleaseCustody: not re-entrant, ready host, both sessions, the same token after advancing, then release authority" );
 		check( Regex.IsMatch( lifecycle, @"private bool CustodyHostReady\(\) => Application\.IsDedicatedServer && Networking\.IsHost && !Game\.IsOnMenu\s*&& Current == this && Scene == Game\.ActiveScene && Scene\.IsValid\(\) && !Scene\.IsDestroyed && !Scene\.IsEditor;" ),
 			"custody runs only on the dedicated host's active, live, non-editor scene" );
+		// R-72 and R-46: a detained player respawns in their cell and holds no weapons.
+		var spawn = Body( lifecycle, "private bool TryCustodySpawn(" );
+		check( InOrder( spawn, "if ( advancingCustody || custodyState is not { } state || !CustodyHostReady()", "!state.TryAdvance( now, out _ )",
+				"!state.TryRead( account, now, out var timer )", "if ( timer is null )", "destination = exit;", "!TryCustodyPlacements( out var pose, target )",
+				"checkedAt < timer.Value.ExpiresAt", "destination = pose;" ),
+			"respawn: timers first; an ended term leaves only through the pending exit, a running one goes back to a cell" );
+		var weapons = Source( "GameManager.CustodyHold.Server.cs" );
+		check( InOrder( Body( weapons, "partial void CustodySpawnAt(" ), "!TryCustodySpawn( owner, out var destination )", "placed = true;", "location = destination;" )
+			&& InOrder( Body( weapons, "partial void AdvanceCustodyWeapons()" ), "CustodySecondsLeft( owner.SteamId.Value ) > 0", "changed.SymmetricExceptWith( custodyHeldAccounts );",
+				"DrnLoadoutGuard.Enforce( player, new HashSet<string>( StringComparer.Ordinal ) )" ),
+			"custody places the respawn and takes every weapon once a second, with one more pass on release" );
 	}
 }

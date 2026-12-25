@@ -83,7 +83,13 @@ static class DemotionChecks
 		check( InOrder( Body( gov, "private void HandleGovernmentAction(" ), "!ProfileReady( caller ) || !caller.IsActive ) return;",
 			"if ( target is not null && !ProfileReady( target ) ) target = null;", "RunGovernmentAction( caller, kind, target," ),
 			"dispatch: a ready caller; a target who isn't ready counts as offline" );
-		check( gov.Contains( "AdvanceDemotion( now );" ) && gov.Contains( "WarrantRows(), DemotionFor( caller ) );" ), "tick advances the vote; each reader sees their own MyVote" );
+		check( Body( gov, "internal void AdvanceGovernment(" ).Contains( "AdvanceDemotion( now );" ), "government tick advances the vote" );
+		check( Body( gov, "private DrnGovernmentStatus BuildGovernmentStatus( Connection caller )" )
+			.Contains( "WarrantRows(), DemotionFor( caller ), e?.Id ?? Guid.Empty );" ), "status includes the reader's MyVote before EmergencyId" );
+		check( InOrder( Body( gov, "private void SendGovernmentStatus(" ), "BuildGovernmentStatus( caller )", "Rpc.FilterInclude( caller )", "ReceiveGovernmentStatus( caller.Id," )
+			&& InOrder( Body( gov, "private void PushGovernmentStatus(" ), "BuildGovernmentStatus( target )", "Rpc.FilterInclude( target )", "ReceiveGovernmentStatus( target.Id," )
+			&& Body( gov, "private void PushGovernmentStatusToAll(" ).Contains( "foreach ( var citizen in CitizensOnline() ) PushGovernmentStatus( citizen );" ),
+			"requested and pushed statuses are built and delivered separately for each reader" );
 
 		var src = Source( "GameManager.Demotion.Server.cs" );
 		check( src.StartsWith( "#if SERVER" ), "demotion host code is server-build only" );
@@ -121,7 +127,7 @@ static class DemotionChecks
 		var end = Body( src, "private void EndDemotion(" );
 		check( InOrder( end, "if ( !ReferenceEquals( demotion, d ) ) return;", "demotion = null;", "AuditGovernment(", "CivicEvent(", "PushGovernmentStatusToAll();" ),
 			"end: once per vote, cleared, audited, posted as a city event" );
-		check( Body( src, "private DrnDemotionVote? DemotionFor(" ).Contains( "var mine = account == d.Target ? 2 : d.Ballots.TryGetValue( account, out var yes ) ? (yes ? 1 : 0) : -1;" ),
+		check( InOrder( Body( src, "private DrnDemotionVote? DemotionFor( Connection reader )" ), "var account = reader?.SteamId.Value ?? 0;", "var mine = account == d.Target ? 2 : d.Ballots.TryGetValue( account, out var yes ) ? (yes ? 1 : 0) : -1;", "DemotionNeeded( d.Eligible ), mine );" ),
 			"status: the target sees 2 (can't vote), others their own ballot or -1" );
 	}
 }

@@ -65,7 +65,7 @@ internal sealed partial class DrnBarSession : IDisposable
     }
 
     private static readonly Preferences.Support Supported = new(
-        new Bar.Values("Always",true,true,100), SelectionOnly:true, Compact:true,
+        new Bar.Values("Always",true,true,100), SelectionOnly:true,
         Numbers:true, Indicator:true, Small:true, Large:true);
 
     private readonly GameManager manager;

@@ -22,8 +22,6 @@ public partial class DrnCityPage
 	private DrnGovernmentAction govActionKind;
 	private string govActionKey;
 	private RealTimeSince sinceGov, sinceGovAction, sinceGovReply, sinceGovClock;
-	/// <summary>Result line per card ("announce", "emergency", "permits", "laws"); failed lines show in the danger colour.</summary>
-	private readonly Dictionary<string, (string Text, bool Failed)> govNotes = new();
 
 	private string announceDraft = "", emergencyReason = "", emergencyMinutes = "30";
 	private string emergencyKind = ((byte)DrnEmergencyKind.Lockdown).ToString( CultureInfo.InvariantCulture );
@@ -68,9 +66,6 @@ public partial class DrnCityPage
 		ClearPermitSelection();
 		checkedPermitExpiry = 0;
 		governmentReviewStale = false;
-		govNotes.Remove( "permits" );
-		govNotes.Remove( "issue" );
-		govNotes.Remove( "emergency" );
 		if ( govActionKey is "permits" or "issue" or "emergency" ) govActionToken = Guid.Empty;
 		// The shared status includes the previous reader's holdings and permissions.
 		gov = default;
@@ -119,7 +114,6 @@ public partial class DrnCityPage
 		govLoad = GovLoad.Ready;
 		sinceGovReply = 0;
 		if ( !gov.IsMayor || !EmergencyActive || confirmEndEmergency?.Id != gov.EmergencyId ) confirmEndEmergency = null;
-		if ( gov.Demotion is null ) govNotes.Remove( DemoteCard );
 		if ( gov.IsMayor ) _ = RequestChoicesSoon();
 		else { enactable = Array.Empty<DrnMayorChoice>(); openable = Array.Empty<DrnMayorChoice>(); }
 		Changed();
@@ -141,7 +135,7 @@ public partial class DrnCityPage
 		if ( govActionToken != Guid.Empty && sinceGovAction > ReplyTimeout )
 		{
 			govActionToken = Guid.Empty;
-			GovNote( govActionKey, "The server didn't answer. Nothing changed.", true );
+			GovResult( DrnNotifyKind.Error, "The server didn't answer. Nothing changed." );
 		}
 		// Countdowns (term, emergency, permit expiry) redraw once a second from the last reply.
 		if ( tab is (GovernmentTab or PermitsTab) && govLoad == GovLoad.Ready && sinceGovClock > 1f )
@@ -174,12 +168,11 @@ public partial class DrnCityPage
 	private void Act( string card, DrnGovernmentAction action, Guid target = default, string text = "", int number = 0, int amount = 0 )
 	{
 		if ( GovBusy ) return;
-		if ( !Connected() ) { GovNote( card, "Not sent. You're not connected to the city right now.", true ); return; }
+		if ( !Connected() ) { GovResult( DrnNotifyKind.Error, "Not sent. You're not connected to the city right now." ); return; }
 		govActionToken = Guid.NewGuid();
 		govActionKind = action;
 		govActionKey = card;
 		sinceGovAction = 0;
-		govNotes.Remove( card );
 		SendGovernment( action, target, text ?? "", number, amount, govActionToken );
 		Changed();
 	}
@@ -197,11 +190,12 @@ public partial class DrnCityPage
 			govToken = Guid.Empty;
 			confirmEndEmergency = null;
 			ClearPermitSelection();
-			GovNote( govActionKey, string.IsNullOrWhiteSpace( message ) ? DrnGovernmentText.Reason( refusal ) : message, true );
+			GovResult( DrnNotifyKind.Warning, string.IsNullOrWhiteSpace( message ) ? DrnGovernmentText.Reason( refusal ) : message );
 			return;
 		}
 		var done = refusal == DrnGovernmentRefusal.None;
-		GovNote( govActionKey, done ? (string.IsNullOrWhiteSpace( message ) ? "Done." : message) : DrnGovernmentText.Reason( refusal ), !done );
+		GovResult( done ? DrnNotifyKind.Success : DrnNotifyKind.Warning,
+			done ? (string.IsNullOrWhiteSpace( message ) ? "Done." : message) : DrnGovernmentText.Reason( refusal ) );
 		if ( done )
 		{
 			if ( action == DrnGovernmentAction.Announce ) announceDraft = "";
@@ -211,17 +205,11 @@ public partial class DrnCityPage
 		}
 	}
 
-	private void GovNote( string card, string text, bool failed )
+	private void GovResult( DrnNotifyKind kind, string text )
 	{
-		if ( card is null ) return;
-		govNotes[card] = (text, failed);
+		DrnNotify.Show( kind, text, key: "city-government" );
 		Changed();
 	}
-
-	private string GovNoteText( string card ) => govNotes.TryGetValue( card, out var note ) ? note.Text : null;
-
-	private string GovNoteClass( string card ) =>
-		govNotes.TryGetValue( card, out var note ) && note.Failed ? "drn-caption drn-danger-text" : "drn-caption drn-muted";
 
 	private bool Waiting( string card ) => GovBusy && govActionKey == card;
 
@@ -379,7 +367,7 @@ public partial class DrnCityPage
 		_ => DrnPage.Status.Loading,
 	};
 
-	private string GovernmentStateTitle() => govLoad == GovLoad.Error ? "City government couldn't load" : "Loading city government…";
+	private string GovernmentStateTitle() => govLoad == GovLoad.Error ? "City government didn't load" : "Loading city government…";
 
 	private string GovernmentStateDetail() => govLoad != GovLoad.Error ? null
 		: Connected() ? "The server didn't answer." : "You're not connected to the city right now.";

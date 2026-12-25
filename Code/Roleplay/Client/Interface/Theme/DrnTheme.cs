@@ -91,6 +91,16 @@ public static class DrnTheme
 		return Math.Max( x, y ) / Math.Min( x, y );
 	}
 
+	/// <summary>A palette colour lightened until it reads on the fixed dark shade of the start screen.</summary>
+	public static string OnDark( string hex )
+	{
+		var shade = Luminance( Default.Background ) + 0.05;
+		var colour = hex;
+		for ( var percent = 10; percent <= 100 && (Luminance( colour ) + 0.05) / shade < 4.5; percent += 10 )
+			colour = Mix( hex, "#FFFFFF", percent );
+		return colour;
+	}
+
 	public static string Ink( string fill ) => Luminance( fill ) > 0.1791287847 ? "#000000" : "#FFFFFF";
 
 #if !SERVER

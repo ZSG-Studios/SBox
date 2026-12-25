@@ -1546,10 +1546,12 @@ public sealed partial class GameManager
 
 	internal const string ReportBusyReply = "Busy. Wait a moment and send again.";
 
+	partial void LogReportBusy( Connection actor );
 	private void ReportBusy( Connection actor, double window, Action busy = null )
 	{
 		if ( reportBusyReplied.TryGetValue( actor.Id, out var replied ) && replied == window ) return;
 		reportBusyReplied[actor.Id] = window;
+		LogReportBusy( actor );
 		if ( reportBusyReplied.Count > 512 )
 			foreach ( var stale in reportBusyReplied.Keys.Where( id => Connection.Find( id ) is null ).ToArray() )
 				reportBusyReplied.Remove( stale );
@@ -1603,6 +1605,7 @@ public sealed partial class GameManager
 	private void SubmitReport( Connection actor, string target, string reason, bool french = false ) =>
 		TrySubmitReport( actor, target, reason, french );
 
+	partial void LogReportFiled( Connection actor, long target, string reason, Guid id, string result );
 	private bool TrySubmitReport( Connection actor, string target, string reason, bool french )
 	{
 		if ( actor is not { IsActive: true } || !ProfileReady( actor ) ) return false;
@@ -1634,6 +1637,7 @@ public sealed partial class GameManager
 		var result = reports.Submit( actor.Id, other?.Id ?? Guid.Empty, reason, RealTime.NowDouble,
 			Participant, out var id, out var interval );
 		if ( !CurrentReportAuthor( actor, admission, reporter ) ) return false;
+		LogReportFiled( actor, other is null ? 0 : account, reason, id, result.ToString() );
 		ReportReply( actor, result switch
 		{
 			ReportStatus.Accepted => french ? $"Signalement reçu. ID {id:N}" : $"Report received. ID {id:N}",
@@ -2675,6 +2679,7 @@ public sealed partial class GameManager
 			}
 			receipts.Results.Add( request, result );
 			if ( result.Id != Guid.Empty ) RecordReportAction( ReportChange.Claimed, result.Id );
+			if ( result.Id != Guid.Empty ) LogReportAction( actor, "claimed", result.Id );
 		}
 
 		if ( result.Refusal is { } denied )
@@ -3447,6 +3452,7 @@ public sealed partial class GameManager
 		}
 	}
 
+	partial void LogReportAction( Connection actor, string action, Guid id );
 	private bool TryChangeReportClaim( Connection actor, string id, bool release, bool french, Func<bool> currentReviewer = null )
 	{
 		if ( !BeginReportRead( actor, french, requireResolve: true ) ) return false;
@@ -3495,6 +3501,7 @@ public sealed partial class GameManager
 				return false;
 			}
 			RecordReportAction( ReportChange.Claimed, report.Id );
+			LogReportAction( actor, "claimed", report.Id );
 		}
 		ReportReply( actor, owner is null
 			? (french ? "Vous avez pris en charge ce signalement." : "Report claimed.")
@@ -3667,6 +3674,7 @@ public sealed partial class GameManager
 			if ( reports.Resolve( key ) )
 			{
 				RecordReportAction( ReportChange.Resolved, key, ResolutionTag( key, report.Reporter ), outcome );
+				LogReportAction( actor, $"resolved {outcome}", key );
 				ReportReply( actor, french ? "Signalement résolu." : "Report resolved." );
 				if ( alert is not null && ReferenceEquals( alert, CurrentResolutionAlert( report.Reporter ) ) )
 					ReportReply( alert.Owner, ResolutionMessage( key, outcome, alert.French ) );

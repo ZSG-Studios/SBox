@@ -16,7 +16,7 @@ public static class DrnDevLook
 	private static DrnSettingsDraft draft;
 	private static bool active;
 
-	[ConCmd( "rp_dev_look", Help = "Editor only: preview a look without saving. rp_dev_look <default|gray|dawn> [scale 90|100|115|130] [contrast 0|1] [compact 0|1], or reset." )]
+	[ConCmd( "rp_dev_look", Help = "Editor only: preview a look without saving. rp_dev_look <default|gray|dawn> [scale 80-130 in fives] [contrast 0|1] [compact 0|1], or reset." )]
 	public static void Set( string palette = "", int scale = 0, int contrast = -1, int compact = -1 )
 	{
 		if ( !Application.IsEditor ) return;
@@ -52,7 +52,7 @@ public static class DrnDevLook
 			else
 			{
 				if ( scale > 0 && !draft.Set( "appearance.scale", scale.ToString() ) )
-					Log.Warning( "rp_dev_look: scale is 90, 100, 115 or 130" );
+					Log.Warning( "rp_dev_look: scale is 80 to 130 in steps of 5" );
 				if ( contrast >= 0 ) draft.Set( "appearance.highContrast", contrast > 0 ? "on" : "off" );
 				if ( compact >= 0 ) draft.Set( "appearance.compact", compact > 0 ? "on" : "off" );
 			}

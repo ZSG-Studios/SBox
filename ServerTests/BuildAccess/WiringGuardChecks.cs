@@ -1,4 +1,4 @@
-// U3-23 wiring guard (Protection f1b75191) on Sandbox patch 0004's OnWiring event. It needs the engine scene, BuildLedger
+// U3-23 wiring guard (Protection f1b75191) asked through our HasAccess hook (Tools/Sandbox/hooks). It needs the engine scene, BuildLedger
 // and ManualLink, so it is pinned as source: who it ignores, that a refusal cancels and names the reason, that a failure
 // cancels, and the order Decide checks in. The two-player flow is LocalRun row 93.
 static class WiringGuardChecks
@@ -22,22 +22,23 @@ static class WiringGuardChecks
 	{
 		var guard = Source( "DrnWiringGuard.Server.cs" );
 
-		check( InOrder( guard, "void ISignalWiringEvents.OnWiring( SignalWiringEvent e )",
-				"if ( e is null || e.Cancelled || !Networking.IsHost || e.Caller is null || e.Caller.IsHost ) return;",
-				"try", "if ( Decide( Scene, e.Caller, e.Source, e.Target, e.Connecting ) is { } reason )",
-				"e.Cancel();", "DrnBuildRefusals.Send( e.Caller, reason );",
-				"catch ( Exception ex )", "e.Cancel();" ),
-			"U3-23: the wiring guard skips cancelled events, clients and the host; a refusal cancels and sends its reason; a failure cancels" );
+		var hooks = Source( "DrnSandboxHooks.Server.cs" );
+		check( hooks.Contains( "\"CreateLinkRpc\" or \"SetConnectionRpc\" => \"wire\"," )
+			&& hooks.Contains( "\"ClearPort\" or \"UnlinkOnHost\" or \"FindEditableWire\" => \"unwire\"," )
+			&& hooks.Contains( "DrnWiringGuard.Refuses( caller, target, asking == \"CreateLinkRpc\" )" ) && hooks.Contains( "DrnWiringGuard.Refuses( caller, target, false )" )
+			&& InOrder( guard, "internal static bool Refuses( Connection caller, GameObject end, bool connecting )",
+				"if ( Decide( end.Scene, caller, end, connecting ) is not { } reason ) return false;",
+				"DrnBuildRefusals.Send( caller, reason );", "return true;" )
+			&& Source( "DrnSandboxHooks.cs" ).Contains( "answer = false;" ),
+			"U3-23: wiring and unwiring ask the guard; a refusal sends its reason and refuses; a failure refuses; the host is never asked" );
 
-		check( InOrder( guard, "internal static DrnBuildRefusal? Decide( Scene scene, Connection caller, Component source, Component target, bool connecting )",
+		check( InOrder( guard, "internal static DrnBuildRefusal? Decide( Scene scene, Connection caller, GameObject end, bool connecting )",
 				"if ( !DrnBuildAccess.BuildingEnabled() ) return DrnBuildRefusal.BuildingOff;",
 				"if ( DrnWiring.MaxLinks <= 0 ) return DrnBuildRefusal.WireLimit;",
-				"foreach ( var end in new[] { source, target } )",
-				"if ( !end.IsValid() ) continue;",
-				"if ( !admin && DrnCityLock.IsCity( root ) ) return DrnBuildRefusal.CityProperty;",
+				"DrnCityLock.IsCity( end.Root ) ) return DrnBuildRefusal.CityProperty;",
 				"if ( connecting && DrnWiring.LinksOf( scene, (long)caller.SteamId ) >= DrnWiring.MaxLinks ) return DrnBuildRefusal.WireLimit;",
 				"return null;" ),
-			"U3-23: Decide checks Building, then MaxWireLinks 0, then each end (city fixture), then the caller's link count" );
+			"U3-23: Decide checks Building, then MaxWireLinks 0, then the end (city fixture), then the caller's link count" );
 
 		check( guard.Split( "DrnWiring.LinksOf(" ).Length == 2 && guard.Contains( "if ( connecting && DrnWiring.LinksOf(" ),
 			"U3-23: only a new link counts against MaxWireLinks; unlinks skip the limit but keep the access checks" );

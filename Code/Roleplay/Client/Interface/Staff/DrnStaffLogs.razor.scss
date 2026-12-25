@@ -1,0 +1,21 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// The split, lists and rows are Theme's. The tab fills the page body (see the page's stylesheet) so that the results
+// and the side column scroll on their own.
+.drn-staff-logs {
+	flex-direction: column;
+	width: 100%;
+	min-width: 0;
+	min-height: 0;
+
+	.drn-split-main, .drn-split-side { padding-right: $drn-space-xs; }
+	.drn-split-main > *, .drn-split-side > * { flex-shrink: 0; }
+
+	// Four classes: the staff page sets basis 0 and min-width 0 on the same boxes, and a tie goes to its sheet.
+	.drn-split-main .drn-row-layout > .drn-search { flex-grow: 1; flex-basis: $drn-list-short; min-width: $drn-list-short; }
+	.drn-actions { flex-wrap: wrap; align-items: center; }
+
+	.staff-log-note, .staff-log-detail { white-space: normal; }
+	.staff-log-day { padding-top: $drn-space-sm; }
+
+}

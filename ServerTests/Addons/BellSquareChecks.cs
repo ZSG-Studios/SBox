@@ -1,4 +1,12 @@
 // Minimal scene and drawing doubles for local callback behavior only.
+namespace DarkRPNext
+{
+	internal static class DrnFocus { public static bool Has => Sandbox.Application.IsFocused; }
+}
+namespace DarkRPNext.Client
+{
+	internal static class DrnControls { public static bool AnyHeld() => Sandbox.NoticeInput.Replies; }
+}
 namespace Sandbox
 {
 	public static class Application { public static bool IsDedicatedServer, IsFocused = true; }
@@ -9,18 +17,33 @@ namespace Sandbox
 		public static bool IsClient => IsActive && !IsHost;
 	}
 	public static class Game { public static Scene ActiveScene; }
-	public static class Input
+
+	public sealed class ConCmdAttribute( string name ) : Attribute
 	{
-		public static class Keyboard
+		public string Name => name;
+		public string Help { get; set; }
+	}
+	public static class NoticeInput
+	{
+		public static bool Replies;
+		public static void Run( string command, params object[] args )
 		{
-			public static bool Held, Preview, Next;
-			public static bool FreshBell, FreshPreview, FreshAlder, Alder, Replies;
-			public static bool Pressed( string key ) => key switch
+			var method = typeof( DarkRPNext.NoticeboardPresentation )
+				.GetMethods( System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static )
+				.Single( m => m.GetCustomAttributes( typeof( ConCmdAttribute ), false )
+					.Cast<ConCmdAttribute>().Any( a => a.Name == command ) );
+			method.Invoke( null, args );
+		}
+		public static void Open( string name )
+		{
+			void Toggle()
 			{
-				"F7" => FreshBell, "F8" => FreshPreview, "F9" => Next, "F10" => FreshAlder, _ => false
-			};
-			public static bool Down( string key ) => (Held && key == "F7") || (Preview && key == "F8")
-				|| (Alder && key == "F10") || (Replies && key == "F6");
+				if ( name == "card" || name == "preview" ) Run( "rp_notice_" + name );
+				else Run( "rp_notice_toggle", name );
+			}
+			if ( DarkRPNext.NoticeboardPresentation.IsOpen( name ) ) Toggle();
+			Toggle();
+			if ( !DarkRPNext.NoticeboardPresentation.IsOpen( name ) ) throw new Exception( name );
 		}
 	}
 	public sealed class Scene
@@ -97,58 +120,65 @@ namespace BellFixture
 			Networking.IsActive = false;
 			var reader = new BellSquareReader( scene );
 			var lines = scene.Camera.Lines;
-			reader.Tick();
-			Input.Keyboard.Held = true;
-			reader.Tick();
+			bool fresh = false;
+			void Frame()
+			{
+				if ( fresh ) NoticeInput.Open( "card" );
+				NoticeboardPresentation.AdvanceFrame();
+				reader.Tick();
+			}
+			Frame();
+			NoticeInput.Open( "card" );
+			Frame();
 			Networking.IsActive = true;
 			Connection.Host.IsActive = false;
-			reader.Tick();
+			Frame();
 			Connection.Host.IsActive = true;
 			Connection.Local.IsActive = false;
-			reader.Tick();
+			Frame();
 			Connection.Local.IsActive = true;
-			reader.Tick();
+			Frame();
 			if ( lines.Count != 0 ) throw new Exception( "Bell Square held through join" );
-			Input.Keyboard.FreshBell = true;
+			fresh = true;
 			NoticeboardPresentation.Draw( scene, "quayside.market" );
 			Application.IsDedicatedServer = true;
-			reader.Tick();
+			Frame();
 			Application.IsDedicatedServer = false;
 			Application.IsFocused = false;
-			reader.Tick();
+			Frame();
 			Application.IsFocused = true;
 			InputFocus.Next = new object();
-			reader.Tick();
+			Frame();
 			InputFocus.Next = null;
 			Game.ActiveScene = new Scene();
-			reader.Tick();
+			Frame();
 			Game.ActiveScene = scene;
 			ResourceLibrary.Mounted = null;
-			reader.Tick();
+			Frame();
 			ResourceLibrary.Mounted = board;
 			board.BoardId = "other.club";
-			reader.Tick();
+			Frame();
 			board.BoardId = "bellsquare.club";
 			board.SchemaVersion = 2;
-			reader.Tick();
+			Frame();
 			board.SchemaVersion = 1;
 			var message = board.Message;
 			board.Message = "<invalid>";
-			reader.Tick();
+			Frame();
 			board.Message = message;
 			if ( lines.Count != 0 ) throw new Exception( "Unexpected notice" );
-			reader.Tick();
-			if ( !lines.SequenceEqual( new[] { board.Heading, message, "Release F7 to close" } ) )
+			Frame();
+			if ( !lines.SequenceEqual( new[] { board.Heading, message, "Run rp_notice_card again to close" } ) )
 				throw new Exception( "Expected exactly one notice" );
 			lines.Clear();
-			Input.Keyboard.FreshBell = false;
-			Input.Keyboard.Replies = true;
-			reader.Tick();
-			Input.Keyboard.Replies = false;
-			reader.Tick();
-			if ( lines.Count != 0 ) throw new Exception( "Bell Square held through F6" );
-			Input.Keyboard.Held = false;
-			reader.Tick();
+			fresh = false;
+			NoticeInput.Replies = true;
+			Frame();
+			NoticeInput.Replies = false;
+			Frame();
+			if ( lines.Count != 0 ) throw new Exception( "Bell Square open through private replies" );
+			NoticeInput.Run( "rp_notice_card" );
+			Frame();
 			reader.Dispose();
 			if ( lines.Count != 0 || reader.Tick != null ) throw new Exception( "Release or disposal" );
 		}

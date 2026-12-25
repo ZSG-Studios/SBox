@@ -21,6 +21,7 @@ namespace DarkRPNext.Client
 	public partial class DrnPage : Panel { public enum Status { Ready, Loading, Empty, Error } }
 	public partial class DrnTabs : Panel { public sealed record Tab( string Id, string Label, string Icon = null, string Badge = null, bool Disabled = false ); }
 	public partial class DrnButton : Panel { public enum Kind { Secondary, Primary, Danger, Ghost } }
+	public partial class DrnRailDrawer : Panel { public bool Close() => false; }
 }
 
 namespace Sandbox.UI
@@ -37,6 +38,7 @@ namespace DarkRPNext.Client
 		internal static readonly List<Sandbox.UI.Panel> Bound = [];
 		// appearance.highContrast (Theme); settable here so panels that redraw on it can be checked.
 		public static bool HighContrast { get; internal set; }
+		public static bool ReducedMotion { get; internal set; }
 		public static void Bind( Sandbox.UI.Panel root, ref Sandbox.UI.StyleSheet sheet )
 		{
 			sheet ??= new();

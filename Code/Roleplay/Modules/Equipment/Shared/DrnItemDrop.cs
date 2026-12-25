@@ -4,12 +4,12 @@ namespace DarkRPNext;
 /// An item a player dropped into the world (inventory Drop, drag off the Inventory page, or the drop key for the held
 /// weapon). Anyone nearby presses Use on it to pick it up; the host checks range and life, claims the drop before it
 /// writes and credits the units once. The pickup system (<see cref="DrnWorldPickups"/>) keeps it non-solid to players and
-/// despawns old ones; a despawned drop goes back to the player who dropped it when they are still online.
+/// despawns old ones. A drop that despawns, is removed or is lost to a restart goes back to the player who dropped it.
 /// </summary>
 [Title( "DarkRP Next Item Drop" ), Category( "DarkRP Next" ), Icon( "inventory_2" )]
 public sealed class DrnItemDrop : Component, Component.IPressable, IDrnSafePickup
 {
-	/// <summary>Placeholder look for items without their own model: a small box.</summary>
+	/// <summary>Placeholder look for items without any model: a small box.</summary>
 	public const string DefaultModel = "models/dev/box.vmdl";
 
 	/// <summary>The product id inside. Set by the host only.</summary>
@@ -40,6 +40,9 @@ public sealed class DrnItemDrop : Component, Component.IPressable, IDrnSafePicku
 
 	/// <summary>Host: raised when prop safety despawns an unclaimed drop, before it is destroyed (GameManager returns it).</summary>
 	internal static event Action<DrnItemDrop, string> Expired;
+
+	/// <summary>Host: raised when something else destroys a shown drop whose units are unclaimed.</summary>
+	internal static event Action<DrnItemDrop> Removed;
 
 	string IDrnSafePickup.PickupKind => "item:" + Product;
 
@@ -86,15 +89,32 @@ public sealed class DrnItemDrop : Component, Component.IPressable, IDrnSafePicku
 		go.WorldPosition = position;
 		go.WorldRotation = Rotation.FromYaw( Game.Random.Float( 0f, 360f ) );
 		var renderer = go.Components.Create<ModelRenderer>();
+		// The item's registered model wins; otherwise the official model its tile picture was rendered from.
+		if ( string.IsNullOrEmpty( model ) && DrnItemModels.For( product )?.Model is { } known ) model = known;
 		var custom = !string.IsNullOrEmpty( model ) && model.EndsWith( ".vmdl", StringComparison.Ordinal ) ? Model.Load( model ) : null;
-		if ( custom is not null && !custom.IsError ) renderer.Model = custom;
+		if ( custom is not null && !custom.IsError )
+		{
+			renderer.Model = custom;
+			// Lowest point on the ground: worn meshes sit at body height and would float.
+			var bounds = custom.Bounds;
+			// A weapon lies on its side, so its outline shows from above; standing on its grip it is seen end-on.
+			if ( model.StartsWith( "weapons/", StringComparison.Ordinal ) )
+			{
+				var side = Rotation.FromRoll( 90f );
+				go.WorldRotation *= side;
+				bounds = bounds.Rotate( side );
+			}
+			go.WorldPosition = position - Vector3.Up * bounds.Mins.z;
+		}
 		else
 		{
 			renderer.Model = Model.Load( DefaultModel );
 			go.LocalScale = new Vector3( 0.2f, 0.2f, 0.2f );
 			renderer.Tint = new Color( 0.85f, 0.72f, 0.45f );
 		}
-		go.Components.Create<BoxCollider>().Scale = custom is not null && !custom.IsError ? custom.Bounds.Size : new Vector3( 50f, 50f, 50f );
+		var box = go.Components.Create<BoxCollider>();
+		box.Scale = custom is not null && !custom.IsError ? custom.Bounds.Size : new Vector3( 50f, 50f, 50f );
+		if ( custom is not null && !custom.IsError ) box.Center = custom.Bounds.Center;
 		var drop = go.Components.Create<DrnItemDrop>();
 		drop.Product = product;
 		drop.Label = string.IsNullOrWhiteSpace( label ) ? product : label;
@@ -116,10 +136,11 @@ public sealed class DrnItemDrop : Component, Component.IPressable, IDrnSafePicku
 
 	private bool published;
 
-	/// <summary>Host: a shown drop destroyed with its units unclaimed (remover, admin cleanup, map change) is logged.</summary>
+	/// <summary>Host: a shown drop destroyed with its units unclaimed (remover, admin cleanup, map change).</summary>
 	protected override void OnDestroy()
 	{
 		if ( !Networking.IsHost || !published || Taken || Quantity <= 0 ) return;
 		Log.Info( $"[drn.items] item drop {DropId:N} ({Product} x{Quantity}, from {Source}) removed unclaimed" );
+		Removed?.Invoke( this );
 	}
 }

@@ -1,0 +1,85 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U2-31, slot states (UI-Plan §14): each state's mark, classes and description. The page's state methods and the
+       tile's mark and class lines are copied from the game at build time; the hotbar stock is the real
+       DrnShortcutStock. Not seen: the drawn tile.
+       Mutant check: -p:Rp=<a changed copy of Code/Roleplay> must fail. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS0169;CS0414</NoWarn>
+    <Rp Condition="'$(Rp)' == ''">../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Rp</_Parameter1>
+      <_Parameter2>$(MSBuildProjectDirectory)/$(Rp)</_Parameter2>
+    </AssemblyAttribute>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Loadouts/Shared/DrnLayout.cs;$(Rp)/Modules/Loadouts/Shared/DrnShortcutStock.cs" />
+  </ItemGroup>
+  <UsingTask TaskName="CopyState" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Root ParameterType="System.String" Required="true" />
+      <List ParameterType="System.String" Required="true" />
+      <Output ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Text" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        Func<string, string> read = f => File.ReadAllText(Path.Combine(Root, f)).Replace("\r\n", "\n");
+        var page = read("Client/Interface/Loadouts/DrnInventoryPage.razor.cs").Split('\n');
+        var tile = read("Client/Interface/Theme/DrnItemTile.razor");
+        var text = new StringBuilder("#define SERVER\nusing System;\nusing DarkRPNext;\n");
+
+        // Row types, from the wire and item files.
+        var wire = read("Modules/Equipment/Shared/DrnInventoryWire.cs");
+        var items = read("Modules/Equipment/Shared/DrnItemDefinition.cs");
+        text.Append("namespace DarkRPNext {\n");
+        foreach (var pair in new[] { new[] { wire, @"(?s)public enum DrnItemFlags.*?\n\t\}" }, new[] { wire, @"(?s)public sealed record DrnInventoryRow\(.*?\n\t\}" },
+            new[] { wire, @"(?s)public sealed record DrnEquipmentSlotView\(.*?\);" }, new[] { items, @"(?s)public enum DrnItemActions.*?\n\t\}" }, new[] { items, @"public enum DrnSlotKind \{[^}]*\}" } }) {
+          var found = Regex.Match(pair[0], pair[1]).Value;
+          if (found.Length == 0) { Log.LogError("A row type is missing: " + pair[1]); return false; }
+          text.Append(found + "\n");
+        }
+        text.Append("}\n");
+
+        // The page's state methods. A braced body ends at its "}", any other at its ";".
+        text.Append("internal sealed partial class Page {\n");
+        foreach (var first in File.ReadAllLines(List).Where(l => l.Trim().Length > 0)) {
+          var start = Array.FindIndex(page, l => l.Contains(first));
+          if (start < 0) { Log.LogError("Not found in the page: " + first); return false; }
+          var braced = page[start + 1].Trim() == "{";
+          var end = start;
+          while (braced ? page[end].TrimEnd() != "\t}" : !page[end].TrimEnd().EndsWith(";")) end++;
+          for (var i = start; i <= end; i++) text.Append(page[i] + "\n");
+        }
+        text.Append("}\n");
+
+        // The tile: its mark, and every class it sets.
+        var enums = Regex.Matches(tile, @"public enum (State|Drop) \{[^}]*\}");
+        var mark = Regex.Matches(tile, @"private (State Mark|string MarkIcon) =>[^;]*;");
+        var classes = Regex.Matches(tile, @"SetClass\( ""[a-z-]+"",[^\n]*;");
+        if (enums.Count != 2 || mark.Count != 2 || classes.Count < 10) { Log.LogError("The tile's state code moved."); return false; }
+        text.Append("internal sealed partial class DrnItemTile {\n");
+        foreach (Match m in enums) text.Append(m.Value + "\n");
+        foreach (Match m in mark) text.Append(m.Value + "\n");
+        text.Append("private void Classes() {\n");
+        foreach (Match m in classes) text.Append(m.Value + "\n");
+        text.Append("}\n}\n");
+        File.WriteAllText(Output, text.ToString());
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="CopyStateCode" BeforeTargets="CoreCompile">
+    <CopyState Root="$(MSBuildProjectDirectory)/$(Rp)" List="$(MSBuildProjectDirectory)/Methods.txt" Output="$(IntermediateOutputPath)State.g.cs" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)State.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

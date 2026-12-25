@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U6-34 "HUD fully migrated": every part of the stock Sandbox HUD is either not mounted, switched off by DarkRP Next, or
+       hidden while the DarkRP HUD is away. Fails when upstream adds a stock HUD part nobody has answered for. The nameplate
+       switch and the scene-wide veto are the game's own code. Looks still need eyes.
+       Run: dotnet run \-\-project ServerTests/StockHud/StockHud.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Root>../..</Root>
+    <Ui>$(Root)/Code/Roleplay/Client/Interface</Ui>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Ui)/RosterWorld/DrnNameplateMount.cs;$(Ui)/HUD/DrnHudVeto.cs" />
+    <None Include="$(Root)/darkrp_next.sbproj" Link="game/darkrp_next.sbproj" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Root)/Assets/**/*.scene;$(Root)/Assets/**/*.prefab" Link="game/assets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Root)/Code/**/*.cs;$(Root)/Code/**/*.razor" Exclude="$(Root)/Code/Roleplay/**;$(Root)/Code/Properties/**;$(Root)/Code/**/obj/**" Link="game/code/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -89,10 +89,10 @@ public sealed partial class GameManager
         ReconcileJobs();
         Check(Preview(owner,citizen), "reconciled citizen uses retained rate");
         Pair(changed,full);
-        Check(Preview(peer,"Preview only: drn.citizen — $1000000 gross, $1000000 tax, $0 net every 60s. This preview does not issue a payment."),
+        Check(Preview(peer,"Preview only: drn.citizen — $1M gross, $1M tax, $0 net every 60s. This preview does not issue a payment."),
             "maximum gross and full tax without overflow");
         Pair(changed,"{}");
-        Check(Preview(peer,"Preview only: drn.citizen — $1000000 gross, $0 tax, $1000000 net every 60s. This preview does not issue a payment."),
+        Check(Preview(peer,"Preview only: drn.citizen — $1M gross, $0 tax, $1M net every 60s. This preview does not issue a payment."),
             "explicit tax reset");
         Pair("{}","{}");
         Check(Preview(peer,"No salary configured for drn.citizen."), "explicit empty pair removes rates");

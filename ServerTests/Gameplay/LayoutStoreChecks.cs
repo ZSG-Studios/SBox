@@ -121,6 +121,47 @@ internal static class LayoutStoreChecks
 				&& DrnLayoutStore.TryRead( earlyAccount, out var earlySaved, out var earlySavedPayload )
 				&& earlySaved == 2 && earlySavedPayload == second,
 				"U2-35: retrying the second save overwrites the torn slot and advances to revision two" );
+
+			// With the writer lock held this server is the only writer, so a verified save is served from memory.
+			var cached = earlyAccount + 1;
+			paths = [.. paths, Slot( cached, 0 ), Slot( cached, 1 )];
+			var flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+			void DropClaim()
+			{
+				foreach ( var name in new[] { "held", "refused" } ) typeof( DrnWriterLock ).GetField( name, flags ).SetValue( null, false );
+				typeof( DrnWriterLock ).GetField( "blocked", flags ).SetValue( null, null );
+				data.Rows.Remove( DrnWriterLock.Path );
+			}
+			Application.IsDedicatedServer = true;
+			try
+			{
+				DropClaim();
+				var made = DrnLayoutStore.TryCommit( cached, 0, first, out _ );
+				// The stand-in throws on CreateDirectory while this is off: a later save must not ask for the folder again.
+				data.AllowDirectories = false;
+				var again = DrnLayoutStore.TryCommit( cached, 1, second, out _ );
+				data.AllowDirectories = true;
+				check( made && again, "layout cache: two saves under the claim; only the first makes the account's folder" );
+				var even = data.Rows[Slot( cached, 0 )];
+				var odd = data.Rows[Slot( cached, 1 )];
+				data.Rows[Slot( cached, 0 )] = data.Rows[Slot( cached, 1 )] = "garbage";
+				check( DrnLayoutStore.TryRead( cached, out var kept, out var keptPayload ) && kept == 2 && keptPayload == second,
+					"layout cache: a verified save is read back without opening its files" );
+				(data.Rows[Slot( cached, 0 )], data.Rows[Slot( cached, 1 )]) = (even, odd);
+				torn = 40;
+				check( !DrnLayoutStore.TryCommit( cached, 2, third, out _ ), "layout cache: a torn save is still caught by its read-back" );
+				torn = -1;
+				data.Rows[Slot( cached, 1 )] = "garbage";
+				check( DrnLayoutStore.TryRead( cached, out var reread, out _ ) && reread == 2 && DrnLayoutStore.TryCommit( cached, 2, third, out var after ) && after == 3,
+					"layout cache: after a failed save the disk is read again, and the retry lands" );
+				DropClaim();
+				data.Rows.Remove( Slot( cached, 0 ) );
+				data.Rows.Remove( Slot( cached, 1 ) );
+				check( DrnLayoutStore.TryRead( cached, out var unheld, out _ ) && unheld == 0, "layout cache: without the claim the disk is what counts" );
+				check( DrnWriterLock.TryHold( out _ ) && DrnLayoutStore.TryRead( cached, out var retaken, out _ ) && retaken == 0,
+					"layout cache: a claim taken again does not revive what was remembered under the old one" );
+			}
+			finally { DropClaim(); }
 		}
 		finally
 		{

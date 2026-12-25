@@ -98,6 +98,23 @@ public sealed partial class DrnStaffAdmin : GameObjectSystem<DrnStaffAdmin>
 			if ( Guid.TryParse( part, out var id ) && id != Guid.Empty ) voiceMuted.Add( id );
 	}
 
+	private static readonly System.Collections.Generic.HashSet<Guid> voiceListeners = new();
+
+	/// <summary>
+	/// True while the host says this connection may spectate. Speakers keep sending it their voice at any range, so that
+	/// its own client can listen where it is watching. The list says who MAY spectate, never who is, or whom.
+	/// </summary>
+	public static bool IsVoiceListener( Guid connection ) => connection != Guid.Empty && voiceListeners.Contains( connection );
+
+	/// <summary>The host's full list of connections holding drn.spectate, sent to everyone on any change and on join.</summary>
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	private void VoiceListeners( string ids )
+	{
+		voiceListeners.Clear();
+		foreach ( var part in (ids ?? "").Split( ',', StringSplitOptions.RemoveEmptyEntries ) )
+			if ( Guid.TryParse( part, out var id ) && id != Guid.Empty ) voiceListeners.Add( id );
+	}
+
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	private void Changed( Guid recipient )
 	{

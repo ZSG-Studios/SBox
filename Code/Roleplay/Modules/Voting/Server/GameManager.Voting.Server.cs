@@ -44,7 +44,7 @@ public sealed partial class GameManager
 		poll = polls.Open( accounts, Enumerable.Range( 1, item.Labels.Count ), now, now + settings.VoteDurationSeconds, minimum );
 		if ( poll is null ) return "Could not open poll.";
 		proposal = new( item.Question, item.Labels );
-		Notify( $"Poll open for {settings.VoteDurationSeconds}s. Enter rp_ballot or rp_vote. {proposal.Question}" );
+		CityNotice( ScreenSafe( $"Poll open for {settings.VoteDurationSeconds}s. Vote from the City page. {proposal.Question}" ) );
 		return null;
 	}
 
@@ -96,7 +96,7 @@ public sealed partial class GameManager
 			recentPolls.Insert( 0, new PollSummary( text, french, closedAt, settings ) );
 			lastResultSample = closedAt;
 		}
-		Notify( text );
+		CityNotice( text );
 	}
 
 	private void ExpirePollResults()
@@ -152,6 +152,8 @@ public sealed partial class GameManager
 		ReplyIfCurrent( caller, french ? summary.French : summary.Text, CurrentResult );
 	}
 
+	// Activity log (Docs/Logging.md); compiles away where not implemented.
+	partial void LogBallot( Connection caller, string question, IReadOnlyList<string> labels, int choice, bool counted );
 	private void HandleVote( Connection caller, string code, int choice )
 	{
 		if ( !ProfileReady( caller ) || !Connection.All.Contains( caller ) || !VotingEnabled() ) return;
@@ -191,6 +193,7 @@ public sealed partial class GameManager
 			return;
 		}
 		var status = polls.Cast( ballotId, caller.SteamId.Value, choice, RealTime.NowDouble );
+		LogBallot( caller, question?.Question, question?.Labels, choice, status == VoteStatus.Accepted );
 		if ( status == VoteStatus.Accepted ) CancelReminder( session );
 		ReplyIfCurrent( caller, status switch
 		{
@@ -320,6 +323,7 @@ public sealed partial class GameManager
 		return heading + "\n" + string.Join( "\n", lines );
 	}
 
+	partial void LogPetition( Connection caller, string id, bool supported );
 	private void HandlePetition( Connection caller, PetitionAction action, string id, bool french )
 	{
 		if ( reviewingProposals || !BeginProposalRequest( caller, out var session ) ) return;
@@ -333,6 +337,7 @@ public sealed partial class GameManager
 		session.PetitionRead = null;
 		if ( action == PetitionAction.Withdraw )
 		{
+			if ( session.PetitionSigned is not null ) LogPetition( caller, id, false );
 			session.PetitionSigned = null;
 			ReplyIfCurrent( caller, french ? "Aucun soutien actif." : "No active petition support.", () =>
 				Scene == scene && caller.Id == recipient && caller.SteamId.Value == account
@@ -396,6 +401,7 @@ public sealed partial class GameManager
 				return;
 			}
 			session.PetitionSigned = review;
+			LogPetition( caller, id, true );
 		}
 
 		var count = PetitionCount( id );
@@ -629,8 +635,8 @@ public sealed partial class GameManager
 			}
 			try
 			{
-				ReplyIfCurrent( session.Owner, french ? "Rappel : le sondage consultatif se termine bientôt. Utilisez rp_ballot."
-					: "Reminder: the advisory poll closes soon. Use rp_ballot.", CurrentReminder );
+				ReplyIfCurrent( session.Owner, french ? "Rappel : le sondage consultatif se termine bientôt. Votez depuis la page Ville."
+					: "Reminder: the advisory poll closes soon. Vote from the City page.", CurrentReminder );
 			}
 			catch ( Exception )
 			{

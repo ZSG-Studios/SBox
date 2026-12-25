@@ -62,12 +62,21 @@ public partial class DrnMenuShell : CityOverlay
 		return amounts;
 	}
 
-	// Nullable numeric values hash to zero for both missing and confirmed zero.
-	private int HomeStatsHash()
+	// The rail renders only the profile. Health, roster and economy belong to the mounted pages.
+	private int RailProfileHash()
 	{
-		var stats = HomeStats();
-		return HashCode.Combine( stats, stats.Economy.Wallet.HasValue, stats.Economy.Gross.HasValue,
-			stats.Economy.IntervalSeconds.HasValue );
+#if !SERVER
+		if ( atHome && workspaceVisit == null && visit?.IsCurrent( Scene ) == true && Connection.Local is { } local )
+		{
+			var actor = Player.FindLocalPlayer();
+			var title = GameManager.LocalJobTitle;
+			if ( title == null && actor.IsValid() && actor.Active && actor.Scene == Scene &&
+				ReferenceEquals( actor.Network.Owner, local ) && actor.PlayerData.IsValid() )
+				title = actor.PlayerData.PublicJobLabel;
+			return HashCode.Combine( local.DisplayName, local.SteamId.Value, title );
+		}
+#endif
+		return 0;
 	}
 
 	// The rail card always names the player: the visit snapshot first, then the local connection.
@@ -89,8 +98,8 @@ public partial class DrnMenuShell : CityOverlay
 	protected override int BuildHash() =>
 		HashCode.Combine(
 			HashCode.Combine( topic, atHome, Page, visit, workspaceVisit, helpEpoch, editingColors ),
-			HashCode.Combine( HomeStatsHash(), HomeVisibility, ShowProfileName, DrnTheme.Revision, shell, homeTrail, controlsRevision ),
-			HashCode.Combine( BusinessRailShown, AddonRevision, DrnComms.Revision, Game.Language?.SelectedCode, Input.UsingController ) );
+			HashCode.Combine( RailProfileHash(), ShowProfileName, DrnTheme.Revision, shell, homeTrail, controlsRevision ),
+			HashCode.Combine( HashCode.Combine( BusinessRailShown, GameManager.MenuSystemsOff ), AddonRevision, Math.Clamp( DrnComms.Unread, 0, 100 ), Game.Language?.SelectedCode, Input.UsingController ) );
 
 #if !SERVER
 #endif

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Automatic salaries need something to run them: the real loop file on stand-ins, and no host tick left uncalled.
+       What a tick pays is checked by ServerTests/Contracts/Civic/SalaryTicks.cs.
+       Run: dotnet run \-\-project ServerTests/SalaryLoop/SalaryLoop.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Economy/Server/Salary/GameManager.SalaryLoop.Server.cs" />
+  </ItemGroup>
+</Project>

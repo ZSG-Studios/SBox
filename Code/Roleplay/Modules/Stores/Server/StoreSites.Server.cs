@@ -45,7 +45,10 @@ public static class StoreSites
 	/// <summary>Car base prices used while the store file names none.</summary>
 	public static readonly IReadOnlyDictionary<string, int> DefaultCarPrices = new Dictionary<string, int>( StringComparer.Ordinal )
 	{
-		["drn.buggy"] = 2500
+		["drn.hatchback"] = 2500,
+		["drn.hatchback_red"] = 2500,
+		["drn.pickup"] = 3200,
+		["drn.pickup_yellow"] = 3200
 	};
 	// The counter model's origin is its back edge on the staff side (front face at +24 toward the customer), so the clerk
 	// stands just behind it.
@@ -53,27 +56,12 @@ public static class StoreSites
 	/// <summary>Assets' idle clerk (bbe9ca0): kinematic, no NPC behaviour. Server's DrnBusinessNpc can replace it later.</summary>
 	public const string DefaultClerkPrefab = "prefabs/drn/npc/outfit_clerk.prefab";
 
-	/// <summary>Built-in sites per map, used while the map has no store file. Positions come from editor surveys
-	/// (Modules/Stores/README.md); staff can add more with rp_store_add.</summary>
-	private static readonly Dictionary<string, StoreSiteSpec[]> builtIn = new( StringComparer.Ordinal )
-	{
-		// Downtown R1 scouting (ad3b2a95, Docs/Downtown/Sites.md): the counter's back edge on the floor, yaw toward the customer.
-		// Parker's and the corner shop already have the map's own counter, so ours is only the invisible Use target there.
-		["thieves.rpdowntown3t"] = new[]
-		{
-			new StoreSiteSpec( "downtown.gun_1", DrnStoreKind.Gun, "Ammonation", new Vector3( -3600, 2790, 0 ), -90, "", Array.Empty<string>() ),
-			new StoreSiteSpec( "downtown.hardware_1", DrnStoreKind.Hardware, "Parker Building Materials", new Vector3( -1860, 120, 0 ), 180, "",
-				Array.Empty<string>(), MapCounter: true ),
-			new StoreSiteSpec( "downtown.general_1", DrnStoreKind.General, "Corner Shop", new Vector3( -984, 250, 0 ), 90, "",
-				Array.Empty<string>(), MapCounter: true ),
-		}
-	};
-
 	internal static string PathFor( string map ) => $"darkrp/stores/{map}.json";
 
 	/// <summary>The default config for a map: enabled, 60 s grace, the built-in sites.</summary>
 	public static StoreMapConfig Default( string map ) => new( true, DrnStoreRules.DefaultGraceSeconds, DefaultClerkPrefab,
-		DrnStoreSite.DefaultCounterModel, map is not null && builtIn.TryGetValue( map, out var list ) ? list : Array.Empty<StoreSiteSpec>() );
+		DrnStoreSite.DefaultCounterModel, DrnStoreBuiltIns.For( map ).Select( x => new StoreSiteSpec( x.Id, x.Kind, x.Title, x.Position, x.Yaw, x.Group,
+			Array.Empty<string>(), MapCounter: x.MapCounter ) ).ToArray() );
 
 	/// <summary>Valid site ids look like product ids: <c>area.name</c>, lower case.</summary>
 	public static bool ValidSiteId( string id ) => AddonMetadata.ValidId( id );
@@ -165,7 +153,7 @@ public static class StoreSites
 		var id = o["Id"]?.GetValue<string>();
 		error = "Id must look like area.name (lower case)";
 		if ( !ValidSiteId( id ) ) return null;
-		error = "Kind must be general, gun, hardware, armour or car";
+		error = "Kind must be general, gun, hardware, armor or car";
 		if ( !TryKind( o["Kind"]?.GetValue<string>(), out var kind ) ) return null;
 		var title = o["Title"]?.GetValue<string>() ?? "";
 		error = "Title is up to 48 plain characters";

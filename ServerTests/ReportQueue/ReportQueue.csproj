@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U4-31 report flow, host side: the real report queue and report policy, compiled whole. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS8632</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Moderation/Server/SessionReports.Server.cs;../../Code/Roleplay/Configuration/ReportPolicy.Server.cs;../../Code/Roleplay/Configuration/PolicyValidation.Server.cs" />
+  </ItemGroup>
+</Project>

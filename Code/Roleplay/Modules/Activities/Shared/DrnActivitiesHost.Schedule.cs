@@ -202,7 +202,7 @@ public sealed partial class DrnActivitiesHost
 	}
 
 	private static string Goal( string metric, int goal ) => $"{goal} {DrnActivityMetrics.Unit( metric, goal )}.";
-	internal static string Money( int amount ) => "$" + amount.ToString( "N0", System.Globalization.CultureInfo.InvariantCulture );
+	internal static string Money( int amount ) => DrnMoney.Text( amount );
 
 	private void EventProgress( Visitor visitor, string metric, int amount )
 	{

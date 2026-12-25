@@ -44,8 +44,6 @@ public partial class DrnStockPanel
 	private Guid pending;
 	private string pendingKind;
 	private double pendingSince;
-	private string status;
-	private bool statusGood;
 
 	public DrnStockPanel() => AddClass( "drn-stock-panel" );
 
@@ -84,7 +82,6 @@ public partial class DrnStockPanel
 		if ( chosen == row.ProductId ) { chosen = null; return; }
 		chosen = row.ProductId;
 		priceText = row.Price.ToString( CultureInfo.InvariantCulture );
-		status = null;
 	}
 
 	private void Load()
@@ -125,7 +122,6 @@ public partial class DrnStockPanel
 		pending = Guid.NewGuid();
 		pendingKind = kind;
 		pendingSince = RealTime.NowDouble;
-		status = null;
 	}
 
 	private void ReceiveStock( Guid request, string business, IReadOnlyList<DrnStoreStockRow> stock )
@@ -150,12 +146,12 @@ public partial class DrnStockPanel
 		if ( request != pending ) return;
 		var kind = pendingKind;
 		pending = Guid.Empty;
-		statusGood = refusal == DrnStoreRefusal.None;
+		var good = refusal == DrnStoreRefusal.None;
 		var name = rows.FirstOrDefault( r => r.ProductId == productId ).Name ?? "The product";
-		status = statusGood
+		DrnNotify.Show( !good ? DrnNotifyKind.Warning : kind == "restock" ? DrnNotifyKind.Money : DrnNotifyKind.Success, good
 			? kind == "restock" ? $"Restocked {name}." : $"{name} price saved."
-			: DrnStoreRules.Reason( refusal ) is { Length: > 0 } reason ? reason : "That didn't work.";
-		if ( !statusGood ) return;
+			: DrnStoreRules.Reason( refusal ) is { Length: > 0 } reason ? reason : "That didn't work.", key: "store-stock" );
+		if ( !good ) return;
 		Changed?.Invoke();
 		Load();
 	}
@@ -167,7 +163,6 @@ public partial class DrnStockPanel
 		{
 			rows = new();
 			chosen = null;
-			status = null;
 			Load();
 		}
 		var now = RealTime.NowDouble;
@@ -179,8 +174,7 @@ public partial class DrnStockPanel
 		if ( Busy && now - pendingSince > ReplySeconds )
 		{
 			pending = Guid.Empty;
-			status = "No answer from the server. Refresh before trying again.";
-			statusGood = false;
+			DrnNotify.Show( DrnNotifyKind.Error, "No answer from the server. Refresh before trying again.", key: "store-stock" );
 		}
 	}
 
@@ -196,7 +190,6 @@ public partial class DrnStockPanel
 		hash.Add( unitsText );
 		hash.Add( priceText );
 		hash.Add( pending );
-		hash.Add( status );
 		foreach ( var row in rows ) hash.Add( row );
 		return hash.ToHashCode();
 	}

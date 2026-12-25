@@ -208,7 +208,7 @@ public abstract partial class CityOverlay : PanelComponent, Component.ISceneStag
 		scene.GetAllComponents<CityOverlay>().FirstOrDefault( x => !x.closing );
 
 #if !SERVER
-	// A console bind can enter the shell without passing through GuideShortcut.
+	// A console bind can enter the shell without passing through DrnMenuKeys.
 	private protected static bool CanOpenGuide( Scene scene )
 	{
 		if ( Application.IsDedicatedServer || !scene.IsValid() || scene.IsDestroyed || scene.IsEditor ||
@@ -223,9 +223,8 @@ public abstract partial class CityOverlay : PanelComponent, Component.ISceneStag
 			Input.Down( "ToolMenu" ) || Input.Down( "InspectMenu" ) || Inventory.IsOpen || Input.Down( "Score" ) ||
 			scene.GetSystem<RosterShortcut>()?.Mounted == true ) return false;
 
-		static bool OtherFocus( Panel focus ) => focus != null && !GuideShortcut.IsShortcutHint( focus );
-		return !OtherFocus( InputFocus.Current ) && !OtherFocus( InputFocus.Next ) &&
-			!ReportOpen( scene ) && !PrivateReplies.CoversQuote( scene ) &&
+		return InputFocus.Current == null && InputFocus.Next == null &&
+			!PrivateReplies.CoversQuote( scene ) &&
 			!scene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput || reply.CoversEditor );
 	}
 #endif
@@ -238,9 +237,6 @@ public abstract partial class CityOverlay : PanelComponent, Component.ISceneStag
 		button != null && InputFocus.Current == button && InputFocus.Next is { } next && next != button;
 
 	// Validate the destination before replacing the current panel. Destroy can be deferred.
-	// Interface scale (Settings · Appearance, 90–130%) applies when a menu opens, like the roster. CityOverlay.Scale.cs.
-	static partial void ApplyMenuScale( ScreenPanel screen );
-
 	private protected static T Switch<T>( string title, Func<Scene, bool> available = null, bool onlyIfIdle = false )
 		where T : CityOverlay, new()
 	{
@@ -263,7 +259,6 @@ public abstract partial class CityOverlay : PanelComponent, Component.ISceneStag
 		};
 		var screen = overlay.AddComponent<ScreenPanel>();
 		screen.ZIndex = 250;
-		ApplyMenuScale( screen );
 		var child = overlay.AddComponent<T>();
 #if !SERVER
 		child.EnsureOverlaySheet();
@@ -272,15 +267,6 @@ public abstract partial class CityOverlay : PanelComponent, Component.ISceneStag
 	}
 
 	private protected virtual bool SessionValid() => true;
-
-	internal static bool ReportOpen( Scene scene )
-	{
-#if !SERVER
-		return ReportPanel.IsOpen( scene );
-#else
-		return false;
-#endif
-	}
 
 	// Check clicks as well as frame input. A queued click may outlive its session.
 	private protected bool CanInteract()
@@ -291,8 +277,6 @@ public abstract partial class CityOverlay : PanelComponent, Component.ISceneStag
 			Close();
 			return false;
 		}
-		// A report sits above the guide, independent of scene-stage ordering.
-		if ( ReportOpen( Scene ) ) return false;
 		// Apply the same F6 boundary to delayed button clicks and keyboard shortcuts.
 		if ( Scene.GetAllComponents<PrivateReplies>().Any( reply => reply.HandlesInput || (this is DrnMenuShell && reply.CoversEditor) ) ) return false;
 		return !DialogOwnsInput() && OwnsFocus( InputFocus.Current ) && OwnsFocus( InputFocus.Next );

@@ -15,10 +15,33 @@ public sealed partial class GameManager
 #endif
 	}
 
+	/// <summary>A button's version of <c>rp &lt;action&gt;</c>, answered without command hints.</summary>
+	internal static void ScreenRoleplayCommand( string action )
+	{
+#if !SERVER
+		if ( Current is not { } manager || Connection.Local is not { } local
+			|| !manager.HasLocalRecipient( local.Id ) ) return;
+		manager.RequestScreenRoleplay( action, manager.CurrentLocalTicket( local ) );
+#endif
+	}
+
+	[Rpc.Host]
+	private void RequestScreenRoleplay( string action, Guid ticket )
+	{
+#if SERVER
+		using var screen = ScreenReplies();
+		if ( RefuseOldCourierRoute( Rpc.Caller, action ) ) return;
+		RunRoleplay( Rpc.Caller, action, ticket );
+#else
+		DevRoleplayRequest( action );
+#endif
+	}
+
 	[Rpc.Host]
 	private void RequestRoleplay( string action, Guid ticket )
 	{
 #if SERVER
+		if ( RefuseOldCourierRoute( Rpc.Caller, action ) ) return;
 		RunRoleplay( Rpc.Caller, action, ticket );
 #else
 		DevRoleplayRequest( action );

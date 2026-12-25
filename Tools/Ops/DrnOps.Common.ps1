@@ -17,6 +17,20 @@ $script:DrnWriterLock = 'drn_writer.lock'
 # Paths and files
 # ---------------------------------------------------------------------------------------------------------------
 
+# Where a bundle's Sandbox files (SANDBOX-FILES.txt) go. Cloud (default): .sbox/cloud, which the engine reads and never
+# sends; only what the engine opens itself lies there, the rest comes with the mounted Sandbox. Assets (fallback): all of
+# them, and the server sends them to joining players.
+$script:DrnSandboxTargets = @{ Cloud = '.sbox\cloud'; Assets = 'Assets' }
+$script:DrnSandboxEngineFiles = '\.(vmdl|vmat|vtex|vsnd|vphys|vanmgrph|ag|anim|skel|shader)_c$'
+function Get-DrnSandboxNames([string]$InstallRoot, [string]$Into) {
+    foreach ($line in [IO.File]::ReadAllLines((Join-Path $InstallRoot 'SANDBOX-FILES.txt'))) {
+        $name = $line.Trim()
+        if (!$name -or $name.StartsWith('#')) { continue }
+        if ($Into -eq 'Cloud' -and $name -notmatch $DrnSandboxEngineFiles) { continue }
+        $name
+    }
+}
+
 # Save format (H1-09). The data's stamp: its Format, 0 when there is data but no stamp, -1 for an empty folder,
 # $null when the stamp cannot be read.
 function Get-DrnDataFormat([string]$DataRoot) {
@@ -52,6 +66,15 @@ function Test-DrnInside([string]$Child, [string]$Parent) {
     $c = (Get-DrnFullPath $Child) + '\'
     $p = (Get-DrnFullPath $Parent) + '\'
     return $c.StartsWith($p, [StringComparison]::OrdinalIgnoreCase)
+}
+
+# Everything an Ops run writes goes under .data_drn in the repo (Work Brief, one data folder). Kind is build, runs or tmp;
+# the folder is reused from run to run. -Clean empties it first.
+function Get-DrnOutput([string]$Kind, [string]$Name, [switch]$Clean) {
+    $dir = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\..\.data_drn\$Kind\ops\$Name"))
+    if ($Clean -and (Test-Path -LiteralPath $dir)) { Remove-Item -LiteralPath $dir -Recurse -Force }
+    $null = New-Item -ItemType Directory -Force -Path $dir
+    return $dir
 }
 
 function Get-DrnTreeFiles([string]$Root, [string]$Kind = 'Data') {
@@ -376,7 +399,9 @@ $script:DrnKnownTransferVersion = 4
 $script:DrnRevisionStores = @(
     @{ Root = 'drn_layouts'; Magic = 'DRN1'; Ext = '.layout' },
     @{ Root = 'drn_equipment'; Magic = 'DRE1'; Ext = '.equipment' },
-    @{ Root = 'drn_item_favorites'; Magic = 'DRF1'; Ext = '.favorites' }
+    @{ Root = 'drn_item_favorites'; Magic = 'DRF1'; Ext = '.favorites' },
+    @{ Root = 'drn_item_returns'; Magic = 'DRNR1'; Ext = '.returns' },
+    @{ Root = 'drn_addon_limits'; Magic = 'DRAL1'; Ext = '.limits' }
 )
 
 function Test-DrnRevisionSlot([string]$Path, [string]$Magic, [string]$Account, [int]$Slot) {
@@ -530,7 +555,7 @@ function Test-DrnData([string]$DataRoot, [string]$SchemaDir) {
         $report.Notes.Add("$($j.Dir): $($nums.Length) rows")
     }
     $cp = Join-Path $root 'drn_property/checkpoint'
-    if (Test-Path -LiteralPath $cp) { $null = Test-DrnNumberedRows $cp 'drn_property/checkpoint' $report 0 1 }
+    if (Test-Path -LiteralPath $cp) { $null = Test-DrnNumberedRows $cp 'drn_property/checkpoint' $report 19 1 }
 
     # Row books keyed by folder: stores, owned vehicles (Seq field), businesses (revision per file).
     foreach ($book in @(@{ Root = 'drn_stores'; Width = 10; Seq = 'Seq' }, @{ Root = 'drn_vehicles'; Width = 10; Seq = 'Seq' }, @{ Root = 'drn_business'; Width = 0; Seq = $null })) {
@@ -544,7 +569,7 @@ function Test-DrnData([string]$DataRoot, [string]$SchemaDir) {
     if (Test-Path -LiteralPath $budget) { $n = Test-DrnNumberedRows $budget 'drn_city_budget' $report 0 1; $report.Notes.Add("drn_city_budget: $($n.Length) revisions") }
 
     # Anything else at the top level is reported so nothing is silently missed.
-    $known = @('darkrp', 'drn_profiles', 'drn_transfers', 'drn_property', 'drn_layouts', 'drn_equipment', 'drn_item_favorites', 'drn_business', 'drn_city_budget', 'drn_stores', 'drn_vehicles')
+    $known = @('darkrp', 'drn_profiles', 'drn_transfers', 'drn_property', 'drn_layouts', 'drn_equipment', 'drn_item_favorites', 'drn_item_returns', 'drn_business', 'drn_city_budget', 'drn_stores', 'drn_vehicles')
     foreach ($e in Get-ChildItem -LiteralPath $root -Force) {
         if ($known -contains $e.Name) { continue }
         switch -CaseSensitive ($e.Name) {

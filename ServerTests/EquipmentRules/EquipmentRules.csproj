@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U2-22, U2-23 and R-66. The equipment record, item definitions and return-to-Citizen are compiled as they are; the
+       spawn, reconcile and damage hooks are copied unchanged out of GameManager.Equipment.Server.cs at build time, so the
+       checks run the shipped method bodies against small stand-ins (Doubles.cs). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Extensions/AddonMetadata.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Shared/DrnItemDefinition.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Server/DrnEquipmentState.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Shared/DrnInventoryWire.cs" />
+    <Compile Include="$(Rp)/Modules/Jobs/Server/GameManager.ReturnToCitizen.Server.cs" />
+  </ItemGroup>
+  <Target Name="EquipmentHooksCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <HooksFile>$(IntermediateOutputPath)EquipmentHooks.g.cs</HooksFile>
+      <Source>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Equipment/Server/GameManager.Equipment.Server.cs'))</Source>
+      <Spawned>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tinternal void EquipmentSpawned\(.*?\r?\n\t\}').Value)</Spawned>
+      <Reconcile>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tprivate void ReconcileEquipment\(.*?\r?\n\t\}').Value)</Reconcile>
+      <Changed>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tprivate void ReconcileChanged\(.*?\r?\n\t\}').Value)</Changed>
+      <ArmorChanged>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tprivate static bool ArmorChanged\(.*?;\r?\n').Value)</ArmorChanged>
+      <Flush>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tprivate bool FlushOutgoingArmor\(.*?\r?\n\t\}').Value)</Flush>
+      <Damaging>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tinternal void EquipmentDamaging\(.*?\r?\n\t\}').Value)</Damaging>
+      <Restricted>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tprivate static bool ItemRestricted\(.*?\r?\n\t\}').Value)</Restricted>
+    </PropertyGroup>
+    <Error Condition="'$(Spawned)' == '' Or '$(Reconcile)' == '' Or '$(Changed)' == '' Or '$(ArmorChanged)' == '' Or '$(Flush)' == '' Or '$(Damaging)' == '' Or '$(Restricted)' == ''" Text="An equipment hook was not found in GameManager.Equipment.Server.cs" />
+    <WriteLinesToFile File="$(HooksFile)" Overwrite="true" Lines="using System%3B;using System.Collections.Generic%3B;using System.Linq%3B;using DarkRPNext%3B;using DarkRPNext.Api%3B;public sealed partial class GameManager {;$([MSBuild]::Escape($(Spawned)));$([MSBuild]::Escape($(Reconcile)));$([MSBuild]::Escape($(Changed)));$([MSBuild]::Escape($(ArmorChanged)));$([MSBuild]::Escape($(Flush)));$([MSBuild]::Escape($(Damaging)));$([MSBuild]::Escape($(Restricted)));}" />
+    <ItemGroup>
+      <Compile Include="$(HooksFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

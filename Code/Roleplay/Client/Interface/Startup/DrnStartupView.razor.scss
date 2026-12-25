@@ -13,13 +13,25 @@ $start-button-width: 340px;      // buttons, the settings pair and the notice sh
 $start-ring-radius: 5px;         // hover and focus ring inside a button
 $start-notice-stripe: 4px;       // warning stripe on the failed-join notice
 $start-notice-icon: 22px;
-$start-pair-icon: 32px;          // icon cell in the Settings / Controls pair
+$start-icon-cell: 32px;          // icon cell, the same in every button so icons and labels line up
 $start-icon: 24px;              // button icon glyph
+// Full-size window
+$start-wide-column: 560px;
+$start-wide-button-width: 420px;
+$start-wide-button: 54px;
+$start-wide-text: 20px;
+$start-wide-title: 68px;
+$start-wide-wordmark-width: 360px;
+$start-wide-wordmark-height: 72px;
+$start-wide-wordmark-inset: -4px;     // the picture has a clear margin (30 of 2560) left of the logo; this lines it up with the text
+$start-wide-guide-height: 420px;
+$start-wide-guide-key: 160px;
 // Compact window (small or short screens)
 $start-compact-column: 385px;
 $start-compact-brand: 28px;
 $start-compact-wordmark-width: 220px;
 $start-compact-wordmark-height: 44px;
+$start-compact-wordmark-inset: -3px;
 $start-compact-title: 38px;
 $start-compact-tracking: -1px;
 $start-compact-eyebrow: 11px;
@@ -32,6 +44,7 @@ $start-short-title-wide: 30px;   // compact, short screen
 $start-short-button: 40px;
 
 DrnStartupView {
+    position: relative;   // the art below is sized to this view, not to the window it is scaled in
     width: 100%;
     height: 100%;
     flex-shrink: 0;
@@ -55,6 +68,7 @@ DrnStartupView {
         pointer-events: none;
     }
     .column {
+        position: relative;   // paints above the absolute art on engines where positioned panels draw over static ones
         margin-left: 8%;
         width: $start-column;
         max-width: 84%;
@@ -116,7 +130,8 @@ DrnStartupView {
         font-weight: $drn-weight-medium;
         cursor: pointer;
         pointer-events: all;
-        iconpanel { width: $drn-button; height: $drn-button; flex-shrink: 0; align-items: center; justify-content: center; font-size: $start-icon; }
+        // A label centres its own text sideways through text-align only.
+        iconpanel { width: $start-icon-cell; height: 100%; flex-shrink: 0; align-items: center; text-align: center; font-size: $start-icon; }
         label { flex-grow: 1; }
         label, iconpanel { color: inherit; }
         .action-ring {
@@ -134,10 +149,28 @@ DrnStartupView {
     .back { height: $drn-button; }
     label, iconpanel, img { pointer-events: none; }
 
+    &.wide {
+        .column { width: $start-wide-column; gap: $drn-space-md; }
+        .wordmark, .brand-title { width: $start-wide-wordmark-width; height: $start-wide-wordmark-height; }
+        .wordmark { margin-left: $start-wide-wordmark-inset; }
+        .eyebrow { font-size: $drn-type-label; }
+        .title { font-size: $start-wide-title; }
+        button { width: $start-wide-button-width; height: $start-wide-button; font-size: $start-wide-text; }
+        .pair, .notice { width: $start-wide-button-width; }
+        .pair button { width: auto; font-size: $drn-type-heading; }
+        .steps {
+            width: $start-wide-button-width;
+            max-height: $start-wide-guide-height;
+            padding-right: 0;
+            .step { padding: $drn-space-sm $drn-space-md; border-radius: $drn-radius-md; background-color: $drn-ui-shade; align-items: center; }
+            .key { width: $start-wide-guide-key; }
+        }
+    }
     &.compact {
         .column { margin-left: 6%; width: $start-compact-column; max-width: 88%; gap: $drn-space-sm; padding: $drn-space-sm 0; }
         .brand-title { font-size: $start-compact-brand; }
         .wordmark, .brand-title { width: $start-compact-wordmark-width; height: $start-compact-wordmark-height; }
+        .wordmark { margin-left: $start-compact-wordmark-inset; }
         .content { min-height: 0; flex-shrink: 1; }
         .eyebrow, .title, .actions { flex-shrink: 0; }
         .title { font-size: $start-compact-title; letter-spacing: $start-compact-tracking; }
@@ -150,7 +183,7 @@ DrnStartupView {
             max-height: $start-compact-guide-height;
             font-size: $drn-type-body;
             gap: $drn-space-xs;
-            margin: $drn-space-xs 0 0;
+            margin: $drn-space-xs 0;
             .key { width: $start-compact-guide-key; }
         }
     }
@@ -182,7 +215,6 @@ DrnStartupView {
         gap: $drn-space-xs;
         // Same height as the full-width buttons above and below (only the width is shared).
         button { width: auto; flex-grow: 1; flex-basis: 0; min-width: 0; font-size: $drn-type-body; }
-        button iconpanel { width: $start-pair-icon; height: 100%; font-size: $drn-icon; }
     }
     &.compact .pair, &.compact .notice { width: $start-compact-button-width; }
     &.compact.short {

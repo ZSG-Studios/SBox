@@ -2,7 +2,7 @@ namespace DarkRPNext;
 
 /// <summary>
 /// Dedicated-host building policy for objects that Sandbox's own placement tools create (balloon, button, camera,
-/// emitter, hoverball, light, thruster, wheel), through the upstream tool events instead of placement code
+/// emitter, hoverball, light, thruster, wheel) and Sign, through the upstream tool events instead of placement code
 /// patched into those tools.
 /// <list type="bullet">
 /// <item>Before a new placement: reserve one root against the burst limit, or cancel the action.</item>
@@ -27,7 +27,9 @@ internal sealed class DrnPlacementAudit : GameObjectSystem<DrnPlacementAudit>, I
 
 	// Tools that create a new scene root: placed entities and the builder tool's block (whose optional weld stays under it).
 	private static bool Places( ToolMode tool ) => tool is BalloonTool or ButtonTool or CameraTool or EmitterTool
-		or HoverballTool or LightTool or ThrusterTool or WheelTool or BuilderTool;
+		or HoverballTool or LightTool or ThrusterTool or WheelTool or BuilderTool
+		// An addon script's tool: compiled code can only name it. A sign is a root of its own, so it counts as a prop.
+		|| tool.GetType().Name == "SignTool";
 
 	private static bool Applies( ToolMode tool, Connection actor ) => Armed && Networking.IsHost
 		&& Application.IsDedicatedServer && actor is not null && tool.IsValid() && Places( tool );

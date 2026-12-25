@@ -6,3 +6,40 @@ DrnPaymentsPage {
 	min-width: 0;
 	min-height: 0;
 }
+
+DrnPaymentsPage {
+	// Two columns: who, then how much. They stack when the menu is narrow.
+	.pay-layout { flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: $drn-section-gap; width: 100%; flex-shrink: 0; }
+	.pay-people { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: $drn-side-width; min-width: $drn-side-width; }
+	.pay-side { flex-direction: column; flex-grow: 1; flex-shrink: 1; flex-basis: $drn-sheet-width; min-width: $drn-side-width; max-width: 100%; gap: $drn-section-gap; }
+	.pay-people > *, .pay-side > * { width: 100%; }
+	// Side by side, the two cards end level.
+	.pay-people > * { flex-grow: 1; }
+	.pay-amount { flex-direction: column; }
+	// The amount fills its card like the presets and the button under it, past the Theme cap on page fields.
+	.pay-amount .drn-field { max-width: $drn-max-uncapped; }
+	// The same for the player search, so it spans its card like the rows under it.
+	.pay-people .drn-search { max-width: $drn-max-uncapped; }
+	.pay-amount .drn-field-box { min-height: $drn-tile-size; padding: 0 $drn-space-md; }
+	.pay-amount .drn-field-prefix, .pay-amount .textentry { font-size: $drn-type-title; font-weight: $drn-weight-heavy; }
+	.pay-presets { flex-direction: row; gap: $drn-inline-gap; }
+	.pay-preset { position: relative; flex-grow: 1; flex-basis: 0; min-width: 0; border: $drn-row-border solid transparent; border-radius: $drn-radius-md; }
+	.pay-preset > * { width: 100%; }
+	.pay-preset.chosen { border-color: $drn-ui-accent; }
+	// The mark sits over the button's right edge, so choosing changes no size. The live accent comes from the theme sheet.
+	.pay-preset > .pay-preset-mark { position: absolute; top: 0; bottom: 0; right: $drn-space-xs; width: auto; align-items: center; color: $drn-ui-accent; pointer-events: none; }
+	.pay-total { flex-direction: column; align-items: center; gap: $drn-space-xs; padding: $drn-space-md 0; }
+	.pay-figure { font-size: calc( $drn-type-title * 2 ); font-weight: $drn-weight-heavy; }
+	// Panels lay out in a row by default, which left the donation card narrower than the list above it.
+	DrnDonateCard { flex-direction: column; flex-shrink: 0; width: 100%; }
+}
+
+// Sending and receipts: one column that runs to the bottom of the menu.
+DrnPaymentsPage.pay-single .drn-page .drn-page-content.drn-columns {
+	flex-direction: column;
+	flex-wrap: nowrap;
+
+	> .pay-layout { flex-grow: 1; align-content: stretch; }
+	> .pay-layout > .pay-side > .drn-card:last-child { flex-grow: 1; }
+	> .drn-card { flex-grow: 1; }
+}

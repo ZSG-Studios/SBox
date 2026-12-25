@@ -1,0 +1,80 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* The player's recent building actions, newest as the host lists them. A click undoes that one; the host owns the list. *@
+<root>
+    @if ( history is null )
+    {
+        <DrnEmptyState Icon="undo" Title="Loading" Loading=@true />
+    }
+    else if ( history.Count == 0 )
+    {
+        <DrnEmptyState Icon="undo" Title="Nothing to undo" Detail="What you build shows up here." />
+    }
+    else
+    {
+        <Label class="drn-caption drn-muted" Tokenize=@false Text="Click an action to undo it." />
+        <DrnScrollArea class="pane" Flush=@true><ChildContent>
+            @foreach ( var item in history )
+            {
+                var entry = item;
+                <DrnListRow @key=@entry.Id Icon=@(string.IsNullOrWhiteSpace( entry.Icon ) ? "undo" : entry.Icon) Title=@ActionName( entry )
+                    Detail=@(entry.ObjectCount == 1 ? "1 object" : $"{entry.ObjectCount} objects") Pressed=@(() => { Undo( entry ); }) />
+            }
+        </ChildContent></DrnScrollArea>
+    }
+</root>
+
+@code {
+    private List<UndoSystem.HistoryItem> history;
+    private int revision;
+    private bool listening;
+
+    private static string ActionName( UndoSystem.HistoryItem entry ) =>
+        string.IsNullOrWhiteSpace( entry.Name ) ? "Action" : LocalizedText.Resolve( entry.Name, entry.NameTokens );
+
+    protected override void OnAfterTreeRender( bool firstTime )
+    {
+        base.OnAfterTreeRender( firstTime );
+        if ( listening ) return;
+        listening = true;
+        UndoSystem.HistoryUpdated += Updated;
+        UndoSystem.RequestHistory();
+    }
+
+    protected override void OnVisibilityChanged()
+    {
+        base.OnVisibilityChanged();
+        if ( IsVisible && listening ) UndoSystem.RequestHistory();
+    }
+
+    public override void OnDeleted()
+    {
+        if ( listening ) UndoSystem.HistoryUpdated -= Updated;
+        listening = false;
+        base.OnDeleted();
+    }
+
+    private void Updated( IReadOnlyList<UndoSystem.HistoryItem> next )
+    {
+        history = next?.ToList() ?? new();
+        revision++;
+        StateHasChanged();
+    }
+
+    // The row goes at once, so a second click can't ask for the same undo; the host's answer brings the list up to date.
+    private void Undo( UndoSystem.HistoryItem entry )
+    {
+        if ( entry is null || history is null || !history.Remove( entry ) ) return;
+        revision++;
+        UndoSystem.UndoEntry( entry.Id );
+        StateHasChanged();
+    }
+
+    protected override int BuildHash() => HashCode.Combine( revision );
+}

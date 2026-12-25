@@ -7,14 +7,57 @@ Owner: Platform & Release. Day-to-day operations (backups, restore, rollback, in
 ## What you need
 
 - Windows with the **s&box dedicated server** (`sbox-server.exe`) installed in its own folder. Don't run the server out of your own Steam game folder.
-- The **DarkRP Next dedicated bundle**: a folder with `darkrp_next.sbproj`, `Code`, `Assets`, `Localization`, `ProjectSettings`, plus the operator kit `Docs/Release`, `Docs/Configuration`, `Docs/Operations` and `Tools/Ops`. `BUNDLE.txt` at its top names the commit it came from and the checks it passed; `MANIFEST.sha256` lists every file.
+- The **DarkRP Next files**: either a copy of the source from GitHub (below), or a dedicated bundle made by release staff.
+- For a bundle: **s&box** installed from Steam on a PC you can reach, to take Sandbox's models and sounds from (see [From a bundle](#from-a-bundle)).
+- A **Steam game server token**, always the same one for this server (see [Start the server](#3-start-the-server)).
+- git and an internet connection. The server downloads the map and the car models (cloud packages by danduw).
 - Windows PowerShell 5.1 (built into Windows) for the operator scripts.
+
+**Engine version.** DarkRP Next is developed and tested on a build of Facepunch's `master` branch. It has not been checked against the released dedicated server, so confirm your server starts and a player joins before you announce it.
 
 The bundle contains the full server source: you can read everything you host. **Never upload the bundle folder anywhere** (Workshop, a public repository, a file share). It holds the server-side implementation that the public package leaves out on purpose.
 
-## 1. Get and check the bundle
+## 1. Get the files
 
-Release staff make the bundle with `Tools/Release/Test-DedicatedBundle.ps1`, which stages it from a commit, builds it and checks it (see [Releasing a bundle](#releasing-a-bundle)). Copy the staged folder to your server, for example `D:/servers/darkrp_next`, then check it in place:
+### From GitHub
+
+The repository does not carry Sandbox's files or Buildkit's tools. Clone it, then fetch them:
+
+```powershell
+git clone https://github.com/ZSG-Studios/DarkRP-Next.git D:/servers/darkrp_next
+```
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File D:/servers/darkrp_next/Tools/Sandbox/Setup.ps1
+```
+
+Setup takes the versions named in `Tools/Sandbox/sandbox.lock` and `addons.lock` and checks every file. Then open `darkrp_next.sbproj`
+in the s&box editor once and let it compile the assets: `sbox-server` cannot do that.
+
+This path has not been tried on a second PC.
+
+### From a bundle
+
+Release staff make the bundle with `Tools/Release/Test-DedicatedBundle.ps1`, which stages it from a commit, builds it and checks it (see [Releasing a bundle](#releasing-a-bundle)). Copy the staged folder to your server, for example `D:/servers/darkrp_next`.
+
+The bundle holds no Sandbox files. Fetch them into it from your own s&box, once after unpacking and again after each new bundle:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File D:/servers/darkrp_next/Tools/Ops/Get-SandboxAssets.ps1 -Into Cloud
+```
+
+It finds s&box in your Steam libraries (or pass `-SandboxFolder <s&box>/addons/sandbox`), only reads it, and writes the files
+that are missing into `.sbox/cloud` in the server folder. The server reads them there and never sends them: players load
+Sandbox from their own s&box. A warning that files differ means your s&box is another version than the release was built with.
+If the folder was filled the older way (files in `Assets`), unpack the bundle into an empty folder first.
+
+The server also mounts Sandbox's content from its s&box installation when it starts. If Sandbox or these files are missing,
+it says in its log what is wrong and closes. A server installed with SteamCMD has not been tried.
+
+The fallback, a server that sends Sandbox's files to players, needs a bundle made with
+`Test-DedicatedBundle.ps1 -ServeSandboxFiles`, then `-Into Assets` on the fetch and on the check below.
+
+Then check the folder in place. The same check works on a GitHub copy:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File D:/servers/darkrp_next/Tools/Ops/Test-DrnInstall.ps1 -InstallRoot "D:/servers/darkrp_next" -EngineDir "D:/sbox-server"
@@ -24,7 +67,7 @@ Exit code 0 means the game files, scenes and engine are where they should be ([I
 
 ## 2. Configure the city
 
-The server reads operator configuration from its data folder, `FileSystem.Data`, which for this game is normally `data/local/darkrp_next` inside the s&box server folder (the [two folders](../Operations/README.md#the-two-folders-every-script-asks-for)). Settings live in its `darkrp/` subfolder.
+The server reads operator configuration from its data folder, `FileSystem.Data`, which for this game is normally `data/local/darkrp_next` inside the s&box server folder (`data/zsg/darkrp_next` once the project is named `zsg.darkrp_next`, see [What players download](#what-players-download)) (the [two folders](../Operations/README.md#the-two-folders-every-script-asks-for)). Settings live in its `darkrp/` subfolder.
 
 1. Read [FirstInstall.md](../Configuration/FirstInstall.md) and rehearse your city offline with `Preview-FirstInstall.ps1`. Nothing there starts the game or writes server data.
 2. Copy the files you want to change from `Docs/Configuration` (each has a `*.schema.json` and one or more `*.example.json`) into `darkrp/` under their documented names, then edit them. Anything you leave out uses the shipped defaults.
@@ -38,7 +81,7 @@ Every `darkrp/<name>.json` with a matching schema is checked against it. The ser
 
 ## 3. Start the server
 
-Start `sbox-server.exe` with the full path to the bundle's project file, extension included:
+Start `sbox-server.exe` with the full path to the project file, extension included:
 
 ```powershell
 D:/sbox-server/sbox-server.exe +game "D:/servers/darkrp_next/darkrp_next.sbproj" +hostname "My DarkRP Next City"
@@ -46,7 +89,20 @@ D:/sbox-server/sbox-server.exe +game "D:/servers/darkrp_next/darkrp_next.sbproj"
 
 This is the s&box dedicated server's form for a local project ([s&box: running local projects](https://sbox.game/dev/doc/networking/dedicated-servers/running-local-projects)). The launch map comes from the project (`thieves.rpdowntown3t` by default) and your [map settings](../Configuration/README.md). Other engine switches (`+port`, `+net_query_port`, `+net_game_server_token`) are in the [s&box dedicated server guide](https://sbox.game/dev/doc/networking/dedicated-servers), which also covers installing the server with SteamCMD and making the Steam client libraries available to it. DarkRP Next adds no switches of its own.
 
-**The bundle needs compiled resources.** `sbox-server` compiles code but not resources (scenes, materials, models). A bundle without its `*_c` files stops on start with `Couldn't find 'scenes/minimal.scene'` and `Failed to load startup scene`. Open the bundle's project once in the s&box editor, which compiles them, before you copy it to the server. (Tested on one PC: [LocalMultiplayer.md](LocalMultiplayer.md).)
+**Use a fixed Steam server token** (`+net_game_server_token <your token>`). Players keep the files your server sends them, filed
+under its Steam ID. Without a token the server most likely gets a new ID at every start, and every player downloads them
+again after each restart. The token is a secret: don't publish it or share it in logs.
+
+**Sandbox's files are not downloaded from your server.** A player's game loads them from its own s&box. The first join still downloads
+our own files from your server, the cars and the few small Facepunch packages Sandbox itself uses. This was tested on one PC with a development
+build of the engine; a really published package and the released engine have not been tried. Players and server need the same
+s&box release.
+
+**Running the published package itself as a server isn't supported.** It has no server code and would load Sandbox's own
+code beside ours, so it closes by itself (not yet seen with a published package). Host from the bundle. A GitHub copy keeps
+Sandbox's files in `Assets`, so that server sends them to players.
+
+**The bundle needs compiled resources.** `sbox-server` compiles code but not resources (scenes, materials, models). A bundle without its `*_c` files stops on start with `Couldn't find 'scenes/minimal.scene'` and `Failed to load startup scene`. A bundle that passed its release checks already carries them. If you change assets, open the bundle's project in the s&box editor and let it finish compiling before you copy it to the server. (Tested on one PC: [LocalMultiplayer.md](LocalMultiplayer.md).)
 
 Server-side code only runs from a **local project**: that's why you host from the bundle and not from a published package. On start the server compiles `Code` twice: a client build without the server files, and a server build with `SERVER` defined. `*.Server.cs` files and `#if SERVER` blocks exist only in the server build. Players' clients download missing assets and the shared client code from your server.
 
@@ -74,9 +130,17 @@ Players who join before the server has loaded their profile can't spawn: every s
 | Host console commands | [OperatorCommands.md](../Configuration/OperatorCommands.md) |
 | Staff roles | [ModerationRoles.md](../Configuration/ModerationRoles.md) |
 
-**Updating:** stop the server, make a rollback point, replace the bundle folder with the new one (keep the data folder), run the install check, start. Always stop the server before backing up or restoring: the scripts refuse otherwise.
+**After every s&box release:** players and server get the new Sandbox with it. Release staff run
+`Tools/Sandbox/Compare-Installed.ps1` in a source checkout (the bundle does not carry it) before players get the update, and
+publish a new release if it names something that no longer fits. Then run `Get-SandboxAssets.ps1` again.
+
+**Updating:** stop the server, make a rollback point, replace the bundle folder with the new one (keep the data folder), run
+the install check, start. A GitHub copy updates with `git pull`, then `Setup.ps1`, then one compile in the editor. This
+release changes the save format: the older version refuses the new saves. Always stop the server before backing up or restoring: the scripts refuse otherwise.
 
 ## Addons
+
+Buildkit's tools are part of the game: a server needs no Workshop items for them.
 
 Workshop addons for DarkRP Next name the game as their parent (`ParentPackage`) and carry content only: job definitions, noticeboards, property groups and similar resources, plus client scripts. Their authoring guide is [Docs/Addons](../Addons/README.md).
 
@@ -86,16 +150,23 @@ Source modules (C# such as the examples in `Examples/Addons/Compiled`) are not W
 
 Players get the public game package: the client code archive (`.bin/darkrp_next.cll`), assets, localization and project settings. It has no server source and no server archive: `*.Server.cs` files and `#if SERVER` blocks are stripped to empty stubs, and the engine's publisher never puts a `.server.cll` in a Workshop item. `Tools/Release/Test-ClientArtifact.ps1` proves this for every build; `Tools/Release/Invoke-PackageDryRun.ps1` lays out the whole package locally ([latest report](../Team/evidence/platform/package-dryrun.md)).
 
-**Release IDs must line up.** The public game package, your server's bundle and every addon's `ParentPackage` must use the same `org.ident`. Today all of them are `local.darkrp_next`: no public release ID has been chosen and nothing has been published, so for now only clients on the same development setup can join. When a release ID is chosen, `Test-DedicatedBundle.ps1 -ReleaseId <org.ident>` checks the alignment.
+**Names must line up.** The public game on Steam is `zsg.darkrp_next` (development build: `zsg.darkrp_next_dev`). The
+repository's project is `local.darkrp_next`, which players of the public game cannot join. Before starting a public server,
+change `"Org": "local"` to `"Org": "zsg"` in your copy's `darkrp_next.sbproj`; for the development build also set
+`"Ident"` to `darkrp_next_dev`. Your data folder follows that name, so move existing data with it. Addons must name the
+same `ParentPackage`. Joining such a server from the Steam game has not been tried.
+
+Release staff check a bundle for a name with `Test-DedicatedBundle.ps1 -ReleaseId zsg.darkrp_next -Rehearse`, which
+writes the name into the staged copy only.
 
 ## Releasing a bundle
 
 For release staff, on a development checkout. Everything is local; nothing is uploaded or started.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Release/Test-DedicatedBundle.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Release/Test-DedicatedBundle.ps1 -Keep
 powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Release/Test-ClientArtifact.ps1 -Mutant -SelfTest
 powershell -NoProfile -ExecutionPolicy Bypass -File Tools/Release/Invoke-PackageDryRun.ps1
 ```
 
-All release scripts run in Windows PowerShell 5.1; PowerShell 7 is never needed. `Test-DedicatedBundle.ps1` stages the committed `HEAD` (never uncommitted work) into `%TEMP%\drn-platform\bundle\<commit>\`, then checks contents, that nothing private is in it, release IDs, the client and server build, the client artifact, and the Ops install check with every shipped example configuration. Hand out that folder only when all checks pass. Publishing the public package is a separate, human decision; see [StandaloneExport.md](StandaloneExport.md) for the standalone milestone.
+All release scripts run in Windows PowerShell 5.1; PowerShell 7 is never needed. They use the local master engine and refuse a Steam path, and they take compiled resources from the checkout's `Assets`, so compile the project in the editor first. `Test-DedicatedBundle.ps1` stages the committed `HEAD` (never uncommitted work), adds the Sandbox and tool folders, into `.data_drn\runs\platform\bundle\stage\`, then checks contents, that nothing private is in it, release IDs, the client and server build, the client artifact, and the Ops install check with every shipped example configuration. The large folder is deleted after a pass unless you give `-Keep`; hand it out only when all checks pass. Publishing the public package is a separate, human decision; see [StandaloneExport.md](StandaloneExport.md) for the standalone milestone.

@@ -22,8 +22,6 @@ public partial class DrnTreatmentScreen
 	private DrnMedicalService? waiting;
 	private Guid pendingRequest;
 	private double pendingSince;
-	private string status;
-	private bool statusGood;
 
 	public DrnTreatmentScreen() => AddClass( "drn-treatment-screen" );
 
@@ -70,12 +68,11 @@ public partial class DrnTreatmentScreen
 	private void Buy( DrnTreatmentOption option )
 	{
 		if ( !CanBuy( option ) ) return;
-		if ( Wallet is { } wallet && wallet < option.Fee ) { Status( $"You need {DrnFormat.Money( option.Fee )} for this.", false ); return; }
+		if ( Wallet is { } wallet && wallet < option.Fee ) { Status( DrnNotifyKind.Warning, $"You need {DrnFormat.Money( option.Fee )} for this." ); return; }
 		Subscribe();
 		pendingRequest = Guid.NewGuid();
 		pendingSince = RealTime.NowDouble;
 		waiting = option.Service;
-		status = null;
 		GameManager.RequestNpcTreatment( Snapshot.Npc, option.Service, pendingRequest );
 	}
 
@@ -85,10 +82,10 @@ public partial class DrnTreatmentScreen
 		waiting = null;
 		if ( refusal == DrnMedicalRefusal.None )
 		{
-			Status( string.IsNullOrWhiteSpace( text ) ? "Treated." : text, true );
+			Status( DrnNotifyKind.Money, string.IsNullOrWhiteSpace( text ) ? "Treated." : text );
 			Reopen();
 		}
-		else Status( string.IsNullOrWhiteSpace( text ) ? DrnMedicalText.Reason( refusal ) : text, false );
+		else Status( DrnNotifyKind.Warning, string.IsNullOrWhiteSpace( text ) ? DrnMedicalText.Reason( refusal ) : text );
 	}
 
 	// Ask the host for a fresh snapshot (health, fees); it arrives through MedicalTreatmentOpened and replaces Snapshot.
@@ -96,11 +93,7 @@ public partial class DrnTreatmentScreen
 
 	private void Close() => Closed?.Invoke();
 
-	private void Status( string text, bool good )
-	{
-		status = text;
-		statusGood = good;
-	}
+	private static void Status( DrnNotifyKind kind, string text ) => DrnNotify.Show( kind, text, key: "medical" );
 
 	public override void Tick()
 	{
@@ -108,7 +101,7 @@ public partial class DrnTreatmentScreen
 		if ( waiting is not null && RealTime.NowDouble - pendingSince > ReplySeconds )
 		{
 			waiting = null;
-			Status( "No answer from the doctor. Check your health before paying again.", false );
+			Status( DrnNotifyKind.Error, "No answer from the doctor. Check your health before paying again." );
 		}
 	}
 
@@ -124,7 +117,6 @@ public partial class DrnTreatmentScreen
 		hash.Add( Wallet );
 		hash.Add( Balances );
 		hash.Add( waiting );
-		hash.Add( status );
 		return hash.ToHashCode();
 	}
 

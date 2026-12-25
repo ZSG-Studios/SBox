@@ -73,8 +73,8 @@ public sealed partial class GameManager
 		else if ( preview.Salaries.TryGetAmount( jobId, jobs, out var amount )
 			&& preview.Tax.TryCalculate( amount, out var rate ) )
 			message = french
-				? $"Aperçu uniquement pour {jobId} — brut {rate.Gross} $, impôt {rate.Tax} $, net {rate.Net} $ toutes les {preview.Salaries.IntervalSeconds} s. Aucun versement effectué."
-				: $"Preview only: {jobId} — ${rate.Gross} gross, ${rate.Tax} tax, ${rate.Net} net every {preview.Salaries.IntervalSeconds}s. This preview does not issue a payment.";
+				? $"Aperçu uniquement pour {jobId} — brut {DrnMoney.Number( rate.Gross )} $, impôt {DrnMoney.Number( rate.Tax )} $, net {DrnMoney.Number( rate.Net )} $ toutes les {preview.Salaries.IntervalSeconds} s. Aucun versement effectué."
+				: $"Preview only: {jobId} — {DrnMoney.Text( rate.Gross )} gross, {DrnMoney.Text( rate.Tax )} tax, {DrnMoney.Text( rate.Net )} net every {preview.Salaries.IntervalSeconds}s. This preview does not issue a payment.";
 		else
 			message = french ? $"Aucun salaire configuré pour {jobId}." : $"No salary configured for {jobId}.";
 		ReplyIfCurrent( caller, message, CurrentPreview );

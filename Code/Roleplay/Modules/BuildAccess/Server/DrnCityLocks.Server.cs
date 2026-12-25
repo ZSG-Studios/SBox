@@ -8,7 +8,7 @@ namespace DarkRPNext;
 /// Every scene root the city placed gets an <see cref="Ownable"/> owned by <see cref="Connection.Host"/> (on the host,
 /// <c>Connection.Find</c> resolves that id to the host itself) plus a host-only <see cref="DrnCityLock"/>. Sandbox's
 /// <c>GameObject.HasAccess</c> then refuses every non-admin caller of its tool, remover, duplicator and inspector RPCs,
-/// and DrnCityLock refuses the physgun, which Sandbox never checks.
+/// and DrnCityLock refuses the physgun.
 /// </para>
 /// City-placed means a root with something to aim at (a collider or a model) that is not the world or terrain, not a
 /// player or carried by one, not debris, not in Protection's ledger, and whose owner record is missing or empty.
@@ -40,8 +40,22 @@ internal sealed class DrnCityLocks : GameObjectSystem<DrnCityLocks>
 		if ( seen.Count > 8192 ) seen.RemoveWhere( go => !go.IsValid() );
 		foreach ( var root in Scene.Children.ToArray() )
 		{
-			if ( !root.IsValid() || root.IsDestroyed || !seen.Add( root ) ) continue;
+			if ( !root.IsValid() || root.IsDestroyed ) continue;
+			// The map loads under one object, its ground included. Owning that object would make the ground the city's and
+			// stop tools on it, so each thing inside is taken on its own and what is tagged world stays open.
+			if ( root.Components.Get<MapInstance>( FindMode.EverythingInSelf ) is not null )
+				foreach ( var piece in root.Children.ToArray() ) Claim( piece );
+			else Claim( root );
+		}
+
+		void Claim( GameObject root )
+		{
+			if ( !root.IsValid() || root.IsDestroyed || !seen.Add( root ) ) return;
 			if ( CityPlaced( root, protection ) ) Lock( root, city );
+			// A map or a model still loading has nothing to aim at yet. Look again next sweep, or it never gets an owner
+			// and the city does not protect it.
+			else if ( !root.Components.Get<Collider>( FindMode.EverythingInSelfAndDescendants ).IsValid()
+				&& !root.Components.Get<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ).IsValid() ) seen.Remove( root );
 		}
 	}
 
@@ -62,6 +76,9 @@ internal sealed class DrnCityLocks : GameObjectSystem<DrnCityLocks>
 		var owner = root.Components.Get<Ownable>( FindMode.EverythingInSelf );
 		if ( !owner.IsValid() ) owner = root.AddComponent<Ownable>();
 		owner.Owner = city;
+		// Circuit asks the prop owner before a player may set a PIN, on both sides. On a property door the title decides,
+		// so clients never see the city's record there. The host still refuses every tool with it.
+		if ( root.Components.Get<PropertyDoorMarker>( FindMode.EverythingInSelf ).IsValid() ) owner.Flags |= ComponentFlags.NotNetworked;
 		root.GetOrAddComponent<DrnCityLock>();
 		root.Tags.Add( DrnCityLock.CityTag );
 		if ( root.NetworkMode == NetworkMode.Object && root.Network.Active ) root.Network.Refresh();

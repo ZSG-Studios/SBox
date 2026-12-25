@@ -1,11 +1,12 @@
 @import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
 
-// Top right, on the HUD edge margin, the same card style as the vitals card.
+// Top right: the left column's cards (DrnPartyCard) mirrored. Same width, edge margin, padding, gaps and text sizes; the
+// stripe, the icon and the words are against the right edge.
 DrnNotices {
     position: absolute;
     top: $drn-hud-edge;
     right: $drn-hud-edge;
-    width: $drn-hud-notice;
+    width: $drn-hud-party;
     max-width: 45%;
     pointer-events: none;
     font-family: $drn-font;
@@ -15,24 +16,29 @@ DrnNotices {
     .stack {
         width: 100%;
         flex-direction: column;
-        gap: $drn-hud-gap;
+        gap: $drn-hud-pad;
         pointer-events: none;
     }
 
+    // The stripe's colour is the notice's own, set inline.
     .notice {
         width: 100%;
         flex-direction: column;
         flex-shrink: 0;
+        gap: $drn-hud-gap;
+        padding: $drn-hud-pad;
+        border: $drn-hairline solid transparent; // with no width here the engine draws the stripe's colour round the far corners
+        border-right: $drn-stripe solid transparent;
+        &.outlined { border: $drn-row-border solid transparent; border-right: $drn-stripe solid transparent; } // high contrast
         border-radius: $drn-hud-radius;
-        overflow: hidden;
         pointer-events: none;
     }
 
     .body {
-        flex-direction: row;
+        width: 100%;
+        flex-direction: row-reverse;
         align-items: center;
-        gap: $drn-hud-pad;
-        padding: $drn-hud-pad;
+        gap: $drn-hud-gap;
         pointer-events: none;
     }
 
@@ -44,14 +50,20 @@ DrnNotices {
 
     .copy {
         flex-grow: 1;
+        flex-shrink: 1;
+        flex-basis: 0;
         min-width: 0;
         white-space: normal;
         word-break: break-word;
-        font-weight: 600;
+        flex-direction: column;
         pointer-events: none;
     }
 
-    // Repeat count of merged identical notices, a small pill at the end of the line.
+    .title, .detail { white-space: normal; word-break: break-word; text-align: right; pointer-events: none; }
+    .title { font-weight: $drn-weight-bold; }
+    .detail { font-size: $drn-hud-caption; }
+
+    // Repeat count of merged identical notices, a small pill at the left end.
     .count {
         flex-shrink: 0;
         padding: 0 $drn-space-xs;
@@ -61,15 +73,35 @@ DrnNotices {
         pointer-events: none;
     }
 
+    // Time left, inside the card's padding. It runs out toward the right, as the left cards' bars do toward the left.
     .track {
         width: 100%;
-        height: $drn-nudge;
+        height: $drn-hud-meter;
+        flex-direction: row;
+        justify-content: flex-end;
+        border-radius: $drn-radius-hair;
         flex-shrink: 0;
         pointer-events: none;
     }
 
     .remaining {
         height: 100%;
+        border-radius: $drn-radius-hair;
         pointer-events: none;
     }
+}
+
+// An open menu fills the screen to every edge. The same cards, from the bottom right corner up; DrnNotices.Client.cs moves
+// them off any control there (these two distances are DrnNotifySpot.Edge), and narrows them where that is the only free room.
+DrnNotices.over-menu {
+    top: auto;
+    right: $drn-space-md;
+    bottom: $drn-space-md;
+
+    &.narrow { width: $drn-hud-card-narrow; }
+}
+
+// Reduced motion preference.
+DrnNotices.drn-reduced-motion {
+    transition: none;
 }

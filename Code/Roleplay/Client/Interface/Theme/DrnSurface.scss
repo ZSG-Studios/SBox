@@ -9,7 +9,6 @@ $drn-accent: $drn-ui-accent;
 $drn-text: $drn-ui-text;
 $drn-muted: #D9C9B6;
 $drn-line: $drn-ui-raised-hover;
-$drn-danger: $drn-ui-danger;
 $drn-warning: $drn-ui-warning;
 $drn-success: $drn-ui-success;
 $drn-dim: rgba(22, 20, 21, 0.82);
@@ -17,7 +16,6 @@ $drn-grid: $drn-radius-md;
 $drn-gap: $drn-space-md;
 $drn-radius: $drn-radius-md;
 $drn-control: calc( $drn-button - $drn-space-xs );
-$drn-compact: $drn-button-compact;
 
 @mixin drn-surface {
     background-color: $drn-base;

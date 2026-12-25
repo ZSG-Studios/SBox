@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U3-52, "spectator info, free camera, staff diagnostics" (UI-Plan §21, staff only by the 2026-12-18 ruling).
+       The client's DrnStaffCamera, DrnStaffAdminAccess and DrnStaffOverlay.razor.cs and the shared staff types are
+       compiled as they are; the host's camera and diagnostics code is copied unchanged from DrnStaffAdmin.Server.cs at
+       build. Doubles.cs stands in for the engine and joins the host's Grant and Sample to the client's events. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+    <Staff>$(Rp)/Client/Interface/Staff</Staff>
+    <HostSource>$(Rp)/Modules/Moderation/Server/DrnStaffAdmin.Server.cs</HostSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Moderation/Shared/DrnStaffAdmin.Types.cs" />
+    <Compile Include="$(Staff)/DrnStaffCamera.cs;$(Staff)/DrnStaffAdminAccess.cs;$(Staff)/DrnStaffOverlay.razor.cs" />
+    <AssemblyMetadata Include="DrnRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))" />
+  </ItemGroup>
+  <Target Name="HostCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <HostText>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(HostSource)'))</HostText>
+      <Cameras>$([System.Text.RegularExpressions.Regex]::Match($(HostText), '(?s)\tprivate void Spectate\(.*?(?=\t// ---- settings)').Value)</Cameras>
+      <Diagnostics>$([System.Text.RegularExpressions.Regex]::Match($(HostText), '(?s)\tprivate void DiagnosticsOn\(.*?(?=\tpublic override void Dispose)').Value)</Diagnostics>
+      <Outrank>$([System.Text.RegularExpressions.Regex]::Match($(HostText), 'private bool Outranks\(.*;').Value)</Outrank>
+      <HostFile>$(IntermediateOutputPath)Host.g.cs</HostFile>
+    </PropertyGroup>
+    <Error Condition="'$(Cameras)' == '' Or '$(Diagnostics)' == '' Or '$(Outrank)' == ''" Text="Review the copied members of DrnStaffAdmin.Server.cs." />
+    <ItemGroup>
+      <HostLine Include="$([MSBuild]::Escape('using System.Text.Json%3b using Sandbox%3b namespace DarkRPNext%3b partial class Host {'))" />
+      <HostLine Include="$([MSBuild]::Escape($(Cameras)))" />
+      <HostLine Include="$([MSBuild]::Escape($(Diagnostics)))" />
+      <HostLine Include="$([MSBuild]::Escape($(Outrank)))%0A}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(HostFile)" Lines="@(HostLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(HostFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

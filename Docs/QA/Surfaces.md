@@ -68,7 +68,7 @@ Replacement owners are named where a DarkRP Next screen took the place.
 | `UI/HudLayer.razor` | Kept invisible (allowed container; stock elements vetoed by `DrnHudVeto`) | DarkRP HUD (HUD) | HUD and world |
 | `UI/Inventory/Inventory.razor` | Vetoed | Inventory page, active hotbar (UI Inventory, HUD) | Inventory; Active hotbar |
 | `UI/Nameplate.razor` | Vetoed | `DrnNameplate` (Scoreboard) | Nameplates |
-| `UI/OwnerLabel/OwnerLabel.razor` | Vetoed (always, HUD 493…; U3-28) | `DrnOwnerLabel` (HUD) | Door / owner label |
+| `UI/OwnerLabel/OwnerLabel.razor` | Vetoed (always, HUD 493…; U3-28) | `DrnObjectCard` (C) | Owner line on the object card |
 | `UI/Pressable/PressableHud.razor` | Vetoed | `DrnUsePrompt` (HUD) | Use hints |
 | `UI/Scoreboard.razor` | Vetoed | `DrnScoreboard` (Scoreboard) | Scoreboard; LocalRun 8 |
 | `UI/ScoreboardRow.razor` | Vetoed | `DrnScoreboard` (Scoreboard) | Scoreboard |
@@ -223,7 +223,6 @@ Totals: Vetoed 18, Kept invisible 3, Unreachable 55.
 | `Client/Interface/Theme/DrnWorkspace.razor` | Theme | Theme component | — |
 | `Client/Interface/Theme/DrnWorkspaceNav.razor` | Theme | Theme component | — |
 | `Client/Interface/World/DrnDoorLabel.razor` | HUD | DRN screen | Door / owner label |
-| `Client/Interface/World/DrnOwnerLabel.razor` | HUD | DRN screen | Door / owner label; C card |
 | `Client/Interface/World/DrnUsePrompt.razor` | HUD | DRN screen | Use hints |
 | `Modules/Activities/Client/DrnActivitiesCard.razor` | Activities | DRN screen | Activities card, AFK warning and emote wheel |
 | `Modules/Activities/Client/DrnEmoteWheel.razor` | Activities | DRN screen | Activities card, AFK warning and emote wheel |

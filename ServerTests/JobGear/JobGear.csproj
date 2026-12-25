@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- R-71: per-job loadouts. The loadout guard, the host rule, the job loadout list and the owner's JSON file are compiled as
+       they are; Sandbox's drop request and drop veto, and the path check, are copied unchanged out of their files. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Core/Shared/DrnLoadoutGuard.cs" />
+    <Compile Include="$(Rp)/Core/Server/DrnStartingLoadout.Server.cs" />
+    <Compile Include="$(Rp)/Core/Server/GameManager.JobLoadout.Server.cs" />
+    <Compile Include="$(Rp)/Core/Server/GameManager.LoadoutRule.Server.cs" />
+    <Compile Include="$(Rp)/Configuration/JobLoadoutConfig.Server.cs" />
+  </ItemGroup>
+  <Target Name="Copies" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <CopyFile>$(IntermediateOutputPath)Copies.g.cs</CopyFile>
+      <Bag>$([System.IO.File]::ReadAllText('../../Code/Player/PlayerInventory.cs'))</Bag>
+      <Settings>$([System.IO.File]::ReadAllText('$(Rp)/Configuration/RpSettings.Loadout.Server.cs'))</Settings>
+      <Dropping>$([System.Text.RegularExpressions.Regex]::Match($(Bag), '(?s)\tprotected override bool OnDropping\(.*?\r?\n\t\}').Value)</Dropping>
+      <Request>$([System.Text.RegularExpressions.Regex]::Match($(Bag), '(?s)\tprivate void DropActiveWeapon\(\).*?\r?\n\t\}').Value)</Request>
+      <Valid>$([System.Text.RegularExpressions.Regex]::Match($(Settings), '(?s)\tinternal static bool ValidPrefabPath\(.*?\r?\n\t\}').Value)</Valid>
+    </PropertyGroup>
+    <Error Condition="'$(Dropping)' == '' Or '$(Request)' == '' Or '$(Valid)' == ''" Text="A copied member was not found" />
+    <WriteLinesToFile File="$(CopyFile)" Overwrite="true" Lines="public sealed partial class PlayerInventory {;$([MSBuild]::Escape($(Dropping)));$([MSBuild]::Escape($(Request)));};public sealed partial class RpSettings { const int StartingLoadoutPathMaxLength = 256%3B;$([MSBuild]::Escape($(Valid)));}" />
+    <ItemGroup>
+      <Compile Include="$(CopyFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

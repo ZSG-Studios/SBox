@@ -3,6 +3,8 @@ param(
     [switch] $Generate,
     [string] $DotNet
 )
+. (Join-Path $PSScriptRoot '..\DataFolder.ps1')
+try {
 
 $ErrorActionPreference = 'Stop'
 if (!$DotNet) {
@@ -179,3 +181,4 @@ finally {
     Pop-Location
     if ($fixture) { Remove-Item -LiteralPath $fixture }
 }
+} finally { Restore-DrnTemp $drnTempOld }

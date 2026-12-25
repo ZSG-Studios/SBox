@@ -29,6 +29,7 @@
 				System.Action<string> navigate = ( string id ) => { if ( homeStamp == controlsRevision ) Navigate( homeVisit, id ); };
 				var profileName = ProfileName( dashboard.Name );
 			}
+			<DrnRailDrawer Page=@($"{openPage}|{shownColors != null}") />
 			<div class="@(ShowProfileName ? "profile-rail show-name drn-card" : "profile-rail drn-card")">
 				<div class="home-profile drn-surface">
 					@if ( dashboard.Avatar != null )
@@ -66,7 +67,7 @@
 					@foreach ( var route in RailOrder )
 					{
 						<button @key=@route class="@(ShellActive( ShellId( route ) ) ? "drn-btn primary" : englishHome && homeTrail == route ? "drn-btn ghost home-origin" : "drn-btn ghost")" @ref="homeTiles[route]" @onclick=@(() => { if ( homeStamp == controlsRevision ) HomeAction( homeVisit, route, homeLanguage ); })>
-							<IconPanel Text=@RailIcon( route ) />
+							<IconPanel style=@(DrnIconCentre.Row( RailIcon( route ) )) Text=@RailIcon( route ) />
 							<label>@RailLabel( route, englishHome )</label>
 						</button>
 					}
@@ -111,6 +112,9 @@
 							<label>@addonTab.Title</label>
 						</button>
 					}
+				</div>
+				@* Help and Settings stay on screen however many entries the list above holds. *@
+				<div class="home-nav home-foot" @ref="homeFoot">
 					<div class="drn-divider rail-divider"></div>
 					<button class="@(ShellActive( "help" ) ? "drn-btn primary all-topics" : englishHome && homeTrail == 9 ? "drn-btn ghost all-topics home-origin" : "drn-btn ghost all-topics")" @ref="homeTiles[9]" @onclick=@(() => { if ( homeStamp == controlsRevision ) HomeAction( homeVisit, 9, homeLanguage ); })>
 						<IconPanel Text=@RailIcon( 9 ) />
@@ -167,4 +171,5 @@
 	}
 </ChildContent>
 </CityKeyRelay>
+<DrnMenuScrollbars />
 </root>

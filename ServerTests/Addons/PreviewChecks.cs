@@ -51,26 +51,28 @@ namespace PreviewFixture
 			using var p = new PineStepsReader( scene );
 			using var a = new AshPierReader( scene );
 			var lines = scene.Camera.Lines;
+			bool preview = true, card = false;
 			void Frame( string label, NoticeboardResource expected, bool multiple = true, bool reverse = false,
 				bool cycle = false, Action beforeFinish = null, int emptyScans = 0, bool fresh = true )
 			{
 				var scans = ResourceLibrary.Scans;
 				lines.Clear();
-				Input.Keyboard.Next = cycle;
-				Input.Keyboard.FreshPreview = fresh && Input.Keyboard.Preview;
+				if ( card ) NoticeInput.Open( "card" );
+				else if ( fresh && preview ) NoticeInput.Open( "preview" );
+				if ( cycle ) NoticeInput.Run( "rp_notice_next" );
 				render.Tick();
 				if ( reverse ) a.Tick?.Invoke();
 				p.Tick?.Invoke();
 				if ( !reverse ) a.Tick?.Invoke();
 				beforeFinish?.Invoke();
 				render.Finish();
-				var hint = multiple ? "F9 next · Release F8 to close" : "Release F8 to close";
+				var hint = multiple ? "rp_notice_next for the next · rp_notice_preview closes" : "Run rp_notice_preview again to close";
 				if ( ResourceLibrary.Scans - scans != (expected != null ? 2 : emptyScans) ||
 					(expected == null ? lines.Count != 0 : !lines.SequenceEqual( new[] { expected.Heading, expected.Message, hint } )) )
 					throw new Exception( "Preview " + label );
 			}
 
-			Input.Keyboard.Preview = true;
+			NoticeboardPresentation.CloseAll();
 			Frame( "offline listeners dormant", null );
 			Networking.IsActive = true;
 			Connection.Host.IsActive = false;
@@ -84,17 +86,17 @@ namespace PreviewFixture
 			Frame( "held through reconnect", null, fresh: false );
 			Frame( "sorted first", ash );
 			Frame( "continue without new press", ash, fresh: false );
-			Input.Keyboard.Replies = true;
-			Frame( "private replies suppress F8", null, fresh: false );
-			Input.Keyboard.Replies = false;
-			Frame( "held after F6", null, fresh: false );
-			Frame( "fresh after F6", ash );
+			NoticeInput.Replies = true;
+			Frame( "private replies suppress preview", null, fresh: false );
+			NoticeInput.Replies = false;
+			Frame( "held after private replies", null, fresh: false );
+			Frame( "fresh after private replies", ash );
 			Frame( "select Pine before enumeration failure", pine, cycle: true );
 			ResourceLibrary.Mounted = ResourceLibrary.Interrupted( ash );
 			Frame( "interrupted after Ash drops entire frame", null, emptyScans: 1, fresh: false );
 			ResourceLibrary.Mounted = both;
 			Frame( "restored mount while held stays blank", null, fresh: false );
-			Frame( "fresh F8 resets selection to Ash", ash );
+			Frame( "fresh preview resets selection to Ash", ash );
 			IEnumerable<NoticeboardResource> DuringScan( Action replace )
 			{
 				yield return ash;
@@ -131,13 +133,14 @@ namespace PreviewFixture
 			ResourceLibrary.Mounted = both;
 			Frame( "reset", ash );
 			Frame( "select before release", pine, cycle: true );
-			Input.Keyboard.Preview = false;
+			preview = false;
+			NoticeInput.Run( "rp_notice_preview" );
 			Frame( "release", null );
-			Input.Keyboard.Preview = true;
+			preview = true;
 			Frame( "fresh hold", ash );
-			Input.Keyboard.Held = true;
-			Frame( "F7 takes precedence", null );
-			Input.Keyboard.Held = false;
+			card = true;
+			Frame( "card takes precedence", null );
+			card = false;
 			Frame( "focus pending", null, beforeFinish: () => InputFocus.Next = new object() );
 			InputFocus.Next = null;
 			Frame( "scene switch", null, beforeFinish: () => Game.ActiveScene = new Scene() );
@@ -147,7 +150,7 @@ namespace PreviewFixture
 			Frame( "reader removed", pine, false );
 			p.Dispose();
 			Frame( "all removed", null );
-			Input.Keyboard.Preview = Input.Keyboard.FreshPreview = false;
+			NoticeboardPresentation.CloseAll();
 		}
 	}
 }

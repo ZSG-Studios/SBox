@@ -1,0 +1,161 @@
+{
+  "Title": "Shop and Office",
+  "Description": "Counter, office and shop-front fittings",
+  "Icon": "storefront",
+  "RequiredMount": null,
+  "Parent": null,
+  "Order": 4,
+  "HideInSidebar": true,
+  "Items": [
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Counter and till",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/shop/cash_register/cash_register.vmdl",
+      "Title": "Cash Register",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/shop/shopping_basket/shopping_basket.vmdl",
+      "Title": "Shopping Basket",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/shop/trolley/trolley.vmdl",
+      "Title": "Trolley",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Office",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/office/office_chair/office_chair.vmdl",
+      "Title": "Office Chair",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/office/computer_monitor_01/computer_monitor_01.vmdl",
+      "Title": "Computer Monitor 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/office/computer_keyboard/computer_keyboard.vmdl",
+      "Title": "Computer Keyboard",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/office/computer_drive_unit/computer_drive_unit.vmdl",
+      "Title": "Computer Drive Unit",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/parts_drawers/parts_drawers.vmdl",
+      "Title": "Parts Drawers",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/lockers/locker_single.vmdl",
+      "Title": "Locker Single",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/lockers/locker_group_01.vmdl",
+      "Title": "Locker Group 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/lockers/locker_group_02.vmdl",
+      "Title": "Locker Group 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/lockers/locker_door.vmdl",
+      "Title": "Locker Door",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Shop front and security",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/shop/security_shutter/security_shutter_curtain_128.vmdl",
+      "Title": "Security Shutter Curtain 128",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/shop/security_shutter/security_shutter_box_middle.vmdl",
+      "Title": "Shutter Box",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/cctv/cctv.vmdl",
+      "Title": "Cctv",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/cctv_globe/cctv_globe.vmdl",
+      "Title": "Cctv Globe",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/intruder_alarm_1/intruder_alarm_1.vmdl",
+      "Title": "Intruder Alarm 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/shop/security_shutter/security_shutter_box_end_left.vmdl",
+      "Title": "Security Shutter Box End Left",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/shop/security_shutter/security_shutter_box_end_right.vmdl",
+      "Title": "Security Shutter Box End Right",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/cctv/cctv_mount.vmdl",
+      "Title": "Cctv Mount",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/intruder_alarm_2/intruder_alarm_2.vmdl",
+      "Title": "Intruder Alarm 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/intruder_alarm_3/intruder_alarm_3.vmdl",
+      "Title": "Intruder Alarm 3",
+      "Icon": null
+    }
+  ]
+}

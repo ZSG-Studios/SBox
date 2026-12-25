@@ -5,6 +5,8 @@ using DarkRPNext;
 // this file adds stamina, starvation, respawn, reconnect memory, the owner-only push and eat/drink requests.
 public sealed partial class GameManager
 {
+	private static bool IsShopConsumable( string productId ) => DrnConsumables.TryGet( productId, out _ );
+
 	private sealed class SurvivalSession
 	{
 		internal double NextTick, NextPush, NextStarve, LastStamina = double.NaN, LastReport = double.NaN, NextRequest;

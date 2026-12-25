@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-33: a business NPC takes no damage, refuses the physgun and is too heavy to be knocked down. OnDamaging and
+       OnStart are copied unchanged out of DrnBusinessNpc.cs at build time and run against small stand-ins. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+  </ItemGroup>
+  <Target Name="NpcCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <CopyFile>$(IntermediateOutputPath)Npc.g.cs</CopyFile>
+      <Source>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Npcs/Shared/DrnBusinessNpc.cs'))</Source>
+      <Damaging>$([System.Text.RegularExpressions.Regex]::Match($(Source), '\tprotected override void OnDamaging\([^\r\n]*').Value)</Damaging>
+      <Start>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tprotected override void OnStart\(\).*?\r?\n\t\}').Value)</Start>
+    </PropertyGroup>
+    <Error Condition="'$(Damaging)' == '' Or '$(Start)' == ''" Text="A DrnBusinessNpc member was not found" />
+    <WriteLinesToFile File="$(CopyFile)" Overwrite="true" Lines="public sealed partial class Npc : NpcBase {;$([MSBuild]::Escape($(Damaging)));$([MSBuild]::Escape($(Start)));}" />
+    <ItemGroup>
+      <Compile Include="$(CopyFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -52,8 +52,8 @@ public partial class DrnStaffPlayersPage
 		base.Tick();
 		DrnReportLink.Pump();
 		if ( !started ) { started = true; Load(); }
-		if ( state == DrnPage.Status.Loading && deadline <= 0 ) Fail( "No reply from the server." );
-		if ( historyLoading && historyUntil <= 0 ) { historyLoading = false; historyError = "No reply from the server."; StateHasChanged(); }
+		if ( state == DrnPage.Status.Loading && deadline <= 0 ) Fail( "The server didn't answer." );
+		if ( historyLoading && historyUntil <= 0 ) { historyLoading = false; historyError = "The server didn't answer."; StateHasChanged(); }
 	}
 
 	private void Load()
@@ -149,7 +149,7 @@ public partial class DrnStaffPlayersPage
 	{
 		if ( Live( row ) is not { } c ) return;
 		Clipboard.SetText( c.SteamId.ToString() );
-		Notices.AddNotice( "content_copy", $"Copied {row.Name}'s Steam ID", 4 );
+		DarkRPNext.Client.DrnNotify.Show( DarkRPNext.Client.DrnNotifyKind.Success, $"Copied {row.Name}'s Steam ID", key: "copy-id", icon: "content_copy", seconds: 4 );
 	}
 
 	private void Report( Row row )
@@ -169,7 +169,7 @@ public partial class DrnStaffPlayersPage
 		DrnStaffSanctions.Open( this, target, row.Name, kind, ( ok, message ) =>
 		{
 			if ( !ok ) return;
-			if ( !string.IsNullOrWhiteSpace( message ) ) Notices.AddNotice( "gavel", message.Trim(), 5 );
+			if ( !string.IsNullOrWhiteSpace( message ) ) DarkRPNext.Client.DrnNotify.Show( DarkRPNext.Client.DrnNotifyKind.Info, message.Trim(), icon: "gavel", seconds: 5 );
 			if ( kind is DrnSanctionKind.Kick or DrnSanctionKind.Ban ) chosen = Guid.Empty;
 			StateHasChanged();
 		} );

@@ -40,6 +40,9 @@ public sealed partial class GameManager
 			: $"Courier challenge — target {target} in {duration}s. Minimum time between starts: {delay}s. No bonus.";
 	}
 
+	// A run or challenge starts empty-handed, so a parcel taken earlier can't count (GameManager.CourierProgress.Server.cs).
+	partial void HoldingParcel( Connection owner, ref bool holding );
+
 	private bool CurrentChallenger( Connection owner, Session session ) =>
 		ProfileReady( owner ) && owner.IsActive && ReferenceEquals( Connection.Find( owner.Id ), owner )
 		&& sessions[owner.Id] == session && session.CustomJob is null && Accounts.Get( owner.Id ).Job == JobId.Courier;
@@ -63,7 +66,9 @@ public sealed partial class GameManager
 		var wait = Math.Ceiling( session.NextChallengeStart - now );
 		if ( action == "challengestart" && !active && wait <= 0 )
 		{
-			if ( session.Route.Active )
+			var holding = session.Route.Active;
+			HoldingParcel( owner, ref holding );
+			if ( holding )
 			{
 				message = french ? "Terminez la livraison en cours." : "Finish your current delivery first.";
 				return;

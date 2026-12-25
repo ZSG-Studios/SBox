@@ -13,9 +13,12 @@
     <Rp>../../Code/Roleplay</Rp>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
     <Compile Include="../GuardedRunner.cs" />
-    <Compile Include="$(Rp)/Modules/Moderation/Shared/DrnStaffAdmin.Types.cs;$(Rp)/Modules/Moderation/Server/StaffGroups.Server.cs;$(Rp)/Modules/Moderation/Server/StaffRecords.Server.cs;$(Rp)/Modules/Moderation/Server/StaffAudit.Server.cs" />
-    <None Include="$(Rp)/Modules/Moderation/Server/DrnStaffAdmin.Server.cs;$(Rp)/Modules/Moderation/Server/DrnStaffAdmin.Sanctions.Server.cs;$(Rp)/Modules/Moderation/Server/StaffAccess.Server.cs;$(Rp)/Modules/Moderation/Server/StaffLiveSettings.Server.cs;$(Rp)/Modules/Moderation/Shared/DrnStaffAdmin.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="$(Rp)/Modules/Moderation/Shared/DrnStaffAdmin.Types.cs;$(Rp)/Modules/Moderation/Shared/DrnSafeguardCatalog.cs;$(Rp)/Modules/Moderation/Server/StaffGroups.Server.cs;$(Rp)/Modules/Moderation/Server/StaffRecords.Server.cs;$(Rp)/Modules/Moderation/Server/StaffAudit.Server.cs" />
+    <None Include="$(Rp)/Modules/Moderation/Server/DrnStaffAdmin.Server.cs;$(Rp)/Modules/Moderation/Server/DrnStaffAdmin.Sanctions.Server.cs;$(Rp)/Modules/Moderation/Server/DrnStaffAdmin.AddonSettings.Server.cs;$(Rp)/Modules/Moderation/Server/StaffAccess.Server.cs;$(Rp)/Modules/Moderation/Server/StaffLiveSettings.Server.cs;$(Rp)/Modules/Moderation/Shared/DrnStaffAdmin.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Assets/drn/Server/DrnBuildkit.server.csx;../../Assets/drn/Server/DrnAddonLimitWriter.server.csx" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Assets/safeguard/Server/SafeguardAdminRules.server.csx" Link="sources/SafeguardAdminRules.server.csx" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(Rp)/Client/Interface/Staff/*.cs;$(Rp)/Client/Interface/Staff/*.razor" Link="client/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="ModerationRolesCopy" BeforeTargets="CoreCompile">

@@ -135,6 +135,18 @@ static class GroupChecks
 
 		var loaded = new StaffGroups();
 		check( loaded.TryLoad( out error ) && loaded.RankOf( Ids.Admin ) == 80, "the saved file loads back" );
+		// A file saved before the activity log existed: the highest group can still hand its permissions out.
+		var current = FileSystem.Data.ReadAllText( StaffGroups.Path );
+		FileSystem.Data.WriteAllText( StaffGroups.Path, current.Replace( DrnStaffCapability.LogMessages, "drn.staff.message" ).Replace( DrnStaffCapability.Logs, "drn.staff.message" ) );
+		var upgraded = new StaffGroups();
+		check( upgraded.TryLoad( out error ) && upgraded.Find( "owner" ).Capabilities.Contains( DrnStaffCapability.Logs )
+			&& upgraded.Find( "owner" ).Capabilities.Contains( DrnStaffCapability.LogMessages ) && !upgraded.Find( "moderator" ).Capabilities.Contains( DrnStaffCapability.Logs ),
+			"an older groups file leaves the log permissions with the highest group" );
+		FileSystem.Data.WriteAllText( StaffGroups.Path, current.Replace( DrnStaffCapability.LogMessages, "drn.staff.message" ) );
+		var narrowed = new StaffGroups();
+		check( narrowed.TryLoad( out error ) && !narrowed.All.Any( g => g.Capabilities.Contains( DrnStaffCapability.LogMessages ) ),
+			"an owner who takes message reading from every group keeps it that way" );
+		FileSystem.Data.WriteAllText( StaffGroups.Path, current );
 		files[StaffGroups.Path] = JsonSerializer.Serialize( new { Groups = new[] { new { Id = "x", Title = "X", Rank = 200 } } } );
 		check( !loaded.TryLoad( out error ) && error.Contains( "Previous groups kept" ) && loaded.RankOf( Ids.Admin ) == 80, "an invalid file is refused; the loaded groups stay" );
 		files[StaffGroups.Path] = "{";
@@ -206,6 +218,20 @@ static class ContractChecks
 	internal static void Run( Action<bool, string> check )
 	{
 		var host = Source( "sources", "DrnStaffAdmin.Server.cs" );
+		// The prop safety rules offered to staff match the addon's own names and ranges.
+		var ranges = Regex.Matches( Source( "sources", "SafeguardAdminRules.server.csx" ), "key == \"(\\w+)\" && value >= (\\d+) && value <= (\\d+)" )
+			.ToDictionary( m => m.Groups[1].Value, m => (int.Parse( m.Groups[2].Value ), int.Parse( m.Groups[3].Value )) );
+		// "Protect builds" is kept off by DrnBuildkit, and the collision limit is set by our own DrnSafeguardRules.
+		check( ranges.Remove( "Protection" ) && Source( "sources", "DrnBuildkit.server.csx" ).Contains( "safeguard.SetSavedRule( \"Protection\", 0 )" ), "prop safety: Safeguard's own build protection stays off" );
+		var ownRule = Regex.Match( Source( "sources", "DrnAddonLimitWriter.server.csx" ), "Collisions = \"(\\w+)\";[\\s\\S]*?value < (\\d+) \\|\\| value > (\\d+)" );
+		check( ownRule.Success && ranges.TryAdd( ownRule.Groups[1].Value, (int.Parse( ownRule.Groups[2].Value ), int.Parse( ownRule.Groups[3].Value )) ), "prop safety: the collision limit is ours to set" );
+		check( ranges.Count == DrnSafeguardCatalog.Rules.Length && DrnSafeguardCatalog.Rules.All( r => ranges.TryGetValue( r.Key, out var range ) && range == (r.Min, r.Max) ),
+			$"prop safety: every Safeguard rule is listed with its range ({ranges.Count})" );
+		check( DrnSafeguardCatalog.Rules.All( r => DrnSafeguardCatalog.Groups.Contains( r.Group ) ), "prop safety: every rule is in a shown group" );
+		foreach ( var safety in new[] { "Safeguard", "SetSafeguard" } )
+			check( Regex.IsMatch( host, $@"case DrnStaffOp\.{safety}: if \( Require\( caller, request, DrnStaffCapability\.Settings," ), $"prop safety: {safety} needs the live settings capability" );
+		check( InOrder( Body( host, "private void SetSafeguard(" ), "rule is null", "value < rule.Min", "SafeguardSet( key, value, ref ok )", "Done(" ),
+			"prop safety: a change is checked, applied by Safeguard, then audited" );
 		var sanctions = Source( "sources", "DrnStaffAdmin.Sanctions.Server.cs" );
 		var all = host + sanctions;
 
@@ -216,11 +242,15 @@ static class ContractChecks
 			"every request: host only, the caller's own live connection, a request id, then pacing (reads share Server's read budget)" );
 		var ops = typeof( DrnStaffOp ).GetFields( BindingFlags.Public | BindingFlags.Static ).Where( f => f.IsLiteral ).ToDictionary( f => f.Name, f => (string)f.GetRawConstantValue() );
 		var cases = Regex.Matches( handle, @"case DrnStaffOp\.(?<op>\w+):(?<body>[^\n]*)" ).ToDictionary( m => m.Groups["op"].Value, m => m.Groups["body"].Value );
-		check( ops.Count >= 29 && ops.Keys.All( cases.ContainsKey ) && cases.Keys.All( ops.ContainsKey ), $"every DrnStaffOp has exactly one case in Handle ({ops.Count})" );
+		var addon = Source( "sources", "DrnStaffAdmin.AddonSettings.Server.cs" );
+		var elsewhere = Regex.Matches( addon, @"op != DrnStaffOp\.(\w+)" ).Select( m => m.Groups[1].Value ).ToHashSet();
+		check( InOrder( Body( addon, "partial void AddonSettings(" ), "handled = true;", "if ( !Require( caller, request, DrnStaffCapability.Settings, op, first ) ) return;", "SetAddonSetting( caller, request, first, second );" ),
+			"add-on settings: both ops need the Settings capability before anything is read or changed" );
+		check( ops.Count >= 29 && ops.Keys.All( k => cases.ContainsKey( k ) != elsewhere.Contains( k ) ) && cases.Keys.All( ops.ContainsKey ) && elsewhere.All( ops.ContainsKey ), $"every DrnStaffOp has exactly one case in Handle ({ops.Count})" );
 		var exempt = new HashSet<string> { "Access", "StopView", "DiagnosticsOff", "Sanction", "RevokeSanction" };
 		foreach ( var (op, body) in cases.Where( c => !exempt.Contains( c.Key ) ) )
 			check( Regex.IsMatch( body, @"^\s*if \( Require\( caller, request, DrnStaffCapability\.\w+, op[,\s)]" ), $"{op}: Require(…, DrnStaffCapability.…) before acting" );
-		check( handle.Contains( "default: Refuse( caller, request, op, \"\", \"Unknown request.\" ); return;" ), "an unknown op is refused and audited" );
+		check( InOrder( handle, "default:", "AddonSettings( caller, request, op, first, second, ref handled );", "if ( !handled ) Refuse( caller, request, op, \"\", \"Unknown request.\" );", "return;" ), "an unknown op is refused and audited" );
 		check( Body( host, "private void SendAccess(" ).Contains( "if ( !Has( actor, DrnStaffCapability.View ) ) { Answer( actor, request, true, \"\", DrnStaffAccess.None ); return; }" ),
 			"Access: without View the answer is None (closed)" );
 		check( Body( host, "private void StopView(" ).Contains( "views.Remove( actor.Id )" ) && Body( host, "private void DiagnosticsOff(" ).Contains( "diagnostics.Remove( actor.Id )" ),

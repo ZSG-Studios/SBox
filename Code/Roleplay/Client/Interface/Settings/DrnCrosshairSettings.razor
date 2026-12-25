@@ -10,54 +10,13 @@
 <root class="crosshair-settings drn-card">
 	<Label class="drn-heading" Tokenize=@false Text="Crosshair" />
 	<div class="crosshair-body">
-		<div class="crosshair-controls drn-stack">
-			<div class="crosshair-styles drn-stack">
-				@foreach ( var option in Styles )
-				{
-					var pick = option;
-					<DrnListRow @key=@pick.Id Icon=@pick.Icon Title=@pick.Title Detail=@pick.Detail Selectable=@true
-						Selected=@(ChosenStyle == pick.Id) Pressed=@(() => { Set?.Invoke( "crosshair.style", pick.Id ); }) />
-				}
-			</div>
-
-			@{ var drawn = ChosenStyle != "none"; }
-			<div class="crosshair-field">
-				<Label class="drn-caption drn-muted field-name" Tokenize=@false Text="Color" />
-				@* Theme's picker over the named colours crosshair.color accepts (no custom hex: the setting stores names). *@
-				<DrnColorPicker Value=@SwatchHex( ChosenColor ) Disabled=@(!drawn)
-					Swatches=@(Swatches.Select( s => SwatchHex( s.Id ) ).ToArray()) Names=@(Swatches.Select( s => s.Name ).ToArray())
-					Changed=@((string hex) => { if ( drawn && ColorFor( hex ) is { } id ) Set?.Invoke( "crosshair.color", id ); }) />
-			</div>
-
-			<div class="crosshair-field">
-				<div class="field-head">
-					<Label class="drn-caption drn-muted field-name" Tokenize=@false Text="Size" />
-					<Label class="drn-caption field-value" Tokenize=@false Text=@($"{ChosenSize}%") />
-				</div>
-				<div class="crosshair-steps">
-					@foreach ( var step in SizeSteps )
-					{
-						var pick = step;
-						<button @key=@pick class="@StepClass( pick, ChosenSize, SizeSteps )" Tooltip=@($"{pick}%")
-							@onclick=@(() => { if ( drawn ) Set?.Invoke( "crosshair.size", pick ); })></button>
-					}
-				</div>
-			</div>
-
-			<div class="crosshair-field">
-				<div class="field-head">
-					<Label class="drn-caption drn-muted field-name" Tokenize=@false Text="Opacity" />
-					<Label class="drn-caption field-value" Tokenize=@false Text=@($"{ChosenOpacity}%") />
-				</div>
-				<div class="crosshair-steps">
-					@foreach ( var step in OpacitySteps )
-					{
-						var pick = step;
-						<button @key=@pick class="@StepClass( pick, ChosenOpacity, OpacitySteps )" Tooltip=@($"{pick}%")
-							@onclick=@(() => { if ( drawn ) Set?.Invoke( "crosshair.opacity", pick ); })></button>
-					}
-				</div>
-			</div>
+		<div class="crosshair-styles drn-stack">
+			@foreach ( var option in Styles )
+			{
+				var pick = option;
+				<DrnListRow @key=@pick.Id Icon=@pick.Icon Title=@pick.Title Detail=@pick.Detail Selectable=@true
+					Selected=@(ChosenStyle == pick.Id) Pressed=@(() => { Set?.Invoke( "crosshair.style", pick.Id ); }) />
+			}
 		</div>
 
 		<div class="crosshair-preview">
@@ -83,6 +42,47 @@
 			<Label class="drn-caption drn-muted preview-caption" Tokenize=@false Text="Preview" />
 		</div>
 	</div>
+
+	<div class="crosshair-controls drn-stack">
+		@{ var drawn = ChosenStyle != "none"; }
+		<div class="crosshair-field">
+			<Label class="drn-caption drn-muted field-name" Tokenize=@false Text="Color" />
+			@* Theme's picker over the named colours crosshair.color accepts (no custom hex: the setting stores names). *@
+			<DrnColorPicker Value=@SwatchHex( ChosenColor ) Disabled=@(!drawn)
+				Swatches=@(Swatches.Select( s => SwatchHex( s.Id ) ).ToArray()) Names=@(Swatches.Select( s => s.Name ).ToArray())
+				Changed=@((string hex) => { if ( drawn && ColorFor( hex ) is { } id ) Set?.Invoke( "crosshair.color", id ); }) />
+		</div>
+
+		<div class="crosshair-field">
+			<div class="field-head">
+				<Label class="drn-caption drn-muted field-name" Tokenize=@false Text="Size" />
+				<Label class="drn-caption field-value" Tokenize=@false Text=@($"{ChosenSize}%") />
+			</div>
+			<div class="crosshair-steps">
+				@foreach ( var step in SizeSteps )
+				{
+					var pick = step;
+					<button @key=@pick class="@StepClass( pick, ChosenSize, SizeSteps )" Tooltip=@($"{pick}%")
+						@onclick=@(() => { if ( drawn ) Set?.Invoke( "crosshair.size", pick ); })></button>
+				}
+			</div>
+		</div>
+
+		<div class="crosshair-field">
+			<div class="field-head">
+				<Label class="drn-caption drn-muted field-name" Tokenize=@false Text="Opacity" />
+				<Label class="drn-caption field-value" Tokenize=@false Text=@($"{ChosenOpacity}%") />
+			</div>
+			<div class="crosshair-steps">
+				@foreach ( var step in OpacitySteps )
+				{
+					var pick = step;
+					<button @key=@pick class="@StepClass( pick, ChosenOpacity, OpacitySteps )" Tooltip=@($"{pick}%")
+						@onclick=@(() => { if ( drawn ) Set?.Invoke( "crosshair.opacity", pick ); })></button>
+				}
+			</div>
+		</div>
+	</div>
 </root>
 
 @code {
@@ -93,7 +93,7 @@
 
 	private static readonly (string Id, string Icon, string Title, string Detail)[] Styles =
 	[
-		("dot", "adjust", "DarkRP Next dot", "A small dot in the centre of the screen"),
+		("dot", "adjust", "DarkRP Next dot", "A small dot in the center of the screen"),
 		("weapon", "my_location", "Weapon's own", "Keeps spread, lock-on and throw cues"),
 		("none", "block", "None", "No crosshair"),
 	];
@@ -140,7 +140,7 @@
 	{
 		var at = Array.IndexOf( steps, current );
 		var index = Array.IndexOf( steps, step );
-		return index == at ? "step filled current" : index < at ? "step filled" : "step";
+		return index == at ? "step filled chosen" : index < at ? "step filled" : "step";
 	}
 
 	protected override int BuildHash() =>

@@ -79,6 +79,7 @@ public sealed partial class GameManager
 	private void SendGovernmentAction( byte action, Guid target, string text, int number, int amount, Guid request )
 	{
 #if SERVER
+		using var screen = ScreenReplies();
 		HandleGovernmentAction( Rpc.Caller, action, target, text, number, amount, request );
 #else
 		DevGovernmentAction( Rpc.Caller, action, target, text, number, amount, request );

@@ -11,6 +11,9 @@ public sealed partial class GameManager
 	// Fixture tag for Safeguard when mounted.
 	private const string StoreLotFixtureTag = "drn_fixture";
 
+	/// <summary>On display cars, so Downtown's lighting finds them.</summary>
+	internal const string StoreLotCarTag = "drn_lot_car";
+
 	/// <summary>A pose in lot space (x toward the street, y to the left) placed at the lot anchor; facing the street.</summary>
 	private static Transform StoreLotPose( Vector3 centre, float yaw, (float X, float Y) local )
 	{
@@ -31,6 +34,7 @@ public sealed partial class GameManager
 			display = scene.CreateObject( false );
 			display.Name = name;
 			display.Tags.Add( StoreLotFixtureTag );
+			display.Tags.Add( StoreLotCarTag );
 			display.Flags |= GameObjectFlags.NotSaved;
 			display.WorldTransform = pose;
 			var parts = 0;
@@ -46,6 +50,8 @@ public sealed partial class GameManager
 				var copy = child.Components.Create<ModelRenderer>();
 				copy.Model = part;
 				copy.Tint = renderer.Tint;
+				copy.MaterialGroup = renderer.MaterialGroup;
+				copy.MaterialOverride = renderer.MaterialOverride;
 				child.Components.Create<ModelCollider>().Model = part;
 				child.Enabled = true;
 				parts++;

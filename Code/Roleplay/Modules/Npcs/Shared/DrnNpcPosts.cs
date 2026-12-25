@@ -40,7 +40,11 @@ public enum DrnNpcPostRefusal : byte
 /// <param name="Prefab">Outfit prefab (Assets: <c>prefabs/drn/npc/outfit_&lt;role&gt;.prefab</c>).</param>
 /// <param name="Name">Short English name shown in the Use tooltip and the City directory.</param>
 public sealed record DrnNpcPostSpec( string Id, DrnNpcPostKind Kind, Vector3 Position, float Yaw, string Business,
-	string Role, string Prefab, string Name );
+	string Role, string Prefab, string Name )
+{
+	// File-defined tellers keep the standard offset. A built-in can account for a deeper window.
+	internal float DeskForward { get; init; } = 70f;
+}
 
 /// <summary>
 /// Pure rules for NPC posts (no scene access): the built-in posts per map, the post file format
@@ -54,6 +58,15 @@ public static class DrnNpcPostRules
 	/// <summary>Height of the point the host traces to, above the NPC's feet.</summary>
 	public const float ChestHeight = 48f;
 
+	/// <summary>A second sight height, for a counter or window rail that hides the chest.</summary>
+	public const float FaceHeight = 64f;
+
+	/// <summary>
+	/// Sideways steps from the NPC's middle that the sight test also traces to, as seen by the player. One centre line
+	/// is not enough behind window bars (the bank teller): chest and face share it, so a bar in line hides both.
+	/// </summary>
+	public static readonly float[] SightOffsets = { 0f, -6f, 6f, -10f, 10f };
+
 	/// <summary>Most posts one map may have.</summary>
 	public const int MaxPosts = 64;
 
@@ -63,8 +76,8 @@ public static class DrnNpcPostRules
 	/// <summary>Tag on every spawned post NPC (never saved, removed when its post goes).</summary>
 	public const string Tag = "drn_npc_post";
 
-	/// <summary>Default outfit prefab for a role.</summary>
-	public static string PrefabFor( string role ) => $"prefabs/drn/npc/outfit_{role}.prefab";
+	/// <summary>Default outfit prefab for a role. The permit desk has its own role but wears the greeter's outfit.</summary>
+	public static string PrefabFor( string role ) => $"prefabs/drn/npc/outfit_{(role == "permits" ? "greeter" : role)}.prefab";
 
 	/// <summary>The M-menu rail id a kind opens (the M menu's rail ids, DrnMenu.PageIds), or null for the teller (ATM screen).</summary>
 	public static string Page( DrnNpcPostKind kind ) => kind switch
@@ -83,7 +96,7 @@ public static class DrnNpcPostRules
 		DrnNpcPostKind.Teller => "teller",
 		DrnNpcPostKind.JobsClerk => "clerk",
 		DrnNpcPostKind.GarageAttendant => "mechanic",
-		DrnNpcPostKind.Permits => "greeter",
+		DrnNpcPostKind.Permits => "permits",
 		_ => "clerk"
 	};
 
@@ -146,9 +159,10 @@ public static class DrnNpcPostRules
 	/// <summary>
 	/// Built-in posts per map, used when the map has no post file. thieves.rpdowntown3t: the greeter at the old City
 	/// guide point and the garage attendant at the old Garage point (kept by Downtown's survey); the teller behind the bank's
-	/// left teller window, the job-center clerk in the jobs office and the City Hall permits desk in its lobby, at the
-	/// positions in Docs/Downtown/Sites.md (R1, ad3b2a95). The police front desk waits for a look inside the courthouse
-	/// lobby (its steps are custody release points). The courier dispatcher and mechanic are Services' posts.
+	/// left teller window (between two of its bars, so Use and the name plate are not blocked), the job-center clerk in the jobs office and the City Hall permits desk in its lobby, at the
+	/// positions in Docs/Downtown/Sites.md (R1 and accept130). The police front desk stands inside the courthouse (its
+	/// steps are custody release points); it was placed from the saved collision mesh and still needs one look in game.
+	/// The courier dispatcher and mechanic are Services' posts.
 	/// </summary>
 	public static IReadOnlyList<DrnNpcPostSpec> BuiltIn( string map ) => map switch
 	{
@@ -157,8 +171,11 @@ public static class DrnNpcPostRules
 			Make( "downtown.greeter", DrnNpcPostKind.Greeter, new Vector3( -1620, 1180, 32 ), "drn.cityhall" ),
 			Make( "downtown.jobcenter", DrnNpcPostKind.JobsClerk, new Vector3( 420, 1700, 0 ), "drn.cityhall", 90f ),
 			Make( "downtown.garage", DrnNpcPostKind.GarageAttendant, new Vector3( -1450, 900, 0 ), "" ),
-			Make( "downtown.bank", DrnNpcPostKind.Teller, new Vector3( 378, -2150, 0 ), "", 90f ),
-			Make( "downtown.cityhall_desk", DrnNpcPostKind.Permits, new Vector3( 800, -2250, 0 ), "drn.cityhall", 180f )
+			Make( "downtown.bank", DrnNpcPostKind.Teller, new Vector3( 381.5f, -2186, 0 ), "", 90f ) with { DeskForward = 96f },
+			Make( "downtown.cityhall_desk", DrnNpcPostKind.Permits, new Vector3( 800, -2202, 0 ), "drn.cityhall", 180f ),
+			// In the courthouse's wide hall, back to the east wall, well inside the entrance and away from the cells.
+			Make( "downtown.police_desk", DrnNpcPostKind.Permits, new Vector3( -660, -1590, 16 ), "drn.police", 180f )
+				with { Role = "police_officer", Prefab = PrefabFor( "police_officer" ), Name = "Police front desk" }
 		],
 		_ => Array.Empty<DrnNpcPostSpec>()
 	};

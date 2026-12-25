@@ -1,5 +1,6 @@
 @using System
 @using System.Globalization
+@using System.Linq
 @using Sandbox
 @using Sandbox.UI
 @namespace DarkRPNext.Client
@@ -60,6 +61,8 @@
         menu = tool?.ShapeMenu;
         if ( tool != null ) current = tool.Shape;
         SetClass( "open", menu != null );
+        // A full-screen panel counts as covering the HUD (the ride card stays away), so it has no size while closed.
+        SetClass( "idle", menu == null && !Children.Any( c => c is DrnBuilderWheelTools && c.HasClass( "open" ) ) );
     }
 
     private string SlotStyle( int index )

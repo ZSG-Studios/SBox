@@ -1,7 +1,7 @@
 # Editor snapshot (QA, 2026-12-18): one shared copy of committed code for editor checks.
 # Other roles' saves in the shared working folder hotload into an editor that runs on it. Open this copy instead:
 # the check sees only what is committed at -Ref, plus the compiled assets the editor needs from the working tree.
-# One folder for everyone (%TEMP%\drn-editor-snapshot\shared), safe because only the editor-lock holder may run this
+# One folder for everyone (.data_drn\runs\editor-snapshot\shared), safe because only the editor-lock holder may run this
 # or open it. It is updated in place: only changed files are copied, removed files are deleted, and the editor's
 # .sbox cache is kept, so only the first open pays the cold compile.
 # Never copies .drn-data, .claude or .git. Never starts or touches any running s&box process.
@@ -10,9 +10,9 @@
 param(
     [Parameter(Mandatory)] [ValidatePattern('^[a-z][a-z0-9-]{1,31}$')] [string]$Role,
     [string]$Ref = 'HEAD',
-    # Start sbox-dev on the snapshot minimised and without activation (CLAUDE.md 0609c4a: the editor never gets focus).
+    # Start sbox-dev on the snapshot, visible on the user's desktop and without activation (CLAUDE.md: never hidden, never focused).
     [switch]$Launch,
-    [string]$Editor = 'C:/Program Files (x86)/Steam/steamapps/common/sbox/sbox-dev.exe'
+    [string]$Editor = $(if ($env:FACEPUNCH_ENGINE) { "$env:FACEPUNCH_ENGINE/sbox-dev.exe" } else { 'C:/Program Files (x86)/Steam/steamapps/common/sbox/sbox-dev.exe' })
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
@@ -34,7 +34,8 @@ if (-not $held -or -not ($held -eq $mine -or $held.EndsWith($mine) -or $held -eq
 $commit = (& git -C $root rev-parse --verify "$Ref^{commit}").Trim()
 if ($LASTEXITCODE -ne 0 -or -not $commit) { throw "Unknown ref $Ref" }
 
-$base = Join-Path $env:TEMP 'drn-editor-snapshot'
+. (Join-Path $PSScriptRoot 'DataRoot.ps1')
+$base = Get-DrnData runs 'editor-snapshot'
 $dest = Join-Path $base 'shared'
 $staging = Join-Path $base 'staging'
 
@@ -71,6 +72,7 @@ if ($LASTEXITCODE -ne 0) { throw 'git archive failed' }
 # Windows' own bsdtar: from Git Bash, PATH finds Git's GNU tar first, which reads "C:" as a remote host.
 & (Join-Path $env:SystemRoot 'System32\tar.exe') -x -f $archive -C $staging
 if ($LASTEXITCODE -ne 0) { throw 'tar failed' }
+& (Join-Path $PSScriptRoot 'Sandbox/Copy-Module.ps1') -Target $staging -Commit $commit
 Remove-Item -LiteralPath $archive -Force
 
 # 2. Compiled assets that git ignores (*.vmdl_c, *.vtex_c, *.generated.*): the editor recompiles missing ones and
@@ -95,7 +97,7 @@ $seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
 $project = Join-Path $dest 'darkrp_next.sbproj'
 Write-Output "Shared snapshot at $($commit.Substring(0,7)) for $Role in $seconds s: $dest"
 if (-not $Launch) {
-    Write-Output "Launch with -Launch (minimised, never focused), then drive it only with sbox-cli run from $dest; release the lock when done."
+    Write-Output "Launch with -Launch (visible, never focused), then drive it only with sbox-cli run from $dest; release the lock when done."
     exit 0
 }
 # User decision (2026-12-19, "Yes, run alongside"): our editor may run beside the user's own editors on other projects.
@@ -110,10 +112,9 @@ if ($ours.Count -gt 0) {
 foreach ($other in ($running | Where-Object { $ours -notcontains $_ })) {
     Write-Output "Note: sbox-dev pid $($other.ProcessId) is the user's editor on another project. Never connect to, stop or focus it."
 }
-# The editor starts on its own hidden Windows desktop (WinSta0\drn-editor, Coordinator 2026-12-19): a window there can
-# never become the foreground window on the user's desktop, so it cannot take their keyboard or mouse. Minimising alone
-# was not enough (Downtown's R1 launches came to the front twice). Rendering, play mode, sbox-cli --connect and
-# ui_screenshot all work from the hidden desktop (Coordinator test at dab8e15). SW_SHOWMINNOACTIVE stays as a second guard.
+# The editor opens on the user's normal desktop, visible and without activation (CLAUDE.md, user 2026-12-23: test
+# windows are always visible; never a private desktop, minimised or hidden). SW_SHOWNOACTIVATE shows it without focus;
+# LockSetForegroundWindow below stops it taking focus later while it loads.
 Add-Type -Namespace DrnQa -Name NoFocus -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 public struct STARTUPINFO { public int cb; public string lpReserved, lpDesktop, lpTitle; public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags; public short wShowWindow, cbReserved2; public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError; }
@@ -122,17 +123,11 @@ public struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int 
 [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
 public static extern bool CreateProcess(string app, System.Text.StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, int flags, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
 [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
-[DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-public static extern IntPtr CreateDesktop(string name, IntPtr dev, IntPtr mode, int flags, uint access, IntPtr sa);
-[DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int cmd);
-[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern bool LockSetForegroundWindow(uint code);
 public static int Start(string exe, string args, string dir)
 {
-    if (CreateDesktop("drn-editor", IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero) == IntPtr.Zero)
-        throw new System.ComponentModel.Win32Exception();
-    var si = new STARTUPINFO(); si.cb = Marshal.SizeOf(si); si.dwFlags = 1; si.wShowWindow = 7; si.lpDesktop = "WinSta0\\drn-editor";
+    var si = new STARTUPINFO(); si.cb = Marshal.SizeOf(si); si.dwFlags = 1; si.wShowWindow = 4;
     PROCESS_INFORMATION pi;
     if (!CreateProcess(exe, new System.Text.StringBuilder("\"" + exe + "\" " + args), IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, dir, ref si, out pi))
         throw new System.ComponentModel.Win32Exception();
@@ -141,11 +136,11 @@ public static int Start(string exe, string args, string dir)
 }
 '@
 # Also block programmatic focus changes while it loads (LSFW_LOCK): tested with a Win32 app, the launched window
-# otherwise still became the foreground window even though minimised. The user's own clicks and Alt still work.
+# otherwise still became the foreground window. The user's own clicks and Alt still work.
 [void][DrnQa.NoFocus]::LockSetForegroundWindow(1)
 try {
 $editorId = [DrnQa.NoFocus]::Start($Editor, "-project `"$project`" -mcp", (Split-Path $Editor))
-Write-Output "Started sbox-dev (pid $editorId) on the hidden desktop drn-editor; it can never take focus. Drive it only with: sbox-cli --connect $editorId (run from $dest). Never a bare --call: other editors may be open."
+Write-Output "Started sbox-dev (pid $editorId) visible on your desktop, without focus. Drive it only with: sbox-cli --connect $editorId (run from $dest). Never a bare --call: other editors may be open."
 # Memory log (Coordinator, 2026-12-18: the editor once ran the PC out of memory with extra scene cameras): a hidden
 # PowerShell writes the editor's private memory and working set once a minute until it exits, so steady growth shows
 # before a crash. It only reads the process; it ends by itself with the editor.
@@ -156,16 +151,13 @@ $watch = "`$p=$editorId; while (`$e = Get-Process -Id `$p -ErrorAction SilentlyC
 $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($watch))
 $watcher = Start-Process powershell -WindowStyle Hidden -PassThru -ArgumentList @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded)
 Write-Output "Memory: once a minute to $memoryLog (watcher pid $($watcher.Id), stops with the editor)."
-# Second guard, kept from the minimised launch: for two minutes, minimise any window it shows again without activating it
-# (SW_SHOWMINNOACTIVE) and warn if it is ever the foreground window. On the hidden desktop this process usually cannot see
-# the editor's window (MainWindowHandle stays zero), so the loop normally does nothing; it only matters if the desktop
-# could not be used. Nothing here touches input. ui_screenshot renders on the hidden desktop (Coordinator test at dab8e15).
+# Second guard: for two minutes, warn if the editor's window is ever the foreground window. Nothing here touches input,
+# minimises or moves the window.
 $until = (Get-Date).AddMinutes(2)
 while ((Get-Date) -lt $until) {
     $process = Get-Process -Id $editorId -ErrorAction SilentlyContinue
     if (-not $process) { Write-Output "sbox-dev (pid $editorId) exited."; exit 1 }
     $window = $process.MainWindowHandle
-    if ($window -ne [IntPtr]::Zero -and -not [DrnQa.NoFocus]::IsIconic($window)) { [void][DrnQa.NoFocus]::ShowWindowAsync($window, 7) }
     if ($window -ne [IntPtr]::Zero -and [DrnQa.NoFocus]::GetForegroundWindow() -eq $window -and -not $warned) {
         $warned = $true
         Write-Output 'WARNING: the editor window became the foreground window. Stop the turn; do not send it input.'

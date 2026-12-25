@@ -7,6 +7,15 @@ DrnWhatsNew {
 	flex-shrink: 0;
 	pointer-events: all;
 
+	// The host is outside the themed DrnCard, so Theme's .drn-sheet-host and .drn-scrim never reach it.
+	.drn-sheet-host {
+		position: absolute;
+		left: 0; top: 0; right: 0; bottom: 0;
+		align-items: center;
+		justify-content: center;
+		background-color: $drn-ui-scrim;
+	}
+
 	.whats-changed {
 		width: 94%;
 		max-width: $drn-dialog-width;

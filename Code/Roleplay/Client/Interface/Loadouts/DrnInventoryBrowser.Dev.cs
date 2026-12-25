@@ -6,7 +6,7 @@ using Sandbox;
 namespace DarkRPNext.Client;
 
 // Editor dev session only: force the Inventory page's loading, error and empty states for screen checks
-// (Coordinator ruling, "Forcing loading and error states in the dev session"). Does nothing unless
+// (project rule, "Forcing loading and error states in the dev session"). Does nothing unless
 // DrnDevSession.Active, which is always false on a server and outside the editor.
 internal static partial class DrnInventoryBrowser
 {

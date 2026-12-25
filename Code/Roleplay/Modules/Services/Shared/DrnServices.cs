@@ -13,7 +13,7 @@ public enum DrnServicePostKind : byte
 	Recipient = 3,
 	/// <summary>Taxi office: a duty site only, no NPC.</summary>
 	Office = 4,
-	/// <summary>A company service van parked at the garage or depot (Settings' drivable drn.service_van, else the static model): no NPC, no duty site.</summary>
+	/// <summary>A company car parked at the garage, taxi office or depot (Vehicles' job cars): no NPC, no duty site.</summary>
 	Van = 5
 }
 

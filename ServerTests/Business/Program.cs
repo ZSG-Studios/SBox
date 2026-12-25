@@ -52,7 +52,8 @@ static class P
 			dir => files.Keys.Where( k => k.StartsWith( dir + "/" ) ).Select( k => k.Split( '/' ).Last() ),
 			path => files.TryGetValue( path, out var x ) ? System.Text.Encoding.UTF8.GetString( x ) : null,
 			( path, bytes ) => { if ( files.ContainsKey( path ) ) throw new IOException(); files[path] = bytes; } );
-		var book = new BusinessBook( store ) { GroupOf = id => p.Type( id )?.Group };
+		var dutyClock = 120d;
+		var book = new BusinessBook( store, () => dutyClock ) { GroupOf = id => p.Type( id )?.Group };
 		book.Load();
 		const long owner = 76561198000000001, clerk = 76561198000000002, other = 76561198000000003, mayor = 76561198000000009;
 		Check( book.Ensure( "site.gun1", "Gun One", p.Type( "store.gun" ), "downtown.gun", p, 1000 ) == DrnBusinessRefusal.None, "ensure store" );
@@ -74,12 +75,15 @@ static class P
 		Check( book.SetRole( "site.gun1", owner, 0, clerk, "manager", 1010 ) == DrnBusinessRefusal.None, "promote to manager" );
 		book.Invite( "site.gun1", clerk, "Mgr", 0, other, "clerk", p, 1010 );
 		Check( book.Accept( "site.gun1", other, "Other", 0, p, 1011 ) == DrnBusinessRefusal.None, "manager hires clerk" );
-		Check( book.Invite( "site.gun1", clerk, "Mgr", 0, other, "manager", p, 1011 ) == DrnBusinessRefusal.NoPermission || true, "manager can't hire peer" );
+		Check( book.Invite( "site.gun1", clerk, "Mgr", 0, other, "manager", p, 1011 ) == DrnBusinessRefusal.NoPermission, "manager can't hire peer" );
+		Check( book.SetDuty( "site.gun1", other, true, 110, 1011 ), "clerk on duty before dismissal" );
 		Check( book.Fire( "site.gun1", clerk, 0, other, 1012 ) == DrnBusinessRefusal.None, "manager fires clerk" );
-		Check( book.SetDuty( "site.gun1", clerk, true, 10, 1012 ) && book.Staffing( book.Get( "site.gun1" ), p.Type( "store.gun" ), 11, 60 ) == DrnBusinessStaffing.Staff, "staffed" );
-		book.SetDuty( "site.gun1", clerk, false, 20, 1013 );
-		Check( book.Staffing( book.Get( "site.gun1" ), p.Type( "store.gun" ), 50, 60 ) == DrnBusinessStaffing.Grace, "grace" );
-		Check( book.Staffing( book.Get( "site.gun1" ), p.Type( "store.gun" ), 81, 60 ) == DrnBusinessStaffing.Npc, "npc after grace" );
+		Check( book.Staffing( book.Get( "site.gun1" ), p.Type( "store.gun" ), 179.99, 60 ) == DrnBusinessStaffing.Grace, "full grace after firing last clerk" );
+		Check( book.Staffing( book.Get( "site.gun1" ), p.Type( "store.gun" ), 180, 60 ) == DrnBusinessStaffing.Npc, "NPC returns at dismissal grace deadline" );
+		Check( book.SetDuty( "site.gun1", clerk, true, 190, 1012 ) && book.Staffing( book.Get( "site.gun1" ), p.Type( "store.gun" ), 191, 60 ) == DrnBusinessStaffing.Staff, "staffed" );
+		book.SetDuty( "site.gun1", clerk, false, 200, 1013 );
+		Check( book.Staffing( book.Get( "site.gun1" ), p.Type( "store.gun" ), 230, 60 ) == DrnBusinessStaffing.Grace, "grace" );
+		Check( book.Staffing( book.Get( "site.gun1" ), p.Type( "store.gun" ), 261, 60 ) == DrnBusinessStaffing.Npc, "npc after grace" );
 		Check( book.RoleOf( book.Get( "drn.hospital" ), mayor, mayor )?.Rank == 0 && book.RoleOf( book.Get( "site.gun1" ), mayor, mayor ) is null, "mayor heads hospital, not stores" );
 		// --- department heads
 		Check( book.Appoint( "drn.hospital", other, mayor, other, "Other", p, 1015 ) == DrnBusinessRefusal.NotMayor, "only the Mayor appoints" );
@@ -91,11 +95,33 @@ static class P
 		Check( book.Fire( "drn.hospital", mayor, mayor, other, 1015 ) == DrnBusinessRefusal.NoPermission, "Mayor can't Fire a head, only Dismiss" );
 		Check( book.EditRole( "drn.hospital", mayor, mayor, "ceo", 0, 500, 1, 1015 ) == DrnBusinessRefusal.None
 			&& book.EditRole( "drn.hospital", other, mayor, "ceo", 0, 900, 1, 1015 ) == DrnBusinessRefusal.InvalidRole, "Mayor pays the head; head can't raise own pay" );
-		var reread = new BusinessBook( store ) { GroupOf = id => p.Type( id )?.Group }; reread.Load();
+		var reread = new BusinessBook( store, () => 120d ) { GroupOf = id => p.Type( id )?.Group }; reread.Load();
 		Check( reread.Get( "drn.hospital" )?.Head?.Account == other, "head survives reload" );
 		Check( book.RoleOf( book.Get( "drn.hospital" ), other, 0 )?.Rank == 0, "head survives no Mayor" );
 		Check( book.Dismiss( "drn.hospital", mayor, mayor, 1016 ) == DrnBusinessRefusal.None && book.Get( "drn.hospital" ).Head is null
 			&& book.Dismiss( "drn.hospital", mayor, mayor, 1016 ) == DrnBusinessRefusal.NotMember, "dismiss" );
+		// Exercise the replacement branch and the shared forced-removal path against the injected clock.
+		var graceHospital = p.Type( "medical.hospital" );
+		DrnBusinessStaffing HospitalAt( double now ) => book.Staffing( book.Get( "drn.hospital" ), graceHospital, now, 60 );
+		var afterGrace = graceHospital.NpcFallback ? DrnBusinessStaffing.Npc : DrnBusinessStaffing.Closed;
+		Check( book.Appoint( "drn.hospital", mayor, mayor, other, "First head", p, 1016 ) == DrnBusinessRefusal.None
+			&& book.SetDuty( "drn.hospital", other, true, 300, 1016 ), "replacement fixture starts with one active head" );
+		dutyClock = 320;
+		Check( book.Appoint( "drn.hospital", mayor, mayor, owner, "Replacement head", p, 1016 ) == DrnBusinessRefusal.None
+			&& !book.OnDuty( "drn.hospital", other ) && !book.OnDuty( "drn.hospital", owner )
+			&& book.Get( "drn.hospital" ).Head?.Account == owner, "replacement removes outgoing duty and does not grant duty to new head" );
+		Check( HospitalAt( 379.99 ) == DrnBusinessStaffing.Grace && HospitalAt( 380 ) == afterGrace,
+			"replacing the last staff member starts the full grace from the host clock" );
+		Check( book.SetDuty( "drn.hospital", owner, true, 390, 1016 )
+			&& book.SetDuty( "drn.hospital", mayor, true, 391, 1016 ), "head and Mayor are both on duty before dismissal" );
+		dutyClock = 400;
+		Check( book.Dismiss( "drn.hospital", mayor, mayor, 1016 ) == DrnBusinessRefusal.None
+			&& !book.OnDuty( "drn.hospital", owner ) && HospitalAt( 400 ) == DrnBusinessStaffing.Staff,
+			"dismissal with another worker on duty keeps the service staffed" );
+		book.EndDuty( mayor, 410, 1016 );
+		Check( HospitalAt( 469.99 ) == DrnBusinessStaffing.Grace && HospitalAt( 470 ) == afterGrace,
+			"forced departure of the remaining worker starts the deadline at the departure time" );
+		dutyClock = 120;
 		// --- services and fees
 		var hospitalType = p.Type( "medical.hospital" );
 		Check( hospitalType.Service( "treat" ) is { Fee: 100, MinFee: 25, MaxFee: 500 } && p.Type( "store.gun" ).ServiceList.Count == 0, "default services" );
@@ -105,7 +131,7 @@ static class P
 		Check( book.SetFee( "drn.hospital", mayor, mayor, hospitalType, "treat", 120, 1017 ) == DrnBusinessRefusal.None
 			&& book.Get( "drn.hospital" ).FeeFor( hospitalType.Service( "treat" ) ) == 120
 			&& book.Get( "drn.hospital" ).FeeFor( hospitalType.Service( "revive" ) ) == 250 && book.Get( "drn.hospital" ).Valid, "set fee" );
-		var feeReread = new BusinessBook( store ) { GroupOf = id => p.Type( id )?.Group }; feeReread.Load();
+		var feeReread = new BusinessBook( store, () => 120d ) { GroupOf = id => p.Type( id )?.Group }; feeReread.Load();
 		Check( feeReread.Get( "drn.hospital" ).FeeFor( hospitalType.Service( "treat" ) ) == 120, "fee survives reload" );
 		var narrowed = BusinessPolicy.Parse( "{\"Types\":[{\"Id\":\"medical.hospital\",\"Name\":\"H\",\"Group\":\"Medical\",\"Roles\":[{\"Id\":\"ceo\",\"Name\":\"CEO\",\"Rank\":0}],\"Services\":[{\"Id\":\"treat\",\"Name\":\"T\",\"Fee\":50,\"MinFee\":10,\"MaxFee\":80}]}]}" );
 		Check( book.Get( "drn.hospital" ).FeeFor( narrowed.Type( "medical.hospital" ).Service( "treat" ) ) == 80, "stored fee clamped to new bounds" );
@@ -123,6 +149,16 @@ static class P
 		Check( book.Join( "drn.courier", joiner, "Jo", mayor, "courier", p, 1022 ) == DrnBusinessRefusal.AlreadyEmployed, "join twice refused" );
 		Check( book.Join( "drn.courier", 76561198000000022, "Y", mayor, "owner", p, 1022 ) == DrnBusinessRefusal.InvalidRole, "owner role never open" );
 		Check( book.Join( "site.gun1", 76561198000000023, "Z", mayor, "clerk", p, 1022 ) == DrnBusinessRefusal.NotAllowedType, "owned business not open" );
+		Check( book.SetDuty( "drn.courier", joiner, true, 110, 1022 ), "open courier begins duty" );
+		var beforeQuit = book.Get( "drn.courier" );
+		Check( book.Quit( "drn.courier", joiner, 1022 ) == DrnBusinessRefusal.None
+			&& !book.OnDuty( "drn.courier", joiner ) && book.Get( "drn.courier" ).Member( joiner ) is null
+			&& beforeQuit.Role( beforeQuit.Member( joiner ).RoleId )?.JobId == "drn.courier",
+			"courier quit removes membership and duty, only pre-commit role retains job" );
+		Check( book.Staffing( book.Get( "drn.courier" ), courierType, 179.99, 60 ) == DrnBusinessStaffing.Grace
+			&& book.Staffing( book.Get( "drn.courier" ), courierType, 180, 60 ) == DrnBusinessStaffing.Npc, "courier quit grace deadline" );
+		Check( book.Join( "drn.courier", joiner, "Jo", mayor, "courier", p, 1023 ) == DrnBusinessRefusal.None
+			&& !book.OnDuty( "drn.courier", joiner ), "rejoining does not restore duty" );
 		for ( long s = 30; s < 40; s++ ) book.Join( "drn.courier", 76561198000000000 + s, "S", mayor, "courier", p, 1023 );
 		Check( book.Get( "drn.courier" ).Members.Count( m => m.RoleId == "courier" ) == courierType.Roles.First( r => r.Id == "courier" ).Seats
 			&& book.Join( "drn.courier", 76561198000000050, "Late", mayor, "courier", p, 1024 ) == DrnBusinessRefusal.RoleFull, "seats cap joins" );
@@ -206,12 +242,20 @@ static class P
 			&& book.Check( "site.gun1", clerk, 0, DrnBusinessPermission.Withdraw, out _, out _ ) == DrnBusinessRefusal.NoPermission
 			&& book.Check( "site.gun1", 76561198000009999, 0, DrnBusinessPermission.Withdraw, out _, out _ ) == DrnBusinessRefusal.NotMember, "withdraw needs the Withdraw permission" );
 		// reload from storage keeps everything
-		var again = new BusinessBook( store ) { GroupOf = id => p.Type( id )?.Group };
+		var again = new BusinessBook( store, () => 120d ) { GroupOf = id => p.Type( id )?.Group };
 		again.Load();
 		Check( again.Get( "site.gun1" ).Owner == owner && again.Get( "site.gun1" ).Member( clerk ).RoleId == "manager" && again.Get( fid ) is not null
 			&& again.Get( fid ).Account != again.Get( "site.gun1" ).Account, "reload from storage" );
+		Check( again.SetDuty( "site.gun1", clerk, true, 110, 1029 )
+			&& again.SetOwner( "site.gun1", owner, "Owner", p, 1029 ) == DrnBusinessRefusal.None
+			&& again.SetOwner( "site.gun1", -1, "", p, 1029 ) == DrnBusinessRefusal.InvalidAmount
+			&& again.OnDuty( "site.gun1", clerk ), "unchanged or invalid owner keeps duty" );
 		Check( again.SetOwner( "site.gun1", 0, "", p, 1030 ) == DrnBusinessRefusal.None && again.Get( "site.gun1" ).Members.Length == 0
 			&& again.Get( "site.gun1" ).MarkupPercent == 25, "release clears staff, city markup back" );
+		Check( !again.OnDuty( "site.gun1", clerk )
+			&& again.Staffing( again.Get( "site.gun1" ), p.Type( "store.gun" ), 179.99, 60 ) == DrnBusinessStaffing.Grace
+			&& again.Staffing( again.Get( "site.gun1" ), p.Type( "store.gun" ), 180, 60 ) == DrnBusinessStaffing.Npc,
+			"ownership release ends last duty with full grace" );
 		// --- payouts
 		var gun = book.Get( "site.gun1" );
 		var sale = BusinessPayouts.Sale( gun, BusinessEntryKind.Sale, clerk, 20, other, 100, 30, 5, Guid.NewGuid(), 1 );
@@ -319,5 +363,8 @@ static partial class P2
 			"sales and wholesale go through Businesses with the caller's receipt" );
 		Host( rec, check );
 		HireChecks.Run( check );
+		DutyChecks.Run( check );
+		RoundTwoChecks.Run( rec, Source( "GameManager.Business.Server.cs" ), check );
+		RowChecks.Run( check );
 	}
 }

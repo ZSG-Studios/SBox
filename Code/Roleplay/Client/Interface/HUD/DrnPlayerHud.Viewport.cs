@@ -7,7 +7,7 @@ namespace DarkRPNext.Client;
 public sealed partial class DrnPlayerHud
 {
 	// Measure the root panel this card is laid out in, never Screen: the root is what decides the
-	// layout, including under the editor's rp_dev_viewport window preview.
+	// layout.
 	partial void MeasureViewport( ref Viewport? viewport )
 	{
 		var root = Panel.IsValid() ? Panel.FindRootPanel() : null;

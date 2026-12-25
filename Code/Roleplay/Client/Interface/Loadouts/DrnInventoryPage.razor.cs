@@ -24,6 +24,11 @@ public partial class DrnInventoryPage
 	private const float GridGap = 10f;      // $drn-inline-gap, .drn-item-grid
 	private const float CompactBelow = 80f; // under this a cell uses Theme's Compact glyph and marks
 	private const float MiniBelow = 54f;    // $drn-item-box-compact; under this, Mini
+	private const float TileRoomy = 116f;   // item tiles when the page is large, so the items use its height too
+	private const float RoomyWidth = 1400f; // page size from which they fit: 16:9 at 100% and wider
+	private const float RoomyHeight = 1000f;
+	private const float WideWidth = 2300f;  // 32:9: hotbars and items side by side
+	private const float BigBarCell = 136f;  // hotbar cells from here take the large glyph
 	private float tileSize = TileMin;
 	private float hotbarCell = TileMin;
 	private float equipCell = TileMin;
@@ -43,13 +48,12 @@ public partial class DrnInventoryPage
 	private double equipDeadline;
 	private bool equipStarted;
 	private string equipNotice = "";
-	private string hotbarNotice = "";
-	private string dropNotice = "";
-	private bool dropFailed;
 	private DrnDragCell groundCell = null;
 	private DrnLayout blockedLayout;
 
 	private Cell selected;
+	// The selection whose detail view was left with Back (small screens).
+	private Cell viewDismissed;
 	private string confirmClear = ""; // "", "bar" (Clear bar N) or "all" (Reset all): which destructive hotbar action waits for its confirm
 
 	// Drag state.
@@ -83,9 +87,9 @@ public partial class DrnInventoryPage
 		var ready = DrnInventoryBrowser.BindSession();
 		if ( inventorySession == DrnInventoryBrowser.Session ) return ready;
 		inventorySession = DrnInventoryBrowser.Session;
-		itemsRequested = equipStarted = swapEnds = dropFailed = false;
+		itemsRequested = equipStarted = swapEnds = false;
 		blockedLayout = null;
-		query = category = confirmClear = equipNotice = hotbarNotice = dropNotice = useNotice = "";
+		query = category = confirmClear = equipNotice = "";
 		sort = default;
 		queuedOffset = failedGeneration = -1;
 		queryDue = retryAt = equipDeadline = capacityDeadline = nextCapacityRequest = consumeDeadline = 0;
@@ -112,7 +116,7 @@ public partial class DrnInventoryPage
 		if ( equipPending != Guid.Empty && RealTime.NowDouble >= equipDeadline )
 		{
 			equipPending = Guid.Empty;
-			equipNotice = "No reply from the server · Reload";
+			EquipmentFailed( DrnNotifyKind.Error, "The server didn't answer · Reload" );
 		}
 
 		if ( !DrnInventoryBrowser.Busy )
@@ -167,6 +171,9 @@ public partial class DrnInventoryPage
 	// Slot indices and destructive confirmations belong to the displayed layout.
 	private DrnLayout editorLayout;
 
+	// The cell the keys last moved or cleared: that edit's own new layout keeps the cursor there.
+	private int keptCursor = -1;
+
 	private void SyncHotbarEditor()
 	{
 		var current = DrnLoadout.Ready ? DrnLoadout.Layout : null;
@@ -174,7 +181,8 @@ public partial class DrnInventoryPage
 		editorLayout = current;
 		carry = -1;
 		confirmClear = "";
-		if ( selected?.Zone == Zone.Hotbar ) selected = null;
+		if ( selected?.Zone == Zone.Hotbar && selected.Index != keptCursor ) selected = null;
+		if ( current != null ) keptCursor = -1;
 	}
 
 	private void ResetHotbars( DrnLayout shown, string scope, bool confirm )
@@ -191,16 +199,43 @@ public partial class DrnInventoryPage
 		else if ( scope == "all" ) SendLayout( "reset-all", 0 );
 	}
 
-	private void KeyboardEdit()
+	// Polled: keys reach Input only while no control on the page has focus.
+	private void KeyboardEdit() => EditHotbar( DrnControls.Pressed( DrnControl.HotbarCursorLeft ), DrnControls.Pressed( DrnControl.HotbarCursorRight ),
+		DrnControls.Pressed( DrnControl.HotbarBarUp ), DrnControls.Pressed( DrnControl.HotbarBarDown ), DrnControls.Pressed( DrnControl.HotbarClear ) );
+
+	// A clicked cell keeps focus, and a focused control gets the keys instead of Input. While a hotbar cell is selected
+	// the hotbar keys are taken here, before the menu turns the arrows into focus moves.
+	public override void OnButtonTyped( ButtonEvent e )
+	{
+		if ( selected?.Zone == Zone.Hotbar && !e.HasCtrl && InputFocus.Current is not TextEntry && !DrnKeyCapture.HoldsKeys
+			&& EditHotbar( Typed( DrnControl.HotbarCursorLeft, e ), Typed( DrnControl.HotbarCursorRight, e ),
+				Typed( DrnControl.HotbarBarUp, e ), Typed( DrnControl.HotbarBarDown, e ), Typed( DrnControl.HotbarClear, e ) ) )
+		{
+			e.StopPropagation = true;
+			return;
+		}
+		base.OnButtonTyped( e );
+	}
+
+	private static bool Typed( DrnControl control, ButtonEvent e )
+	{
+		if ( DrnControls.State( control ) != DrnControlState.Ready ) return false;
+		var chord = DrnControls.Binding( control );
+		// A typed key names arrows and Delete differently from the bindings ("left" or "leftarrow" for LEFTARROW).
+		var key = (e.Button ?? "").ToUpperInvariant() switch
+		{
+			"LEFT" => "LEFTARROW", "RIGHT" => "RIGHTARROW", "UP" => "UPARROW", "DOWN" => "DOWNARROW", "DELETE" => "DEL",
+			"PAGEUP" => "PGUP", "PAGEDOWN" => "PGDN", "INSERT" => "INS", var other => other,
+		};
+		return chord.Alt == e.HasAlt && string.Equals( chord.Key, key, StringComparison.OrdinalIgnoreCase );
+	}
+
+	/// <summary>True when one of the hotbar keys was among them and the bars could take it.</summary>
+	private bool EditHotbar( bool left, bool right, bool swap, bool pick, bool clear )
 	{
 		SyncHotbarEditor();
-		if ( editorLayout == null || dragging != null ) return;
-		var left = DrnControls.Pressed( DrnControl.HotbarCursorLeft );
-		var right = DrnControls.Pressed( DrnControl.HotbarCursorRight );
-		var swap = DrnControls.Pressed( DrnControl.HotbarBarUp );
-		var pick = DrnControls.Pressed( DrnControl.HotbarBarDown );
-		var clear = DrnControls.Pressed( DrnControl.HotbarClear );
-		if ( !left && !right && !swap && !pick && !clear ) return;
+		if ( editorLayout == null || dragging != null ) return false;
+		if ( !left && !right && !swap && !pick && !clear ) return false;
 		var total = DrnLayout.Bars * DrnLayout.Width;
 		var at = selected?.Zone == Zone.Hotbar ? selected.Index : -1;
 		if ( at < 0 )
@@ -214,29 +249,34 @@ public partial class DrnInventoryPage
 		{
 			// Clears the shortcut under the cursor (never the item itself); a carried shortcut is let go first.
 			carry = -1;
-			if ( DrnLoadout.Layout[at] != "" ) SendLayout( "clear", at );
+			if ( DrnLoadout.Layout[at] != "" ) { keptCursor = at; SendLayout( "clear", at ); }
 		}
 		else if ( pick && carry >= 0 )
 		{
-			if ( carry != at ) SendLayout( "swap", carry, at );
+			if ( carry != at ) { keptCursor = at; SendLayout( "swap", carry, at ); }
 			carry = -1;
 		}
 		confirmClear = "";
 		StateHasChanged();
+		return true;
 	}
 
 	/// <summary>One caption line under the bars while a hotbar cell is selected: the player's own keys, or "" when they are off.</summary>
+	// The bag limit only matters once it is getting full: below three quarters the line is just the count.
+	private string ItemsLine( int items, int weapons ) => Reached( 75 )
+		? ItemsSubtitle( items, weapons ) : ItemCount( items, weapons );
+
 	private string KeyHint()
 	{
-		var move = string.Join( "/", new[] { DrnControls.Label( DrnControl.HotbarCursorLeft ), DrnControls.Label( DrnControl.HotbarCursorRight ) }.Where( k => k.Length > 0 ) );
+		var move = string.Join( " or ", new[] { DrnControls.Label( DrnControl.HotbarCursorLeft ), DrnControls.Label( DrnControl.HotbarCursorRight ) }.Where( k => k.Length > 0 ) );
 		var swap = DrnControls.Label( DrnControl.HotbarBarUp );
 		var pick = DrnControls.Label( DrnControl.HotbarBarDown );
 		var parts = new List<string>();
-		if ( move.Length > 0 ) parts.Add( $"{move} move" );
-		if ( carry >= 0 ) { if ( pick.Length > 0 ) parts.Add( $"{pick} put it here" ); if ( swap.Length > 0 ) parts.Add( $"{swap} cancel" ); }
-		else if ( swap.Length > 0 ) parts.Add( $"{swap} pick up" );
-		if ( carry < 0 && DrnControls.Label( DrnControl.HotbarClear ) is { Length: > 0 } clear ) parts.Add( $"{clear} clear" );
-		return string.Join( " · ", parts );
+		if ( move.Length > 0 ) parts.Add( $"{move} to move" );
+		if ( carry >= 0 ) { if ( pick.Length > 0 ) parts.Add( $"{pick} to put it here" ); if ( swap.Length > 0 ) parts.Add( $"{swap} to cancel" ); }
+		else if ( swap.Length > 0 ) parts.Add( $"{swap} to pick up" );
+		if ( carry < 0 && DrnControls.Label( DrnControl.HotbarClear ) is { Length: > 0 } clear ) parts.Add( $"{clear} to clear" );
+		return parts.Count == 0 ? "" : $"Keyboard: {string.Join( ", ", parts )}";
 	}
 
 	/// <summary>Drop look while a shortcut is carried by keys: the cell under the cursor is where it would land.</summary>
@@ -323,12 +363,18 @@ public partial class DrnInventoryPage
 
 	private void FitTiles()
 	{
+		// The page's own box, never the item zone's: a scrollbar narrows the zone, which would flip the sizes back and forth.
+		var pageWidth = Box.Rect.Width * ScaleFromScreen;
+		var roomy = pageWidth >= RoomyWidth && Box.Rect.Height * ScaleFromScreen >= RoomyHeight;
+		SetClass( "inv-roomy", roomy );
+		SetClass( "inv-wide", pageWidth >= WideWidth );
+		SetClass( "inv-big-bars", hotbarCell >= BigBarCell );
 		if ( itemsZone.IsValid() && itemsZone.Box.Rect.Width > 0 )
 		{
 			var width = itemsZone.Box.Rect.Width * ScaleFromScreen;
-			var columns = Math.Max( 1, (int)((width + GridGap) / (TileMin + GridGap)) );
-			// Floor so rounding never pushes the last column onto a new row.
-			var size = MathF.Floor( (width - (columns - 1) * GridGap) / columns );
+			var columns = Math.Max( 1, (int)((width + GridGap) / ((roomy ? TileRoomy : TileMin) + GridGap)) );
+			// Each tile snaps to whole screen pixels, so leave a little per column: the last one never wraps and leaves a blank strip.
+			var size = MathF.Floor( (width - (columns - 1) * GridGap) / columns ) - 2f;
 			if ( MathF.Abs( size - tileSize ) >= 1f ) tileSize = size;
 		}
 		hotbarCell = CellWidth( hotbarZone, hotbarCell );
@@ -435,7 +481,7 @@ public partial class DrnInventoryPage
 	private void Reload()
 	{
 		if ( !Allowed() ) return;
-		equipNotice = hotbarNotice = "";
+		equipNotice = "";
 		RequestItems( DrnInventoryBrowser.Offset );
 		ReadEquipment();
 		DrnLoadout.QueueRefresh();
@@ -454,7 +500,7 @@ public partial class DrnInventoryPage
 	private static string ShortcutKey( DrnInventoryRow row )
 	{
 		if ( row == null ) return null;
-		// A weapon item is carried: its weapon goes on a hotbar as the ordinary "w:<prefab>" key (Server e6d1c06).
+		// A weapon item is carried: its weapon goes on a hotbar as the ordinary "w:<prefab>" key.
 		if ( !string.IsNullOrWhiteSpace( row.Weapon ) ) return DrnLayout.ReferenceValid( "w:" + row.Weapon ) ? "w:" + row.Weapon : null;
 		if ( (row.Actions & global::DarkRPNext.DrnItemActions.Hotbar) == 0 ) return null;
 		return ((row.Actions & global::DarkRPNext.DrnItemActions.Equip) != 0 ? "g:" : "i:") + row.Id;
@@ -554,7 +600,14 @@ public partial class DrnInventoryPage
 	private void EquipmentUnsent( Guid request )
 	{
 		if ( equipPending == request ) equipPending = Guid.Empty;
-		equipNotice = "Equipment unavailable · Try again";
+		EquipmentFailed( DrnNotifyKind.Warning, "Equipment unavailable · Try again" );
+	}
+
+	// With no equipment to show, the reason is the card's error state; otherwise it is the result of an action.
+	private void EquipmentFailed( DrnNotifyKind kind, string text )
+	{
+		if ( equipRevision < 0 ) equipNotice = text;
+		else DrnNotify.Show( kind, text, key: "equipment" );
 	}
 
 	private void ReceiveEquipment( Guid request, long revision, IReadOnlyList<DrnEquipmentSlotView> nextSlots,
@@ -570,7 +623,8 @@ public partial class DrnInventoryPage
 		slots = revision < 0 ? Array.Empty<DrnEquipmentSlotView>() : nextSlots ?? Array.Empty<DrnEquipmentSlotView>();
 		result ??= "";
 		var ok = revision >= 0 && result is "" or "Equipped" or "Unequipped";
-		if ( answered ) equipNotice = ok ? "" : result.Length > 0 ? result : "Equipment unavailable · Reload";
+		if ( answered ) equipNotice = "";
+		if ( answered && !ok ) EquipmentFailed( DrnNotifyKind.Warning, result.Length > 0 ? result : "Equipment unavailable · Reload" );
 		// Equipped counts changed: refresh the grid.
 		if ( answered && ok && result.Length > 0 ) DrnInventoryBrowser.Reload();
 		StateHasChanged();
@@ -581,8 +635,11 @@ public partial class DrnInventoryPage
 	private void SendLayout( string op, int a, int b = 0, string id = "" )
 	{
 		if ( !Allowed() ) return;
-		hotbarNotice = "";
-		if ( !DrnLoadout.Ready ) { hotbarNotice = DrnLoadout.Busy ? "Saving · Try again in a moment" : "Hotbars unavailable · Reload"; return; }
+		if ( !DrnLoadout.Ready )
+		{
+			HotbarFailed( DrnNotifyKind.Warning, DrnLoadout.Busy ? "Saving · Try again in a moment" : "Hotbars unavailable · Reload" );
+			return;
+		}
 		// A decoded reply replaces the layout even when its keys did not change.
 		if ( ReferenceEquals( blockedLayout, DrnLoadout.Layout ) ) return;
 		blockedLayout = null;
@@ -590,15 +647,18 @@ public partial class DrnInventoryPage
 		var session = inventorySession;
 		var owner = DrnLoadout.Inventory;
 		if ( !DrnLoadout.Send( op, a, b, id, result => Answered( session, owner ) ) )
-			hotbarNotice = DrnLoadout.Presentation.Text is { Length: > 0 } text ? text : "Hotbars unavailable · Reload";
+			HotbarFailed( DrnNotifyKind.Warning, DrnLoadout.Presentation.Text is { Length: > 0 } text ? text : "Hotbars unavailable · Reload" );
 	}
+
+	private static void HotbarFailed( DrnNotifyKind kind, string text ) => DrnNotify.Show( kind, text, key: "hotbar" );
 
 	private void Answered( int session, PlayerInventory owner )
 	{
 		if ( !this.IsValid() || IsDeleting || !SyncSession() || session != inventorySession
 			|| !ReferenceEquals( owner, DrnLoadout.Inventory ) ) return;
 		var feedback = DrnLoadout.Presentation;
-		hotbarNotice = feedback.Kind is DrnLoadout.FeedbackKind.Confirmed or DrnLoadout.FeedbackKind.Current ? "" : feedback.Text;
+		if ( feedback.Kind is not (DrnLoadout.FeedbackKind.Confirmed or DrnLoadout.FeedbackKind.Current) && feedback.Text is { Length: > 0 } )
+			HotbarFailed( feedback.Kind == DrnLoadout.FeedbackKind.Unconfirmed ? DrnNotifyKind.Error : DrnNotifyKind.Warning, feedback.Text );
 		// A conflict or an unconfirmed save: read the layout again before the next edit.
 		if ( feedback.Kind is DrnLoadout.FeedbackKind.Conflict or DrnLoadout.FeedbackKind.Unconfirmed )
 		{
@@ -629,9 +689,6 @@ public partial class DrnInventoryPage
 		if ( !Allowed() ) return;
 		confirmClear = "";
 		carry = -1;
-		dropNotice = "";
-		// A use result belongs to the item it was for; picking anything else clears it.
-		useNotice = "";
 		// Click-to-assign: an item or weapon chosen, then a hotbar cell.
 		if ( cell.Zone == Zone.Hotbar && selected != null && selected.Zone != Zone.Hotbar )
 		{
@@ -642,7 +699,9 @@ public partial class DrnInventoryPage
 		{
 			if ( DrnLoadout.Layout[selected.Index] != "" ) { SendLayout( "swap", selected.Index, cell.Index ); selected = null; return; }
 		}
-		selected = selected == cell ? null : cell;
+		// The same tile again after Back reopens its detail view; it does not clear the selection.
+		if ( selected == cell && viewDismissed == cell ) viewDismissed = null;
+		else selected = selected == cell ? null : cell;
 	}
 
 	private bool IsSelected( Cell cell ) => selected == cell;
@@ -821,7 +880,7 @@ public partial class DrnInventoryPage
 			DropToGround( source );
 	}
 
-	// ---------- Dropping into the world (Server 98663d1) ----------
+	// ---------- Dropping into the world ----------
 
 	private static bool CanDropToGround( Cell cell ) =>
 		cell?.Zone == Zone.Item && DrnItemDrops.Droppable( DrnInventoryBrowser.Find( cell.Id ) );
@@ -830,18 +889,11 @@ public partial class DrnInventoryPage
 	private void DropToGround( Cell source )
 	{
 		var row = DrnInventoryBrowser.Find( source.Id );
-		dropNotice = "";
-		if ( !DrnItemDrops.Send( row, DrnItemDrops.Most( row ), ( ok, line ) =>
-			{
-				dropNotice = line;
-				dropFailed = !ok;
-				if ( ok && selected == source ) selected = null;
-				if ( this.IsValid() ) StateHasChanged();
-			} ) )
+		DrnItemDrops.Send( row, DrnItemDrops.Most( row ), ok =>
 		{
-			dropNotice = "Dropping is unavailable right now.";
-			dropFailed = true;
-		}
+			if ( ok && selected == source ) selected = null;
+			if ( this.IsValid() ) StateHasChanged();
+		} );
 	}
 }
 
@@ -948,7 +1000,8 @@ public partial class DrnInventoryPage
 						null, 1, new(), new(), null, false, null, null, -1 );
 				var condition = view.MaxCondition > 0 ? $" · Condition {view.Condition} / {view.MaxCondition}" : "";
 				var badges = view.Restricted ? new List<(string, DrnBadge.Tone)> { ("Restricted for your job", DrnBadge.Tone.Warning) } : new();
-				return new( view.Product, ProductName( view.Product, view.Name ), $"{SlotLabel( view.Slot )}{condition}", DrnItemLook.Product( view.Product ),
+				return new( view.Product, ProductName( view.Product, view.Name ), $"{SlotLabel( view.Slot )}{condition}",
+					DrnInventoryBrowser.Find( view.Product ) is { } carried ? DrnItemLook.Row( carried ) : DrnItemLook.Product( view.Product ),
 					null, 1, badges, EffectLines( view.Effects ), null, false, null, view.Slot, -1 );
 			}
 			case Zone.Hotbar:
@@ -1022,13 +1075,11 @@ public partial class DrnInventoryPage
 
 	private Guid consumePending;
 	private double consumeDeadline;
-	private string useNotice = "";
 
 	// Food and drink go to Survival's eat/drink request; other usable items to the shell's review, when it gives one.
 	private void Use( Detail detail )
 	{
 		if ( !Allowed() || detail?.Product == null ) return;
-		useNotice = "";
 		if ( DrnConsumables.TryGet( detail.Product, out _ ) )
 		{
 			if ( consumePending != Guid.Empty && RealTime.NowDouble < consumeDeadline ) return;
@@ -1039,7 +1090,7 @@ public partial class DrnInventoryPage
 			if ( !GameManager.RequestConsume( request, detail.Product ) )
 			{
 				consumePending = Guid.Empty;
-				useNotice = "Can't use this now · Try again";
+				DrnNotify.Show( DrnNotifyKind.Warning, "Can't use this now · Try again", key: "inventory-use" );
 			}
 			return;
 		}
@@ -1050,7 +1101,7 @@ public partial class DrnInventoryPage
 	{
 		if ( !this.IsValid() || IsDeleting || !SyncSession() || request == Guid.Empty || request != consumePending ) return;
 		consumePending = Guid.Empty;
-		useNotice = status ?? "";
+		if ( !string.IsNullOrEmpty( status ) ) DrnNotify.Show( DrnNotifyKind.Info, status, key: "inventory-use" );
 		DrnInventoryBrowser.Reload();
 		StateHasChanged();
 	}

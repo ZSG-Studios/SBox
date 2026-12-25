@@ -1,0 +1,245 @@
+{
+  "Title": "Furniture",
+  "Description": "Seating, tables, beds and storage",
+  "Icon": "chair",
+  "RequiredMount": null,
+  "Parent": null,
+  "Order": 1,
+  "HideInSidebar": true,
+  "Items": [
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Seating",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/wooden_chair/wooden_chair.vmdl",
+      "Title": "Wooden Chair",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/wooden_chair/wooden_chair_a.vmdl",
+      "Title": "Wooden Chair A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/bentwood_chair/bentwood_chair.vmdl",
+      "Title": "Bentwood Chair",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/metal_chair/metal_chair.vmdl",
+      "Title": "Metal Chair",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/plastic_chair/plastic_chair.vmdl",
+      "Title": "Plastic Chair",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/upholstered_armchair/upholstered_armchair.vmdl",
+      "Title": "Upholstered Armchair",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/sofa/sofa.vmdl",
+      "Title": "Sofa",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/upholstered_sofa/upholstered_sofa.vmdl",
+      "Title": "Upholstered Sofa",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/cafeteria_bench/cafeteria_bench.vmdl",
+      "Title": "Cafeteria Bench",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/park/timber_park_bench/timber_park_bench.vmdl",
+      "Title": "Timber Park Bench",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/shop/kickstool/kickstool.vmdl",
+      "Title": "Kickstool",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Tables",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/wooden_table_01/wooden_table_01.vmdl",
+      "Title": "Wooden Table 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/wooden_table_02/wooden_table_02.vmdl",
+      "Title": "Wooden Table 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/wooden_table_03/wooden_table_03.vmdl",
+      "Title": "Wooden Table 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/cafeteria_table/cafeteria_table.vmdl",
+      "Title": "Cafeteria Table",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Beds",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/metal_bed_frame_01/metal_bed_frame_01.vmdl",
+      "Title": "Metal Bed Frame 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/metal_bed_frame_02/metal_bed_frame_02.vmdl",
+      "Title": "Metal Bed Frame 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/single_mattress/single_mattress.vmdl",
+      "Title": "Single Mattress",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Shelves and storage",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/kitchen/kitchen_shelving/kitchen_shelving_01.vmdl",
+      "Title": "Kitchen Shelving 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/kitchen/kitchen_shelving/kitchen_shelving_02.vmdl",
+      "Title": "Kitchen Shelving 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/woodencrates/woodencrate_01.vmdl",
+      "Title": "Woodencrate 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/woodencrates/woodencrate_02.vmdl",
+      "Title": "Woodencrate 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/wooden_pallet/pallet.vmdl",
+      "Title": "Pallet",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_cabinets/street_cabinet_large.vmdl",
+      "Title": "Cabinet",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/cardboard_carton_01/cardboard_carton_01.vmdl",
+      "Title": "Cardboard Box",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/cardboard_carton_02/cardboard_carton_02.vmdl",
+      "Title": "Cardboard Box 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/cardboard_carton_03/cardboard_carton_03.vmdl",
+      "Title": "Cardboard Box 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/cardboard_carton_04/cardboard_carton_04.vmdl",
+      "Title": "Cardboard Box 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "More seating",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/chair01.vmdl",
+      "Title": "Shell Chair",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/chair02.vmdl",
+      "Title": "Red Tub Chair",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/chair03.vmdl",
+      "Title": "Leather Lounge Chair",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/chair04blackleather.vmdl",
+      "Title": "Black Leather Sofa",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/chair05bluefabric.vmdl",
+      "Title": "Blue Fabric Sofa",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/dentist_chair/dentist_chair.vmdl",
+      "Title": "Dentist Chair",
+      "Icon": null
+    }
+  ]
+}

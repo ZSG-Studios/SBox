@@ -143,7 +143,7 @@ public sealed partial class GameManager
         const string settings = "darkrp/settings.json";
         const string paused = "Vehicle listings unavailable.";
         const string empty = "No vehicle listings on this page.";
-        const string listed = "Market Cleanup Cart (millhaven.market_cart) — $12500";
+        const string listed = "Market Cleanup Cart (millhaven.market_cart) — $12.5K";
         var host = new Connection { IsHost = true };
         owner.SteamId = 76561198000000677;
         var observer = new Connection { SteamId = 76561198000000678 };
@@ -369,27 +369,27 @@ public sealed partial class GameManager
         Refresh();
         FileSystem.Data[labelPath] = """{"millhaven.market_cart":{"English":"Cart","French":"École","Tags":["paper","paperback"],"Aliases":["Broom cart"],"FrenchAliases":["Équipe de propreté"]},"fleet.free":{"English":"Hidden","Tags":["paper"]}}""";
         Refresh();
-        const string cartHint = "No matches within budget. The lowest matching price is $12500 (millhaven.market_cart).";
-        const string cartHintFr = "Aucun résultat dans ce budget. Le prix le plus bas est de 12500 $ (millhaven.market_cart).";
-        Check(Page(term:"Market Cleanup Cart",budget:12500) == "Cart (millhaven.market_cart) — $12500"
+        const string cartHint = "No matches within budget. The lowest matching price is $12.5K (millhaven.market_cart).";
+        const string cartHintFr = "Aucun résultat dans ce budget. Le prix le plus bas est de 12.5K $ (millhaven.market_cart).";
+        Check(Page(term:"Market Cleanup Cart",budget:12500) == "Cart (millhaven.market_cart) — $12.5K"
             && Page(term:"Market Cleanup Cart",budget:12499) == cartHint
             && Page(term:"Market Cart") == empty,"authored phrase must be contiguous and fit the budget");
         var originalLabels = FileSystem.Data[labelPath];
         FileSystem.Data[labelPath] = """{"millhaven.market_cart":{"English":"Market Cart","French":"École mobile"},"fleet.free":{"English":"Hidden cart"}}""";
         Refresh();
-        Check(Page(term:"Market Cart") == "Market Cart (millhaven.market_cart) — $12500"
-            && Page(term:"ecole mobile",french:true,budget:12500) == "École mobile (millhaven.market_cart) — 12500 $"
+        Check(Page(term:"Market Cart") == "Market Cart (millhaven.market_cart) — $12.5K"
+            && Page(term:"ecole mobile",french:true,budget:12500) == "École mobile (millhaven.market_cart) — 12.5K $"
             && Page(term:"Hidden cart") == empty && Page(term:"Market Cart",budget:12499) == cartHint,
             "phrase search respects vehicle language, approval and inclusive price");
         FileSystem.Data[labelPath] = originalLabels;
         Refresh();
-        const string translated = "École (millhaven.market_cart) — 12500 $";
+        const string translated = "École (millhaven.market_cart) — 12.5K $";
         Cheapest("ecole",true,cart.VehicleId,12500);
         Cheapest("survey_pod",false,"",-1);
         Choices("ecole",12500,1,true,cart.VehicleId);
         Choices("ecole",12499,1,true);
         Choices("ecole",12500,1,false);
-        Check(Page(french:false) == "Cart (millhaven.market_cart) — $12500" && Page(french:true) == translated
+        Check(Page(french:false) == "Cart (millhaven.market_cart) — $12.5K" && Page(french:true) == translated
             && Page(elapsed:0) == null && Page(budget:12500, french:true) == translated
             && Page(budget:0, french:true) == cartHintFr,
             "localized vehicle pages preserve zero budget, exact price and private throttle");
@@ -404,7 +404,7 @@ public sealed partial class GameManager
         Check(Page(budget:12500,term:"ecole",french:true) == translated && Page(elapsed:0) == null
             && Page(budget:12499,term:"ecole",french:true) == cartHintFr
             && Page(budget:12500,term:"ecole") == noCombined
-            && Page(budget:12500,term:"paper") == "Cart (millhaven.market_cart) — $12500"
+            && Page(budget:12500,term:"paper") == "Cart (millhaven.market_cart) — $12.5K"
             && Page(budget:0,term:"paper") == cartHint
             && Page(2,budget:0,term:"paper") == noCombined && Page(budget:0,term:"survey_pod") == noCombined
             && Page(budget:0,term:"fleet.free") == noCombined,
@@ -440,7 +440,7 @@ public sealed partial class GameManager
         }
         FileSystem.Data[labelPath] = "{";
         Refresh();
-        Check(Page(french:true) == "Market Cleanup Cart (millhaven.market_cart) — 12500 $", "invalid labels fall back to authored vehicle name");
+        Check(Page(french:true) == "Market Cleanup Cart (millhaven.market_cart) — 12.5K $", "invalid labels fall back to authored vehicle name");
         FileSystem.Data.Remove(labelPath);
         Mount(cart with { DisplayName = "Changed" });
         ListingPrice(cart.VehicleId,-1);
@@ -674,11 +674,11 @@ public sealed partial class GameManager
         FileSystem.Data[path] = """{"fleet.a":{"Price":1},"fleet.b":{"Price":2},"fleet.c":{"Price":3},"millhaven.market_cart":{"Price":4200},"millhaven.survey_pod":{"Purchasable":false}}""";
         Refresh();
         Check(Page(term:".") == "A (fleet.a) — $1\nB (fleet.b) — $2\nC (fleet.c) — $3\nNext page: 2"
-            && Page(2, term:".", french:true) == "Market Cleanup Cart (millhaven.market_cart) — 4200 $",
+            && Page(2, term:".", french:true) == "Market Cleanup Cart (millhaven.market_cart) — 4.2K $",
             "priced search pagination excludes blocked models");
         Check(Page() == "A (fleet.a) — $1\nB (fleet.b) — $2\nC (fleet.c) — $3\nNext page: rp_vehicles 2",
             "ordinal page of three priced models");
-        Check(Page(2) == "Market Cleanup Cart (millhaven.market_cart) — $4200" && Page(3) == empty,
+        Check(Page(2) == "Market Cleanup Cart (millhaven.market_cart) — $4.2K" && Page(3) == empty,
             "updated price on last page and empty beyond");
         Check(Page(0) == "Use rp_vehicles 1 to browse." && Page(int.MaxValue) == "Use rp_vehicles 1 to browse.",
             "invalid and overflowing pages");
@@ -713,7 +713,7 @@ public sealed partial class GameManager
                 "reenabling listings inside delivery suppresses the stale refusal without a substitute page or purchase");
         }
         finally { Rpc.OnNextRecipient = null; ResourceLibrary.Mounted = fleet; }
-        Check(Page(2) == "Market Cleanup Cart (millhaven.market_cart) — $4200",
+        Check(Page(2) == "Market Cleanup Cart (millhaven.market_cart) — $4.2K",
             "fresh request after restoring the vehicle switch keeps the approved listing and price");
 
         void PricePair(string first,string second,(int First,int Second)? expected)
@@ -818,17 +818,17 @@ public sealed partial class GameManager
         Refresh();
         const string affordable = "A (fleet.a) — $1\nB (fleet.b) — $2\nC (fleet.c) — $3";
         const string noMatch = "No vehicles within budget on this page.";
-        Check(Page(budget:4200,term:".") == affordable + "\nNext page 2 · Search “.” · Maximum $4200"
-            && Page(2,budget:4200,term:".") == "Market Cleanup Cart (millhaven.market_cart) — $4200"
-            && Page(budget:4200,term:".",french:true) == "A (fleet.a) — 1 $\nB (fleet.b) — 2 $\nC (fleet.c) — 3 $\nPage suivante 2 · Recherche « . » · Maximum 4200 $"
-            && Page(2,budget:4200,term:".",french:true) == "Market Cleanup Cart (millhaven.market_cart) — 4200 $"
+        Check(Page(budget:4200,term:".") == affordable + "\nNext page 2 · Search “.” · Maximum $4.2K"
+            && Page(2,budget:4200,term:".") == "Market Cleanup Cart (millhaven.market_cart) — $4.2K"
+            && Page(budget:4200,term:".",french:true) == "A (fleet.a) — 1 $\nB (fleet.b) — 2 $\nC (fleet.c) — 3 $\nPage suivante 2 · Recherche « . » · Maximum 4.2K $"
+            && Page(2,budget:4200,term:".",french:true) == "Market Cleanup Cart (millhaven.market_cart) — 4.2K $"
             && Page(budget:4200,term:"fleet.") == affordable && Page(2,budget:4200,term:"fleet.") == noCombined,
             "both filters precede pagination and localized continuation names the exact term and ceiling");
         Check(Page(budget: 4200) == affordable + "\nNext page: rp_vehicle_budget 4200 2"
-            && Page(2, budget: 4200) == "Market Cleanup Cart (millhaven.market_cart) — $4200"
+            && Page(2, budget: 4200) == "Market Cleanup Cart (millhaven.market_cart) — $4.2K"
             && system.BrowseWithinBudget(4200, 3) == noMatch, "vehicle budget filters before paging and includes exact ceiling");
         Check(system.BrowseWithinBudget(4199, 1) == affordable && system.BrowseWithinBudget(4199, 2) == noMatch
-            && system.BrowseWithinBudget(0, 1) == noMatch && Page().Contains("Premium (fleet.aa) — $4201"),
+            && system.BrowseWithinBudget(0, 1) == noMatch && Page().Contains("Premium (fleet.aa) — $4.2K"),
             "lower vehicle budget drops next link and preserves unfiltered catalog");
         Check(system.BrowseWithinBudget(-1, 1) == "Enter a vehicle budget of zero or more."
             && system.BrowseWithinBudget(3, int.MaxValue) == "Use rp_vehicle_budget 3 1 to browse.",
@@ -838,13 +838,13 @@ public sealed partial class GameManager
         Check(system.BrowseWithinBudget(4200, 1) == paused, "vehicle budget also checks withdrawn expensive models");
 
         const string order = VehicleListingOrder.Path;
-        const string byId = "A (fleet.a) — $4200\nB (fleet.b) — $2\nC (fleet.c) — $3";
-        const string byPrice = "B (fleet.b) — $2\nC (fleet.c) — $3\nA (fleet.a) — $4200";
+        const string byId = "A (fleet.a) — $4.2K\nB (fleet.b) — $2\nC (fleet.c) — $3";
+        const string byPrice = "B (fleet.b) — $2\nC (fleet.c) — $3\nA (fleet.a) — $4.2K";
         const string next = "\nNext page: rp_vehicle_budget 4200 2";
         FileSystem.Data[path] = """{"fleet.a":{"Price":4200},"fleet.b":{"Price":2},"fleet.c":{"Price":3},"millhaven.market_cart":{"Price":4200},"millhaven.survey_pod":{"Purchasable":false}}""";
         Refresh();
         Cheapest("a",false,"fleet.a",4200);
-        const string tiedHint = "No matches within budget. The lowest matching price is $4200 (fleet.a).";
+        const string tiedHint = "No matches within budget. The lowest matching price is $4.2K (fleet.a).";
         Check(Page(budget:0,term:"a") == tiedHint && Page(budget: 4200) == byId + next, "vehicle budget defaults to catalog order");
         FileSystem.Data[order] = """{"AffordableFirst":true}""";
         Check(VehiclePrices.Preview().Contains("Proposed vehicle budget order: affordable first")
@@ -853,7 +853,7 @@ public sealed partial class GameManager
         Choices("",-1,1,false,"fleet.a","fleet.b","fleet.c");
         Choices(".",4200,1,true,"fleet.b","fleet.c","fleet.a");
         Choices(".",4200,2,true,cart.VehicleId);
-        Check(Page(budget:0,term:"a") == tiedHint && Page(budget: 4200) == byPrice + next && Page(2, budget: 4200) == "Market Cleanup Cart (millhaven.market_cart) — $4200"
+        Check(Page(budget:0,term:"a") == tiedHint && Page(budget: 4200) == byPrice + next && Page(2, budget: 4200) == "Market Cleanup Cart (millhaven.market_cart) — $4.2K"
             && Page() == byId + "\nNext page: rp_vehicles 2", "vehicle budget sorts before paging with ordinal ties, ordinary order unchanged");
         foreach (var bad in new[] { "{", """{"AffordableFirst":1}""", """{"AffordableFirst":false,"AffordableFirst":true}""", null })
         {
@@ -963,7 +963,7 @@ public sealed partial class GameManager
         Check(Page() == paused,"retired scene never publishes pending prices");
         FileSystem.Data[order] = "{";
         Refresh();
-        Check(Page(budget:4200) == byPrice.Replace("4200","4100") + next,
+        Check(Page(budget:4200) == byPrice.Replace("4.2K","4.1K") + next,
             "valid price change retains the last accepted sort when optional ordering fails");
         var formerListings = system;
         FileSystem.Data.DuringVehicleRead = file =>

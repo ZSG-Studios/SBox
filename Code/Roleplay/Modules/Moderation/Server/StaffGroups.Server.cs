@@ -56,9 +56,9 @@ internal sealed class StaffGroups
 		new() { Id = "owner", Title = "Owner", Rank = 100, Inherits = "admin",
 			Capabilities = [DrnStaffCapability.Groups, DrnStaffCapability.Maps, DrnStaffCapability.Settings] },
 		new() { Id = "admin", Title = "Admin", Rank = 80, Inherits = "moderator",
-			Capabilities = [DrnStaffCapability.FreeCam, DrnStaffCapability.Diagnostics, DrnStaffCapability.Cleanup, DrnStaffCapability.Audit, DrnStaffCapability.Ban, "drn.custody.release"] },
+			Capabilities = [DrnStaffCapability.FreeCam, DrnStaffCapability.Diagnostics, DrnStaffCapability.Cleanup, DrnStaffCapability.Audit, DrnStaffCapability.Ban, DrnStaffCapability.LogMessages, "drn.custody.release"] },
 		new() { Id = "moderator", Title = "Moderator", Rank = 50, Inherits = null,
-			Capabilities = [DrnStaffCapability.View, DrnStaffCapability.Spectate, DrnStaffCapability.Lookup, DrnStaffCapability.Warn, DrnStaffCapability.Mute, DrnStaffCapability.Kick, "drn.reports.read", "drn.reports.resolve", "drn.staff.message", "drn.custody.detain"] }
+			Capabilities = [DrnStaffCapability.View, DrnStaffCapability.Spectate, DrnStaffCapability.Lookup, DrnStaffCapability.Warn, DrnStaffCapability.Mute, DrnStaffCapability.Kick, "drn.reports.read", "drn.reports.resolve", "drn.staff.message", "drn.custody.detain", DrnStaffCapability.Logs] }
 	];
 
 	internal Group Find( string id ) => groups.FirstOrDefault( g => string.Equals( g.Id, id, StringComparison.Ordinal ) );
@@ -85,6 +85,7 @@ internal sealed class StaffGroups
 			var candidate = shape?.Groups ?? new List<Group>();
 			if ( Validate( candidate ) is { } problem ) { error = "Invalid staff groups file: " + problem + " Previous groups kept."; return false; }
 			groups = candidate;
+			GrantUnheld( groups );
 			Index();
 			return true;
 		}
@@ -93,6 +94,16 @@ internal sealed class StaffGroups
 			error = "Could not read staff groups. Previous groups kept.";
 			return false;
 		}
+	}
+
+	// A file saved before the activity log has no group that may read it, and nobody can grant what nobody holds:
+	// then the highest group gets both log permissions, in memory. Once any group holds Logs, the file is obeyed.
+	private static void GrantUnheld( List<Group> loaded )
+	{
+		if ( loaded.Count == 0 || loaded.Any( g => g.Capabilities.Contains( DrnStaffCapability.Logs ) ) ) return;
+		var top = loaded.OrderByDescending( g => g.Rank ).First();
+		top.Capabilities.Add( DrnStaffCapability.Logs );
+		if ( !loaded.Any( g => g.Capabilities.Contains( DrnStaffCapability.LogMessages ) ) ) top.Capabilities.Add( DrnStaffCapability.LogMessages );
 	}
 
 	private bool Save( out string error )

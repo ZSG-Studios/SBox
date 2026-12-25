@@ -21,6 +21,8 @@ void RunChecks()
 	Markers.Run( Check, root );
 	Labels.Run( Check, root );
 	Greetings.Run( Check, root );
+	GovernmentDoors.Run( Check, root );
+PropertyUnits.Run( Check );
 	Console.WriteLine( $"Places passed {checks} checks" );
 }
 
@@ -101,16 +103,25 @@ static class PostRules
 			"64 posts is the most, and allowed" );
 
 		var builtIn = DrnNpcPostRules.BuiltIn( "thieves.rpdowntown3t" );
-		check( builtIn.Count == 5 && builtIn.Select( p => p.Id ).Distinct().Count() == 5 && builtIn.All( p => DrnNpcPostRules.ValidId( p.Id ) )
-			&& builtIn.Select( p => p.Kind ).OrderBy( k => k ).SequenceEqual( new[] { DrnNpcPostKind.Greeter, DrnNpcPostKind.Teller, DrnNpcPostKind.JobsClerk, DrnNpcPostKind.GarageAttendant, DrnNpcPostKind.Permits } )
-			&& builtIn.Single( p => p.Kind == DrnNpcPostKind.Permits ) is { Id: "downtown.cityhall_desk", Business: "drn.cityhall" }
-			&& builtIn.All( p => (float.IsNaN( p.Yaw ) || (float.IsFinite( p.Yaw ) && p.Yaw >= -360f && p.Yaw <= 360f)) && p.Role == DrnNpcPostRules.DefaultRole( p.Kind ) && p.Prefab == DrnNpcPostRules.PrefabFor( p.Role ) && p.Name == DrnNpcPostRules.DefaultName( p.Kind ) ),
-			"the downtown map has 5 built-in posts (a3878c3: the City Hall permit desk; no police desk until the courthouse survey), one of each kind, with unique valid ids and the kind's defaults" );
+		check( builtIn.Count == 6 && builtIn.Select( p => p.Id ).Distinct().Count() == 6 && builtIn.All( p => DrnNpcPostRules.ValidId( p.Id ) )
+			&& builtIn.Select( p => p.Kind ).OrderBy( k => k ).SequenceEqual( new[] { DrnNpcPostKind.Greeter, DrnNpcPostKind.Teller, DrnNpcPostKind.JobsClerk, DrnNpcPostKind.GarageAttendant, DrnNpcPostKind.Permits, DrnNpcPostKind.Permits } )
+			&& builtIn.Single( p => p.Id == "downtown.cityhall_desk" ) is { Kind: DrnNpcPostKind.Permits, Business: "drn.cityhall", Role: "permits", Prefab: "prefabs/drn/npc/outfit_greeter.prefab" }
+			&& builtIn.Single( p => p.Id == "downtown.police_desk" ) is { Kind: DrnNpcPostKind.Permits, Business: "drn.police", Role: "police_officer", Name: "Police front desk" }
+			&& builtIn.All( p => (float.IsNaN( p.Yaw ) || (float.IsFinite( p.Yaw ) && p.Yaw >= -360f && p.Yaw <= 360f)) && p.Prefab == DrnNpcPostRules.PrefabFor( p.Role )
+				&& (p.Id == "downtown.police_desk" || p.Role == DrnNpcPostRules.DefaultRole( p.Kind ) && p.Name == DrnNpcPostRules.DefaultName( p.Kind )) ),
+			"the downtown map has 6 built-in posts: one of each kind plus the police permit desk, with unique valid ids and matching outfits" );
+		var teller = builtIn.Single( p => p.Kind == DrnNpcPostKind.Teller );
+		check( teller.Position == new Vector3( 381.5f, -2186, 0 ) && teller.Yaw == 90f && teller.DeskForward == 96f
+			&& teller.Position + new Vector3( 0, 1, 0 ) * teller.DeskForward == new Vector3( 381.5f, -2090, 0 ),
+			"Downtown teller stands behind the window and the desk is on the customer side" );
+		check( docPosts is { Count: 1 } && docPosts[0].DeskForward == 70f, "file tellers retain their standard desk offset" );
+		var permits = builtIn.Single( p => p.Id == "downtown.cityhall_desk" );
+		check( permits.Position == new Vector3( 800, -2202, 0 ) && permits.Yaw == 180f, "City Hall faces the clear lobby approach" );
 		// R1 survey yaws (Places & NPCs): the jobs clerk and teller face the hall (90), the City Hall desk 180; greeter and garage
 		// may stay NaN (face the nearest spawn). NaN is still allowed here so main stays green across the move.
 		float? YawOf( string id ) => builtIn.FirstOrDefault( p => p.Id == id )?.Yaw;
 		bool Faces( string id, float yaw ) => YawOf( id ) is float y && (float.IsNaN( y ) || y == yaw);
-		check( Faces( "downtown.jobcenter", 90f ) && Faces( "downtown.bank", 90f ) && Faces( "downtown.cityhall_desk", 180f ),
+		check( Faces( "downtown.jobcenter", 90f ) && Faces( "downtown.bank", 90f ) && Faces( "downtown.cityhall_desk", 180f ) && Faces( "downtown.police_desk", 180f ),
 			"built-in yaws: NaN or within -360..360; the surveyed jobs clerk and teller face 90, the City Hall desk 180" );
 		// The built-in list round-trips through the file format, so a server owner can copy it into darkrp/npcs/<map>.json.
 		var asFile = "{\"Posts\":[" + string.Join( ",", builtIn.Select( p => $"{{\"Id\":\"{p.Id}\",\"Kind\":\"{(p.Kind switch { DrnNpcPostKind.Greeter => "greeter", DrnNpcPostKind.Teller => "teller", DrnNpcPostKind.JobsClerk => "jobs", DrnNpcPostKind.Permits => "permits", _ => "garage" })}\",\"Position\":[{p.Position.x},{p.Position.y},{p.Position.z}],{(float.IsNaN( p.Yaw ) ? "" : $"\"Yaw\":{p.Yaw},")}\"Business\":\"{p.Business}\",\"Role\":\"{p.Role}\",\"Prefab\":\"{p.Prefab}\",\"Name\":\"{p.Name}\"}}" ) ) + "]}";
@@ -121,7 +132,7 @@ static class PostRules
 		check( DrnNpcPostRules.Page( DrnNpcPostKind.Greeter ) == "city" && DrnNpcPostRules.Page( DrnNpcPostKind.JobsClerk ) == "jobs"
 			&& DrnNpcPostRules.Page( DrnNpcPostKind.GarageAttendant ) == "garage" && DrnNpcPostRules.Page( DrnNpcPostKind.Teller ) is null
 			&& DrnNpcPostRules.Page( DrnNpcPostKind.Permits ) == "city" && DrnNpcPostRules.Page( (DrnNpcPostKind)5 ) is null
-			&& DrnNpcPostRules.DefaultRole( DrnNpcPostKind.Permits ) == "greeter" && DrnNpcPostRules.DefaultName( DrnNpcPostKind.Permits ) == "City Hall desk",
+			&& DrnNpcPostRules.DefaultRole( DrnNpcPostKind.Permits ) == "permits" && DrnNpcPostRules.DefaultName( DrnNpcPostKind.Permits ) == "City Hall desk",
 			"Greeter and permit desk open City, clerk Jobs, attendant Garage; 5 stays reserved; the teller opens no page (the ATM)" );
 		check( Enumerable.Range( 0, 256 ).All( v => DrnNpcPostRules.ValidKind( (byte)v ) == v is (>= 1 and <= 4) or 6 ), "ValidKind is 1..4 and 6 (5 reserved)" );
 		check( new[] { DrnNpcPostKind.Greeter, DrnNpcPostKind.Teller, DrnNpcPostKind.JobsClerk, DrnNpcPostKind.GarageAttendant, DrnNpcPostKind.Permits }
@@ -149,12 +160,13 @@ static class HostUse
 	internal static void Run( Action<bool, string> check, string root )
 	{
 		var text = File.ReadAllText( Path.Combine( root, "Code/Roleplay/Modules/Npcs/Shared/GameManager.Npcs.cs" ) ).ReplaceLineEndings( "\n" );
-		string Body( string signature )
+		string Body( string signature, string source = null )
 		{
-			var start = text.IndexOf( signature, StringComparison.Ordinal );
+			source ??= text;
+			var start = source.IndexOf( signature, StringComparison.Ordinal );
 			if ( start < 0 ) return "";
-			var end = text.IndexOf( "\n\t}", start, StringComparison.Ordinal );
-			return end < 0 ? text[start..] : text[start..end];
+			var end = source.IndexOf( "\n\t}", start, StringComparison.Ordinal );
+			return end < 0 ? "" : source[start..end];
 		}
 		bool InOrder( string body, params string[] steps )
 		{
@@ -168,11 +180,28 @@ static class HostUse
 			return true;
 		}
 
+		// Match the whole forwarding path so an extra dispatch cannot bypass a guard or the reply filter.
+		bool Exact( string body, params string[] lines ) =>
+			body.Contains( "\n\t{\n" ) && body[(body.IndexOf( "\n\t{\n", StringComparison.Ordinal ) + 4)..]
+				.Split( '\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries ).SequenceEqual( lines );
+
 		var request = Body( "private void RequestNpcPost( Guid post )" );
 		check( text.Contains( "[Rpc.Host]\n\tprivate void RequestNpcPost( Guid post )" )
-			&& InOrder( request, "var caller = Rpc.Caller;", "if ( caller is null || !Networking.IsHost ) return;", "CheckNpcPost( caller, post, out var found );",
-				"if ( refusal == DrnNpcPostRefusal.Busy || !Connection.All.Contains( caller ) ) return;", "using ( Rpc.FilterInclude( caller ) )", "ReceiveNpcPost( caller.Id," ),
-			"the host takes the caller from Rpc.Caller, stays silent when busy, and replies only to the caller (Rpc.FilterInclude)" );
+			&& Exact( request, "#if SERVER", "HandleNpcPost( Rpc.Caller, post );", "#else", "DevNpcPost( Rpc.Caller, post );", "#endif" ),
+			"the host RPC forwards Rpc.Caller and the requested post to the dedicated handler or editor gate" );
+
+		var dev = File.ReadAllText( Path.Combine( root, "Code/Roleplay/Modules/Npcs/Shared/GameManager.Npcs.Dev.cs" ) ).ReplaceLineEndings( "\n" );
+		check( dev.StartsWith( "#if !SERVER\n", StringComparison.Ordinal ) && dev.TrimEnd().EndsWith( "#endif", StringComparison.Ordinal )
+			&& Exact( Body( "private void DevNpcPost( Connection caller, Guid post )", dev ),
+				"if ( !DrnDevSession.Active || !ReferenceEquals( caller, Connection.Local ) || Current != this ) return;",
+				"HandleNpcPost( caller, post );" ),
+			"only the active editor session's local caller on the current manager reaches the same handler" );
+
+		var handler = Body( "private void HandleNpcPost( Connection caller, Guid post )" );
+		check( Exact( handler, "if ( caller is null || !Networking.IsHost ) return;", "var refusal = CheckNpcPost( caller, post, out var found );",
+				"if ( refusal == DrnNpcPostRefusal.Busy || !Connection.All.Contains( caller ) ) return;", "using ( Rpc.FilterInclude( caller ) )",
+				"ReceiveNpcPost( caller.Id, post, (byte)(found?.Kind ?? 0), found?.PostId ?? \"\", (byte)refusal );" ),
+			"the host validates the caller, stays silent when busy or disconnected, and replies only to that caller (Rpc.FilterInclude)" );
 
 		var gate = Body( "private DrnNpcPostRefusal CheckNpcPost(" );
 		check( InOrder( gate, "if ( !Application.IsDedicatedServer && !DrnDevSession.Active ) return DrnNpcPostRefusal.Busy;",
@@ -181,9 +210,13 @@ static class HostUse
 				"ReferenceEquals( p.Network.Owner, caller ) );", "if ( pawn is null || !pawn.Active || pawn.Health <= 0 ) return DrnNpcPostRefusal.NotAlive;",
 				"post = DrnNpcPost.Find( Scene, key );", "return DrnNpcPostRefusal.Gone; }",
 				"if ( !DrnNpcPostRules.InReach( eye, npcFeet ) ) return DrnNpcPostRefusal.TooFar;",
-				"Scene.Trace.Ray( eye, at ).IgnoreGameObjectHierarchy( pawn.GameObject ).Run();",
-				"(go != post.GameObject && !go.IsAncestor( post.GameObject )) ) return DrnNpcPostRefusal.TooFar;", "return DrnNpcPostRefusal.None;" ),
-			"the host check: dedicated host or dev session only, per-caller pacing, the caller's own live pawn, the post exists, reach, then a sight line that only the NPC may block" );
+				"foreach ( var offset in DrnNpcPostRules.SightOffsets )",
+				"if ( Sees( across, DrnNpcPostRules.ChestHeight ) || Sees( across, DrnNpcPostRules.FaceHeight ) )",
+				"return DrnNpcPostRefusal.None;", "return DrnNpcPostRefusal.TooFar;", "Scene.Trace.Ray( eye, at ).IgnoreGameObjectHierarchy( pawn.GameObject ).Run();",
+				"return go.IsValid() && (go == npc.GameObject || go.IsAncestor( npc.GameObject ));" ),
+			"the host check: dedicated host or dev session only, per-caller pacing, the caller's own live pawn, the post exists, reach, then a sight line to the chest or face that only the NPC may block" );
+		// The extra sight points stay on the NPC's body, so a wall is never seen past.
+		check( DrnNpcPostRules.SightOffsets.All( o => System.Math.Abs( o ) <= 10f ), "every sight point is within the NPC's body" );
 		check( DrnNpcPostRules.RequestInterval > 0 && !gate.Contains( "Connection.Local" ), "the pacing interval is positive and the check never uses the local connection" );
 
 		var reply = Body( "private void ReceiveNpcPost(" );

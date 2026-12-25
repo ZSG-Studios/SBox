@@ -1,0 +1,365 @@
+{
+  "Title": "Street and Signs",
+  "Description": "Signs, bins and street furniture",
+  "Icon": "signpost",
+  "RequiredMount": null,
+  "Parent": null,
+  "Order": 6,
+  "HideInSidebar": true,
+  "Items": [
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Road signs",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_stop.vmdl",
+      "Title": "Sign Stop",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_give_way.vmdl",
+      "Title": "Sign Give Way",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_no_entry.vmdl",
+      "Title": "Sign No Entry",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_dead_end.vmdl",
+      "Title": "Sign Dead End",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_ahead_arrow.vmdl",
+      "Title": "Sign Ahead Arrow",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_roadworks.vmdl",
+      "Title": "Sign Roadworks",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_pedestrian_crossing.vmdl",
+      "Title": "Sign Pedestrian Crossing",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_no_pedestrian.vmdl",
+      "Title": "Sign No Pedestrian",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_no_parking_round.vmdl",
+      "Title": "Sign No Parking Round",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_speed_20.vmdl",
+      "Title": "Sign Speed 20",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_speed_40.vmdl",
+      "Title": "Sign Speed 40",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Sign plates",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_no_access.vmdl",
+      "Title": "Sign Plate No Access",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_no_parking_square.vmdl",
+      "Title": "Sign Plate No Parking Square",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_parking_arrow.vmdl",
+      "Title": "Sign Plate Parking Arrow",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_parking_hours.vmdl",
+      "Title": "Sign Plate Parking Hours",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Street",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/traffic_cone/traffic_cone.vmdl",
+      "Title": "Traffic Cone",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/postbox/postbox.vmdl",
+      "Title": "Postbox",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/wheelie_bin/wheelie_bin.vmdl",
+      "Title": "Wheelie Bin",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/park/park_bin/park_bin.vmdl",
+      "Title": "Park Bin",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/grit_bin/grit_bin.vmdl",
+      "Title": "Grit Bin",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_bike.vmdl",
+      "Title": "Bike Sign",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_no_parking_square_large.vmdl",
+      "Title": "No Parking Sign (Large)",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_speed_5.vmdl",
+      "Title": "Speed 5 Sign",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_speed_50.vmdl",
+      "Title": "Speed 50 Sign",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_speed_60.vmdl",
+      "Title": "Speed 60 Sign",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_speed_70.vmdl",
+      "Title": "Speed 70 Sign",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_pole.vmdl",
+      "Title": "Sign Pole",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_stop.vmdl",
+      "Title": "Stop Sign Plate",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_no_entry.vmdl",
+      "Title": "No Entry Sign Plate",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/skip/skip.vmdl",
+      "Title": "Skip",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/oil_drums/oil_drum_a.vmdl",
+      "Title": "Oil Drum",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/warehouse/water_drum/water_drum_01_base.vmdl",
+      "Title": "Water Drum",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/ash_bin/ash_bin_b.vmdl",
+      "Title": "Ash Bin",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Sign plates",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_ahead_arrow.vmdl",
+      "Title": "Sign Plate Ahead Arrow",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_bike.vmdl",
+      "Title": "Sign Plate Bike",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_dead_end.vmdl",
+      "Title": "Sign Plate Dead End",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_give_way.vmdl",
+      "Title": "Sign Plate Give Way",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_no_parking_round.vmdl",
+      "Title": "Sign Plate No Parking Round",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_no_parking_square_large.vmdl",
+      "Title": "No Parking Plate Square Large",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_no_pedestrian.vmdl",
+      "Title": "Sign Plate No Pedestrian",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_pedestrian_crossing.vmdl",
+      "Title": "Plate Pedestrian Crossing",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_roadworks.vmdl",
+      "Title": "Sign Plate Roadworks",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_speed_20.vmdl",
+      "Title": "Sign Plate Speed 20",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_speed_40.vmdl",
+      "Title": "Sign Plate Speed 40",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_speed_5.vmdl",
+      "Title": "Sign Plate Speed 5",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_speed_50.vmdl",
+      "Title": "Sign Plate Speed 50",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_speed_60.vmdl",
+      "Title": "Sign Plate Speed 60",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/street_signs/sign_plate_speed_70.vmdl",
+      "Title": "Sign Plate Speed 70",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Bins and street",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/gritbin01_combined.vmdl",
+      "Title": "Salt Bin",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/recyclingbin01.vmdl",
+      "Title": "Recyclingbin",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/roadcone01.vmdl",
+      "Title": "Roadcone",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/trashcan01.vmdl",
+      "Title": "Metal Trash Can",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/trashcan02.vmdl",
+      "Title": "Litter Bin",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/bird_spikes/bird_spikes.vmdl",
+      "Title": "Bird Spikes",
+      "Icon": null
+    }
+  ]
+}

@@ -1,4 +1,6 @@
 param([string]$Root, [string]$Charter)
+. (Join-Path $PSScriptRoot '..\..\DataFolder.ps1')
+try {
 $ErrorActionPreference = 'Stop'
 $scratch = [IO.Directory]::CreateTempSubdirectory('qa-laws-').FullName
 try {
@@ -50,3 +52,4 @@ try {
         (Get-Item -LiteralPath $resolved).LinkType) { throw 'Unexpected charter cleanup path' }
     Remove-Item -LiteralPath $resolved -Recurse -Force
 }
+} finally { Restore-DrnTemp $drnTempOld }

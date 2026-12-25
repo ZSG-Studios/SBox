@@ -43,12 +43,13 @@ internal static class ProcessingHostChecks
 				"var recipe = FindRecipe( recipeId );",
 				"|| !(pawn.WorldPosition.Distance( station.WorldPosition ) <= ProcessReach) ) { Refuse( DrnProcessRefusal.WrongStation ); return; }",
 				"if ( before.Inventory.GetValueOrDefault( product ) - EquippedUnits( caller, product ) < need ) { Refuse( DrnProcessRefusal.MissingInputs ); return; }",
+				"if ( !DrnInventoryRoom.Fits( left, RpConfig.Current, recipe.Output, recipe.OutputQuantity ) ) { Refuse( DrnProcessRefusal.InventoryFull ); return; }",
 				"var process = ProfileJournal.ProcessIdentity( $\"process/{before.Account:X16}/{request:N}\" );",
 				"sequence = processing.TryStartProcess( caller.Id, before, inputs,",
 				"ProfileJournal.ProcessIdentity( $\"process-start/{process:N}\" ), process );",
 				"processJobs[caller.Id] = new(" ),
 			"P-11: a start is refused while the player has any process open (running or not), off the station or out of reach, "
-			+ "or without enough free units; ids derive from the request so a retry never takes twice" );
+			+ "or without enough free units or room for the output; ids derive from the request so a retry never takes twice" );
 		check( InOrder( host, "private void HandleProcessStart(", "catch ( Exception )", "Process start {process:N} interrupted. Profile recovery required.", "ProfileUnavailable( caller );", "return;",
 				"if ( sequence <= 0 ) { Refuse( DrnProcessRefusal.MissingInputs ); return; }" ),
 			"P-11: an interrupted start makes the profile unavailable (the next ready session refunds), and a refused row reports MissingInputs" );

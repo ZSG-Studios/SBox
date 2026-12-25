@@ -13,6 +13,12 @@ internal static class DrnSafeguardBridge
 		Calls.Add( (actor, peer, key, allow) );
 		return true;
 	}
+	internal static IReadOnlyList<string> Shares( Connection actor, GameObject target ) => Online ? ["first", "second"] : null;
+}
+internal static class PropSharing
+{
+	internal static readonly List<(Guid Recipient, Guid Target, string Rows)> Sent = [];
+	internal static void ReceiveShares( Guid recipient, Guid target, string rows ) => Sent.Add( (recipient, target, rows) );
 }
 internal static partial class Rpc
 {
@@ -77,6 +83,22 @@ public sealed partial class GameManager
 		Time.NowDouble = 7;
 		ConfirmBuilder( code );
 		check( DrnSafeguardBridge.Calls.Count == 2, "replacement session invalidates the offer" );
+		var prop = new GameObject { Scene = Scene };
+		prop.Item = new Ownable { GameObject = prop, Owner = actor };
+		Time.NowDouble = 8;
+		ChangePropShare( actor, prop, peer.Id, PropAction.Collisions, true );
+		check( DrnSafeguardBridge.Calls.Last() == (actor, peer, "collisions", true), "an owner shares one of their props" );
+		DrnSafeguardBridge.Calls.RemoveAt( 2 );
+		PropSharing.Sent.Clear();
+		SendPropShares( actor, prop );
+		check( PropSharing.Sent.Single() == (actor.Id, prop.Id, "first\nsecond"), "an owner is told what is shared on their prop" );
+		SendPropShares( peer, prop );
+		check( PropSharing.Sent.Count == 1, "nobody else is told" );
+		for ( var i = 0; i < 10; i++ ) SendPropShares( actor, prop );
+		check( PropSharing.Sent.Count == 4, "reads are paced to four a second" );
+		Time.NowDouble = 20;
+		SendPropShares( actor, prop );
+		check( PropSharing.Sent.Count == 5, "and resume after the second" );
 		Connection.All.Remove( peer );
 		DrnSafeguardBridge.Online = false;
 		DrnSafeguardBridge.Calls.Clear();

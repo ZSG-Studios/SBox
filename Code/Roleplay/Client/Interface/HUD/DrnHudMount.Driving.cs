@@ -99,18 +99,24 @@ internal sealed partial class DrnHudMount
             !GamePreferences.DrawHud || !DrnFocus.Has || Game.IsOnMenu || Game.IsMainMenuVisible ||
             SpawnMenuHost.IsOpen || Inventory.IsOpen || InputFocus.Current != null || InputFocus.Next != null ||
             Scene.Get<DrnScoreboard>().IsValid() || CityOverlay.ActiveOverlay(Scene) != null ||
-            CityOverlay.ReportOpen(Scene) || Input.Suppressed ||
+            Input.Suppressed ||
             pawn.GetComponentInParent<ISitTarget>(false) is not BaseChair seat || !seat.IsValid() ||
             !seat.Active || seat.GameObject.IsDestroyed || seat.Scene != Scene || !seat.IsOccupied ||
             !ReferenceEquals(seat.GetOccupant()?.GetComponent<Player>(), pawn))
         {
+            if (pawn.IsValid() && pawn.IsSeated) ExplainRide("the HUD, seat or focus checks");
             ReleaseDriving();
             return;
         }
 
         var root = seat.GameObject.Root;
-        if (!root.IsValid() || root.IsDestroyed || DrnRideVisit.ResolveVehicle(root, seat) is not { } car ||
-            !TryDrivingBand(canvas, root, out var free))
+        if (!root.IsValid() || root.IsDestroyed || DrnRideVisit.ResolveVehicle(root, seat) is not { } car)
+        {
+            ExplainRide("a seat that belongs to no vehicle");
+            ReleaseDriving();
+            return;
+        }
+        if (!TryDrivingBand(canvas, root, out var free))
         {
             ReleaseDriving();
             return;
@@ -138,6 +144,7 @@ internal sealed partial class DrnHudMount
             if (!Networking.IsActive || recipient is not { IsActive: true } ||
                 !CityOverlay.HasLiveRecipient(manager,recipientId) || !DrnRideVisit.PassengerSeat(root,car,seat))
             {
+                ExplainRide("the passenger seat checks");
                 ReleaseDriving();
                 return;
             }
@@ -148,6 +155,25 @@ internal sealed partial class DrnHudMount
         rideFrame = frame;
         offeredRideBand = free;
         RideOccupied = ride.Update(canvas, pawn, recipient, rideEntry, car, free, passengerCurrent);
+        if (RideOccupied != null) ExplainRide("nothing, it is showing");
+        else if (DrnDevSession.Active) ExplainRide($"the card itself, offered {free}");
+    }
+
+    // Editor dev session only: the log says why the ride card is or is not up (U3-51), once per change.
+    private string rideWhy, rideCover;
+
+    private void ExplainRide(string why)
+    {
+        if (!DrnDevSession.Active || why == rideWhy) return;
+        rideWhy = DrnRideStatus.HeldBackBy = why;
+        Log.Info($"Ride card held back by {why}");
+    }
+
+    private bool Held(string why)
+    {
+        // One line per pass, or the two halves would alternate in the log every frame.
+        ExplainRide(rideCover is null ? why : $"{why}, covered by {rideCover}");
+        return false;
     }
 
     // The visit has a fixed position. Reserve room for its 1.5px measurement tolerance,
@@ -166,28 +192,43 @@ internal sealed partial class DrnHudMount
         (used.Left + used.Width <= free.Left || used.Left >= free.Left + free.Width ||
          used.Top + used.Height <= free.Top || used.Top >= free.Top + free.Height);
 
+    // A holder paints only its children, and an empty or zero-sized one paints nothing.
+    internal static bool HolderClear(Panel holder, Func<Panel, bool> clear)
+    {
+        foreach (var face in holder.Children)
+        {
+            if (!face.IsValid() || face.IsDeleting) return false;
+            if (!face.IsVisible) continue;
+            // A panel without a size covers nothing itself, but its children can still overflow it.
+            if (!(face.Box.Rect.Width > 0 && face.Box.Rect.Height > 0 ? clear(face) : HolderClear(face, clear))) return false;
+        }
+        return true;
+    }
+
     private bool TryDrivingBand(HudCanvas canvas, GameObject root, out Band result)
     {
         result = default;
+        rideCover = null;
         var screenBox = canvas.Box.Rect;
         var scale = canvas.ScaleFromScreen;
         var height = Notices.Height;
         if (!float.IsFinite(scale) || scale <= 0 || !float.IsFinite(screenBox.Left) ||
-            !float.IsFinite(screenBox.Top) || !float.IsFinite(height) || height < 0) return false;
+            !float.IsFinite(screenBox.Top) || !float.IsFinite(height) || height < 0) return Held("an unmeasured canvas");
         var width = screenBox.Width * scale;
         var top = (Hud.Margin + height + 8f * Hud.Scale) * scale;
         var wear = DrnVehicleCondition.Of(root);
         var gauges = wear.IsValid() && wear.Active;
-        if (RideOffer(width, screenBox.Height * scale, top, gauges, gauges && wear.Limping) is not { } free) return false;
+        if (RideOffer(width, screenBox.Height * scale, top, gauges, gauges && wear.Limping) is not { } free) return Held("no room at this window size");
 
         bool Clear(Panel face, bool across = false)
         {
             if (!face.IsValid() || face.IsDeleting) return false;
             if (!face.IsVisible) return true;
             var rect = face.Box.Rect;
+            if (!(rect.Width > 0 && rect.Height > 0)) return HolderClear(face, part => Clear(part, across));
             var used = new Band((rect.Left - screenBox.Left) * scale, (rect.Top - screenBox.Top) * scale,
                 rect.Width * scale, rect.Height * scale);
-            if (!RideClear(free, used)) return false;
+            if (!RideClear(free, used)) { if (DrnDevSession.Active) rideCover = $"{face.GetType().Name} {used}"; return false; }
             // Horizontally translated prompts can have different layout and painted X coordinates.
             return !across || RideClear(free, new Band(0, used.Top, width, used.Height));
         }
@@ -209,21 +250,22 @@ internal sealed partial class DrnHudMount
         }
 
         var notices = Notices.Current;
-        if (notices.IsValid() && notices.Active && (!notices.Panel.IsValid() || notices.Panel.IsDeleting)) return false;
+        if (notices.IsValid() && notices.Active && (!notices.Panel.IsValid() || notices.Panel.IsDeleting)) return Held("the notices being replaced");
+        // DrnNotices keeps the stock stack at opacity 0, which counts as hidden: it covers nothing and must not hold the card.
         if (height > 0 && (!notices.IsValid() || !notices.Active || !notices.Panel.IsValid() ||
-            !notices.Panel.IsVisible || !Clear(notices.Panel))) return false;
+            !Clear(notices.Panel))) return Held("the notices");
         if (notices.IsValid() && notices.Active && notices.Panel.IsValid() && notices.Panel.IsVisible &&
-            notices.Panel.HasChildren && height <= 0) return false;
+            notices.Panel.HasChildren && height <= 0) return Held("unmeasured notices");
 
-        if (!view.Panel.IsValid() || !FacesClear(view.Panel)) return false;
-        if (bar != null && (!Attached() || !bar.HasChildren || !FacesClear(bar))) return false;
+        if (!view.Panel.IsValid() || !FacesClear(view.Panel)) return Held("the vitals view");
+        if (bar != null && (!Attached() || !bar.HasChildren || !FacesClear(bar))) return Held("the hotbar");
         foreach (var replies in Scene.GetAllComponents<PrivateReplies>())
         {
             if (!replies.IsValid() || !replies.Active) continue;
-            if (replies.CoversEditor || !FacesClear(replies.Panel)) return false;
+            if (replies.CoversEditor || !FacesClear(replies.Panel)) return Held("private replies");
         }
         foreach (var inbox in Scene.GetAllComponents<StaffInbox>())
-            if (inbox.IsValid() && inbox.Active && !FacesClear(inbox.Panel)) return false;
+            if (inbox.IsValid() && inbox.Active && !FacesClear(inbox.Panel)) return Held("the staff inbox");
 
         // A pickup can become eligible before Razor has realized its first occupied row.
         if (pickups.IsValid() && pickups.GuideClearance() > 0)
@@ -231,18 +273,23 @@ internal sealed partial class DrnHudMount
             var measuredFeed = false;
             foreach (var feed in pickups.Children)
                 if (feed.IsValid() && !feed.IsDeleting && feed.IsVisible && feed.HasClass("feed") &&
-                    feed.HasChildren && Clear(feed)) measuredFeed = true;
-            if (!measuredFeed) return false;
+                    feed.HasChildren && feed.Box.Rect.Height > 0 && Clear(feed)) measuredFeed = true;
+            if (!measuredFeed) return Held("an unmeasured pickup row");
         }
         foreach (var child in canvas.Children)
         {
             if (!child.IsValid() || child.IsDeleting) return false;
             if (!child.IsVisible || child is DrnRideStatus) continue;
-            if (child is DrnToolGuide or DrnUsePrompt or DrnOwnerLabel or DrnAmmo or DrnPickups or PickupFeed)
+            // Stretched and full-canvas holders are judged by what they paint, or no card could ever fit beside them.
+            if (child is DrnTopStack or DrnLeftStack or DrnCrosshair or DrnDamageCue or DrnDoorLabel or DrnAfkWarning or DrnDownedCard)
             {
-                if (!FacesClear(child)) return false;
+                if (!HolderClear(child, face => Clear(face))) return Held(child.GetType().Name);
             }
-            else if (!Clear(child, child.HasClass("drn-downtown-service"))) return false;
+            else if (child is DrnToolGuide or DrnUsePrompt or DrnAmmo or DrnPickups or PickupFeed)
+            {
+                if (!FacesClear(child)) return Held(child.GetType().Name);
+            }
+            else if (!Clear(child, child.HasClass("drn-downtown-service"))) return Held(child.GetType().Name);
         }
 
         // Painted sections are not panel children. Read existing sections only, without creating any.
@@ -252,13 +299,13 @@ internal sealed partial class DrnHudMount
         canvas.Section<VehicleDebugSection>(false)?.GetCompositeRegions(rideRegions);
         foreach (var rect in rideRegions)
             if (!RideClear(free, new Band(rect.Left * scale, rect.Top * scale,
-                rect.Width * scale, rect.Height * scale))) return false;
+                rect.Width * scale, rect.Height * scale))) return Held("a painted section");
         // VitalsSection uses CanvasRect screen coordinates instead of canvas-local pixels.
         rideRegions.Clear();
         canvas.Section<VitalsSection>(false)?.GetCompositeRegions(rideRegions);
         foreach (var rect in rideRegions)
             if (!RideClear(free, new Band((rect.Left - screenBox.Left) * scale,
-                (rect.Top - screenBox.Top) * scale, rect.Width * scale, rect.Height * scale))) return false;
+                (rect.Top - screenBox.Top) * scale, rect.Width * scale, rect.Height * scale))) return Held("the painted vitals");
         result = free;
         return true;
     }

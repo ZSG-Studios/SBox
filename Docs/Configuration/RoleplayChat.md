@@ -14,7 +14,7 @@ Place the optional `darkrp/roleplay-chat.json` file in server `FileSystem.Data`.
 | `AsideReceptionSeconds` | 0 | 0 or 30–3,600 | After opt-in, zero lasts for the session. A positive window requires `AllowAsides` set to true. |
 | `AllowSceneDescriptions` | false | true or false | Allow nearby `/do` scene descriptions within ordinary proximity, independently of `/me` |
 | `AllowLocalActions` | false | true or false | Allow explicit local `/me` text within ordinary proximity |
-| `WhisperRange` | 0 | 0–`ProximityRange` | Zero disables whispers. Positive values include the boundary in world units. |
+| `WhisperRange` | 0 | 0–`ProximityRange` | Zero disables whispers (the sender is told whispers are off). Positive values include the boundary in world units. |
 | `YellRange` | 0 | 0 or `ProximityRange` + 1 through 5,000 | Maximum distance in world units for explicit `/yell` text only |
 | `YellCooldownSeconds` | 10 | 1–120 | Separate minimum interval between yells in seconds |
 | `MessageCooldownMilliseconds` | 1,000 | 100–60,000 | Minimum interval between accepted messages |

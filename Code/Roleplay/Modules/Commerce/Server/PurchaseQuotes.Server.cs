@@ -4,7 +4,7 @@ internal sealed record PurchaseQuote( Guid Session, Guid Code, Guid Receipt, Pro
 	ProductDefinition Product, ShopPrice Price, RpSettings Settings, double IssuedAt, IDisposable Registration,
 	object Approval = null, object ReviewAdmission = null, double? ReviewStarted = null );
 
-internal sealed class PurchaseQuotes
+internal sealed partial class PurchaseQuotes
 {
 	internal const int Lifetime = 30;
 	internal const double RequestInterval = 0.25;
@@ -40,6 +40,8 @@ internal sealed class PurchaseQuotes
 	internal static int StackLimit( ShopPrice price, RpSettings settings ) =>
 		settings.MaxUnitsPerStack == 0 ? price.StockLimit : Math.Min( price.StockLimit, settings.MaxUnitsPerStack );
 
+	static partial void Reserved( Profile buyer, RpSettings settings, string id, ref string refusal );
+
 	internal static string CapacityRefusal( Profile buyer, RpSettings settings, string id )
 	{
 		var room = FreeRoom( buyer, settings );
@@ -50,7 +52,10 @@ internal sealed class PurchaseQuotes
 			return "This product has reached or exceeded the server limit per stack.";
 		if ( room.Stacks == 0 && held <= 0 )
 			return "Inventory stack limit reached. A new product needs a free stack slot.";
-		return null;
+		// An open process keeps room too (PurchaseQuotes.Reserved.Server.cs).
+		string reserved = null;
+		Reserved( buyer, settings, id, ref reserved );
+		return reserved;
 	}
 
 	internal static bool Current( PurchaseQuote offer, double now ) =>

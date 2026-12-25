@@ -1,0 +1,7 @@
+{
+  "drn.vest_hg1": { "Cost": 300, "StockLimit": 3 },
+  "drn.vest_hg2": { "Cost": 600, "StockLimit": 3 },
+  "drn.vest_rf1": { "Cost": 1200, "StockLimit": 2 },
+  "drn.vest_rf2": { "Cost": 2000, "StockLimit": 2 },
+  "drn.vest_rf3": { "Cost": 3500, "StockLimit": 1 }
+}

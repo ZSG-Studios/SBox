@@ -21,7 +21,7 @@ public sealed partial class GameManager
 			refusal = businessContracts.Offer( record.Id, account, name, player, DrnBusinessRules.CleanName( target.DisplayName ) ?? "Player",
 				text, pay, minutes, unix, out var id );
 			if ( refusal == DrnBusinessRefusal.None && businessContracts.Get( id ) is { } offered )
-				Reply( target, $"{record.Name} offers you a contract: {offered.Title}, ${pay:N0}. Open the Business page to accept or decline it." );
+				Reply( target, $"{record.Name} offers you a contract: {offered.Title}, {DrnMoney.Text( pay )}. Open the Business page to accept or decline it." );
 			return refusal;
 		}
 
@@ -85,7 +85,7 @@ public sealed partial class GameManager
 		{
 			businessBook.Log( record.Id, DrnBusinessLogKind.Contract, c.Pay, account, name, c.Title, unix );
 			AfterPay( entry );
-			Reply( contractor, $"{record.Name} paid ${c.Pay:N0} to your bank for the contract: {c.Title}." );
+			Reply( contractor, $"{record.Name} paid {DrnMoney.Text( c.Pay )} to your bank for the contract: {c.Title}." );
 		}
 		return DrnBusinessRefusal.None;
 	}

@@ -230,6 +230,7 @@ public sealed partial class GameManager
 			}
 		}
 		message ??= DrnGovernmentText.Reason( refusal );
+		LogGovernmentResult( caller, kind, targetId == Guid.Empty ? null : Connection.Find( targetId ), text, number, refusal );
 		if ( !ProfileReady( caller ) ) return;
 		using ( Rpc.FilterInclude( caller ) )
 			ReceiveGovernmentResult( caller.Id, request, action, (byte)refusal, DrnGovernmentWire.Clean( message, 256 ) );
@@ -244,6 +245,7 @@ public sealed partial class GameManager
 		return prefix.Length == 1 ? prefix[0] : null;
 	}
 
+	partial void LogGovernmentResult( Connection caller, DrnGovernmentAction action, Connection target, string text, int number, DrnGovernmentRefusal refusal );
 	private DrnGovernmentRefusal RunGovernmentAction( Connection caller, DrnGovernmentAction action, Connection target, string text,
 		int number, int amount, Guid targetId, out string message )
 	{
@@ -259,9 +261,7 @@ public sealed partial class GameManager
 				if ( now - lastAnnouncement < rules.AnnounceCooldownSeconds ) return DrnGovernmentRefusal.Cooldown;
 				lastAnnouncement = now;
 				AddAnnouncement( $"Mayor {caller.DisplayName}", text );
-				Notify( $"City Hall · Mayor {caller.DisplayName}: {text}" );
 				CivicEvent( "campaign", $"Mayor {caller.DisplayName}", text );
-				CityAlert( $"Mayor {caller.DisplayName}", text );
 				message = "Announcement made.";
 				return DrnGovernmentRefusal.None;
 			}
@@ -276,7 +276,6 @@ public sealed partial class GameManager
 				emergency = (emergencyKind, text, now + amount * 60.0, caller.SteamId.Value, caller.DisplayName, Guid.NewGuid());
 				var line = $"{DrnGovernmentText.Emergency( emergencyKind )} declared by Mayor {caller.DisplayName} for {amount} min: {text}";
 				AddAnnouncement( "City Hall", line );
-				Notify( $"EMERGENCY · {line}" );
 				CivicEvent( "warning", $"{DrnGovernmentText.Emergency( emergencyKind )} declared", line );
 				PushGovernmentStatusToAll();
 				message = $"{DrnGovernmentText.Emergency( emergencyKind )} declared.";
@@ -366,9 +365,9 @@ public sealed partial class GameManager
 				var paid = ChargeCity( target, amount, caller.SteamId.Value, out message );
 				if ( paid != DrnGovernmentRefusal.None ) return paid;
 				lastFineBy[caller.SteamId.Value] = now;
-				Reply( target, $"Officer {caller.DisplayName} fined you ${amount}: {text}. Paid from your bank to the city." );
+				Reply( target, $"Officer {caller.DisplayName} fined you {DrnMoney.Text( amount )}: {text}. Paid from your bank to the city." );
 				Log.Info( $"[drn.government] fine ${amount} on {target.SteamId.Value} by {caller.SteamId.Value}: {text}" );
-				message = $"Fined {target.DisplayName} ${amount}.";
+				message = $"Fined {target.DisplayName} {DrnMoney.Text( amount )}.";
 				return DrnGovernmentRefusal.None;
 			}
 			case DrnGovernmentAction.Arrest:
@@ -471,9 +470,7 @@ public sealed partial class GameManager
 			activeLaws.Remove( active );
 			lastMayorLawChange = now;
 			AddAnnouncement( "City Hall", $"Law repealed by Mayor {caller.DisplayName}: {active.Id}" );
-			Notify( $"Law repealed by Mayor {caller.DisplayName}: {active.Id}." );
 			CivicEvent( "gavel", "Law repealed", $"{active.Id}: {active.SuggestedText}" );
-			CityAlert( "Law repealed", $"{active.Id}: {active.SuggestedText}" );
 			message = "Law repealed.";
 			return DrnGovernmentRefusal.None;
 		}
@@ -492,37 +489,32 @@ public sealed partial class GameManager
 		lastEnactment = now;
 		lastMayorLawChange = now;
 		AddAnnouncement( "City Hall", $"Law enacted by Mayor {caller.DisplayName}: {law.Id}" );
-		Notify( $"Law enacted by Mayor {caller.DisplayName}: {law.Id}. Enter rp_laws {activeLaws.Count} to read it." );
 		CivicEvent( "gavel", "New law", $"{law.Id}: {law.SuggestedText}" );
-		CityAlert( "New law", $"{law.Id}: {law.SuggestedText}" );
 		message = "Law enacted.";
 		return DrnGovernmentRefusal.None;
+	}
+
+	// Announcements off: the law is still filed in the Events tab, with no card.
+	partial void LawRecorded( string title, string body )
+	{
+		try { DrnCommsHost.PostEvent( "gavel", title, body, card: false ); }
+		catch ( Exception e ) { Log.Warning( $"[drn.government] Event message failed: {e.Message}" ); }
 	}
 
 	partial void LawChanged( string title, string body )
 	{
 		CivicEvent( "gavel", title, body );
-		CityAlert( title, body );
 	}
 
-	/// <summary>A HUD banner for every ready player (Server APIs' job notices, kind Alert). Never throws.</summary>
-	internal void CityAlert( string title, string text )
-	{
-		try { SendJobAlert( "", title, text ); }
-		catch ( Exception e ) { Log.Warning( $"[drn.government] City alert failed: {e.Message}" ); }
-	}
-
-	/// <summary>A HUD banner for one player (Server APIs' job notices, kind Alert). Never throws.</summary>
-	internal void PlayerAlert( Connection to, string title, string text )
-	{
-		try { if ( to is not null ) SendPlayerAlert( to, title, text ); }
-		catch ( Exception e ) { Log.Warning( $"[drn.government] Alert failed: {e.Message}" ); }
-	}
-
-	/// <summary>A saved city event message (Communication's Events tab and a toast) for every ready player. Never throws.</summary>
+	/// <summary>City news for every ready player: a saved event message (Communication's Events tab) with its card, or just the
+	/// card when event messages are off. Never throws.</summary>
 	internal void CivicEvent( string icon, string title, string body )
 	{
-		try { DrnCommsHost.PostEvent( icon, title, body ); }
+		try
+		{
+			if ( DrnCommsHost.PostEvent( icon, title, body ) == 0 )
+				DarkRPNext.Client.DrnNotify.SendAll( DarkRPNext.Client.DrnNotifyKind.Info, title, body, icon: icon, seconds: 7, chatter: true );
+		}
 		catch ( Exception e ) { Log.Warning( $"[drn.government] Event message failed: {e.Message}" ); }
 	}
 
@@ -539,13 +531,12 @@ public sealed partial class GameManager
 		var parts = new List<string>();
 		if ( change.TaxBefore != change.TaxAfter ) parts.Add( $"sales tax {change.TaxBefore}% → {change.TaxAfter}%" );
 		foreach ( var line in change.Lines ?? Array.Empty<DrnCityBudgetLineChange>() )
-			if ( line.Before != line.After ) parts.Add( $"{line.Name} ${line.Before} → ${line.After} per pay" );
+			if ( line.Before != line.After ) parts.Add( $"{line.Name} {DrnMoney.Text( line.Before )} → {DrnMoney.Text( line.After )} per pay" );
 		var detail = parts.Count == 0 ? "no amounts changed" : string.Join( ", ", parts.Take( 6 ) ) + (parts.Count > 6 ? $" and {parts.Count - 6} more" : "");
 		var text = change.IsDefault
 			? $"No Mayor in office: the default city budget applies again ({detail})."
 			: $"Mayor {(string.IsNullOrEmpty( change.MayorName ) ? "" : change.MayorName + " ")}changed the city budget: {detail}.";
 		AddAnnouncement( "City Hall", text );
-		Notify( $"City budget · {text}" );
 		CivicEvent( "account_balance", "City budget", text );
 	}
 
@@ -556,7 +547,6 @@ public sealed partial class GameManager
 		emergencyEndedAt = RealTime.NowDouble;
 		var line = $"{DrnGovernmentText.Emergency( e.Kind )} {why}.";
 		AddAnnouncement( "City Hall", line );
-		Notify( $"EMERGENCY OVER · {line}" );
 		CivicEvent( "verified", "Emergency over", line );
 		PushGovernmentStatusToAll();
 	}
@@ -568,7 +558,7 @@ public sealed partial class GameManager
 			yield return $"Emergency: {DrnGovernmentText.Emergency( s.Emergency )}, {s.EmergencySecondsLeft}s left. ID {s.EmergencyId}. {s.EmergencyReason}";
 		if ( s.CustodySecondsLeft > 0 ) yield return $"You are in custody for {s.CustodySecondsLeft}s more: {s.CustodyReason}";
 		var held = s.Permits.Where( p => p.Held ).Select( p => p.Name ).ToArray();
-		foreach ( var p in s.Permits ) yield return $"Permit {p.Id} · fee ${p.Fee}, minutes {p.Minutes} (0 = permanent)";
+		foreach ( var p in s.Permits ) yield return $"Permit {p.Id} · fee {DrnMoney.Text( p.Fee )}, minutes {p.Minutes} (0 = permanent)";
 		yield return held.Length == 0 ? "You hold no permits." : $"Your permits: {string.Join( ", ", held )}.";
 	}
 
@@ -596,11 +586,15 @@ public sealed partial class GameManager
 			PruneWarrants();
 		}
 
+		KeepPoliceCars( rules );
 		AdvanceAutoElection( rules, now );
 		AdvanceCurfew( now );
 		AdvanceDemotion( now );
 		AdvanceCustodyHold();
 	}
+
+	// Parked police cars (GameManager.PoliceCars.Server.cs).
+	partial void KeepPoliceCars( GovernmentPolicy rules );
 
 	private void AdvanceAutoElection( GovernmentPolicy rules, double now )
 	{

@@ -47,6 +47,12 @@ internal sealed partial class DowntownOverlay : GameObjectSystem
 		Log.Warning( message );
 	}
 
+	partial void InstallLadders( MapInstance map );
+	partial void RemoveLadders();
+	partial void InstallGarageButtons( MapInstance map );
+	partial void RemoveGarageButtons();
+	partial void GiveKeysToSpawned( MapInstance map );
+
 	private void Reconcile()
 	{
 		if ( updating || disposed || removing ) return;
@@ -54,7 +60,16 @@ internal sealed partial class DowntownOverlay : GameObjectSystem
 		try
 		{
 			var map = CurrentMap();
-			if ( ReferenceEquals( bound, map ) ) return;
+			if ( ReferenceEquals( bound, map ) )
+			{
+				// A hotload can add ladder support to an already bound map.
+				if ( map != null )
+				{
+					InstallLadders( map );
+					InstallGarageButtons( map );
+				}
+				return;
+			}
 			Detach();
 			if ( map is null || !ReferenceEquals( map, CurrentMap() ) ) return;
 
@@ -68,6 +83,8 @@ internal sealed partial class DowntownOverlay : GameObjectSystem
 			};
 			unload = onUnload;
 			map.OnMapUnloaded += onUnload;
+			// A player can spawn before the map is ready, and their spawn event then gives nothing.
+			GiveKeysToSpawned( map );
 			if ( roots.Count != 0 )
 			{
 				WarnOnce( "Downtown openings paused. Previous objects could not be removed." );
@@ -202,6 +219,8 @@ internal sealed partial class DowntownOverlay : GameObjectSystem
 			DrnPropertyDoors.RequestRefresh( Scene );
 			// Custody points in the courthouse cells and on its front pavement (Government).
 			DowntownCustody.Install( map );
+			InstallGarageButtons( map );
+			InstallLadders( map );
 		}
 		catch ( Exception )
 		{
@@ -291,6 +310,8 @@ internal sealed partial class DowntownOverlay : GameObjectSystem
 		var removed = roots.Count > 0;
 		try
 		{
+			RemoveGarageButtons();
+			RemoveLadders();
 			for ( var i = roots.Count - 1; i >= 0; --i )
 			{
 				try
@@ -309,6 +330,7 @@ internal sealed partial class DowntownOverlay : GameObjectSystem
 		finally
 		{
 			removing = false;
+			DowntownDoors.Forget( Scene );
 			// Property drops the bindings of the removed doors (DrnPropertyDoors no-ops when nothing applies).
 			if ( removed ) DrnPropertyDoors.RequestRefresh( Scene );
 		}
@@ -369,7 +391,13 @@ internal sealed partial class DowntownOverlay
 				!door.IsValid() || !door.Active || door.IsProxy || !ReferenceEquals( door.GameObject, target ) ) return false;
 
 			foreach ( var other in target.Components.GetAll() )
-				if ( other is Component.IPressable && !ReferenceEquals( other, door ) ) return false;
+			{
+				if ( other is not Component.IPressable || ReferenceEquals( other, door ) ) continue;
+#if SANDBOX
+				if ( door is DowntownDoor && ReferenceEquals( other, DrnCircuitPreview.Hardware( target ) ) ) continue;
+#endif
+				return false;
+			}
 
 			return !usedDoors.TryGetValue( index, out var last ) || !ReferenceEquals( last.Root, target ) ||
 				(ReferenceEquals( last.Door, door ) && revision > last.Revision);

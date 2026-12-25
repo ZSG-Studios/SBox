@@ -6,7 +6,7 @@
 <root>
 	@if ( !string.IsNullOrEmpty( Icon ) )
 	{
-		<div class="drn-row-icon"><IconPanel class="drn-icon" Text=@Icon /></div>
+		<div class="drn-row-icon"><IconPanel class="drn-icon" style=@(DrnIconCentre.Balance( Icon )) Text=@Icon /></div>
 	}
 	<div class="drn-row-text">
 		<Label class="drn-label" Tokenize=@false Text=@Title />
@@ -47,6 +47,8 @@
 		SetClass( "clickable", Pressed != null );
 		if ( Dense ) AddClass( "dense" );
 		AcceptsFocus = Pressed != null;
+		// Settings rows show one line of Detail; the whole text is in the tooltip.
+		if ( Parent is { } host && (host.HasClass( "settings-rows" ) || host.HasClass( "crosshair-styles" )) ) Tooltip = Detail;
 	}
 
 	protected override void OnClick( MousePanelEvent e )

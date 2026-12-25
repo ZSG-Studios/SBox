@@ -34,7 +34,7 @@ CivicBallotPanel {
 		flex-direction: column;
 		overflow-y: scroll;
 		gap: $drn-space-xs;
-		padding: $drn-space-xs $drn-space-sm $drn-space-xs $drn-space-xs;
+		padding: $drn-space-xs;
 	}
 	.sheet > * { flex-shrink: 0; }
 	.card {
@@ -72,7 +72,7 @@ CivicBallotPanel {
 		&:focus .number { background-color: $drn-warning; color: $drn-base; }
 	}
 	.number { padding: $ballot-number-pad $drn-grid; border-radius: $drn-radius; font-weight: $drn-weight-bold; }
-	.number { flex-shrink: 0; background-color: $drn-base; color: $drn-accent; }
+	.number { min-width: $drn-chip; text-align: center; flex-shrink: 0; background-color: $drn-base; color: $drn-accent; }
 	// Always present, so choosing a row never changes its size: radio when idle, accent check when chosen.
 	.option .mark { flex-shrink: 0; align-self: center; font-size: $drn-icon; color: $drn-muted; pointer-events: none; }
 	.option.selected .mark { color: $drn-accent; }
@@ -100,7 +100,8 @@ CivicBallotPanel {
 		border-top: $drn-hairline solid $drn-line;
 	}
 	.footer button { flex-shrink: 0; min-width: $ballot-button; min-height: $drn-button; padding: $drn-space-xs $ballot-button-pad; justify-content: center; }
-	.footer .submit { @include drn-primary; }
+	// The mixin brings its own height and padding: set the footer's again, so Vote and Close match.
+	.footer .submit { @include drn-primary; min-height: $drn-button; padding: $drn-space-xs $ballot-button-pad; }
 	.option:disabled, .option.disabled, .footer .submit:disabled, .footer .submit.disabled {
 		background-color: $drn-base;
 		border-color: $drn-line;

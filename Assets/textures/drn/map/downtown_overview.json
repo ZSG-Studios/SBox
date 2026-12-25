@@ -1,0 +1,10 @@
+{
+  "map": "thieves.rpdowntown3t",
+  "image": "textures/drn/map/downtown_overview.png",
+  "imageSize": 2048,
+  "centerX": -2827.3955,
+  "centerY": 1250.1885,
+  "worldSize": 25123.621,
+  "orientation": "image up = world +X, image right = world -Y",
+  "pixel": "px = (0.5 - (y - centerY) / worldSize) * imageSize; py = (0.5 - (x - centerX) / worldSize) * imageSize"
+}

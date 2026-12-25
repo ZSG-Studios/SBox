@@ -56,7 +56,7 @@ public sealed partial class GameManager
 				use.Business = p.Business;
 				use.PostId = p.Id;
 				use.Title = p.Title;
-				if ( go.Components.Get<DrnBusinessNpc>( FindMode.EverythingInSelfAndDescendants ) is { } npc ) npc.Yaw = face;
+				SetBusinessNpcFacing( go, face );
 				go.Enabled = true;
 				go.NetworkSpawn();
 				devServiceNpcs.Add( go );
@@ -169,6 +169,7 @@ public sealed partial class GameManager
 	partial void DevServiceAct( Connection caller, DrnServiceAction action, string business, Guid target, string text, Guid request )
 	{
 		if ( !DrnDevSession.Active || caller is null || caller != Connection.Local ) return;
+		if ( !ValidServiceRequest( (byte)action, business, text ) ) return;
 		var detail = "";
 		var refusal = DevServiceRefusal( action, target, text, ref detail );
 		if ( action != DrnServiceAction.None && request != Guid.Empty ) DeliverServiceResult( request, (byte)action, (byte)refusal, detail );
@@ -210,7 +211,7 @@ public sealed partial class GameManager
 				var ride = devSvcDriving ?? devSvcMyCall;
 				if ( ride is not { } r ) return DrnServiceRefusal.NoSuchJob;
 				if ( r.Stage != DrnTaxiStage.Riding ) return DrnServiceRefusal.NotStarted;
-				detail = $"${r.Fare}";
+				detail = $"{DrnMoney.Text( r.Fare )}";
 				// Activities counts the fare for the driver only, as on the host (91341ef).
 				if ( devSvcDriving is not null ) DevServiceMetric( DrnActivityMetrics.Fare );
 				devSvcDriving = null;
@@ -222,7 +223,7 @@ public sealed partial class GameManager
 				if ( devSvcMyRepair is not null ) return DrnServiceRefusal.AlreadyActive;
 				if ( !devSvcMechanic ) { detail = work == "refuel" ? "$26" : "$60"; return DrnServiceRefusal.None; }
 				devSvcMyRepair = new( Guid.NewGuid(), "drn.mechanic", DevSvcAccount, "You", work, "Buggy", DevSvcHere, work == "refuel" ? 33 : 76, 0, "", DrnRepairStage.Waiting, now );
-				detail = $"${devSvcMyRepair.Value.Price}";
+				detail = $"{DrnMoney.Text( devSvcMyRepair.Value.Price )}";
 				return DrnServiceRefusal.None;
 			case DrnServiceAction.RepairCancel:
 				if ( devSvcMyRepair is null && devSvcWorking is null ) return DrnServiceRefusal.NoSuchJob;
@@ -239,7 +240,7 @@ public sealed partial class GameManager
 				return DrnServiceRefusal.None;
 			case DrnServiceAction.RepairDo:
 				if ( devSvcWorking is not { } w ) return DrnServiceRefusal.NoSuchJob;
-				detail = $"${w.Price}";
+				detail = $"{DrnMoney.Text( w.Price )}";
 				if ( w.Work == "repair" ) DevServiceMetric( DrnActivityMetrics.Repair );
 				devSvcWorking = null;
 				return DrnServiceRefusal.None;
@@ -268,7 +269,7 @@ public sealed partial class GameManager
 			case DrnServiceAction.Use:
 				if ( devSvcParcel is not { } p ) return DrnServiceRefusal.NoSuchJob;
 				if ( now < p.ReadyAt ) return DrnServiceRefusal.TooSoon;
-				detail = $"${p.Pay}";
+				detail = $"{DrnMoney.Text( p.Pay )}";
 				if ( p.Pay > 0 ) DevServiceMetric( DrnActivityMetrics.Delivery );
 				devSvcParcel = null;
 				return DrnServiceRefusal.None;

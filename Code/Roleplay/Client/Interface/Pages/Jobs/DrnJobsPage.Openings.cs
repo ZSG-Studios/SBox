@@ -20,7 +20,6 @@ public partial class DrnJobsPage
 	private Guid openingAction;
 	private string openingKey;
 	private double openingSince;
-	private string openingStatus;
 	private string openingStatusKey;
 	private List<DrnBusinessApplicationRow> myApplications = new();
 	private Guid myApplicationsRequest;
@@ -46,6 +45,9 @@ public partial class DrnJobsPage
 		}
 	}
 
+	// Every open role applied for: the card stays and says so. A search hides it, as for any search with no match.
+	private bool AppliedEverywhere => openings.Count > 0 && string.IsNullOrWhiteSpace( filter ) && openings.All( o => PendingFor( o ) != null );
+
 	private static string OpeningIcon( DrnBusinessOpeningRow row ) => row.Group switch
 	{
 		DrnBusinessGroup.Store => "storefront",
@@ -54,8 +56,9 @@ public partial class DrnJobsPage
 		_ => "handyman",
 	};
 
-	private string OpeningMessage( string key ) => openingStatusKey != key ? null :
-		openingStatus ?? (ReadingOpenings ? "No reply. Checking openings and applications…" : null);
+	// The row of an action that got no answer says so while both lists are read again.
+	private string OpeningMessage( string key ) =>
+		openingStatusKey == key && ReadingOpenings ? "No reply. Checking openings and applications…" : null;
 
 	private string OpeningDetail( DrnBusinessOpeningRow row )
 	{
@@ -115,7 +118,7 @@ public partial class DrnJobsPage
 		openingAction = Guid.NewGuid();
 		openingKey = OpeningKey( row );
 		openingSince = RealTime.NowDouble;
-		openingStatusKey = openingStatus = null;
+		openingStatusKey = null;
 #if !SERVER
 		if ( row.Joinable ) GameManager.RequestBusinessJoin( row.BusinessId, openingAction );
 		else GameManager.RequestBusinessApply( row.BusinessId, row.RoleId, openingAction, DrnApplicationRules.CleanNote( noteText ) ?? "" );
@@ -126,7 +129,7 @@ public partial class DrnJobsPage
 	{
 		if ( !Bound || request == Guid.Empty || request != openingsRequest ) return;
 		openingsRequest = Guid.Empty;
-		if ( !ReadingOpenings && openingStatus == null ) openingStatusKey = null;
+		if ( !ReadingOpenings ) openingStatusKey = null;
 		openingVersion++;
 		openings = rows.OrderBy( r => r.BusinessName, StringComparer.OrdinalIgnoreCase ).ThenBy( r => r.RoleName, StringComparer.OrdinalIgnoreCase ).ToList();
 	}
@@ -137,15 +140,14 @@ public partial class DrnJobsPage
 		if ( RecoverTimedOutOpening() ) return;
 		openingVersion++;
 		openingAction = Guid.Empty;
-		openingStatusKey = openingKey;
-		openingKey = null;
+		openingStatusKey = openingKey = null;
 		var good = refusal == DrnBusinessRefusal.None;
-		openingStatus = good
+		DrnNotify.Show( good ? DrnNotifyKind.Success : DrnNotifyKind.Warning, good
 			? action == DrnBusinessAction.Join ? "Joined. Manage it on the Business page."
 				: action == DrnBusinessAction.ApplicationWithdraw ? "Application withdrawn."
 				: "Applied. The business answers on its Business page; you'll get a notice."
 			: refusal == DrnBusinessRefusal.NotOnline ? "Nobody who can hire is in the city right now."
-			: DrnBusinessText.Reason( refusal );
+			: DrnBusinessText.Reason( refusal ), key: "job-openings" );
 		if ( good ) LoadOpenings();
 	}
 
@@ -169,11 +171,7 @@ public partial class DrnJobsPage
 		}
 	}
 
-	private static string Ago( long unix )
-	{
-		var seconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - unix;
-		return seconds < 60 ? "just now" : $"{DrnFormat.Duration( seconds )} ago";
-	}
+	private static string Ago( long unix ) => DrnFormat.Ago( unix );
 
 	private string MyApplicationDetail( DrnBusinessApplicationRow a )
 	{
@@ -195,7 +193,7 @@ public partial class DrnJobsPage
 	{
 		if ( !Bound || request == Guid.Empty || request != myApplicationsRequest || !string.IsNullOrEmpty( business ) ) return;
 		myApplicationsRequest = Guid.Empty;
-		if ( !ReadingOpenings && openingStatus == null ) openingStatusKey = null;
+		if ( !ReadingOpenings ) openingStatusKey = null;
 		openingVersion++;
 		myApplications = rows?.Where( a => a.Applicant == account && a.Id != Guid.Empty ).ToList() ?? new();
 		if ( myApplications.Any( a => a.State == DrnApplicationState.Pending && noteFor == $"{a.BusinessId}/{a.RoleId}" ) )
@@ -211,7 +209,7 @@ public partial class DrnJobsPage
 		openingAction = Guid.NewGuid();
 		openingKey = $"{a.BusinessId}/{a.RoleId}";
 		openingSince = RealTime.NowDouble;
-		openingStatusKey = openingStatus = null;
+		openingStatusKey = null;
 #if !SERVER
 		GameManager.RequestApplicationWithdraw( a.Id, openingAction );
 #endif
@@ -226,7 +224,6 @@ public partial class DrnJobsPage
 		openingAction = Guid.Empty;
 		openingStatusKey = openingKey;
 		openingKey = null;
-		openingStatus = null;
 		LoadOpenings();
 		return true;
 	}
@@ -246,7 +243,6 @@ public partial class DrnJobsPage
 		hash.Add( openingKey );
 		hash.Add( noteFor );
 		hash.Add( noteText );
-		hash.Add( openingStatus );
 		hash.Add( openingStatusKey );
 		foreach ( var row in openings ) hash.Add( row );
 		foreach ( var a in myApplications ) hash.Add( a );

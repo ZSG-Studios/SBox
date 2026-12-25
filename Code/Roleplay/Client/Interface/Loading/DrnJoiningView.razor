@@ -4,7 +4,7 @@
 @namespace DarkRPNext.Client
 @inherits Panel
 
-<root class=@((shortView ? "short" : "") + (DrnPreJoinLook.HighContrast ? " hc" : "")) style=@($"background-color: {palette.Background}; color: {palette.Text};" + DrnPreJoinLook.ScaleStyle())>
+<root class=@((shortView ? "short" : "") + (DrnPreJoinLook.HighContrast ? " hc" : "")) style=@($"background-color: {palette.Background};" + DrnPreJoinLook.ScaleStyle())>
 	@{
 		bool Available( string path )
 		{
@@ -18,11 +18,11 @@
 		var fraction = Fraction();
 		var shownRoot = Parent;
 	}
-	@if ( Available( "ui/drn/downtown.png" ) )
+	@if ( Available( "ui/drn/downtown-arrival.png" ) )
 	{
 		<div class="skyline"></div>
-		<div class="shade"></div>
 	}
+	<div class="shade"></div>
 	<div class="identity">
 		@if ( UseWordmark && Available( "ui/drn/wordmark.png" ) )
 		{
@@ -32,33 +32,43 @@
 		{
 			<label class="title" style="color: @DrnTheme.Default.Text;">DarkRP Next</label>
 		}
-		<div class="status" style="background-color: @palette.Panel;">
-			<div class="signal" style="background-color: @palette.Accent;"></div>
+	</div>
+	<div class="journey">
+		<div class="status">
 			<div class="lines">
-				<label class="stage" style="color: @palette.Text;">@Stage()</label>
+				<label class="stage">@Stage()</label>
 				@if ( !string.IsNullOrWhiteSpace( Destination() ) )
 				{
 					<label class="detail">@Destination()</label>
 				}
 			</div>
-		</div>
-		<div class="track" style="background-color: @palette.Raised;">
 			@if ( fraction >= 0 )
 			{
-				<div class="fill" style="width: @(MathF.Round( fraction * 100 ))%; background-color: @palette.Accent;"></div>
+				<label class="percent">@((int)(fraction * 100))%</label>
+			}
+		</div>
+		<div class="track">
+			@if ( fraction >= 0 )
+			{
+				<div class="fill" style="width: @((int)(fraction * 100))%; background-color: @palette.Accent;"></div>
 			}
 			else
 			{
 				<div class="fill sweep" style="background-color: @palette.Accent;"></div>
 			}
 		</div>
-		<div class="tip" style="background-color: @palette.Panel;">
-			<label class="tip-title" style="color: @palette.Accent;">TIP</label>
-			<label class="tip-text">@Tips[tip % Tips.Length]</label>
+		<div class="footer">
+			<div class="tip">
+				<IconPanel Text="lightbulb" style=@($"color: {palette.Accent};") />
+				<label class="tip-text">@Tips[tip % Tips.Length]</label>
+			</div>
+			@if ( !Arriving )
+			{
+				<button class="cancel" style="background-color: @palette.Raised; color: @palette.Text;" @onclick=@(() => Cancel( shownRoot ))>
+					<IconPanel Text="close" /><label>Cancel</label>
+				</button>
+			}
 		</div>
-		<button class="cancel" style="background-color: @palette.Raised; color: @palette.Text;" @onclick=@(() => Cancel( shownRoot ))>
-			<IconPanel Text="close" /><label>Cancel</label>
-		</button>
 	</div>
 </root>
 
@@ -69,7 +79,7 @@
 		"The city menu (M by default) has jobs, inventory, property and help. Change any key in Settings · Controls.",
 		"Hold Q for the build catalogue. Hold C to inspect objects you own.",
 		"You have three hotbars. Hold Alt to switch between them.",
-		"Armour you wear, from the Inventory page, adds protection.",
+		"Armor you wear, from the Inventory page, adds protection.",
 		"Property doors can be bought, shared and locked from the city menu.",
 		"Stuck or need help? Open Help in the city menu (M) or report a player from the scoreboard."
 	};
@@ -79,29 +89,28 @@
 	private RealTimeSince tipShown = 0;
 	private bool shortView, cancelled;
 	internal bool UseWordmark { get; set; }
+	/// <summary>The city has loaded and only the player's body is missing: no Cancel, and no made-up percentage.</summary>
+	internal bool Arriving { get; set; }
 	internal Func<DrnJoiningView, Panel, bool> ClaimCancel { get; set; }
 
-	private static string Stage()
+	private string Stage()
 	{
+		if ( Arriving ) return "Entering the city";
 		var title = LoadingScreen.IsVisible ? LoadingScreen.Title : null;
 		return string.IsNullOrWhiteSpace( title ) ? "Connecting to server" : title;
 	}
 
 	private static string Destination()
 	{
+		// The server name only: the map is known here as its package ident, which means nothing to a player.
 		var name = Networking.ServerName;
-		if ( !string.IsNullOrWhiteSpace( name ) )
-		{
-			var map = Networking.MapName;
-			return string.IsNullOrWhiteSpace( map ) ? name : $"{name} · {map}";
-		}
-		return null;
+		return string.IsNullOrWhiteSpace( name ) ? null : name;
 	}
 
 	// Genuine progress only. A negative value shows an indeterminate bar.
-	private static float Fraction()
+	private float Fraction()
 	{
-		if ( !LoadingScreen.IsVisible ) return -1;
+		if ( Arriving || !LoadingScreen.IsVisible ) return -1;
 		var value = (float)(LoadingScreen.LoadFraction ?? -1);
 		return float.IsFinite( value ) && value > 0 ? Math.Clamp( value, 0f, 1f ) : -1;
 	}
@@ -118,6 +127,7 @@
 	public override void Tick()
 	{
 		base.Tick();
+		SetClass( "drn-reduced-motion", DarkRPNext.Client.DrnThemeSheet.ReducedMotion );
 		if ( tipShown > 7 )
 		{
 			tip++;
@@ -128,6 +138,6 @@
 		if ( height > 0 && float.IsFinite( scale ) && scale > 0 ) shortView = height * scale < 560;
 	}
 
-	protected override int BuildHash() => HashCode.Combine( UseWordmark, tip, shortView, Stage(), Destination(),
+	protected override int BuildHash() => HashCode.Combine( UseWordmark || Arriving, tip, shortView, Stage(), Destination(),
 		(int)(Fraction() * 100), palette, HashCode.Combine( DrnPreJoinLook.HighContrast, DrnPreJoinLook.Scale ) );
 }

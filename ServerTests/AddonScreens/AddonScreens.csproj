@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Startup menu, joining view and introduction (U4-35, U4-38, U6-42): the real .cs files and Razor @code blocks on small stand-ins. Markup is not rendered. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632;CS0649;CS0169;CS0414</NoWarn>
+    <Ui>../../Code/Roleplay/Client/Interface</Ui>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Ui)/Loading/DrnJoinPresentation.cs;$(Ui)/Loading/DrnJoinVisit.cs;$(Ui)/Loading/DrnJoiningView.razor.cs" />
+    <Compile Include="$(Ui)/Startup/DrnStartupHost.cs;$(Ui)/Startup/DrnStartupMenu.cs;$(Ui)/Startup/DrnIntro.Keys.cs" />
+  </ItemGroup>
+  <Target Name="RazorCode" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Join>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/Loading/DrnJoiningView.razor'))</Join>
+      <JoinAt>$(Join.IndexOf('@code'))</JoinAt>
+      <JoinBrace>$(Join.IndexOf('{', $(JoinAt)))</JoinBrace>
+      <JoinBody>$(Join.Substring($(JoinBrace)))</JoinBody>
+      <Start>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/Startup/DrnStartupView.razor'))</Start>
+      <StartAt>$(Start.IndexOf('@code'))</StartAt>
+      <StartBrace>$(Start.IndexOf('{', $(StartAt)))</StartBrace>
+      <StartBody>$(Start.Substring($(StartBrace)))</StartBody>
+      <Intro>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/Startup/DrnIntro.razor'))</Intro>
+      <IntroAt>$(Intro.IndexOf('@code'))</IntroAt>
+      <IntroBrace>$(Intro.IndexOf('{', $(IntroAt)))</IntroBrace>
+      <IntroBody>$(Intro.Substring($(IntroBrace)))</IntroBody>
+    </PropertyGroup>
+    <Error Condition="'$(JoinAt)' == '-1' Or '$(StartAt)' == '-1' Or '$(IntroAt)' == '-1'" Text="A Razor @code block is missing." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Join.g.cs" Overwrite="true" Lines="using System%3Busing Sandbox%3Busing Sandbox.UI%3Bnamespace DarkRPNext.Client%3Bpublic partial class DrnJoiningView : Panel $([MSBuild]::Escape($(JoinBody)))" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Start.g.cs" Overwrite="true" Lines="using System%3Busing System.Linq%3Busing Sandbox%3Busing Sandbox.UI%3Bnamespace DarkRPNext.Client%3Bpublic partial class DrnStartupView : Panel $([MSBuild]::Escape($(StartBody)))" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Intro.g.cs" Overwrite="true" Lines="using System%3Busing System.Collections.Generic%3Busing Sandbox%3Busing Sandbox.UI%3Bnamespace DarkRPNext.Client%3Bpublic partial class DrnIntro : CityOverlay $([MSBuild]::Escape($(IntroBody)))" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Join.g.cs;$(IntermediateOutputPath)Start.g.cs;$(IntermediateOutputPath)Intro.g.cs" /></ItemGroup>
+  </Target>
+</Project>

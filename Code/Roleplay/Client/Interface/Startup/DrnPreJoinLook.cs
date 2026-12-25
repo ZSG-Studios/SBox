@@ -25,8 +25,10 @@ internal static class DrnPreJoinLook
 	{
 		var scale = Scale;
 		if ( MathF.Abs( scale - 1f ) < 0.01f ) return "";
+		// Boxes are laid out in whole pixels, rounded down, so the enlarged view could stop a pixel short of the right and
+		// bottom edges. The extra 1.5px covers that down to 720p; whatever passes the edge is outside the window.
 		var size = 100f / scale;
 		return FormattableString.Invariant(
-			$" transform: scale({scale:0.###}); transform-origin: 0% 0%; width: {size:0.##}%; height: {size:0.##}%;" );
+			$" transform: scale({scale:0.###}); transform-origin: 0% 0%; width: calc( {size:0.####}% + 1.5px ); height: calc( {size:0.####}% + 1.5px );" );
 	}
 }

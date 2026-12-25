@@ -5,7 +5,7 @@ using Sandbox.UI;
 namespace DarkRPNext.Client;
 
 /// <summary>
-/// No photo mode or stock Sandbox hints in DarkRP Next (Coordinator decisions 2026-12-18): players reach only
+/// No photo mode or stock Sandbox hints in DarkRP Next (project rule 2026-12-18): players reach only
 /// DarkRP Next UI. (Upstream Sandbox dropped its free camera in 54b4c49, so there is nothing left to block there.)
 /// Everything here goes by input action and hint names only, so it compiles before and after the Sandbox update and never edits Sandbox.
 /// <list type="bullet">
@@ -34,6 +34,8 @@ public sealed class DrnPhotoModeBlock : GameObjectSystem<DrnPhotoModeBlock>
 		// and then upstream's Pressed( Action ) can never be true anyway.
 		photoModeAction ??= Input.ActionNames?.Contains( Action ) == true;
 		if ( photoModeAction == true ) Input.Clear( Action );
+		// The stock vehicle tuning readout stays off (console: sandbox.vehicle.debug).
+		if ( FourWheelVehicle.DebugOverlayEnabled ) FourWheelVehicle.DebugOverlayEnabled = false;
 		if ( Hints.ShowHints ) Hints.ShowHints = false;
 		var hints = Hints.Current;
 		if ( hints != null )

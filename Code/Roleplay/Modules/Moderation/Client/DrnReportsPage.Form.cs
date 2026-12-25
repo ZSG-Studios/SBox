@@ -32,6 +32,13 @@ public partial class DrnReportsPage
 	private RealTimeUntil replyDeadline = 0;
 
 	private static bool formRequested;
+	/// <summary>Lets go of what belongs to a removed scene (DrnSceneCleanup).</summary>
+	internal static void ForgetScene()
+	{
+		openForm = mineOpen = null;
+		caseViewer = formViewer = null;
+	}
+
 	private static DrnReportsPage openForm;
 
 	/// <summary>Opens the M menu on Reports with the form showing (rp_report and every other report opener).</summary>

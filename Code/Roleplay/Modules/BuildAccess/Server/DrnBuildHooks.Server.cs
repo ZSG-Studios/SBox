@@ -12,9 +12,12 @@ internal static class DrnBuildHooks
 		BuildingTools.DeniesMaterial = DrnMaterialGuard.Disallowed;
 		BuildingTools.MaterialRefused = actor => DrnBuildRefusals.Send( actor, DrnBuildRefusal.MaterialNotAllowed );
 		BuildLedger.UndoKeptForeign = actor => DrnBuildRefusals.Send( actor, DrnBuildRefusal.NotYours );
+		BuildLedger.HandlingAccess = ( root, actor ) => DrnPropGrants.HasAccess( root, actor, DrnPartyPermission.Physgun );
+		BuildLedger.HandlingRefused = actor => DrnBuildRefusals.Send( actor, DrnBuildRefusal.NotYours );
 		BuildingTools.TooLarge = DrnPropSize.TooLarge;
 		BuildingTools.SizeRefused = actor => DrnBuildRefusals.Send( actor, DrnBuildRefusal.TooLarge );
 		BuildingTools.Charge = DrnPropCost.Charge;
+		DrnBuildLifetime.CollisionStarted = DrnSafeguardBridge.CollisionStarted;
 		BuildLedger.Tracked = root => { if ( root.IsValid() && !root.IsDestroyed ) root.GetOrAddComponent<DrnBuildLifetime>(); };
 	}
 }

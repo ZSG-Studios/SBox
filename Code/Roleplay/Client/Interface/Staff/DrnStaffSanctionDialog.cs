@@ -23,6 +23,7 @@ public static class DrnStaffSanctions
 	/// <param name="source">The button or page asking; the dialog closes if it goes away.</param>
 	/// <param name="target">A connection id (online player) or a SteamID64 (online or not; mute and ban only when offline).</param>
 	/// <param name="name">Shown in the dialog; may be empty for an unknown account.</param>
+	/// <param name="kind">The sanction the staff member is reviewing.</param>
 	/// <param name="done">Runs once with the host's answer (ok, message), or not at all if the dialog is cancelled.</param>
 	public static void Open( Panel source, string target, string name, DrnSanctionKind kind, Action<bool, string> done = null ) =>
 		DrnStaffSanctionDialog.Open( source, target, name, kind, done );

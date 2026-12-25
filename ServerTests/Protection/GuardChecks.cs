@@ -7,13 +7,20 @@ public sealed class Toolgun : Component
 {
 	internal readonly List<ToolMode> Modes = [];
 	internal ToolMode Current;
-	public ToolMode GetCurrentMode() => Current;
-	public T GetMode<T>() where T : ToolMode => Modes.OfType<T>().FirstOrDefault();
+	public ToolMode GetCurrentMode() => Current is { Destroyed: false } ? Current : null;
+	public T GetMode<T>() where T : ToolMode => Modes.OfType<T>().FirstOrDefault( x => !x.Destroyed );
+	public IEnumerable<T> GetComponents<T>( bool disabled ) where T : ToolMode => Modes.OfType<T>().Where( x => !x.Destroyed );
 }
 public sealed class PlayerInventory : Component
 {
 	internal Toolgun Gun;
 	public T GetWeapon<T>() where T : class => Gun as T;
+}
+// The operator's tool file has its own checks (Safeguard/ToolAccessChecks); here one tool can be barred by hand.
+internal static class DrnToolAccess
+{
+	internal static readonly Dictionary<string, DrnBuildRefusal> Barred = [];
+	internal static DrnBuildRefusal Check( string tool, Connection who ) => Barred.GetValueOrDefault( tool );
 }
 public sealed class SpawnerTool : ToolMode { public ISpawner Spawner { get; set; } }
 public sealed class SelectTool : ToolMode { }
@@ -89,16 +96,16 @@ internal static class GuardChecks
 		check( !Kept( owner, new BuilderTool() ) && Told( from ).SequenceEqual( [DrnBuildRefusal.BuildingOff] ),
 			"guard: Building off switches the owner's mode off and tells them why" );
 		RpConfig.Current.Building = true;
-		from = DrnBuildRefusals.Sent.Count;
-		check( !Kept( owner, new SelectTool() ) && !Kept( owner, new TrailTool() )
-			&& Told( from ).SequenceEqual( [DrnBuildRefusal.ToolNotApproved, DrnBuildRefusal.ToolNotApproved] ),
-			"guard: a mode outside DrnToolPolicy (SelectTool, TrailTool) is switched off → ToolNotApproved" );
-		from = DrnBuildRefusals.Sent.Count;
-		check( !Kept( owner, new LightTool() ) && Told( from ).SequenceEqual( [DrnBuildRefusal.ToolNotApproved] ),
-			"guard: removed LightTool is switched off and reports ToolNotApproved exactly once" );
-		from = DrnBuildRefusals.Sent.Count;
-		check( !Kept( owner, new DuplicatorTool() ) && Told( from ).SequenceEqual( [DrnBuildRefusal.ToolNotApproved] ),
-			"guard: removed DuplicatorTool is switched off and reports ToolNotApproved exactly once" );
+		// Sandbox puts every tool on each toolgun: one outside the policy is taken off before its owner can call it.
+		bool Removed( Connection holder, ToolMode mode )
+		{
+			Kept( holder, mode );
+			return mode.Destroyed && !mode.Enabled;
+		}
+		check( Removed( owner, new SelectTool() ) && Removed( owner, new TrailTool() ),
+			"guard: a mode outside DrnToolPolicy (SelectTool, TrailTool) is taken off the toolgun" );
+		check( Removed( owner, new LightTool() ), "guard: removed LightTool is taken off" );
+		check( Removed( owner, new DuplicatorTool() ), "guard: removed DuplicatorTool, which checks no owner, is taken off" );
 		check( !Kept( owner, new SpawnerTool() ) && Kept( owner, new SpawnerTool { Spawner = new PropSpawner() } ),
 			"guard: SpawnerTool stays only while it carries an admitted payload" );
 		check( !Kept( owner, new BuilderTool(), held: false ),
@@ -109,7 +116,8 @@ internal static class GuardChecks
 
 		check( !Kept( null, new BuilderTool() ), "guard: an ownerless toolgun on a dedicated host is switched off" );
 		Application.IsDedicatedServer = false;
-		check( Kept( null, new SelectTool() ), "guard: an ownerless toolgun on a listen host keeps Sandbox behaviour" );
+		check( Kept( null, new BuilderTool() ) && Removed( null, new SelectTool() ),
+			"guard: an ownerless toolgun on a listen host keeps an approved mode, and only those" );
 		Application.IsDedicatedServer = true;
 		Networking.IsHost = false;
 		check( Kept( owner, new SelectTool() ), "guard: only the host runs the guard" );
@@ -123,3 +131,8 @@ internal static class GuardChecks
 	}
 }
 #endif
+
+// The pickup event the selection guard also listens to.
+public sealed class PlayerPickupEvent { public Player Player; public Component Weapon; public bool Cancelled; }
+public static class NetworkRefresh { public static void Refresh( this Component network, GameObject go ) { } }
+public static partial class Global { public interface IPlayerEvents { void OnPlayerPickup( PlayerPickupEvent e ); } }

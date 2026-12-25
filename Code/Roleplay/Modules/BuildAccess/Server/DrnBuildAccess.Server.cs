@@ -31,6 +31,7 @@ internal sealed partial class DrnBuildAccess : GameObjectSystem<DrnBuildAccess>,
 		// Selection required the Building module. Turning it off must also stop a tool that is already selected.
 		if ( !BuildingEnabled() ) reason = DrnBuildRefusal.BuildingOff;
 		else if ( !DrnToolPolicy.Allows( mode.GetType().Name ) ) reason = DrnBuildRefusal.ToolNotApproved;
+		else if ( DrnToolAccess.Check( mode.GetType().Name, owner ) is var barred and not DrnBuildRefusal.None ) reason = barred;
 		// Restored presets and synced settings are revalidated at use, not when the client applied them.
 		else if ( !DrnToolSettings.Valid( mode ) ) reason = DrnBuildRefusal.SettingInvalid;
 		return reason == DrnBuildRefusal.None;
@@ -72,10 +73,16 @@ internal sealed partial class DrnBuildAccess : GameObjectSystem<DrnBuildAccess>,
 
 		var source = e.Spawner;
 		// A saved paste can be requested without selecting a toolgun mode.
+		// Blueprint pastes as one too: whoever has it out and may use it for their job.
 		if ( source is DuplicatorSpawner && !DrnToolPolicy.Allows( "DuplicatorTool" ) )
 		{
-			Refuse( e, DrnBuildRefusal.ToolNotApproved );
-			return;
+			var barred = DrnSpawnRules.HoldsBlueprint( e.Player )
+				? DrnToolAccess.Check( "BlueprintTool", e.Player ) : DrnBuildRefusal.ToolNotApproved;
+			if ( barred != DrnBuildRefusal.None )
+			{
+				Refuse( e, barred );
+				return;
+			}
 		}
 
 		// Model policy is enforced again at creation. Checking a loaded model here gives the player the reason;

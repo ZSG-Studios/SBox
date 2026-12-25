@@ -56,8 +56,9 @@ public sealed partial class GameManager
 		if ( draining && double.IsFinite( state.LastTick ) && now > state.LastTick )
 		{
 			var dt = Math.Min( 1, now - state.LastTick );
-			if ( state.FoodOn ) state.Food = Math.Max( 0, state.Food - dt / NeedsDefaults.FoodSecondsPerPoint );
-			if ( state.WaterOn ) state.Water = Math.Max( 0, state.Water - dt / NeedsDefaults.WaterSecondsPerPoint );
+			var rules = StaminaRules.Default with { Enabled = state.StaminaOn };
+			if ( state.FoodOn ) state.Food = Math.Max( 0, state.Food - dt * rules.FoodFactor( DrnSurvival.Meter.Value ) / NeedsDefaults.FoodSecondsPerPoint );
+			if ( state.WaterOn ) state.Water = Math.Max( 0, state.Water - dt * rules.WaterFactor( DrnSurvival.Meter.Value ) / NeedsDefaults.WaterSecondsPerPoint );
 		}
 		state.LastTick = draining ? now : double.NaN;
 

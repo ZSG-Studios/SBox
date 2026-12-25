@@ -95,6 +95,10 @@ public sealed partial class GameManager
 	private static ServicePostSpec ShipmentDoor( Shipment s ) =>
 		new( $"shipment.{s.Id:N}", DrnServicePostKind.Recipient, s.Store, s.Title, $"Shipment: {s.Units}", s.Door, 0 );
 
+	// A paid NPC delivery also counts for runs, challenges, shift goals and delivery observers (Core).
+	partial void ReadCourierMoney( Connection courier, ref long money );
+	partial void ParcelDelivered( Connection courier, Guid receipt, long moneyBefore, ref bool published );
+
 	/// <summary>Courier at the depot: the oldest free shipment, if any, becomes their parcel.</summary>
 	private bool TakeShipment( Connection caller, ServicePostSpec depot, double now, out string detail )
 	{
@@ -108,7 +112,7 @@ public sealed partial class GameManager
 			Shipment = shipment.Id, ReadyAt = now + DrnServiceRules.MinTravelSeconds( distance, p.MaxCourierSpeed ), Expires = now + p.ParcelSeconds
 		};
 		parcels[parcel.Id] = parcel;
-		detail = $"${parcel.Pay}";
+		detail = $"{DrnMoney.Text( parcel.Pay )}";
 		Log.Info( $"[drn.services] shipment {shipment.Id:N} for {shipment.Store} taken by courier {caller.SteamId.Value}" );
 		return true;
 	}
@@ -148,6 +152,8 @@ public sealed partial class GameManager
 		if ( now < parcel.ReadyAt ) return DrnServiceRefusal.TooSoon;
 		if ( !Businesses.IsOnDuty( caller, parcel.Business ) ) return DrnServiceRefusal.NotOnDuty;
 		var paid = DrnServiceRefusal.None;
+		long before = 0;
+		ReadCourierMoney( caller, ref before );
 		if ( parcel.Pay > 0 )
 		{
 			paid = FromBusiness( Businesses.CreditService( parcel.Business, caller, parcel.Pay, ServiceReceipt( "shipment", shipment.Id ) ) );
@@ -156,8 +162,13 @@ public sealed partial class GameManager
 		parcels.Remove( parcel.Id );
 		shipments.Remove( shipment.Id );
 		SaveShipments();
-		detail = parcel.Pay > 0 ? $"${parcel.Pay}" : "";
-		if ( parcel.Pay > 0 && paid == DrnServiceRefusal.None ) DrnActivitiesHost.Record( caller, DrnActivityMetrics.Delivery );
+		detail = parcel.Pay > 0 ? $"{DrnMoney.Text( parcel.Pay )}" : "";
+		if ( parcel.Pay > 0 && paid == DrnServiceRefusal.None )
+		{
+			var published = false;
+			ParcelDelivered( caller, ServiceReceipt( "shipment", shipment.Id ), before, ref published );
+			if ( !published ) DrnActivitiesHost.Record( caller, DrnActivityMetrics.Delivery );
+		}
 		var courier = parcel.Pay > 0 ? caller : null;
 		Log.Info( $"[drn.services] shipment {shipment.Id:N} arrived at {shipment.Site} ({shipment.Store}) by {caller.SteamId.Value}: {paid}" );
 		try { DarkRPNext.Services.ShipmentArrived?.Invoke( shipment.Id, shipment.Site, courier ); }

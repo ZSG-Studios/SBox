@@ -1,7 +1,7 @@
 #if !SERVER
 using DarkRPNext;
 
-/// <summary>Editor dev session stand-in for inventory capacity: the dev profile's stacks against the real limit.</summary>
+/// <summary>Editor dev session stand-in for inventory capacity: the dev profile's stacks, with no configured limit.</summary>
 public sealed partial class GameManager
 {
 	partial void DevInventoryCapacity( Connection caller, Guid request )
@@ -10,7 +10,7 @@ public sealed partial class GameManager
 		var used = dev.Inventory.Count( pair => pair.Value > 0 );
 		var units = dev.Inventory.Where( pair => pair.Value > 0 ).Sum( pair => pair.Value );
 		using ( Rpc.FilterInclude( Connection.Local ) )
-			ReceiveInventoryCapacity( Connection.Local.Id, request, used, InventoryMaxStacks, units );
+			ReceiveInventoryCapacity( Connection.Local.Id, request, used, 0, units, 0 );
 	}
 }
 #endif

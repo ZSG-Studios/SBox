@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-06, B-10, B-12, R-76 (Business page), B-29 (City budget editing), R-30 (Offer to player). The real page partials are
+       compiled against small stand-ins for the engine and the host; the Razor markup is not rendered. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+    <Pages>../../Code/Roleplay/Client/Interface/Pages</Pages>
+    <NoWarn>CS8632</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="$(Rp)/Client/Interface/Theme/DrnFormat.cs" />
+    <Compile Include="$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Modules/Stores/Shared/DrnStores.cs" />
+    <Compile Include="$(Pages)/Business/DrnDevPageState.cs;$(Pages)/Business/DrnBusinessPage.razor.cs;$(Pages)/Business/DrnBusinessPage.Found.cs" />
+    <Compile Include="$(Pages)/City/DrnCityPage.Budget.cs;$(Pages)/Shop/DrnStoreScreen.Offer.cs" />
+    <None Include="$(Pages)/Business/DrnBusinessPage.razor" Link="page.razor.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

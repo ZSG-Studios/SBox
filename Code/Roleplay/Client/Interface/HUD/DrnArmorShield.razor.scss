@@ -1,0 +1,44 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+DrnArmorShield {
+    position: relative;
+    flex-shrink: 0;
+    width: $drn-hud-shield;
+    height: $drn-hud-shield;
+    pointer-events: none;
+
+    .fill-art, .outline-art {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        background-size: contain;
+        background-position: center;
+        background-repeat: no-repeat;
+    }
+
+    .fill-art { background-image: url( /UI/drn/hud/shield-fill.svg ); }
+    .outline-art { background-image: url( /UI/drn/hud/shield-outline.svg ); }
+
+    .rating {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        bottom: 0;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        font-size: $drn-hud-shield-text;
+        font-weight: 800;
+        white-space: nowrap;
+    }
+
+    // The party card's rows are smaller.
+    &.small {
+        width: $drn-hud-shield-small;
+        height: $drn-hud-shield-small;
+        .rating { font-size: $drn-hud-shield-small-text; }
+    }
+}

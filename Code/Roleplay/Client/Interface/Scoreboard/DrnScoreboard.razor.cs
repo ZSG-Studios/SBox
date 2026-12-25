@@ -26,6 +26,10 @@ public partial class DrnScoreboard
 	private Connection viewer;
 	private readonly HashSet<string> collapsedJobs = new( StringComparer.OrdinalIgnoreCase );
 	private Panel styledRoot;
+	private Panel listPanel;
+	private bool wide;
+	// The list's width, in interface units, from which two player rows fit side by side.
+	private const float TwoColumnWidth = 1600f;
 	private StyleSheet palette;
 	private string Query { get; set; } = "";
 
@@ -86,6 +90,8 @@ public partial class DrnScoreboard
 		base.OnUpdate();
 		if ( !open ) return;
 		if ( Panel.IsValid() ) DrnThemeSheet.Bind( Panel, ref palette );
+		// Read every frame, so a resized window or a new interface scale is picked up.
+		wide = listPanel.IsValid() && listPanel.Box.Rect.Width * listPanel.ScaleFromScreen >= TwoColumnWidth;
 		TickPolice();
 	}
 
@@ -110,7 +116,9 @@ public partial class DrnScoreboard
 	{
 		var staff = rows.Count( r => r.Staff );
 		var online = $"{DrnFormat.Count( rows.Length, "player" )} online";
-		return staff > 0 ? $"{online} · {staff} staff" : online;
+		var wanted = rows.Count( r => WantedFor( r ) is not null );
+		if ( staff > 0 ) online += $" · {staff} staff";
+		return wanted > 0 ? $"{online} · {wanted} wanted" : online;
 	}
 
 	private string Header( string title, SortKey key ) => sort != key ? title : title + (descending ? " ↓" : " ↑");
@@ -126,6 +134,20 @@ public partial class DrnScoreboard
 	private static string JobText( Row row ) => row.JobOrder == int.MaxValue ? "—" : row.Job;
 
 	private static string Score( Row row ) => row.Kills.HasValue ? $"{row.Kills.Value} / {row.Deaths ?? 0}" : "—";
+
+	// The second line of the job cell: a business job reads "Hospital · Doctor", so the role goes under the business.
+	private static string JobTitle( Row row ) => JobText( row ).Split( " · " )[0];
+	private static string JobRole( Row row ) => JobText( row ).Split( " · ", 2 ) is { Length: 2 } parts ? parts[1] : null;
+
+	// Public facts about a player as words under the name, the most urgent first.
+	private IEnumerable<(string Text, string Tone, string Tip)> StatusWords( Row row )
+	{
+		if ( WantedFor( row ) is { } warrant ) yield return ("Wanted", "drn-danger-text", WantedLine( warrant ));
+		if ( row.Staff ) yield return ("Staff", "drn-accent-text", null);
+		if ( row.Party ) yield return ("Party", "drn-success-text", PartyTip);
+		if ( row.Friend ) yield return ("Friend", "drn-success-text", null);
+		if ( row.Away ) yield return ("Away", "drn-muted", null);
+	}
 
 	private static string PingTone( int ping ) =>
 		ping >= 150 ? "drn-danger-text" : ping >= 80 ? "drn-warning-text" : "drn-success-text";
@@ -217,7 +239,7 @@ public partial class DrnScoreboard
 	{
 		if ( ActionTarget( row ) is not { } c ) return;
 		Clipboard.SetText( c.SteamId.ToString() );
-		Notices.AddNotice( "content_copy", $"Copied {row.Name}'s Steam ID", 4 );
+		DarkRPNext.Client.DrnNotify.Show( DarkRPNext.Client.DrnNotifyKind.Success, $"Copied {row.Name}'s Steam ID", key: "copy-id", icon: "content_copy", seconds: 4 );
 	}
 
 	// Report this player: the roster closes and the M menu opens on Reports with them chosen.
@@ -257,7 +279,7 @@ public partial class DrnScoreboard
 			// A successful removal can precede its reply. Never apply it to a replacement.
 			var removal = kind is DrnSanctionKind.Kick or DrnSanctionKind.Ban;
 			if ( Current( row ) is null && (!removal || Connection.Find( row.Id ) is not null) ) return;
-			if ( !string.IsNullOrWhiteSpace( message ) ) Notices.AddNotice( "gavel", message.Trim(), 5 );
+			if ( !string.IsNullOrWhiteSpace( message ) ) DarkRPNext.Client.DrnNotify.Show( DarkRPNext.Client.DrnNotifyKind.Info, message.Trim(), icon: "gavel", seconds: 5 );
 			if ( removal ) expanded = null;
 			StateHasChanged();
 		} );
@@ -293,9 +315,10 @@ public partial class DrnScoreboard
 			count++;
 			sum = unchecked( sum + HashCode.Combine( HashCode.Combine( c, c.Id, c.SteamId.Value ), c.DisplayName, c.Ping.CeilToInt() / 5,
 				VoiceChat.IsMuted( c ), speakers.Contains( c.Id ), DrnRosterModel.IsStaff( c ), DrnRosterJobs.For( c ).Title,
-				DrnRosterModel.InMyParty( c.SteamId.Value, ReferenceEquals( c, Connection.Local ) ) ) );
+				DrnRosterModel.InMyParty( c.SteamId.Value, ReferenceEquals( c, Connection.Local ) ) )
+				+ HashCode.Combine( PlayerData.For( c )?.Kills, PlayerData.For( c )?.Deaths ) );
 		}
 		return HashCode.Combine( HashCode.Combine( count, sum, DrnRosterJobs.For( Connection.Local ).Title, DrnRosterModel.ViewerIsStaff, DrnRosterModel.PreviewCount ),
-			Query, scope, sort, descending, expanded, HashCode.Combine( Pinned, collapsedJobs.Count, DrnTheme.Revision, ServerTitle, PoliceHash(), DrnRosterModel.PartyName, DrnActivities.Revision, SanctionMask ) );
+			Query, scope, sort, descending, expanded, HashCode.Combine( Pinned, collapsedJobs.Count, DrnTheme.Revision, ServerTitle, PoliceHash(), DrnRosterModel.PartyName, DrnActivities.Revision, SanctionMask ), wide );
 	}
 }

@@ -13,15 +13,15 @@ public sealed partial class GameManager
 	{
 		var refusal = StoreActor( caller, out var pawn, out _, out _ );
 		if ( refusal == DrnStoreRefusal.Busy ) return;
-		if ( refusal != DrnStoreRefusal.None ) { Reply( caller, DrnStoreRules.Reason( refusal ) ); return; }
+		if ( refusal != DrnStoreRefusal.None ) { StoreSayReason( caller, refusal ); return; }
 		var spawn = storeSpawns.Where( x => x.Site.IsValid() && x.Site.Scene == Scene )
 			.Select( x => (Spawn: x, Distance: x.Site.WorldPosition.Distance( pawn.WorldPosition )) )
 			.Where( x => x.Distance <= DrnStoreRules.StaffServeDistance )
 			.OrderBy( x => x.Distance ).Select( x => x.Spawn ).FirstOrDefault();
-		if ( spawn is null ) { Reply( caller, "Stand in the store you work at, near its counter." ); return; }
+		if ( spawn is null ) { StoreSay( caller, "standInStore" ); return; }
 		var staff = StoreBusinessStaff.Current;
 		var id = spawn.Site.BusinessId;
-		if ( staff is null || id is null ) { Reply( caller, DrnStoreRules.Reason( DrnStoreRefusal.Unavailable ) ); return; }
+		if ( staff is null || id is null ) { StoreSayReason( caller, DrnStoreRefusal.Unavailable ); return; }
 
 		bool Allowed( Func<IStoreStaffBusiness, bool> check )
 		{
@@ -57,13 +57,23 @@ public sealed partial class GameManager
 		}
 	}
 
-	private void NoStorePermission( Connection caller ) =>
-		Reply( caller, "Only on-duty staff with the right role can do that here. " + DrnStoreRules.Reason( DrnStoreRefusal.NoPermission ) );
+	private void NoStorePermission( Connection caller ) => StoreSay( caller, "noPermission" );
+
+	// As Reply (the same private channel and status line), but the client words it: note is a message key and its values.
+	private void StoreSay( Connection owner, params string[] note )
+	{
+		if ( !ProfileReady( owner ) || !owner.IsActive || !Connection.All.Contains( owner ) ) return;
+		var ticket = sessions[owner.Id].Route.Ticket;
+		using ( Rpc.FilterInclude( owner ) ) ReceiveStoreMessage( owner.Id, ticket, ReplyStatus( owner ), note );
+		PublishCourierGuide( owner );
+	}
+
+	private void StoreSayReason( Connection owner, DrnStoreRefusal why ) => StoreSay( owner, "reason", ((int)why).ToString() );
 
 	private bool StoreStockReady( Connection caller, StoreSpawn spawn )
 	{
 		if ( spawn.Stock is { Ready: true } ) return true;
-		Reply( caller, "This store's stock book can't be read right now. Try again shortly." );
+		StoreSay( caller, "stockUnreadable" );
 		return false;
 	}
 
@@ -96,23 +106,23 @@ public sealed partial class GameManager
 	{
 		if ( !StoreStockReady( caller, spawn ) ) return;
 		var lines = StoreStockRows( spawn ).Where( x => x.Stock > 0 || spawn.Shelves.Any( s => s.IsValid() && s.ProductId == x.ProductId ) )
-			.Select( x => $"{x.ProductId} · {x.Stock:N0} left · ${x.Price:N0} (base ${x.BasePrice:N0}, up to ${x.MaxPrice:N0})" ).ToList();
+			.Select( x => $"{x.ProductId} · {x.Stock:N0} left · {DrnMoney.Text( x.Price )} (base {DrnMoney.Text( x.BasePrice )}, up to {DrnMoney.Text( x.MaxPrice )})" ).ToList();
 		Reply( caller, lines.Count == 0
-			? $"{spawn.Site.DisplayTitle} has no stock. Buy some with rp_store_restock <product> <units>."
+			? $"{spawn.Site.DisplayTitle} has no stock. Buy some on the store screen."
 			: $"{spawn.Site.DisplayTitle} stock:\n" + string.Join( "\n", lines ) );
 	}
 
 	// Pay wholesale at the base price from the business account, then journal the units by the same receipt.
 	private DrnStoreRefusal StoreRestockCore( Connection caller, StoreSpawn spawn, IStoreStaffBusiness staff, string productId, int units,
-		out string text )
+		out string[] note )
 	{
-		text = null;
+		note = null;
 		if ( spawn.Stock is not { Ready: true } ) return DrnStoreRefusal.Unavailable;
 		if ( StoreItem( ShopStartup.Get( Scene ), spawn, productId ) is not { } item ) return DrnStoreRefusal.NotListed;
 		if ( units is < 1 or > StoreMaxRestock
 			|| spawn.Stock.Units( productId ) + (long)spawn.Stock.OnOrder( productId ) + units > StoreStock.MaxUnits )
 		{
-			text = $"Restock 1 to {StoreMaxRestock} units at a time, up to {StoreStock.MaxUnits:N0} of one product in stock or on the way.";
+			note = new[] { "restockRange", $"{StoreMaxRestock}", $"{StoreStock.MaxUnits:N0}" };
 			return DrnStoreRefusal.OutOfBounds;
 		}
 		// Shop products travel as a courier shipment when Services runs shipments (U4-09): the fee is added to the wholesale
@@ -128,9 +138,30 @@ public sealed partial class GameManager
 			Log.Error( error );
 			paid = false;
 		}
+		// A payment that threw may have landed. Ask once more by the same receipt; if it is still unknown, the store tick keeps
+		// asking and stocks the units at once when it proves paid.
+		if ( !paid && StoreBusiness.Current.Unsettled( receipt ) )
+		{
+			var (site, business, account, unitCost) = (spawn.Site.SiteKey, spawn.Site.BusinessId, caller.SteamId.Value, item.Base);
+			DrnStoreRefusal Again() => staff.PayWholesale( business, caller, (int)total, receipt ) ? DrnStoreRefusal.None
+				: StoreBusiness.Current.Unsettled( receipt ) ? DrnStoreRefusal.Unavailable : DrnStoreRefusal.BusinessFunds;
+			var (settled, threw) = StoreCarPay( Again );
+			paid = settled == DrnStoreRefusal.None;
+			if ( threw || settled == DrnStoreRefusal.Unavailable )
+			{
+				storeCarPayments.Add( new StoreCarPayment( Again, () =>
+				{
+					var late = SpawnFor( site )?.Stock?.Append( StoreStockKind.Restock, productId, units, unitCost, receipt, account ) ?? StoreStockResult.Failed;
+					if ( late is not (StoreStockResult.Applied or StoreStockResult.Repeated) )
+						Log.Warning( $"[drn.stores] wholesale ${total} for receipt {receipt:N} ({units} x {productId}) paid but not stocked: {late}; reconcile the stock journal" );
+				}, receipt, (int)total, $"wholesale {units} x {productId}" ) { NextTry = RealTime.NowDouble + StoreCarGrantRetrySeconds } );
+				note = new[] { "paymentChecking" };
+				return DrnStoreRefusal.Unavailable;
+			}
+		}
 		if ( !paid )
 		{
-			text = $"The business account couldn't pay ${total:N0} for that stock.";
+			note = new[] { "businessCantPay", DrnMoney.Number( total ) };
 			return DrnStoreRefusal.BusinessFunds;
 		}
 		if ( fee is not null && StorePostShipment( spawn, receipt, productId, item.Name, units ) )
@@ -140,7 +171,7 @@ public sealed partial class GameManager
 				Log.Warning( $"[drn.stores] shipment {receipt:N} ({spawn.Spec.Id} {units} × {productId}) paid and posted but its order row was not written: {order}; "
 					+ "its arrival can't be stocked automatically; reconcile the stock journal" );
 			Log.Info( $"[drn.stores] {caller.SteamId.Value} ordered {units} × {productId} for {spawn.Spec.Id}: ${total} with ${fee} shipping, shipment {receipt:N}" );
-			text = $"Ordered {units:N0} × {item.Name} for ${total:N0} (${fee:N0} shipping). A courier brings it to the store, or your staff can collect it at the depot.";
+			note = new[] { "ordered", $"{units:N0}", item.Name, DrnMoney.Number( total ), DrnMoney.Number( fee ?? 0 ) };
 			return DrnStoreRefusal.None;
 		}
 		if ( fee is not null )
@@ -149,46 +180,46 @@ public sealed partial class GameManager
 		if ( row != StoreStockResult.Applied )
 		{
 			Log.Warning( $"[drn.stores] wholesale ${total} for receipt {receipt:N} ({spawn.Spec.Id} {units} × {productId}) paid but not stocked: {row}; reconcile the stock journal" );
-			text = "The stock was paid for but couldn't be recorded. Staff have been told in the server log.";
+			note = new[] { "paidNotRecorded" };
 			return DrnStoreRefusal.Unavailable;
 		}
 		Log.Info( $"[drn.stores] {caller.SteamId.Value} restocked {units} × {productId} at {spawn.Spec.Id} for ${total}" );
 		spawn.NextShelfLabel = 0;
-		text = $"Bought {units:N0} × {item.Name} for ${total:N0}. {spawn.Stock.Units( productId ):N0} in stock.";
+		note = new[] { "bought", $"{units:N0}", item.Name, DrnMoney.Number( total ), $"{spawn.Stock.Units( productId ):N0}" };
 		return DrnStoreRefusal.None;
 	}
 
-	private DrnStoreRefusal StorePriceCore( Connection caller, StoreSpawn spawn, string productId, int price, out string text )
+	private DrnStoreRefusal StorePriceCore( Connection caller, StoreSpawn spawn, string productId, int price, out string[] note )
 	{
-		text = null;
+		note = null;
 		if ( spawn.Stock is not { Ready: true } ) return DrnStoreRefusal.Unavailable;
 		if ( StoreItem( ShopStartup.Get( Scene ), spawn, productId ) is not { } item ) return DrnStoreRefusal.NotListed;
 		var ceiling = StaffPriceCeiling( item.Base ) ?? item.Base;
 		if ( price < item.Base || price > ceiling )
 		{
-			text = $"Set a price from ${item.Base:N0} to ${ceiling:N0}.";
+			note = new[] { "priceRange", DrnMoney.Number( item.Base ), DrnMoney.Number( ceiling ) };
 			return DrnStoreRefusal.OutOfBounds;
 		}
 		if ( spawn.Stock.Append( StoreStockKind.Price, productId, 0, price, Guid.NewGuid(), caller.SteamId.Value ) != StoreStockResult.Applied )
 			return DrnStoreRefusal.Unavailable;
 		Log.Info( $"[drn.stores] {caller.SteamId.Value} priced {productId} at ${price} in {spawn.Spec.Id}" );
 		spawn.NextShelfLabel = 0;
-		text = $"{item.Name} now sells for ${price:N0} while staff serve.";
+		note = new[] { "priceSet", item.Name, DrnMoney.Number( price ) };
 		return DrnStoreRefusal.None;
 	}
 
 	private void StoreRestock( Connection caller, StoreSpawn spawn, IStoreStaffBusiness staff, string productId, int units )
 	{
 		if ( !StoreStockReady( caller, spawn ) ) return;
-		var refusal = StoreRestockCore( caller, spawn, staff, productId, units, out var text );
-		Reply( caller, text ?? DrnStoreRules.Reason( refusal ) );
+		var refusal = StoreRestockCore( caller, spawn, staff, productId, units, out var note );
+		if ( note is null ) StoreSayReason( caller, refusal ); else StoreSay( caller, note );
 	}
 
 	private void StoreSetPrice( Connection caller, StoreSpawn spawn, string productId, int price )
 	{
 		if ( !StoreStockReady( caller, spawn ) ) return;
-		var refusal = StorePriceCore( caller, spawn, productId, price, out var text );
-		Reply( caller, text ?? DrnStoreRules.Reason( refusal ) );
+		var refusal = StorePriceCore( caller, spawn, productId, price, out var note );
+		if ( note is null ) StoreSayReason( caller, refusal ); else StoreSay( caller, note );
 	}
 
 	// ---------------------------------------------------------------- structured requests (store screen, manager page)
@@ -216,8 +247,10 @@ public sealed partial class GameManager
 		return refusal == DrnStoreRefusal.None ? spawn : null;
 	}
 
+	partial void LogStoreResult( Connection caller, DrnStoreRefusal refusal, string productId );
 	private void SendStoreStaffResult( Connection caller, Guid request, DrnStoreRefusal refusal, string productId )
 	{
+		LogStoreResult( caller, refusal, productId );
 		if ( refusal == DrnStoreRefusal.Busy || caller is null || !Connection.All.Contains( caller ) ) return;
 		using ( Rpc.FilterInclude( caller ) ) ReceiveStoreStaffResult( caller.Id, request, (byte)refusal, productId ?? "" );
 	}
@@ -251,12 +284,14 @@ public sealed partial class GameManager
 			Reply( caller, DrnStoreRules.Reason( DrnStoreRefusal.NotListed ) );
 			return;
 		}
-		var shelves = spawn.Spec.Shelves ?? Array.Empty<StoreShelfSpec>();
+		// The saved site, not the spawned one: an edit since the last tick is already in it.
+		var saved = storeConfig.Sites.FirstOrDefault( x => x.Id == spawn.Spec.Id ) ?? spawn.Spec;
+		var shelves = saved.Shelves ?? Array.Empty<StoreShelfSpec>();
 		if ( shelves.Count >= StoreSites.MaxShelves ) { Reply( caller, $"A store has at most {StoreSites.MaxShelves} shelves." ); return; }
 		var eye = pawn.EyeTransform;
 		var hit = Scene.Trace.Ray( eye.Position, eye.Position + eye.Forward * 300f ).IgnoreGameObjectHierarchy( pawn.GameObject ).Run();
 		if ( !hit.Hit || hit.StartedSolid || hit.Normal.z < 0.7f ) { Reply( caller, "Look at the floor within 3 m where the shelf should stand." ); return; }
-		if ( !(hit.HitPosition.Distance( spawn.Spec.Position ) <= DrnStoreRules.StaffServeDistance) )
+		if ( !(hit.HitPosition.Distance( saved.Position ) <= DrnStoreRules.StaffServeDistance) )
 		{
 			Reply( caller, "Shelves stand inside the store, near its counter." );
 			return;
@@ -264,7 +299,7 @@ public sealed partial class GameManager
 		// The shelf faces the staff member placing it: that side is where customers browse.
 		var toward = (pawn.WorldPosition - hit.HitPosition).WithZ( 0 );
 		var yaw = toward.Length > 1f ? Rotation.LookAt( toward.Normal ).Yaw() : eye.Rotation.Yaw() + 180f;
-		var next = spawn.Spec with { Shelves = shelves.Append( new StoreShelfSpec( productId, hit.HitPosition, yaw ) ).ToArray() };
+		var next = saved with { Shelves = shelves.Append( new StoreShelfSpec( productId, hit.HitPosition, yaw ) ).ToArray() };
 		SaveStoreShelves( caller, spawn.Spec.Id, next.Shelves,
 			$"Placed a {productId} shelf in {spawn.Spec.Id}." );
 	}
@@ -276,12 +311,13 @@ public sealed partial class GameManager
 		var hit = Scene.Trace.Ray( eye.Position, eye.Position + eye.Forward * DrnStoreRules.UseDistance ).IgnoreGameObjectHierarchy( pawn.GameObject ).Run();
 		var shelf = hit.Hit && hit.GameObject.IsValid() ? spawn.Shelves.FirstOrDefault( x => x.IsValid()
 			&& (hit.GameObject == x.GameObject || hit.GameObject.IsAncestor( x.GameObject )) ) : null;
-		var shelves = spawn.Spec.Shelves ?? Array.Empty<StoreShelfSpec>();
-		// The saved shelf it was spawned from: same product, nearest position.
-		var index = shelf is null ? -1 : shelves.Select( ( x, i ) => (x, i) ).Where( x => x.x.Product == shelf.ProductId )
+		var saved = storeConfig.Sites.FirstOrDefault( x => x.Id == spawn.Spec.Id ) ?? spawn.Spec;
+		var shelves = saved.Shelves ?? Array.Empty<StoreShelfSpec>();
+		// The saved shelf it was spawned from: same product, at its spot. One already removed matches nothing.
+		var index = shelf is null ? -1 : shelves.Select( ( x, i ) => (x, i) ).Where( x => x.x.Product == shelf.ProductId && x.x.Position.Distance( shelf.WorldPosition ) <= 4f )
 			.OrderBy( x => x.x.Position.Distance( shelf.WorldPosition ) ).Select( x => x.i ).DefaultIfEmpty( -1 ).First();
 		if ( index < 0 ) { Reply( caller, "Look at one of this store's shelves to remove it." ); return; }
-		var next = spawn.Spec with { Shelves = shelves.Where( ( _, i ) => i != index ).ToArray() };
+		var next = saved with { Shelves = shelves.Where( ( _, i ) => i != index ).ToArray() };
 		SaveStoreShelves( caller, spawn.Spec.Id, next.Shelves,
 			$"Removed the {shelves[index].Product} shelf from {spawn.Spec.Id}." );
 	}

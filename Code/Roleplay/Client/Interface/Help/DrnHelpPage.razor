@@ -9,95 +9,134 @@
 @* M menu · Help. The long explanations other pages leave out, one topic per tab. Every key shown is the
    player's own binding: every key (shortcuts and game keys) comes from DrnControls. *@
 <root>
-	<DrnPage @ref="page" Title="Help">
-		<Toolbar>
-			<DrnTabs Items=@Tabs Selected=@topic Changed=@((string id) => { topic = id; page?.ScrollToTop(); }) />
-		</Toolbar>
+	<DrnPage Title="Help">
 		<ChildContent>
-			@if ( topic == "keys" )
-			{
-				<DrnCard Title="Shortcuts">
-					<Actions>
-						<DrnButton Text="Change keys" Icon="keyboard" Compact=@true Variant=@DrnButton.Kind.Ghost
-							Disabled=@(Navigate == null) Pressed=@(() => { Navigate?.Invoke( "settings" ); }) />
-					</Actions>
-					<ChildContent>
-						<div class="drn-list">
-							@foreach ( var control in DrnControlCatalog.All )
-							{
-								<DrnListRow @key=@control.Id Title=@control.Label Detail=@control.Purpose>
-									<ChildContent>
-										<DrnBadge Text=@KeyText( control.Id ) Kind=@DrnBadge.Tone.Neutral />
-									</ChildContent>
-								</DrnListRow>
-							}
-							<DrnListRow Icon="keyboard" Title="Prefer F4 for the menu?" Detail="Function keys can't be set here. Run bind f4 rp_help in the console." />
-						</div>
-					</ChildContent>
-				</DrnCard>
+			<div class="drn-split fill help-split">
+				<div class="drn-split-side">
+					<div class="drn-list">
+						@foreach ( var tab in Tabs )
+						{
+							var id = tab.Id;
+							<DrnListRow @key=@id Icon=@tab.Icon Title=@tab.Label Dense=@true Selectable=@true Selected=@(topic == id)
+								Pressed=@(() => { Show( id ); }) />
+						}
+					</div>
+				</div>
+				<div class="drn-split-main" @ref="article">
+					<div class="help-article">
+						@if ( topic == "keys" )
+						{
+							<DrnCard Title="Shortcuts">
+								<Actions>
+									<DrnButton Text="Change keys" Icon="keyboard" Compact=@true Variant=@DrnButton.Kind.Ghost
+										Disabled=@(Navigate == null) Pressed=@(() => { Navigate?.Invoke( "settings" ); }) />
+								</Actions>
+								<ChildContent>
+									<div class="drn-list">
+										@foreach ( var control in DrnControlCatalog.All )
+										{
+											<DrnListRow @key=@control.Id Title=@control.Label Detail=@control.Purpose>
+												<ChildContent>
+													<div class="help-caps">
+														@foreach ( var cap in Caps( KeyText( control.Id ) ) )
+														{
+															<Label class="drn-badge help-cap" Tokenize=@false Text=@cap />
+														}
+													</div>
+												</ChildContent>
+											</DrnListRow>
+										}
+										<DrnListRow Icon="keyboard" Title="Prefer F4 for the menu?" Detail="Function keys can't be set here. Run bind f4 rp_help in the console." />
+									</div>
+								</ChildContent>
+							</DrnCard>
 
-				@foreach ( var group in DrnControlCatalog.Engine.GroupBy( d => d.Group ?? "Game" ) )
-				{
-					<DrnCard @key=@group.Key Title=@group.Key>
-						<ChildContent>
-							<div class="drn-list">
-								@foreach ( var control in group )
-								{
-									<DrnListRow @key=@control.Id Title=@control.Label Detail=@control.Purpose>
-										<ChildContent>
-											<DrnBadge Text=@KeyText( control.Id ) Kind=@DrnBadge.Tone.Neutral />
-										</ChildContent>
-									</DrnListRow>
-								}
-							</div>
-						</ChildContent>
-					</DrnCard>
-				}
-			}
-			else
-			{
-				var current = Topics.FirstOrDefault( t => t.Id == topic ) ?? Topics[0];
-				@foreach ( var section in current.Sections )
-				{
-					<DrnCard @key=@section.Title Title=@section.Title>
-						<Actions>
-							@if ( section.Title == "First steps" )
+							@foreach ( var group in DrnControlCatalog.Engine.Where( d => d.Offered ).GroupBy( d => d.Group ?? "Game" ) )
 							{
-								<DrnButton Text="Replay introduction" Icon="replay" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { ReplayIntroduction(); }) />
+								<DrnCard @key=@group.Key Title=@group.Key>
+									<ChildContent>
+										<div class="drn-list">
+											@foreach ( var control in group )
+											{
+												<DrnListRow @key=@control.Id Title=@control.Label Detail=@control.Purpose>
+													<ChildContent>
+														<div class="help-caps">
+															@foreach ( var cap in Caps( KeyText( control.Id ) ) )
+															{
+																<Label class="drn-badge help-cap" Tokenize=@false Text=@cap />
+															}
+														</div>
+													</ChildContent>
+												</DrnListRow>
+											}
+										</div>
+									</ChildContent>
+								</DrnCard>
 							}
-							else if ( section.Title == "Building guide" )
+						}
+						else
+						{
+							var current = Topics.FirstOrDefault( t => t.Id == topic ) ?? Topics[0];
+							@foreach ( var section in current.Sections )
 							{
-								<DrnButton Text="Open" Icon="open_in_new" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { OpenBuildGuide(); }) />
+								<DrnCard @key=@section.Title Title=@section.Title>
+									<Actions>
+										@if ( section.Title == "First steps" )
+										{
+											<DrnButton Text="Replay introduction" Icon="replay" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { ReplayIntroduction(); }) />
+										}
+										else if ( section.Title == "Building guide" )
+										{
+											<DrnButton Text="Open" Icon="open_in_new" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { OpenBuildGuide(); }) />
+										}
+									</Actions>
+									<ChildContent>
+										<div class="drn-list">
+											@foreach ( var row in section.Rows )
+											{
+												var keys = RowKeys( row.Detail );
+												if ( keys.Length == 0 )
+												{
+													<DrnListRow @key=@row.Title Icon=@row.Icon Title=@row.Title Detail=@WithKeys( row.Detail ) />
+												}
+												else
+												{
+													<DrnListRow @key=@row.Title Icon=@row.Icon Title=@row.Title Detail=@WithKeys( row.Detail )>
+														<ChildContent>
+															<div class="help-caps">
+																@foreach ( var cap in keys )
+																{
+																	<Label class="drn-badge help-cap" Tokenize=@false Text=@cap />
+																}
+															</div>
+														</ChildContent>
+													</DrnListRow>
+												}
+											}
+											@if ( section.Title == "First steps" && introRefused )
+											{
+												<DrnListRow Icon="info" Title="The introduction can't open right now" Detail="Close the menu, then reopen Help and select Replay introduction under Basics." />
+											}
+											@if ( section.Title == "Building guide" && buildRefused )
+											{
+												<DrnListRow Icon="info" Title="The building guide can't open right now" Detail="Close the menu and try again." />
+											}
+										</div>
+									</ChildContent>
+								</DrnCard>
 							}
-						</Actions>
-						<ChildContent>
-							<div class="drn-list">
-								@foreach ( var row in section.Rows )
-								{
-									<DrnListRow @key=@row.Title Icon=@row.Icon Title=@row.Title Detail=@WithKeys( row.Detail ) />
-								}
-								@if ( section.Title == "First steps" && introRefused )
-								{
-									<DrnListRow Icon="info" Title="The introduction can't open right now" Detail="Close the menu, then reopen Help and select Replay introduction under Basics." />
-								}
-								@if ( section.Title == "Building guide" && buildRefused )
-								{
-									<DrnListRow Icon="info" Title="The building guide can't open right now" Detail="Close the menu and try again." />
-								}
-							</div>
-						</ChildContent>
-					</DrnCard>
-				}
-			}
+						}
+					</div>
+				</div>
+			</div>
 		</ChildContent>
 	</DrnPage>
 </root>
-
 @code {
 	/// <summary>Set by the menu shell: switch to a rail destination by id. "Change keys" opens "settings".</summary>
 	[Parameter] public Action<string> Navigate { get; set; }
 
-	private DrnPage page;
+	private Panel article;
 	private string topic = "basics";
 	private bool introRefused { get; set; }
 	private bool buildRefused { get; set; }
@@ -147,14 +186,14 @@
 			[
 				new( "mail", "Messages", "Open Messages ({messages}) to write to anyone in the city. Mute a conversation to stop its alerts, or Block a player so they can no longer reach you." ),
 				new( "forum", "Channels", "If enabled, open Channels in Messages for your party, business or job. You may see recent messages sent before you joined a channel if you have access to its history." ),
-				new( "markunread_mailbox", "Letters", "Write a letter, then interact with a mailbox ({use}) to post it. It arrives a couple of minutes later, even if the other player is offline. Collect yours at any mailbox, or hand one to a player next to you." ),
-				new( "push_pin", "Bulletin boards", "Interact with a board ({use}) to read its notices. You can pin up to two of your own on each board; they stay up for two days." ),
+				new( "markunread_mailbox", "Letters", "Write a letter, then interact with a mailbox ({use}) to post it. It usually arrives a couple of minutes later, even if the other player is offline. Collect yours at any mailbox, or hand one to a player next to you." ),
+				new( "push_pin", "Bulletin boards", "Interact with a board ({use}) to read its notices. By default you can pin up to two of your own on each board; they stay up for two days." ),
 				new( "record_voice_over", "Voice", "The server sets how far your voice carries. A range of zero allows voice chat across the map. Proximity voice excludes dead players and spectators." ),
 			] ),
 			new( "City events",
 			[
-				new( "event", "Registering", "Some city events take registrations. Register on the Activities card on Home from 30 minutes before the start until the event ends; you can cancel until it starts." ),
-				new( "emoji_events", "Attending", "Stay in the city and active for at least half of the event to count as attending. Attending can pay a reward, such as the regular City meetup." ),
+				new( "event", "Registering", "Some city events take registrations. Register on the Activities card on Home usually from 30 minutes before the start until the event ends; you can cancel until it starts." ),
+				new( "emoji_events", "Attending", "Stay in the city and active for at least half of the event (the usual rule) to count as attending. Attending can pay a reward, such as the regular City meetup." ),
 			] ),
 		] ),
 		new( "money",
@@ -181,7 +220,7 @@
 			] ),
 			new( "Businesses",
 			[
-				new( "business_center", "Working for one", "Every store and job site is a business. Join an open role on the Jobs page or accept an owner's invite. You can belong to two at a time." ),
+				new( "business_center", "Working for one", "Every store and job site is a business. Join an open role on the Jobs page or accept an owner's invite. By default you can belong to two at a time." ),
 				new( "badge", "On duty", "Go on duty near the business to work. Staff earn their role's share of each sale or service, and some roles also get a wage from the business account." ),
 				new( "add_business", "Founding one", "You can found your own business for a fee. As the owner you set roles, pay and your store's markup in Business." ),
 				new( "inventory", "Stock", "In a staffed store, staff buy stock at wholesale price from the business account and set their own prices within the server's limits." ),
@@ -308,6 +347,40 @@
 		] ),
 	];
 
+	private void Show( string id )
+	{
+		topic = id;
+		if ( article != null ) article.ScrollOffset = default;
+	}
+
+	// The keys a Help sentence names, for the caps beside it. Same tokens as WithKeys.
+	private static readonly (string Token, DrnControl[] Controls)[] KeyTokens =
+	[
+		("{menu}", [DrnControl.City, DrnControl.CityAlternate]),
+		("{inventory}", [DrnControl.Inventory]),
+		("{replies}", [DrnControl.PrivateReplies, DrnControl.PrivateRepliesAlternate]),
+		("{hotbars}", [DrnControl.HotbarSelect1, DrnControl.HotbarSelect2, DrnControl.HotbarSelect3]),
+		("{q}", [DrnControl.SpawnMenu]),
+		("{c}", [DrnControl.InspectMenu]),
+		("{use}", [DrnControl.Use]),
+		("{emotes}", [DrnControl.Emotes]),
+		("{messages}", [DrnControl.Messages]),
+		("{accept}", [DrnControl.MedicalAccept]),
+		("{decline}", [DrnControl.MedicalDecline]),
+	];
+
+	// "Alt+1" is two caps. Unbound keys get no cap beside a sentence: the sentence already says where to set one.
+	private static string[] Caps( string label ) =>
+		label.Length < 2 ? [label] : label.Split( '+', StringSplitOptions.RemoveEmptyEntries );
+
+	private static string[] RowKeys( string detail ) => KeyTokens
+		.Where( t => detail.Contains( t.Token ) )
+		.SelectMany( t => t.Controls )
+		.Select( c => DrnControls.Label( c ) )
+		.Where( l => l.Length > 0 )
+		.SelectMany( Caps )
+		.ToArray();
+
 	// The player's own binding; "Off" when unset, off, in conflict or on a controller.
 	private static string KeyText( DrnControl control ) => DrnControls.Label( control ) is { Length: > 0 } label ? label : "Off";
 
@@ -323,8 +396,8 @@
 		.Replace( "{use}", KeyOr( DrnControls.Label( DrnControl.Use ), "check Use in Settings under Controls" ) )
 		.Replace( "{emotes}", KeyOr( DrnControls.Label( DrnControl.Emotes ), "Check Emotes in Settings under Controls", "Hold ", " to open the emote wheel" ) )
 		.Replace( "{messages}", KeyOr( DrnControls.Label( DrnControl.Messages ), "in the menu" ) )
-		.Replace( "{accept}", KeyOr( DrnControls.Label( DrnControl.MedicalAccept ), "run rp_medical_accept in the console", "press " ) )
-		.Replace( "{decline}", KeyOr( DrnControls.Label( DrnControl.MedicalDecline ), "run rp_medical_decline in the console", "press " ) );
+		.Replace( "{accept}", KeyOr( DrnControls.Label( DrnControl.MedicalAccept ), "give Accept care offer a key in Settings under Controls", "press " ) )
+		.Replace( "{decline}", KeyOr( DrnControls.Label( DrnControl.MedicalDecline ), "give Decline care offer a key in Settings", "press " ) );
 
 	protected override int BuildHash() => HashCode.Combine( topic, introRefused, buildRefused, Navigate != null,
 		string.Join( "|", DrnControlCatalog.All.Select( c => KeyText( c.Id ) ) ),

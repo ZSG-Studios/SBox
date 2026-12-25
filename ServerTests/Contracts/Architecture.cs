@@ -38,6 +38,7 @@ public static class Architecture
         CheckDedicatedGeneration(root, host, client);
         var commands = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         var dispatch = 0;
+        var clientHandlers = new List<string>();
         foreach (var tree in host.Concat(client))
         foreach (var attr in tree.GetRoot().DescendantNodes().OfType<AttributeSyntax>())
         {
@@ -66,10 +67,11 @@ public static class Architecture
                         && client.Any(t => t.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Any(d => d.Identifier.ValueText == hook.Identifier.ValueText
                             && (d.Body != null || d.ExpressionBody != null) && (t.FilePath.Contains("/GameManager.DevSession") || t.FilePath.EndsWith(".Dev.cs")))));
                 if ((method.Body?.Statements.Count != 0 && !devHook) || method.ExpressionBody != null)
-                    throw new Exception($"Host handler executes on client: {tree.FilePath} {method.Identifier}");
+                    clientHandlers.Add($"Host handler executes on client: {tree.FilePath} {method.Identifier}");
                 dispatch++;
             }
         }
+        if (clientHandlers.Count != 0) throw new Exception(string.Join(Environment.NewLine, clientHandlers));
         if (!commands.ContainsKey("rp") || dispatch == 0) throw new Exception("Missing Roleplay command or RPC sources");
         Console.WriteLine($"PASS {commands.Count} distinct commands and {dispatch} empty client host-RPC bodies");
 

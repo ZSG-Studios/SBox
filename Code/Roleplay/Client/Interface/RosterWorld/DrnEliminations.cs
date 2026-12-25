@@ -69,7 +69,7 @@ public sealed class DrnEliminations : Panel
     private static bool VisibleNow() => GamePreferences.DrawHud && GamePreferences.DrawKillFeed &&
         Hud.IsVisible( HudElement.KillFeed );
 
-    // The host sends the character name when one is set (Server 9ad300d); keep it. Only an empty name falls back to the
+    // The host sends the character name when one is set; keep it. Only an empty name falls back to the
     // live Steam name. Names are event snapshots: never re-resolved on later joins.
     private static Actor Resolve( string supplied, long account, bool npc )
     {

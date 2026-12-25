@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- D-12, the player's side: the details Drop button, the host's answer shown to the player, and Use on a dropped item.
+       DrnItemDrops.cs is compiled whole; Drop, CurrentRow and CurrentSelection are copied out of DrnItemManage.razor.cs,
+       the press members out of DrnItemDrop.cs and the refusal codes out of GameManager.ItemDrops.cs at build time.
+       Mutant check: -p:Rp=<a changed copy of Code/Roleplay> must fail. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649</NoWarn>
+    <Rp Condition="'$(Rp)' == ''">../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="$(Rp)/Client/Interface/Loadouts/DrnItemDrops.cs" />
+  </ItemGroup>
+  <Target Name="DropCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <CopyFile>$(IntermediateOutputPath)Drop.g.cs</CopyFile>
+      <Manage>$([System.IO.File]::ReadAllText('$(Rp)/Client/Interface/Loadouts/DrnItemManage.razor.cs'))</Manage>
+      <Item>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Equipment/Shared/DrnItemDrop.cs'))</Item>
+      <Host>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Equipment/Shared/GameManager.ItemDrops.cs'))</Host>
+      <Selection>$([System.Text.RegularExpressions.Regex]::Match($(Manage), '(?s)\tprivate bool CurrentSelection\(.*?;\r?\n').Value)</Selection>
+      <Row>$([System.Text.RegularExpressions.Regex]::Match($(Manage), '(?s)\tprivate bool CurrentRow\(.*?;\r?\n').Value)</Row>
+      <Drop>$([System.Text.RegularExpressions.Regex]::Match($(Manage), '(?s)\tprivate void Drop\( DrnInventoryRow row \).*?\n\t}').Value)</Drop>
+      <Press>$([System.Text.RegularExpressions.Regex]::Match($(Item), '(?s)\tComponent\.IPressable\.Tooltip\? Component\.IPressable\.GetTooltip.*?(?=\r?\n\r?\n\t/// .summary.Host: build a drop)').Value)</Press>
+      <Codes>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)public enum DrnItemDropRefusal.*?\n\t}').Value)</Codes>
+    </PropertyGroup>
+    <Error Condition="'$(Selection)' == '' Or '$(Row)' == '' Or '$(Drop)' == '' Or '$(Press)' == '' Or '$(Codes)' == ''" Text="A drop member was not found" />
+    <WriteLinesToFile File="$(CopyFile)" Overwrite="true" Lines="using System%3B;using DarkRPNext.Client%3B;namespace DarkRPNext {;$([MSBuild]::Escape($(Codes)));};namespace DarkRPNext.Client {;public sealed partial class Manage {;$([MSBuild]::Escape($(Selection)));$([MSBuild]::Escape($(Row)));$([MSBuild]::Escape($(Drop)));};};public sealed partial class DrnItemDrop : Component, Component.IPressable {;$([MSBuild]::Escape($(Press)));}" />
+    <ItemGroup>
+      <Compile Include="$(CopyFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

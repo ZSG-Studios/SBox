@@ -83,6 +83,15 @@ public sealed partial class DrnCommsHost : GameObjectSystem<DrnCommsHost>
 
 	private string NewId() => $"{Unix:x}{++idCounter:x}{Random.Shared.Next( 0x10000 ):x4}";
 
+	/// <summary>Host: this player's client started over, so tell it again what it was last told.</summary>
+	internal void Forget( Guid connection )
+	{
+		voiceSent.Remove( connection );
+		if ( !visitors.TryGetValue( connection, out var visitor ) ) return;
+		visitor.LastState = null;
+		Push( visitor );
+	}
+
 	// ------------------------------------------------------------------ frame
 
 	private void Tick()
@@ -188,7 +197,11 @@ public sealed partial class DrnCommsHost : GameObjectSystem<DrnCommsHost>
 		spawnedFor = key;
 		if ( !On ) return;
 		var count = 0;
-		foreach ( var list in rules.Sites.Where( l => l.Map == "*" || string.Equals( l.Map, map, StringComparison.OrdinalIgnoreCase ) ) )
+		var lists = rules.Sites.Where( l => l.Map == "*" || string.Equals( l.Map, map, StringComparison.OrdinalIgnoreCase ) ).ToList();
+		// The map's built-in places, unless the file names a list for this map.
+		if ( !rules.Sites.Any( l => string.Equals( l.Map, map, StringComparison.OrdinalIgnoreCase ) ) && DrnCommsBuiltInSites.For( map ) is { } builtIn )
+			lists.Add( builtIn );
+		foreach ( var list in lists )
 		{
 			if ( rules.Letters )
 				foreach ( var site in list.Mailboxes ?? new() ) { Spawn( site, true ); count++; }
@@ -235,6 +248,19 @@ public sealed partial class DrnCommsHost : GameObjectSystem<DrnCommsHost>
 	[Rpc.Host]
 	internal static void Act( byte action, long player, int value, string text, string subject, string body, Guid target, Guid request )
 	{
+#if SERVER
+		HandleAction( action, player, value, text, subject, body, target, request );
+#else
+		DevCommsAction( action, player, value, text, subject, body, target, request );
+#endif
+	}
+
+	// Activity log (Docs/Logging.md); compile away outside the server build.
+	static partial void LogComms( Connection caller, DrnCommsAction kind, long player, int value, string text, string subject, string body, DrnCommsRefusal refusal );
+	static partial void LogLetter( Connection sender, long to, string subject, string body, DrnCommsRefusal refusal );
+	static partial void LogEvent( string title, string body );
+	private static void HandleAction( byte action, long player, int value, string text, string subject, string body, Guid target, Guid request )
+	{
 		if ( Current is not { } host || !Active || !host.LiveScene ) return;
 		var caller = Rpc.Caller;
 		if ( caller is null || !Enum.IsDefined( typeof( DrnCommsAction ), action ) ) return;
@@ -249,6 +275,7 @@ public sealed partial class DrnCommsHost : GameObjectSystem<DrnCommsHost>
 				refusal = DrnCommsRefusal.Unavailable;
 			}
 		}
+		LogComms( caller, kind, player, value, text, subject, body, refusal );
 		if ( request != Guid.Empty && Connection.All.Contains( caller ) )
 			using ( Rpc.FilterInclude( caller ) )
 				ReceiveResult( caller.Id, request, action, (byte)refusal );
@@ -405,6 +432,7 @@ public sealed partial class DrnCommsHost : GameObjectSystem<DrnCommsHost>
 		var name = host.VisitorOf( to )?.Name ?? b.KnownName( v.Account, to );
 		if ( name is null ) return DrnCommsRefusal.Unknown;
 		var result = b.PostLetter( v.Account, v.Name, to, name, subject, body, true, rules, Unix, host.NewId );
+		LogLetter( sender, to, subject, body, result );
 		if ( result == DrnCommsRefusal.None && host.VisitorOf( to ) is { } recipient )
 			Notice( recipient.Owner, "drafts", $"{v.Name} sent you a postcard. It's in Messages › Letters.", 0 );
 		return result;
@@ -646,7 +674,7 @@ public sealed partial class DrnCommsHost : GameObjectSystem<DrnCommsHost>
 	/// Host: save an event message to each online account in <paramref name="audience"/> (all ready players when null)
 	/// and show it as a toast. For city events, emergencies, elections, draws. Returns how many received it.
 	/// </summary>
-	public static int PostEvent( string icon, string title, string body, IEnumerable<Connection> audience = null )
+	public static int PostEvent( string icon, string title, string body, IEnumerable<Connection> audience = null, bool card = true )
 	{
 		if ( Current is not { } host || !Active || !On || !rules.Events || host.Book is not { } b ) return 0;
 		var unix = Unix;
@@ -657,8 +685,10 @@ public sealed partial class DrnCommsHost : GameObjectSystem<DrnCommsHost>
 		{
 			if ( !b.PostEvent( v.Account, icon, title, body, rules, unix, host.NewId ) ) continue;
 			count++;
-			Notice( v.Owner, string.IsNullOrEmpty( icon ) ? "campaign" : icon, DrnCommsText.Clean( title, false ) ?? "", 0, 7 );
+			if ( card ) DarkRPNext.Client.DrnNotify.Send( v.Owner, DarkRPNext.Client.DrnNotifyKind.Info, DrnCommsText.Clean( title, false ) ?? "",
+				DrnCommsText.Clean( body, true ), icon: string.IsNullOrEmpty( icon ) ? "campaign" : icon, seconds: 7, chatter: true );
 		}
+		if ( count > 0 ) LogEvent( title, body ); // only a notice somebody received
 		return count;
 	}
 
@@ -676,8 +706,8 @@ public sealed partial class DrnCommsHost : GameObjectSystem<DrnCommsHost>
 	{
 		if ( !ForMe( recipient ) || text is null || text.Length > 200 ) return;
 #if !SERVER
-		var color = tone == 1 ? new Color( 1f, 0.85f, 0.2f ) : tone == 2 ? new Color( 0.35f, 0.85f, 0.45f ) : Color.White;
-		Sandbox.UI.Notices.AddNotice( string.IsNullOrEmpty( icon ) ? "mail" : icon, color, text, Math.Clamp( seconds, 2, 15 ) );
+		var kind = tone == 1 ? DarkRPNext.Client.DrnNotifyKind.Warning : tone == 2 ? DarkRPNext.Client.DrnNotifyKind.Success : DarkRPNext.Client.DrnNotifyKind.Info;
+		DarkRPNext.Client.DrnNotify.Show( kind, text, icon: string.IsNullOrEmpty( icon ) ? "mail" : icon, seconds: Math.Clamp( seconds, 2, 15 ) );
 #endif
 	}
 

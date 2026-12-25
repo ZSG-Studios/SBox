@@ -39,7 +39,9 @@ internal static class SaveLifecycleChecks
 		// (3) No load handler exists yet, so a load can't restore anything into the game's own state. The day one is
 		// added (Server's AfterLoad republish), this fails so pin (3) is written against it: a load must republish
 		// every public copy from the profile files and never restore a profile from the save.
-		var handlers = files.Where( f => Regex.IsMatch( f.Value, @"\bISaveEvents\b|\b(BeforeLoad|AfterLoad|BeforeSave|AfterSave)\s*\(" ) ).Select( f => f.Key ).ToList();
+		// ISceneLoadingEvents has its own BeforeLoad and AfterLoad for scene loads. Only that explicit form is not a save handler.
+		var handlers = files.Where( f => Regex.IsMatch( Regex.Replace( f.Value, @"\bISceneLoadingEvents\.(BeforeLoad|AfterLoad)\s*\(", "" ),
+			@"\bISaveEvents\b|\b(BeforeLoad|AfterLoad|BeforeSave|AfterSave)\s*\(" ) ).Select( f => f.Key ).ToList();
 		check( handlers.Count == 0, "H1-10 (3): Code/Roleplay has no world-save handler yet; a new one needs QA's AfterLoad pin first (republish from profiles, never restore a profile): " + string.Join( ", ", handlers ) );
 	}
 }

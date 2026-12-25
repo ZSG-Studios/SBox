@@ -17,6 +17,9 @@ namespace DarkRPNext
 		/// <summary>The server owner's approval file, under the data folder.</summary>
 		public const string ApprovalPath = "darkrp/addons/replacements.json";
 
+		// Implemented on the host (MountedPacks.Server.cs); erased elsewhere.
+		static partial void CheckPacks( ref string error );
+
 		/// <summary>
 		/// Drop the entries an approved replacement supersedes. Returns null (with <paramref name="error"/>) when a
 		/// declaration is invalid or not approved; otherwise the items to build from, in their original order.
@@ -26,6 +29,8 @@ namespace DarkRPNext
 		{
 			error = null;
 			if ( items is null ) return null;
+			CheckPacks( ref error );
+			if ( error is not null ) return null;
 			var list = items.ToList();
 			var declared = list.Where( x => x is not null && !string.IsNullOrEmpty( replacesOf( x ) ) ).ToList();
 			if ( declared.Count == 0 ) return list;

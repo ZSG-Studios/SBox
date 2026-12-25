@@ -1,13 +1,66 @@
 @import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
 
 DrnSettings {
-	// The whole Settings page: fills the shell content area; DrnPage supplies padding and scroll.
 	width: 100%;
 	height: 100%;
 	min-width: 0;
 	min-height: 0;
 
-	.settings-toolbar { width: 100%; align-items: center; gap: $drn-inline-gap; }
+	// Let the action pair move below the tabs together before either can overflow.
+	.settings-toolbar {
+		width: 100%;
+		min-width: 0;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: $drn-inline-gap;
+		padding-bottom: $drn-space-sm;
+		.drn-tabs { max-width: 100%; flex-wrap: wrap; }
+		.drn-tab { flex-shrink: 0; max-width: 100%; }
+	}
+	.settings-actions {
+		margin-left: auto;
+		max-width: 100%;
+		flex-shrink: 0;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: $drn-space-xs;
+	}
+	.drn-page-header .drn-header-actions { gap: $drn-inline-gap; }
 
-	.settings-rows { gap: $drn-space-xs; }
+	.settings-rows {
+		width: 100%;
+		gap: $drn-space-xs;
+		.drn-row {
+			width: 100%;
+			// One height for every row, its content centred. The grid cell is at least 440 wide, so the control
+			// stays beside the text; the text keeps to one line each (the full second line is in the tooltip).
+			min-height: $drn-setting-height;
+			flex-wrap: nowrap;
+			align-items: center;
+			padding: $drn-space-sm;
+			gap: $drn-inline-gap;
+		}
+		.drn-row-text {
+			label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		}
+		.drn-row-trailing {
+			margin-left: auto;
+			min-width: 0;
+			max-width: 100%;
+			.drn-tabs, .drn-select { max-width: 100%; }
+			.drn-tab { flex-shrink: 0; max-width: 100%; }
+		}
+	}
+
+	// Keep the editor in normal flow. DrnPage owns scrolling and the bottom spacer.
+	.settings-extra, .settings-extra > .shell-sheet {
+		flex-direction: column;
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+		height: auto;
+		flex-grow: 0;
+		flex-shrink: 0;
+		flex-basis: auto;
+	}
 }

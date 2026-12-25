@@ -31,7 +31,7 @@ GameManager.Current = new();
 
 var localPlayer = Connection.Local = new Connection( 76561198000000001 );
 Connection.All = [localPlayer];
-GuideShortcut.CheckShortcut( Check );
+DrnMenuKeys.CheckShortcut( Check );
 // Retired (D-29, Client UI): DowntownServices.CheckServices, the Shop wayfinding point; the Shop is store clerk NPCs (Stores a38529c5).
 GameManager.Current.CheckJobChoiceReplies( Check );
 Application.FrameCount++;
@@ -162,7 +162,7 @@ GameManager.CheckStaffPanel( Check );
 GameManager.CheckPrivateDelivery( Check );
 GameManager.CheckCourierDestination( Check );
 GameManager.CheckReader( Check );
-GameManager.CheckTransientReplies( Check );
+GameManager.CheckReplyList( Check );
 DarkRPNext.Client.DrnControls.Overrides.Clear();
 // Retired (R-11 step 3, Client UI): CoveredShopChecks (old Shop vendor and product drafts under a reader or report cover:
 // VendorEdited, SelectVendorPage, SelectNearbyPage, CaptureShop, CancelDraft). DrnShopPage owns buying (Docs/QA/CityHelpRetirement.md).

@@ -33,6 +33,8 @@ public class Connection( long id )
 	public AccountId SteamId => new( id );
 	public Guid Id { get; } = Guid.NewGuid();
 	public bool IsHost { get; set; }
+	public string DisplayName { get; set; } = "";
+	public static Connection Host { get; set; } = new( 1 ) { IsHost = true };
 	public static List<Connection> All { get; } = new();
 	public static Action<Guid> OnLookup;
 	public static Connection Find( Guid id )
@@ -43,6 +45,7 @@ public class Connection( long id )
 }
 public partial class GameObject
 {
+	public Guid Id { get; } = Guid.NewGuid();
 	public Scene Scene { get; set; }
 	public GameObject Parent { get; set; }
 	public GameObject Root => Parent is null or global::Scene ? this : Parent.Root;
@@ -72,6 +75,7 @@ public partial class GameObject
 }
 public static class Helpers
 {
+	public static readonly HashSet<(Guid, GameObject)> Grants = new();
 	public static bool IsValid( this object obj ) => obj is not null and not GameObject { Destroyed: true } and not Component { GameObject.Destroyed: true };
 	public static bool Has( this HashSet<string> tags, string key ) => tags.Contains( key );
 }

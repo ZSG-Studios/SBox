@@ -10,7 +10,7 @@ namespace DarkRPNext;
 /// <see cref="StaminaMeter"/>, reports sprint time and jumps to the host and takes the host's value from
 /// DrnSurvival. While exhausted it lowers <c>RunSpeed</c> to <c>WalkSpeed</c> and drops the jump
 /// input before the controller reads it. While Food or Water is low or empty it scales walk, run and crouch
-/// speed by <see cref="DrnSurvival.MoveSpeedPercent"/>. It puts the controller's own speeds back afterwards.
+/// speed by <c>DrnSurvival.MoveSpeedPercent</c>. It puts the controller's own speeds back afterwards.
 /// </summary>
 [Hide]
 public sealed class DrnStaminaMovement : Component, PlayerController.IEvents
@@ -150,19 +150,25 @@ internal sealed class DrnStaminaSystem : GameObjectSystem
 	}
 
 #if !SERVER
-	private Guid session;
+	// Static: a world load makes a new system while the connection it serves stays the same.
+	private static Guid session;
+
+	/// <summary>Forget another connection's values. A connection's first push can arrive before this system's first
+	/// frame, so both call this and whichever comes first resets.</summary>
+	internal static void Serve( Guid connection )
+	{
+		if ( connection == session ) return;
+		session = connection;
+		DrnSurvival.Reset();
+		DrnStatusEffects.ResetSession();
+	}
 
 	private void Attach()
 	{
 		if ( Application.IsDedicatedServer || Scene.IsEditor ) return;
 		var local = Connection.Local;
 		var current = Networking.IsActive && local is not null ? local.Id : Guid.Empty;
-		if ( current != session )
-		{
-			session = current;
-			DrnSurvival.Reset();
-			DrnStatusEffects.ResetSession();
-		}
+		Serve( current );
 		if ( current == Guid.Empty ) return;
 		GameManager.Current?.DevSurvivalTick();
 

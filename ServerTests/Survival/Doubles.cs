@@ -15,12 +15,7 @@ namespace Sandbox
 		public static MemoryData Data { get; } = new();
 	}
 
-	public sealed class MemoryData
-	{
-		public readonly Dictionary<string, string> Files = new();
-		public bool FileExists( string path ) => Files.ContainsKey( path );
-		public string ReadAllText( string path ) => Files.TryGetValue( path, out var text ) ? text : null;
-	}
+	public sealed class MemoryData : DrnStandins.TextFiles { }
 
 	public abstract class GameResource { }
 	public enum AssetTypeFlags { NoEmbedding }

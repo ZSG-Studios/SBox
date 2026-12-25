@@ -16,7 +16,8 @@ public sealed partial class GameManager
 	private long businessPaidTick = -1;
 	private double businessPayRetry;
 	private bool treasuryOpened;
-	private readonly Dictionary<Guid, double> businessNextRequest = new();
+	// Paced per player and per kind of read: a page sends several different reads at once. Acts share one slot (-1).
+	private readonly Dictionary<(Guid Caller, int Read), double> businessNextRequest = new();
 	private readonly Dictionary<Guid, string> businessPushed = new();
 	private readonly HashSet<string> wageWarnings = new( StringComparer.Ordinal );
 	private readonly Dictionary<string, DrnBusinessStaffing> businessStaffing = new( StringComparer.Ordinal );
@@ -78,7 +79,7 @@ public sealed partial class GameManager
 					stream.Write( bytes, 0, bytes.Length );
 					stream.Flush();
 				} );
-			var book = new BusinessBook( store ) { GroupOf = BusinessGroupOf };
+			var book = new BusinessBook( store, () => RealTime.NowDouble ) { GroupOf = BusinessGroupOf, Renamed = CurrentPremises };
 			book.Load();
 			businessBook = book;
 			businessLogSince = BusinessNow;
@@ -230,11 +231,17 @@ public sealed partial class GameManager
 		var before = EffectiveBudget();
 		var mayorName = OnlineAccount( mayor )?.DisplayName ?? "Mayor";
 		var record = new CityBudgetRecord( 1, mayor, tax, lines.Select( l => new CityBudgetLineRecord( l.Target, l.PerTick ) ).ToArray(),
-			(cityBudgetRecord?.Revision ?? 0) + 1, BusinessUnix, mayorName );
+			0, BusinessUnix, mayorName );
 		try
 		{
 			var data = FileSystem.Data;
 			if ( !data.DirectoryExists( CityBudgetRoot ) ) data.CreateDirectory( CityBudgetRoot );
+			// Number past every file on disk, readable or not: a cut-short newest file must not block later saves.
+			record = record with
+			{
+				Revision = data.FindFile( CityBudgetRoot, "*.json", false )
+					.Select( f => long.TryParse( f.EndsWith( ".json" ) ? f[..^5] : "", out var n ) ? n : 0 ).Append( 0 ).Max() + 1
+			};
 			var bytes = JsonSerializer.SerializeToUtf8Bytes( record );
 			using var stream = data.OpenWrite( $"{CityBudgetRoot}/{record.Revision}.json", System.IO.FileMode.CreateNew );
 			stream.Write( bytes, 0, bytes.Length );
@@ -278,6 +285,10 @@ public sealed partial class GameManager
 	{
 		if ( !Application.IsDedicatedServer || !Networking.IsHost || !OwnsActiveScene() || sinceBusinessTick < 0.5f ) return;
 		sinceBusinessTick = 0;
+		// Switched off: end every shift first. Nobody could sell or clock out, so a store would stay staffed with no NPC.
+		if ( !businessConfig.Current.Enabled && businessBook is { Loaded: true } off )
+			foreach ( var (id, account) in off.AllOnDuty().ToArray() )
+				EndBusinessDuty( id, account, RealTime.NowDouble, BusinessUnix );
 		if ( !EnsureBusinesses() || !businessConfig.Current.Enabled ) return;
 		var unix = BusinessUnix;
 		var real = RealTime.NowDouble;
@@ -293,6 +304,16 @@ public sealed partial class GameManager
 			if ( owner is null || !ProfileReady( owner ) || !pawn.IsValid() || pawn.Health <= 0
 				|| businessBook.RoleOf( businessBook.Get( id ), account, CityHead ) is null )
 				EndBusinessDuty( id, account, real, unix );
+			else if ( LeftTheStore( businessBook.Get( id ), account, pawn, real ) )
+			{
+				EndBusinessDuty( id, account, real, unix );
+				Reply( owner, $"You left the store, so your shift at {businessBook.Get( id )?.Name} ended." );
+			}
+			else if ( AwayFromDuty( id, owner, account ) )
+			{
+				EndBusinessDuty( id, account, real, unix );
+				Reply( owner, $"You were away, so your shift at {businessBook.Get( id )?.Name} ended." );
+			}
 		}
 
 		// Staffing changes (NPC handover and the grace period) for other modules.
@@ -312,12 +333,13 @@ public sealed partial class GameManager
 		foreach ( var id in businessPushed.Keys.Where( id => !sessions.ContainsKey( id ) ).ToArray() )
 		{
 			businessPushed.Remove( id );
-			businessNextRequest.Remove( id );
+			foreach ( var key in businessNextRequest.Keys.Where( k => k.Caller == id ).ToArray() ) businessNextRequest.Remove( key );
 		}
 	}
 
 	private void EndBusinessDuty( string id, long account, double real, long unix )
 	{
+		businessAbsence.Forget( id, account );
 		if ( businessBook.SetDuty( id, account, false, real, unix ) ) DarkRPNext.Businesses.RaiseDuty( id, account, false );
 	}
 
@@ -350,7 +372,9 @@ public sealed partial class GameManager
 	// city funding first, then each business pays its on-duty members' wages while its account covers them.
 	private void AdvanceBusinessPay( long unix, double real )
 	{
-		if ( BusinessLedger is not { } ledger || real < businessPayRetry ) return;
+		if ( BusinessLedger is not { } ledger ) return;
+		RetryUnsettledPay( unix, real );
+		if ( real < businessPayRetry ) return;
 		var interval = PayInterval;
 		var tick = unix / interval;
 		if ( tick == businessPaidTick ) return;
@@ -371,13 +395,17 @@ public sealed partial class GameManager
 					businessBook.Log( business.Id, DrnBusinessLogKind.FundingSkipped, 0, 0, "City", $"${amount}", unix );
 					continue;
 				}
-				var result = PostBusiness( BusinessPayouts.Funding( business, amount, BusinessPayouts.Receipt( $"fund/{tick}/{business.Id}" ), unix ) );
-				if ( result == BankPostResult.Applied )
-					businessBook.Log( business.Id, DrnBusinessLogKind.Funding, amount, 0, "City", "", unix );
+				var entry = BusinessPayouts.Funding( business, amount, BusinessPayouts.Receipt( $"fund/{tick}/{business.Id}" ), unix );
+				var pay = new UnsettledPay( entry, business.Id, amount, 0, "City" );
+				var result = PostBusiness( entry );
+				if ( result == BankPostResult.Applied ) RecordPay( pay, unix );
+				else if ( result == BankPostResult.Unavailable ) KeepPay( pay, real );
 			}
 
 			foreach ( var business in businessBook.All )
 			{
+				// A closed business serves nobody, so it pays no wages; shifts stay as they are.
+				if ( !business.Open ) { wageWarnings.Remove( business.Id ); continue; }
 				var onDuty = businessBook.OnDutyIn( business.Id ).ToArray();
 				// Members only: the owner pays themself by withdrawing, and the Mayor (who heads city departments without being a
 				// member) is never paid a department wage they set.
@@ -385,9 +413,9 @@ public sealed partial class GameManager
 					.Select( a => (Account: a, Wage: PublicWage( business, businessBook.RoleOf( business, a, CityHead ), salaries )) )
 					.Where( x => x.Wage > 0 && x.Account != business.Owner ).ToArray();
 				if ( paid.Length == 0 ) { wageWarnings.Remove( business.Id ); continue; }
-				var balance = ledger.Balance( business.Account );
-				if ( balance is null ) continue;
-				var wages = DrnBusinessRules.PlanWages( balance.Value, paid.Select( p => p.Wage ).ToArray() );
+				// No balance: the journal can't answer now. Post anyway; an Unavailable wage waits, and the ledger never overdraws.
+				var balance = ledger.Balance( business.Account ) ?? long.MaxValue;
+				var wages = DrnBusinessRules.PlanWages( balance, paid.Select( p => p.Wage ).ToArray() );
 				var warned = false;
 				for ( var i = 0; i < paid.Length; i++ )
 				{
@@ -399,16 +427,11 @@ public sealed partial class GameManager
 						businessBook.Log( business.Id, DrnBusinessLogKind.WageSkipped, 0, account, name, $"${wage}", unix );
 						continue;
 					}
-					var result = PostBusiness( BusinessPayouts.Wage( business, account, wage, BusinessPayouts.Receipt( $"wage/{tick}/{business.Id}/{account}" ), unix ) );
-					if ( result == BankPostResult.Applied )
-					{
-						businessBook.Log( business.Id, DrnBusinessLogKind.Wage, -wage, account, name, "", unix );
-						if ( Connection.All.FirstOrDefault( c => c.SteamId.Value == account ) is { } member )
-						{
-							Reply( member, $"Wage from {business.Name}: ${wage}." );
-							PushBankBalances( member );
-						}
-					}
+					var entry = BusinessPayouts.Wage( business, account, wage, BusinessPayouts.Receipt( $"wage/{tick}/{business.Id}/{account}" ), unix );
+					var pay = new UnsettledPay( entry, business.Id, wage, account, name );
+					var result = PostBusiness( entry );
+					if ( result == BankPostResult.Applied ) RecordPay( pay, unix );
+					else if ( result == BankPostResult.Unavailable ) KeepPay( pay, real );
 				}
 				if ( warned ) wageWarnings.Add( business.Id ); else wageWarnings.Remove( business.Id );
 				if ( warned && WageWarningRecipient( business ) is { } owner )
@@ -421,6 +444,59 @@ public sealed partial class GameManager
 			// A post may have committed: the receipts are fixed for this tick, so the retry answers Repeated.
 			Log.Warning( $"[drn.business] Pay tick interrupted, retrying: {e.Message}" );
 			businessPayRetry = real + 5;
+		}
+	}
+
+	// Wages and city funding the ledger answered Unavailable: the write threw and may have committed, or the journal was busy.
+	// PostBusiness answers that instead of throwing, so the pay tick goes on and is not repeated. The exact entries wait here
+	// and are resent by their fixed receipts until the ledger answers. In memory, like Banking's waiting fees.
+	private sealed record UnsettledPay( BusinessEntry Entry, string Business, int Amount, long Account, string Name )
+	{
+		internal int Tries { get; init; }
+	}
+
+	private const double UnsettledPaySeconds = 5;
+	private const int UnsettledPayTries = 120;
+	private readonly List<UnsettledPay> unsettledPay = new();
+	private double unsettledPayRetry;
+
+	private void KeepPay( UnsettledPay pay, double real )
+	{
+		unsettledPay.Add( pay );
+		unsettledPayRetry = real + UnsettledPaySeconds;
+		Log.Warning( $"[drn.business] {pay.Entry.Kind} ${pay.Amount} at {pay.Business} (receipt {pay.Entry.Receipt:N}) waits for a retry" );
+	}
+
+	private void RecordPay( UnsettledPay pay, long unix )
+	{
+		var wage = pay.Entry.Kind == BusinessEntryKind.Wage;
+		businessBook.Log( pay.Business, wage ? DrnBusinessLogKind.Wage : DrnBusinessLogKind.Funding, wage ? -pay.Amount : pay.Amount, pay.Account, pay.Name, "", unix );
+		if ( !wage || OnlineAccount( pay.Account ) is not { } member ) return;
+		Reply( member, $"Wage from {businessBook.Get( pay.Business )?.Name}: {DrnMoney.Text( pay.Amount )}." );
+		PushBankBalances( member );
+	}
+
+	private void RetryUnsettledPay( long unix, double real )
+	{
+		if ( unsettledPay.Count == 0 || real < unsettledPayRetry ) return;
+		unsettledPayRetry = real + UnsettledPaySeconds;
+		foreach ( var pay in unsettledPay.ToArray() )
+		{
+			var result = PostBusiness( pay.Entry );
+			// The throw also closed the worker's session: until they are back, Refused only means "no ready profile".
+			var wait = result == BankPostResult.Unavailable
+				|| (result == BankPostResult.Refused && pay.Account != 0 && OnlineAccount( pay.Account ) is null);
+			var at = unsettledPay.IndexOf( pay );
+			if ( wait && pay.Tries + 1 < UnsettledPayTries )
+			{
+				unsettledPay[at] = pay with { Tries = pay.Tries + 1 };
+				continue;
+			}
+			unsettledPay.RemoveAt( at );
+			if ( result is BankPostResult.Applied or BankPostResult.Repeated ) { RecordPay( pay, unix ); continue; }
+			businessBook.Log( pay.Business, pay.Account != 0 ? DrnBusinessLogKind.WageSkipped : DrnBusinessLogKind.FundingSkipped, 0,
+				pay.Account, pay.Name, $"{DrnMoney.Text( pay.Amount )}", unix );
+			Log.Warning( $"[drn.business] {pay.Entry.Kind} ${pay.Amount} at {pay.Business} (receipt {pay.Entry.Receipt:N}) not paid: {result}" );
 		}
 	}
 
@@ -437,10 +513,25 @@ public sealed partial class GameManager
 	/// (the throw closed the buyer's profile session, and the ledger finds a landed receipt without one). Null when the
 	/// receipt is not pending, so the caller builds a fresh entry.
 	/// </summary>
-	private DrnBusinessRefusal? RetryUncertain( Guid receipt ) =>
-		receipt != Guid.Empty && uncertainEntries.TryGetValue( receipt, out var prior )
-			? Refusal( PostBusiness( prior ), DrnBusinessRefusal.NotEnoughMoney )
-			: null;
+	private DrnBusinessRefusal? RetryUncertain( Guid receipt )
+	{
+		if ( receipt == Guid.Empty || !uncertainEntries.TryGetValue( receipt, out var prior ) ) return null;
+		var answer = Refusal( PostBusiness( prior ), DrnBusinessRefusal.NotEnoughMoney );
+		if ( answer == DrnBusinessRefusal.None ) LogConfirmed( prior );
+		return answer;
+	}
+
+	/// <summary>The first post threw, so its caller never logged it or pushed balances. The retry that confirms it does.</summary>
+	private void LogConfirmed( BusinessEntry entry )
+	{
+		AfterPay( entry );
+		if ( businessBook.Get( entry.Business ) is not { } record || BusinessLogMerge.Confirmed( entry, record.Account ) is not { } row ) return;
+		var name = entry.Actor == 0 ? "Clerk" : businessBook.NameOf( record.Id, entry.Actor );
+		businessBook.Log( record.Id, row.Kind, row.Amount, entry.Actor, name, "Confirmed on retry", BusinessUnix );
+	}
+
+	/// <summary>True while a post by this receipt may have committed and the ledger hasn't answered for it yet.</summary>
+	internal bool HasUncertainPost( Guid receipt ) => uncertainEntries.ContainsKey( receipt );
 
 	/// <summary>One post. Unavailable without a ledger; an exception is logged and answered Unavailable (the receipt makes a retry safe).</summary>
 	internal BankPostResult PostBusiness( BusinessEntry entry )
@@ -453,7 +544,8 @@ public sealed partial class GameManager
 		try
 		{
 			var result = ledger.Post( entry );
-			uncertainEntries.Remove( entry.Receipt );
+			// A busy journal hasn't answered for a kept entry: keep it, or the next retry would build a different one.
+			if ( result != BankPostResult.Unavailable ) uncertainEntries.Remove( entry.Receipt );
 			return result;
 		}
 		catch ( Exception e )
@@ -476,13 +568,13 @@ public sealed partial class GameManager
 
 	// ------------------------------------------------------------------ actor
 
-	private DrnBusinessRefusal BusinessActor( Connection caller, out long account )
+	private DrnBusinessRefusal BusinessActor( Connection caller, out long account, int read = -1 )
 	{
 		account = 0;
 		if ( !Application.IsDedicatedServer || !Networking.IsHost || caller is null || !ProfileReady( caller ) ) return DrnBusinessRefusal.Unavailable;
 		var now = RealTime.NowDouble;
-		if ( businessNextRequest.TryGetValue( caller.Id, out var next ) && now < next ) return DrnBusinessRefusal.Busy;
-		businessNextRequest[caller.Id] = now + businessConfig.Current.RequestIntervalMs / 1000.0;
+		if ( businessNextRequest.TryGetValue( (caller.Id, read), out var next ) && now < next ) return DrnBusinessRefusal.Busy;
+		businessNextRequest[(caller.Id, read)] = now + businessConfig.Current.RequestIntervalMs / 1000.0;
 		if ( !EnsureBusinesses() ) return DrnBusinessRefusal.Unavailable;
 		if ( !businessConfig.Current.Enabled ) return DrnBusinessRefusal.Disabled;
 		account = caller.SteamId.Value;
@@ -493,8 +585,10 @@ public sealed partial class GameManager
 		FindLivePlayer( caller ) is { } pawn && pawn.IsValid() && pawn.Scene == Scene && pawn.Health > 0
 		&& ReferenceEquals( pawn.Network.Owner, caller ) ? pawn : null;
 
+	partial void LogBusinessResult( Connection caller, DrnBusinessAction action, DrnBusinessRefusal refusal, string business );
 	private void SendBusinessResult( Connection caller, Guid request, DrnBusinessAction action, DrnBusinessRefusal refusal, string business )
 	{
+		LogBusinessResult( caller, action, refusal, business );
 		if ( caller is null || !Connection.All.Contains( caller ) ) return;
 		if ( request != Guid.Empty )
 			using ( Rpc.FilterInclude( caller ) )
@@ -604,8 +698,9 @@ public sealed partial class GameManager
 
 	private void BusinessReadOnHost( Connection caller, byte action, string business, Guid request )
 	{
-		var refusal = BusinessActor( caller, out var account );
 		var kind = Enum.IsDefined( typeof( DrnBusinessAction ), action ) ? (DrnBusinessAction)action : DrnBusinessAction.Overview;
+		// The list push (no request id) and a named overview are different reads.
+		var refusal = BusinessActor( caller, out var account, (int)kind * 4 + (request == Guid.Empty ? 1 : 0) + (string.IsNullOrEmpty( business ) ? 2 : 0) );
 		if ( refusal == DrnBusinessRefusal.Busy && request == Guid.Empty ) return;
 		if ( refusal != DrnBusinessRefusal.None ) { SendBusinessResult( caller, request, kind, refusal, business ); return; }
 		switch ( kind )
@@ -761,7 +856,13 @@ public sealed partial class GameManager
 				return refusal;
 			}
 			case DrnBusinessAction.SetRole:
-				return book.SetRole( id, account, head, player, role, unix );
+			{
+				var previous = book.OnDuty( id, player ) ? BusinessRoleJob( id, player ) : null;
+				var refusal = book.SetRole( id, account, head, player, role, unix );
+				if ( refusal == DrnBusinessRefusal.None && book.OnDuty( id, player ) )
+					RefreshBusinessDutyRole( id, player, previous );
+				return refusal;
+			}
 			case DrnBusinessAction.EditRole:
 				return book.EditRole( id, account, head, role, a, b, c, unix );
 			case DrnBusinessAction.Settings:
@@ -848,10 +949,8 @@ public sealed partial class GameManager
 		if ( BusinessPawn( caller ) is not { } pawn ) return DrnBusinessRefusal.Unavailable;
 		var eye = pawn.EyeTransform;
 		var hit = Scene.Trace.Ray( eye.Position, eye.Position + eye.Forward * 110 ).IgnoreGameObjectHierarchy( pawn.GameObject ).Run();
-		if ( !hit.Hit || PropertyTitleLookup.Get( Scene ) is not { } titles
-			|| titles.Lookup( hit.GameObject, out var title ) != PropertyLookupStatus.Found || title.Title.Owner != account )
+		if ( !hit.Hit || !TryOwnedBusinessPremises( hit.GameObject, account, out premises ) )
 			return DrnBusinessRefusal.NotPropertyOwner;
-		premises = title.Door.Group.GroupId;
 		site = hit.HitPosition;
 		return DrnBusinessRefusal.None;
 	}
@@ -864,7 +963,7 @@ public sealed partial class GameManager
 		if ( FoundingPremises( caller, account, out var group, out _ ) == DrnBusinessRefusal.None && businessBook.All.All( b => b.Premises != group ) )
 		{
 			premises = group;
-			premisesName = DowntownBuildings.All.FirstOrDefault( b => b.GroupId == group )?.Title ?? group;
+			premisesName = BusinessPremisesName( group );
 		}
 		var types = policy.Types.Where( t => t.Foundable && t.Group != DrnBusinessGroup.Government )
 			.Select( t => new DrnBusinessFoundType( t.Id, t.Name, t.Group ) );
@@ -885,8 +984,9 @@ public sealed partial class GameManager
 		if ( refusal != DrnBusinessRefusal.None ) return refusal;
 		if ( policy.RegistrationFee > 0 )
 		{
+			// No business id on the entry: a retry is then the same entry even if another business was founded meanwhile.
 			var receipt = BusinessPayouts.Receipt( $"register/{account}/{premises}" );
-			refusal = Refusal( PostBusiness( BusinessPayouts.Registration( businessBook.NextFoundedId, account, policy.RegistrationFee, receipt, unix ) ),
+			refusal = Refusal( PostBusiness( BusinessPayouts.Registration( "", account, policy.RegistrationFee, receipt, unix ) ),
 				DrnBusinessRefusal.NotEnoughMoney );
 			if ( refusal != DrnBusinessRefusal.None ) return refusal;
 		}
@@ -908,6 +1008,8 @@ public sealed partial class GameManager
 		if ( !long.TryParse( owner, out var account ) || account < 0 ) { Log.Warning( "Give a SteamID64 or 0." ); return; }
 		var name = Connection.All.FirstOrDefault( c => c.SteamId.Value == account )?.DisplayName ?? "Owner";
 		Log.Info( $"[drn.business] {business}: {DarkRPNext.Businesses.SetOwner( business, account, name )}" );
+		if ( DarkRPNext.Businesses.Get( business ) is { Premises.Length: > 0 } record )
+			Log.Warning( $"[drn.business] {business} belongs to whoever owns its building ({record.Premises}), so this is undone within a tick. Buy that door instead." );
 	}
 
 	[ConCmd( "rp_business_list", ConVarFlags.Server | ConVarFlags.Admin, Help = "List businesses, owners, staff on duty and balances." )]

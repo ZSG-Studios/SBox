@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Status row P-09, "configurable taxes": the Mayor's live tax rate reaches the next sale. SetCityBudget, EffectiveBudget
+       and both SalesTaxPercent properties are copied unchanged from the game at build time, over stand-ins (Doubles.cs);
+       the policy parser and the payout rules run as they are. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Modules/Business/Server/BusinessBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessContractBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessApplicationBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessLogMerge.Server.cs;$(Rp)/Modules/Business/Server/BusinessAbsence.Server.cs;$(Rp)/Modules/Business/Server/BusinessPayouts.Server.cs;$(Rp)/Modules/Business/Server/BusinessLedger.Server.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/CityBudgetPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Manager>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Business/Server/GameManager.Business.Server.cs'))</Manager>
+      <Api>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Business/Server/Businesses.Server.cs'))</Api>
+      <Records>$([System.Text.RegularExpressions.Regex]::Match($(Manager), '(?s)internal sealed record CityBudgetLineRecord.*?CityBudgetRoot = [^\n]*?;').Value)</Records>
+      <Effective>$([System.Text.RegularExpressions.Regex]::Match($(Manager), '(?s)internal \(int Tax, [^\n]*EffectiveBudget\(\).*?\n\t\}').Value)</Effective>
+      <Live>$([System.Text.RegularExpressions.Regex]::Match($(Manager), 'internal int SalesTaxPercent =[^\n]*;').Value)</Live>
+      <Set>$([System.Text.RegularExpressions.Regex]::Match($(Manager), '(?s)private DrnBusinessRefusal SetCityBudget\(.*?\n\t\}').Value)</Set>
+      <Public>$([System.Text.RegularExpressions.Regex]::Match($(Api), 'internal static int SalesTaxPercent =[^\n]*;').Value)</Public>
+    </PropertyGroup>
+    <Error Condition="'$(Records)' == '' Or '$(Effective)' == '' Or '$(Live)' == '' Or '$(Set)' == '' Or '$(Public)' == ''" Text="Review the copied members." />
+    <ItemGroup>
+      <Member Include="manager" Text="$([MSBuild]::Escape('using System.Text.Json%3b using DarkRPNext%3b using Sandbox%3b public sealed partial class GameManager {'))%0A$([MSBuild]::Escape($(Records)))%0A$([MSBuild]::Escape($(Effective)))%0A$([MSBuild]::Escape($(Live)))%0A$([MSBuild]::Escape($(Set)))%0A}" />
+      <Member Include="api" Text="$([MSBuild]::Escape('internal static partial class Businesses {'))%0A$([MSBuild]::Escape($(Public)))%0A}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)%(Member.Identity).g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="%(Member.Text)" />
+    <ItemGroup>
+      <Compile Include="@(Member->'$(IntermediateOutputPath)%(Identity).g.cs')" />
+    </ItemGroup>
+  </Target>
+</Project>

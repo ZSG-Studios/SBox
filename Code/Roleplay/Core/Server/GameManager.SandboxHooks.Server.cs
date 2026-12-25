@@ -27,6 +27,8 @@ public sealed partial class GameManager : Global.IConnectionEvents, Global.IPlay
 		if ( !AdmissionOpen() ) { ProfileUnavailable( owner ); return; }
 		if ( !ProfileReady( owner ) && !OpenProfile( owner ) ) return;
 		admittedConnections[playerData] = owner;
+		// Also reached without a leave, when a world load brings the same players back.
+		ResendPrivateState( owner );
 	}
 
 	void Global.IConnectionEvents.OnPlayerLeft( PlayerData playerData )
@@ -35,6 +37,9 @@ public sealed partial class GameManager : Global.IConnectionEvents, Global.IPlay
 		if ( admittedConnections.Remove( playerData, out var owner ) || (owner = playerData.Network.Owner) is not null )
 			CloseProfile( owner );
 	}
+
+	partial void ResendPrivateState( Connection owner );
+	partial void AdvanceResend();
 
 	/// <summary>No spawn without an open profile; a job spawn point replaces the default location.</summary>
 	void Global.IPlayerEvents.OnPlayerRespawning( PlayerRespawnEvent e )
@@ -111,6 +116,7 @@ public sealed partial class GameManager : Global.IConnectionEvents, Global.IPlay
 	internal void AdvanceRoleplay()
 	{
 		if ( !OwnsActiveScene() ) return;
+		AdvanceResend();
 		AdvancePoll();
 		AdvanceNeeds();
 		AdvanceActivity();

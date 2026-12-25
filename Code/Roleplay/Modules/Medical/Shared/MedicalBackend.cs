@@ -3,7 +3,7 @@ namespace DarkRPNext;
 /// <summary>Where an NPC doctor stands for a business: world position and the yaw it faces.</summary>
 internal readonly record struct MedicalPost( string Business, Vector3 Position, float Yaw );
 
-/// <summary>Where a parked ambulance stands at an EMS station (a static prop, not a vehicle).</summary>
+/// <summary>Where a parked ambulance stands at an EMS station (one of Vehicles' job cars).</summary>
 internal readonly record struct MedicalBay( Vector3 Position, float Yaw );
 
 /// <summary>
@@ -22,7 +22,6 @@ internal sealed class MedicalTuning
 	internal string DoctorPrefab = "prefabs/drn/npc/outfit_doctor.prefab", ParamedicPrefab = "prefabs/drn/npc/outfit_paramedic.prefab";
 	internal IReadOnlyList<MedicalPost> Posts = Array.Empty<MedicalPost>();
 	internal string AmbulancePrefab = "prefabs/drn/vehicles/ambulance.prefab";
-	internal string AmbulanceModel = "models/drn/vehicles/ambulance.vmdl";
 	internal int AmbulanceReturnSeconds = 180;
 	internal IReadOnlyList<MedicalBay> Bays = Array.Empty<MedicalBay>();
 }

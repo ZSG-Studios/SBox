@@ -75,6 +75,14 @@ static partial class P
 		Check( Throws( () => ServicesPolicy.Parse( "{\"MinFare\":600,\"MaxFare\":500}" ) ), "policy: min fare above max refused" );
 		Check( Throws( () => ServicesPolicy.Parse( "{\"SafeImpactSpeed\":2000}" ) ), "policy: safe above fatal refused" );
 		Check( Throws( () => ServicesPolicy.Parse( "{\"MinDistance\":30000}" ) ), "policy: min distance above max refused" );
+		var parked = ServicesPolicy.Parse( "{}" );
+		Check( parked.MechanicCarPrefab == "prefabs/drn/vehicles/service_van.prefab" && parked.TaxiCarPrefab == "prefabs/drn/vehicles/taxi.prefab"
+			&& parked.CourierCarPrefab == "prefabs/drn/vehicles/box_truck.prefab", "policy: each company parks its own car" );
+		foreach ( var car in new[] { "MechanicCarPrefab", "TaxiCarPrefab", "CourierCarPrefab" } )
+			Check( ServicesPolicy.Parse( $"{{\"{car}\":\"\"}}" ) is not null && ServicesPolicy.Parse( $"{{\"{car}\":\"my/car_1.prefab\"}}" ) is not null
+				&& Throws( () => ServicesPolicy.Parse( $"{{\"{car}\":\"my/Car.prefab\"}}" ) ) && Throws( () => ServicesPolicy.Parse( $"{{\"{car}\":\"my/../car.prefab\"}}" ) )
+				&& Throws( () => ServicesPolicy.Parse( $"{{\"{car}\":\"my/car.vmdl\"}}" ) ) && Throws( () => ServicesPolicy.Parse( $"{{\"{car}\":null}}" ) ),
+				$"policy: {car} is a lowercase prefab path, or empty for none" );
 		Check( Throws( () => ServicesPolicy.Parse( "{\"LimpSpeed\":1}" ) ) && Throws( () => ServicesPolicy.Parse( "{\"TaxiEnabled\":1}" ) ), "policy: range and type" );
 		Check( Throws( () => ServicesPolicy.Parse( "{\"MaxFare\":1,\"MaxFare\":2}" ) ), "policy: duplicate field refused" );
 		Check( ServicesPolicy.Parse( "{\"DamagePercent\":200,\"ConditionEnabled\":false}" ) is { DamagePercent: 200, ConditionEnabled: false }, "policy: vehicle settings" );
@@ -111,16 +119,22 @@ static partial class P
 		// --- fc8693cf: built-in downtown courier posts (Downtown R1), used when the map has neither post file
 		var builtIn = ServicePosts.BuiltIn( "thieves.rpdowntown3t" );
 		var builtParsed = ServicePosts.Parse( ServicePosts.Write( builtIn ), out var berr );
-		Check( builtIn.Count == 9 && berr is null && builtParsed is not null && builtParsed.SequenceEqual( builtIn ),
-			"posts: downtown has 9 built-in posts, valid post-file rows that round-trip" );
+		Check( builtIn.Count == 14 && berr is null && builtParsed is not null && builtParsed.SequenceEqual( builtIn ),
+			"posts: downtown has 14 built-in posts, valid post-file rows that round-trip" );
 		Check( builtIn.Select( p => p.Id ).Distinct().Count() == builtIn.Count && builtIn.All( p => p.Id.StartsWith( "downtown." ) )
 			&& builtIn.Count( p => p.Kind == DrnServicePostKind.Dispatcher ) == 1 && builtIn.Count( p => p.Kind == DrnServicePostKind.Mechanic ) == 1
-			&& builtIn.Count( p => p.Kind == DrnServicePostKind.Recipient ) == 7 && builtIn.All( p => p.Business == ServicePosts.DefaultBusiness( p.Kind ) )
+			&& builtIn.Count( p => p.Kind == DrnServicePostKind.Recipient ) == 7 && builtIn.Count( p => p.Kind == DrnServicePostKind.Van ) == 4 && builtIn.Count( p => p.Kind == DrnServicePostKind.Office ) == 1
+			&& builtIn.Count( p => p.Kind == DrnServicePostKind.Van && p.Business == "drn.taxi" ) == 2 && builtIn.All( p => p.Kind == DrnServicePostKind.Van || p.Business == ServicePosts.DefaultBusiness( p.Kind ) )
 			&& builtIn.All( p => p.Title.Length > 0 && p.Address.Length > 0 && p.Yaw >= -360 && p.Yaw <= 360 ),
-			"posts: unique downtown ids, one dispatcher, one mechanic, seven named recipients, each with its kind's business" );
+			"posts: unique downtown ids, one dispatcher, one mechanic, one taxi office, four company cars (two of them taxis), seven named recipients, each with its kind's business" );
+		var courierVan = builtIn.Single( p => p.Id == "downtown.svc_courier_van" );
+		var otherVan = builtIn.Single( p => p.Id == "downtown.svc_van" );
+		Check( courierVan is { Kind: DrnServicePostKind.Van, Business: "drn.courier" } && otherVan.Business == "drn.mechanic"
+			&& (MathF.Abs( courierVan.Position.x - otherVan.Position.x ) > 260 || MathF.Abs( courierVan.Position.y - otherVan.Position.y ) > 140),
+			"posts: the courier company has its own van, clear of the mechanics'" );
 		Check( ServicePosts.BuiltIn( "facepunch.flatgrass" ).Count == 0 && ServicePosts.BuiltIn( "" ).Count == 0 && ServicePosts.BuiltIn( null ).Count == 0,
 			"posts: other maps have no built-in posts" );
-		Check( ServicePosts.Load( "thieves.rpdowntown3t", out lerr ) is { Count: 9 } && lerr is null && files.Count == 0,
+		Check( ServicePosts.Load( "thieves.rpdowntown3t", out lerr ) is { Count: 14 } && lerr is null && files.Count == 0,
 			"posts: downtown with neither file serves the built-ins and writes nothing" );
 		files["drn_services/posts/thieves.rpdowntown3t.json"] = "{\"Posts\":[]}";
 		Check( ServicePosts.Load( "thieves.rpdowntown3t", out _ ) is { Count: 0 }, "posts: a post file replaces the built-ins (an empty one clears them)" );

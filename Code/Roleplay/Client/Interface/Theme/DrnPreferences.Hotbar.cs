@@ -24,6 +24,9 @@ public partial class DrnPreferences
 	private bool bindBar, revealBar, enterBar, returnBar;
 	private string barNotice;
 	private DrnSettings hotbarTab;
+	private DrnSettings HotbarParent => Embedded
+		? AncestorsAndSelf.OfType<DrnSettings>().FirstOrDefault( page => page.ShowingHotbar ) : null;
+	private bool ShowingBar => hotbarOpen || hotbarTab != null || HotbarParent != null;
 	private bool HotbarEnglish =>
 		string.Equals( Game.Language?.SelectedCode, "en", StringComparison.OrdinalIgnoreCase ) ||
 		Game.Language?.SelectedCode?.StartsWith( "en-", StringComparison.OrdinalIgnoreCase ) == true;
@@ -60,7 +63,8 @@ public partial class DrnPreferences
 	private void BeginHotbar( bool focusEditor )
 	{
 		barOwner = Parent;
-		hotbarOpen = bindBar = revealBar = true;
+		hotbarOpen = bindBar = true;
+		revealBar = !Embedded;
 		enterBar = focusEditor;
 		returnBar = false;
 		if ( hotbarTab == null ) barNotice = null;
@@ -123,8 +127,12 @@ public partial class DrnPreferences
 					var confirmed = accepted && next != null && ReferenceEquals( barSource, Hotbar ) &&
 						ReferenceEquals( barOwner, Parent ) && ReferenceEquals( next.Identity, expected.Identity ) &&
 						next.Revision > expected.Revision && next.Saved == proposed;
-					EndHotbar( confirmed, confirmed ? "Hotbar settings saved." : BarChangedNotice );
-					if ( confirmed ) barSnapshot = next;
+					EndHotbar( confirmed, confirmed ? null : BarChangedNotice );
+					if ( confirmed )
+					{
+						barSnapshot = next;
+						DrnNotify.Show( DrnNotifyKind.Success, "Hotbar settings saved.", key: "hotbar-settings" );
+					}
 					return;
 				}
 				// No authoritative new snapshot means no confirmed publication.
@@ -145,10 +153,8 @@ public partial class DrnPreferences
 	public override void Tick()
 	{
 		base.Tick();
-		// The root class attribute is rebuilt on render, so the embedded mark is reapplied here.
-		SetClass( "embedded", Embedded );
 		// Appearance and Hotbar share this editor so switching tabs keeps the palette draft.
-		var tab = Embedded ? AncestorsAndSelf.OfType<DrnSettings>().FirstOrDefault( page => page.ShowingHotbar ) : null;
+		var tab = HotbarParent;
 		if ( !ReferenceEquals( tab, hotbarTab ) )
 		{
 			EndHotbar( false, null );

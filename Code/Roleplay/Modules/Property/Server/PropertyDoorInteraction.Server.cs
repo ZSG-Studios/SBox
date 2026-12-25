@@ -79,6 +79,7 @@ public sealed partial class GameManager
 		door.Toggle( player.GameObject );
 	}
 
+	partial void LogDoorLock( Connection caller, GameObject door, bool locked );
 	internal void TrySetPropertyDoorLockState( Connection caller, PropertyDoorInteraction interaction, bool locked )
 	{
 		var scene = Scene;
@@ -131,6 +132,7 @@ public sealed partial class GameManager
 		if ( !ExactAim() || !Rp.Property.CanLock( caller, target ) || !ExactAim()
 			|| !Rp.Property.CanLock( caller, target ) || !CurrentRequest() ) return;
 		if ( door.IsLocked != locked ) door.IsLocked = locked;
+		LogDoorLock( caller, target, locked );
 	}
 }
 #endif

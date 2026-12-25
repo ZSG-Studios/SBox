@@ -176,6 +176,21 @@ public sealed partial class GameManager
 #endif
 }
 
+// The owner of a founded store places or moves its counter (GameManager.StoreCounter.Server.cs).
+public sealed partial class GameManager
+{
+	[ConCmd( "rp_store_counter", Help = "Store owners: put your founded store's counter where you look, inside your building." )]
+	public static void StoreCounterCommand() => Current?.RequestStoreCounter();
+
+	[Rpc.Host]
+	private void RequestStoreCounter()
+	{
+#if SERVER
+		StoreCounterOnHost( Rpc.Caller );
+#endif
+	}
+}
+
 // Store staff commands: on-duty staff of the store they stand in. Business decides the permission; the host checks
 // range, prices, the business account and the stock book, and answers in the private reply.
 public sealed partial class GameManager
@@ -201,7 +216,11 @@ public sealed partial class GameManager
 	[Rpc.Host]
 	private void RequestStoreTrade( string buyer, string productId )
 	{
+#if SERVER
 		if ( string.IsNullOrWhiteSpace( buyer ) || buyer.Length > 64 || !AddonMetadata.ValidId( productId ) ) return;
+#else
+		if ( !DevStoreBuyerValid( buyer ) || !AddonMetadata.ValidId( productId ) ) return;
+#endif
 #if SERVER
 		StoreTradeOnHost( Rpc.Caller, buyer, productId );
 #else
@@ -213,14 +232,13 @@ public sealed partial class GameManager
 	private void RequestStoreStaff( string action, string productId, int amount )
 	{
 		if ( action is not ("stock" or "restock" or "price" or "shelf" or "unshelf") ) return;
-		productId ??= "";
 		var named = action is not ("restock" or "price" or "shelf") || AddonMetadata.ValidId( productId );
 #if SERVER
-		if ( !named ) Reply( Rpc.Caller, "Name the product by its id, as rp_store_stock or the store screen shows it." );
-		else StoreStaffOnHost( Rpc.Caller, action, productId, amount );
+		if ( !named ) Reply( Rpc.Caller, "Name the product by its id, as the store screen shows it." );
+		else StoreStaffOnHost( Rpc.Caller, action, productId ?? "", amount );
 #else
-		if ( !named ) return;
-		DevStoreStaff( Rpc.Caller, action, productId, amount );
+		if ( !DrnDevSession.Active || !named ) return;
+		DevStoreStaff( Rpc.Caller, action, productId ?? "", amount );
 #endif
 	}
 
@@ -268,7 +286,11 @@ public sealed partial class GameManager
 	[Rpc.Host]
 	private void RequestStoreStockList( string business, Guid request )
 	{
+#if SERVER
 		if ( request == Guid.Empty || !StoreBusinessId( business ) ) return;
+#else
+		if ( request == Guid.Empty || !DevStoreBusinessValid( business ) ) return;
+#endif
 #if SERVER
 		StoreStockListOnHost( Rpc.Caller, business, request );
 #else
@@ -279,12 +301,29 @@ public sealed partial class GameManager
 	[Rpc.Host]
 	private void RequestStoreStockChange( string action, string business, string productId, int amount, Guid request )
 	{
+#if SERVER
 		if ( action is not ("restock" or "price") || request == Guid.Empty || !StoreBusinessId( business )
 			|| !AddonMetadata.ValidId( productId ) ) return;
+#else
+		if ( action is not ("restock" or "price") || request == Guid.Empty || !DevStoreBusinessValid( business )
+			|| !AddonMetadata.ValidId( productId ) ) return;
+#endif
 #if SERVER
 		StoreStockChangeOnHost( Rpc.Caller, action, business, productId, amount, request );
 #else
 		DevStoreStockChange( Rpc.Caller, action, business, productId, amount, request );
+#endif
+	}
+
+	// A trade or restock reply: the key and values (DrnStoreRules.Message), worded on the player's own client.
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	private void ReceiveStoreMessage( Guid recipient, Guid ticket, string status, string[] note )
+	{
+#if !SERVER
+		if ( Connection.Local?.Id != recipient || !HasLocalRecipient( recipient ) || note is not { Length: >= 1 and <= 5 } ) return;
+		AcceptLocalTicket( recipient, ticket );
+		privateReplies = DarkRPNext.Client.PrivateReplies.Deliver( privateReplies, this, recipient,
+			(status ?? "") + DrnStoreRules.Message( note[0], note[1..] ), true );
 #endif
 	}
 
@@ -331,7 +370,11 @@ public sealed partial class GameManager
 	[Rpc.Host]
 	private void RequestStoreTradeOffer( string buyer, string productId, Guid request )
 	{
+#if SERVER
 		if ( request == Guid.Empty || string.IsNullOrWhiteSpace( buyer ) || buyer.Length > 64 || !AddonMetadata.ValidId( productId ) ) return;
+#else
+		if ( request == Guid.Empty || !DevStoreBuyerValid( buyer ) || !AddonMetadata.ValidId( productId ) ) return;
+#endif
 #if SERVER
 		StoreTradeOnHost( Rpc.Caller, buyer, productId, request );
 #else

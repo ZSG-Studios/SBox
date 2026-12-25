@@ -42,7 +42,8 @@ public sealed class DrnCharacterPreview : ScenePanel
 
 	public override void Tick()
 	{
-		base.Tick();
+		// The base tick makes the render target and draws it. Without a camera it would show an undrawn one.
+		if ( camera.IsValid() ) base.Tick();
 #if !SERVER
 		var size = Box.Rect.Size;
 		if ( !IsVisible || size.x <= 0f || size.y <= 0f ) return;
@@ -55,7 +56,15 @@ public sealed class DrnCharacterPreview : ScenePanel
 			return;
 		}
 		var count = CountClothing( renderer );
-		if ( renderer != source || renderer.Model != body?.Model || count != clothingCount || worn != shownWorn ) Build( renderer, worn, count );
+		if ( renderer != source || renderer.Model != body?.Model || count != clothingCount || worn != shownWorn )
+		{
+			var first = !camera.IsValid();
+			Build( renderer, worn, count );
+			// Building the model and drawing it the first time are both slow, so they get a frame each: the camera
+			// follows on the next tick, and nothing is drawn before it exists.
+			if ( first ) return;
+		}
+		if ( !camera.IsValid() ) AddCamera( renderer );
 		if ( camera.IsValid() ) camera.CustomSize = size;
 		var background = DrnTheme.Current.Raised;
 		if ( background != shownBackground && camera.IsValid() )
@@ -77,20 +86,6 @@ public sealed class DrnCharacterPreview : ScenePanel
 		shownWorn = worn;
 		clothingCount = count;
 		using var scope = RenderScene.Push();
-		if ( !camera.IsValid() )
-		{
-			camera = new GameObject( true, "Character preview camera" ).AddComponent<CameraComponent>();
-			camera.Orthographic = true;
-			new GameObject( true, "Fill" ).AddComponent<AmbientLight>().Color = Color.White * 0.7f;
-			var key = new GameObject( true, "Key" ).AddComponent<DirectionalLight>();
-			key.WorldRotation = Rotation.LookAt( new Vector3( -1f, 0.45f, -0.5f ) );
-			key.LightColor = Color.White * 1.3f;
-			key.Shadows = false;
-#if !SERVER
-			shownBackground = null;
-#endif
-		}
-
 		body = new GameObject( true, "Character" ).AddComponent<SkinnedModelRenderer>();
 		Copy( renderer, body, renderer.Tint );
 		// The worn tint is a multiplier on each item's own colour: divide it out to get the base colour.
@@ -105,12 +100,33 @@ public sealed class DrnCharacterPreview : ScenePanel
 			clothing.Add( (copy, baseTint) );
 		}
 
+		shownTint = int.MinValue;
+		if ( camera.IsValid() ) Frame( renderer );
+	}
+
+	private void AddCamera( SkinnedModelRenderer renderer )
+	{
+		using var scope = RenderScene.Push();
+		new GameObject( true, "Fill" ).AddComponent<AmbientLight>().Color = Color.White * 0.7f;
+		var key = new GameObject( true, "Key" ).AddComponent<DirectionalLight>();
+		key.WorldRotation = Rotation.LookAt( new Vector3( -1f, 0.45f, -0.5f ) );
+		key.LightColor = Color.White * 1.3f;
+		key.Shadows = false;
+		camera = new GameObject( true, "Character preview camera" ).AddComponent<CameraComponent>();
+		camera.Orthographic = true;
+#if !SERVER
+		shownBackground = null;
+#endif
+		Frame( renderer );
+	}
+
+	private void Frame( SkinnedModelRenderer renderer )
+	{
 		var bounds = renderer.Model.Bounds;
 		center = bounds.Center;
 		camera.OrthographicHeight = MathF.Max( bounds.Size.z * 1.08f, 1f );
 		camera.ZNear = 0.1f;
 		camera.ZFar = MathF.Max( bounds.Size.Length, 1f ) * 6f;
-		shownTint = int.MinValue;
 		View();
 	}
 

@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U5-41: slotted inventory, authoritative browsing, job and special gear, effects. The definitions, wire form and
+       equipment record are compiled unchanged; the host's equip, browse, commit and armor methods are copied unchanged out of
+       GameManager.Equipment.Server.cs at build time and run against stand-ins (Doubles.cs). Reconcile, damage resistances and
+       respawn are ServerTests/EquipmentRules; the page's tabs are ServerTests/InventoryCategories.
+       Run: dotnet run \-\-project ServerTests/InventorySlots/InventorySlots.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Rp)/Extensions/AddonMetadata.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Shared/DrnItemDefinition.cs;$(Rp)/Modules/Equipment/Shared/DrnInventoryWire.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Server/DrnEquipmentState.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyHost" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Source>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Equipment/Server/GameManager.Equipment.Server.cs'))</Source>
+      <ItemRestricted>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal)( static)? [\w&lt;&gt;]+ ItemRestricted\(.*?\r?\n\t\}').Value)</ItemRestricted>
+      <SendEquipmentUpdate>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal)( static)? [\w&lt;&gt;]+ SendEquipmentUpdate\(.*?\r?\n\t\}').Value)</SendEquipmentUpdate>
+      <HandleEquipment>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal)( static)? [\w&lt;&gt;]+ HandleEquipment\(.*?\r?\n\t\}').Value)</HandleEquipment>
+      <ChangeEquipment>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal)( static)? [\w&lt;&gt;]+ ChangeEquipment\(.*?\r?\n\t\}').Value)</ChangeEquipment>
+      <ToggleEquipmentShortcut>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal)( static)? [\w&lt;&gt;]+ ToggleEquipmentShortcut\(.*?\r?\n\t\}').Value)</ToggleEquipmentShortcut>
+      <HandleInventoryBrowse>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal)( static)? [\w&lt;&gt;]+ HandleInventoryBrowse\(.*?\r?\n\t\}').Value)</HandleInventoryBrowse>
+      <CommitEquipment>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal)( static)? [\w&lt;&gt;]+ CommitEquipment\(.*?\r?\n\t\}').Value)</CommitEquipment>
+      <RememberWear>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal)( static)? [\w&lt;&gt;]+ RememberWear\(.*?\r?\n\t\}').Value)</RememberWear>
+      <LivePawn>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal)( static)? [\w&lt;&gt;]+ LivePawn\(.*?\r?\n\t\}').Value)</LivePawn>
+      <SampleWear>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal)( static)? [\w&lt;&gt;]+ SampleWear\(.*?\r?\n\t\}').Value)</SampleWear>
+      <ApplyArmor>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal)( static)? [\w&lt;&gt;]+ ApplyArmor\(.*?\r?\n\t\}').Value)</ApplyArmor>
+      <FlushOutgoingArmor>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal)( static)? [\w&lt;&gt;]+ FlushOutgoingArmor\(.*?\r?\n\t\}').Value)</FlushOutgoingArmor>
+      <FullCondition>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tprivate( static)? [\w&lt;&gt;]+ FullCondition\(.*?;\r?\n').Value)</FullCondition>
+      <EquipmentShortcutEligible>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tprivate( static)? [\w&lt;&gt;]+ EquipmentShortcutEligible\(.*?;\r?\n').Value)</EquipmentShortcutEligible>
+      <ArmorChanged>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tprivate( static)? [\w&lt;&gt;]+ ArmorChanged\(.*?;\r?\n').Value)</ArmorChanged>
+    </PropertyGroup>
+    <Error Condition="'$(ItemRestricted)' == ''" Text="ItemRestricted was not found in the host source." />
+    <Error Condition="'$(SendEquipmentUpdate)' == ''" Text="SendEquipmentUpdate was not found in the host source." />
+    <Error Condition="'$(HandleEquipment)' == ''" Text="HandleEquipment was not found in the host source." />
+    <Error Condition="'$(ChangeEquipment)' == ''" Text="ChangeEquipment was not found in the host source." />
+    <Error Condition="'$(ToggleEquipmentShortcut)' == ''" Text="ToggleEquipmentShortcut was not found in the host source." />
+    <Error Condition="'$(HandleInventoryBrowse)' == ''" Text="HandleInventoryBrowse was not found in the host source." />
+    <Error Condition="'$(CommitEquipment)' == ''" Text="CommitEquipment was not found in the host source." />
+    <Error Condition="'$(RememberWear)' == ''" Text="RememberWear was not found in the host source." />
+    <Error Condition="'$(LivePawn)' == ''" Text="LivePawn was not found in the host source." />
+    <Error Condition="'$(SampleWear)' == ''" Text="SampleWear was not found in the host source." />
+    <Error Condition="'$(ApplyArmor)' == ''" Text="ApplyArmor was not found in the host source." />
+    <Error Condition="'$(FlushOutgoingArmor)' == ''" Text="FlushOutgoingArmor was not found in the host source." />
+    <Error Condition="'$(FullCondition)' == ''" Text="FullCondition was not found in the host source." />
+    <Error Condition="'$(EquipmentShortcutEligible)' == ''" Text="EquipmentShortcutEligible was not found in the host source." />
+    <Error Condition="'$(ArmorChanged)' == ''" Text="ArmorChanged was not found in the host source." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Host.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$([MSBuild]::Escape('using DarkRPNext%3b public sealed partial class GameManager {'))%0A$([MSBuild]::Escape($(ItemRestricted)))%0A$([MSBuild]::Escape($(SendEquipmentUpdate)))%0A$([MSBuild]::Escape($(HandleEquipment)))%0A$([MSBuild]::Escape($(ChangeEquipment)))%0A$([MSBuild]::Escape($(ToggleEquipmentShortcut)))%0A$([MSBuild]::Escape($(HandleInventoryBrowse)))%0A$([MSBuild]::Escape($(CommitEquipment)))%0A$([MSBuild]::Escape($(RememberWear)))%0A$([MSBuild]::Escape($(LivePawn)))%0A$([MSBuild]::Escape($(SampleWear)))%0A$([MSBuild]::Escape($(ApplyArmor)))%0A$([MSBuild]::Escape($(FlushOutgoingArmor)))%0A$([MSBuild]::Escape($(FullCondition)))%0A$([MSBuild]::Escape($(EquipmentShortcutEligible)))%0A$([MSBuild]::Escape($(ArmorChanged)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Host.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

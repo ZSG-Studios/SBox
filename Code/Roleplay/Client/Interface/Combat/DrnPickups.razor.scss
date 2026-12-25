@@ -1,12 +1,16 @@
 @import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
 @import "/Roleplay/Client/Interface/Theme/DrnLayout.scss";
 
+$drn-pickup-small-line: 22px; // how high the engine draws a $drn-hud-line line (1.2 times)
+
+// The notices' cards (the left cards mirrored), one line each: stripe and picture on the right, the amount at the left end.
+// C# twins: DrnPickups.RowHeight and Fit work out which rows fit from these paddings, line heights, pictures and gaps.
 DrnPickups {
 	position: absolute;
 	top: 0;
 	right: $drn-hud-edge;
 	bottom: 0;
-	width: $drn-hud-pickups;
+	width: $drn-hud-party;
 	max-width: 65%;
 	font-family: $drn-font;
 	font-size: $drn-hud-text;
@@ -18,17 +22,19 @@ DrnPickups {
 		width: 100%;
 		flex-direction: column;
 		justify-content: flex-end;
-		gap: $drn-layout-gap;
+		gap: $drn-hud-pad;
 		pointer-events: none;
 	}
 	.pickup {
 		width: 100%;
-		height: $drn-hud-row-pickup;
+		flex-direction: row-reverse;
 		flex-shrink: 0;
 		align-items: center;
-		gap: $drn-layout-gap;
-		padding: 0 $drn-hud-pad;
-		border-left: $drn-stripe solid transparent;
+		gap: $drn-hud-gap;
+		padding: $drn-hud-pad;
+		border: $drn-hairline solid transparent; // with no width here the engine draws the stripe's colour round the far corners
+		border-right: $drn-stripe solid transparent;
+		&.outlined { border: $drn-row-border solid transparent; border-right: $drn-stripe solid transparent; } // high contrast
 		border-radius: $drn-hud-radius;
 		pointer-events: none;
 	}
@@ -42,13 +48,14 @@ DrnPickups {
 		flex-shrink: 0;
 		pointer-events: none;
 	}
-	label { pointer-events: none; white-space: nowrap; }
-	.title { min-width: 0; flex-grow: 1; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
-	.amount { flex-shrink: 0; font-weight: 700; }
+	label { pointer-events: none; line-height: $drn-hud-line-body; }
+	.title { min-width: 0; flex-grow: 1; flex-shrink: 1; flex-basis: 0; white-space: normal; word-break: break-word; text-align: right; font-weight: 700; }
+	.amount { flex-shrink: 0; white-space: nowrap; font-weight: 700; }
 	.compact {
 		gap: $drn-nudge;
 		font-size: $drn-hud-caption;
-		.pickup { height: $drn-icon; padding: 0 $drn-hud-gap; }
-		.picture { width: $drn-mark; height: $drn-mark; font-size: $drn-hud-icon; }
+		.pickup { padding: $drn-hairline $drn-hud-gap; }
+		label { line-height: $drn-hud-line; }
+		.picture { width: $drn-mark; height: $drn-pickup-small-line; font-size: $drn-mark; position: relative; top: $drn-hairline; } // as high as the text line, whose capitals sit a pixel low
 	}
 }

@@ -1,10 +1,11 @@
-# Builds DarkRP Next city props (Assets, 2026-12-18): mailbox and bulletin board (Communication), cash bundle (Banking's
+# Builds DarkRP Next city props (Assets, 2026-12-18): cash bundle (Banking's
 # dropped cash), handcuffs and baton (Government's police equipment).
 # Original box geometry, no third-party art; one shared palette material (props.vmat). Same method as ../store/build-store.ps1,
 # plus rotated boxes (roll about X, yaw about Z) for rings and round shafts.
 # Model space (s&box units, ~1 in): +X is the front, Y width, Z up, origin on the floor (or the item's resting face) at the centre.
 # OBJ space is Y-up: obj x = model Y, obj y = model Z, obj z = model X.
-# Outputs: models/drn/comms/{mailbox,bulletin_board}, models/drn/cash/cash_bundle, models/drn/police/{handcuffs,baton}.
+# Outputs: models/drn/cash/cash_bundle, models/drn/police/{handcuffs,baton}.
+# Mailboxes and the notice board have their own script: ../comms/build_post.py.
 # Windows PowerShell 5.1 compatible. Re-run after editing a part list, then let the editor recompile the .vmdl files.
 $ErrorActionPreference = 'Stop'
 $dir = $PSScriptRoot
@@ -134,44 +135,6 @@ $shapes
     [IO.File]::WriteAllText((Join-Path $out "$name.vmdl"), $vmdl.Replace("`r`n", "`n"))
     Write-Output "$sub/${name}: $($parts.Count) parts, $($vi / 3) triangles"
 }
-
-# Mailbox: 110 tall street post box. Pedestal, navy body, stepped rounded top, letter slot with a hood on the front (+X),
-# orange band and a white collection plate. Origin on the floor at the centre.
-$mailbox = @(
-    (B 'foot'        -10  10  -11  11    0    2   1),
-    (B 'pedestal'     -6   6   -7   7    2   16   4),
-    (B 'body'        -10  10  -11  11   16   92   4),
-    (B 'plinth'     -10.5 10.5 -11.5 11.5 16  19   1),
-    (B 'top1'        -10  10  -10  10   92   98   4),
-    (B 'top2'        -10  10   -8   8   98  104   4),
-    (B 'top3'        -10  10   -5   5  104  108   4),
-    (B 'cap'         -10  10   -2   2  108  110   4),
-    (B 'slot_hood'    10  13   -8   8   78   81   0),
-    (B 'slot'         10 10.2  -7   7   75   78   1),
-    (B 'band'         10 10.2 -11  11   62   66   3),
-    (B 'plate'        10 10.2  -6   6   40   54  10),
-    (B 'plate_text'  10.2 10.3 -4   4   46   48   1),
-    (B 'door_seam'    10 10.1  -9   9   22   23   1),
-    (B 'lock'         10  11   -1   1   28   30   2)
-)
-Write-Model 'comms' 'mailbox' $mailbox @(@(0, 0, 8, 20, 22, 16), @(1.5, 0, 63, 23, 22, 94)) 'metal'
-
-# Bulletin board: 180 wide, 200 tall on two legs, cork face on +X inside a dark wood frame, small pitched cap on top.
-# Notices are pinned by Communication at runtime; the cork face spans Y -84..84, Z 86..188, front plane X = +1.
-$board = @(
-    (B 'leg_l'       -2   2  -90 -84    0  200   6),
-    (B 'leg_r'       -2   2   84  90    0  200   6),
-    (B 'foot_l'      -8   8  -91 -83    0    3   1),
-    (B 'foot_r'      -8   8   83  91    0    3   1),
-    (B 'backing'   -1.5   0  -84  84   80  194   6),
-    (B 'cork'         0   1  -84  84   86  188   5),
-    (B 'frame_bot'   -2   2  -84  84   80   86   6),
-    (B 'frame_top'   -2   2  -84  84  188  194   6),
-    (B 'cap'         -6   6  -92  92  194  197   1),
-    (B 'cap_ridge'   -3   3  -92  92  197  200   1),
-    (B 'title'        2 2.2  -30  30  189  193   3)
-)
-Write-Model 'comms' 'bulletin_board' $board @(@(0, -87, 100, 16, 8, 200), @(0, 87, 100, 16, 8, 200), @(0, 0, 140, 6, 168, 120)) 'wood'
 
 # Cash bundle (dropped cash): four banded stacks of notes, 2 x 2, lying flat. About 9 x 10 x 3.4; origin under the centre.
 $cash = @()

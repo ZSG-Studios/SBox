@@ -1,6 +1,6 @@
 using Sandbox.UI;
 
-internal sealed class HudLayer { internal HudCanvas Canvas; internal Scene Scene = Game.ActiveScene; }
+internal sealed class HudLayer { internal HudCanvas Canvas = null; internal Scene Scene = Game.ActiveScene; }
 internal sealed class HudCanvas : Panel
 {
 	internal HudLayer Layer = new();
@@ -134,7 +134,14 @@ namespace Sandbox.UI
 		internal float ScaleFromScreen { get; set; } = 1f;
 		internal float Opacity { get; set; } = 1f;
 		internal Length Top { get; set; }
-		public void Delete( bool immediate ) => Parent.Descendants = Parent.Descendants.Where( p => p != this ).ToArray();
+		public void Delete( bool immediate )
+		{
+			if ( IsDeleting ) return;
+			IsDeleting = true;
+			OnDeleted();
+			Descendants = [];
+			if ( Parent != null ) Parent.Descendants = Parent.Descendants.Where( p => p != this ).ToArray();
+		}
 	}
 }
 
@@ -149,36 +156,27 @@ namespace DarkRPNext.Client
 
 public partial class Scene
 {
-	internal HudLayer ShortcutLayer;
+	internal HudLayer ShortcutLayer = null;
 	internal Sandbox.Feed ActivityFeed { get; set; }
 	internal T Get<T>() where T : class => SpawnHost as T ?? ShortcutLayer as T ?? ActivityFeed as T;
 }
 
 namespace DarkRPNext.Client
 {
-	internal sealed partial class GuideShortcut
+	internal sealed partial class DrnMenuKeys
 	{
+		// Read by DrnMenuKeys.Inventory.cs, which this suite does not compile.
+		internal bool PointerHeld => waitForUiPointerRelease;
 		private enum Stage { StartUpdate }
 		private Action update;
 		private void Listen( Stage stage, int priority, Action callback, string name ) => update += callback;
 
-		internal static void ShowHintAgainForChecks()
-		{
-			menuSeen = false;
-			hintStarted = null;
-		}
 		internal static void CheckShortcut( Action<bool,string> check )
 		{
-			ShowHintAgainForChecks();
-			// Retired e2f965e: the courier compass explanation left DrnMenuShell.razor with the old Courier body (courier status is on Jobs).
 			var scene = Game.ActiveScene;
 			var local = Connection.Local;
 			var before = GameManager.Requests.Count;
-			var originalLanguage = Game.Language;
-			var canvas = new HudCanvas();
-			scene.ShortcutLayer = canvas.Layer;
-			canvas.Layer.Canvas = canvas;
-			var system = new GuideShortcut( scene );
+			var system = new DrnMenuKeys( scene );
 			check( system.update?.GetInvocationList().Length == 1, "one global guide listener" );
 			// 96e9ccc: PressableHud is upstream again and unmounted; DrnUsePrompt is the Use prompt (CityHelpRetirement.md).
 			var usePrompt = File.ReadAllText( Path.Combine( AppContext.BaseDirectory, "DrnUsePrompt.razor" ) );
@@ -220,13 +218,6 @@ namespace DarkRPNext.Client
 				check( system.OtherUiOwnsHint() && Input.Suppressed, "Use preserves suppression" );
 			}
 			finally { (Input.ControllerAction, Input.EscapePressed, Input.Suppressed, SpawnMenuHost.IsOpen, Inventory.IsOpen, Input.Keyboard.Keys) = hintInputs; }
-			var replySkin = File.ReadAllText( Path.Combine( AppContext.BaseDirectory, "PrivateReplies.razor.scss" ) );
-			// Client UI bddce7a removed the collapsed preview: the reader is one window, and only it (and its buttons) takes
-			// the mouse; the full-screen root never blocks the game.
-			var replyRoot = System.Text.RegularExpressions.Regex.Match( replySkin, @"(?s)PrivateReplies \{(.*?)\.window \{(.*?)\}" );
-			check( replyRoot.Success && replyRoot.Groups[1].Value.Contains( "pointer-events: none;" ) && replyRoot.Groups[2].Value.Contains( "pointer-events: all;" )
-				&& !replySkin.Contains( ".preview" ) && !replySkin.Contains( "with-overlay" ),
-				"the reply reader is one window that alone takes the mouse; no collapsed preview remains" );
 			// Simulate an edge delivered to gameplay. Native key routing is a separate acceptance check.
 			void Frame( params string[] keys )
 			{
@@ -234,20 +225,6 @@ namespace DarkRPNext.Client
 				Input.Suppressed = false;
 				Input.Keyboard.Keys = keys;
 				system.update();
-			}
-			void CheckTrailingPointer( string owner )
-			{
-				ShowHintAgainForChecks(); // the menu was opened before each caller; the hint itself is checked separately
-				Frame();
-				check( Mouse.Active && !Input.Suppressed && scene.Guide == null &&
-					canvas.Descendants.Single() is Label trailing && trailing.Click == null &&
-					trailing.Style.PointerEvents == PointerEvents.None, owner + " leaves no clickable cursor owner" );
-				Mouse.Active = false;
-				Frame();
-				Mouse.Active = true;
-				Frame();
-				check( canvas.Descendants.Single() is Button independent && independent.Click != null &&
-					independent.Style.PointerEvents == PointerEvents.All, owner + " permits a later independent unlock" );
 			}
 			void Blocked( string reason )
 			{
@@ -258,80 +235,19 @@ namespace DarkRPNext.Client
 				}
 				Frame();
 			}
-			foreach ( var code in new[] { "en", "fr" } )
-			{
-				Game.Language = new( LocaleChecks.Read( code ) ) { SelectedCode = code };
-				Frame();
-				Frame();
-				// The hint names the player's menu keys from DrnControls (default M, no F-key: F4 needs a console bind).
-				check( scene.Guide == null && canvas.Descendants.Single() is Label hint
-					&& hint.Text == (code == "fr" ? "M · Menu DarkRP" : "M · DarkRP menu")
-					&& hint.Click == null && hint.Style.PointerEvents == PointerEvents.None && hint.HasClass( "drn-guide-shortcut" )
-					&& hint.StyleSheet.Path == "/Roleplay/Client/GuideShortcut.scss"
-					&& hint.Tooltip == (code == "fr" ? "Ouvrir le menu DarkRP • Clavier : M" : "Open the DarkRP menu • Keyboard: M"),
-					"one localized DarkRP menu hint with the default M key " + code );
-			}
-			// English re-reads the keys every frame; other languages on the one-second binding refresh.
-			Game.Language = new( LocaleChecks.Read( "en" ) ) { SelectedCode = "en" };
-			DrnControls.Overrides[DrnControl.CityAlternate] = new DrnChord( "K", false );
 			Frame();
-			check( ((Label)canvas.Descendants.Single()).Text == "M or K · DarkRP menu", "a second menu key joins the hint" );
-			DrnControls.Overrides[DrnControl.City] = DrnChord.Off;
-			Frame();
-			check( ((Label)canvas.Descendants.Single()).Text == "K · DarkRP menu", "an Off menu key leaves the hint" );
-			DrnControls.Overrides.Clear();
-			Frame();
-			var originalTime = RealTime.NowDouble;
+			Input.Keyboard.BoundKey = "M";
+			// A real action on M, and a second for DrnControls to reread the game's bindings.
 			Input.Keyboard.Bindings = ["existing action"];
-			foreach ( var code in new[] { "fr", "en" } )
-			{
-				Game.Language = new( LocaleChecks.Read( code ) ) { SelectedCode = code };
-				var menuText = code == "fr" ? "Menu DarkRP" : "DarkRP menu";
-				// A game action on F4 doesn't matter (F4 is no default); one on M makes the menu key a conflict.
-				Input.Keyboard.BoundKey = "F4";
-				Frame( "F4" );
-				check( scene.Guide == null && !Input.Suppressed, "F4 never opens the menu without a console bind " + code );
-				RealTime.NowDouble += 1;
-				Frame();
-				var single = (Label)canvas.Descendants.Single();
-				check( single.Text == "M · " + menuText && single.Tooltip.EndsWith( ": M" ),
-					"a game action on F4 leaves the M hint " + code );
-				Input.Keyboard.BoundKey = "M";
-				Frame( "M" );
-				check( scene.Guide == null && !Input.Suppressed, "key guard responds immediately to a game action on M " + code );
-				Input.Keyboard.BoundKey = null;
-				Input.ControllerAction = "Chat";
-				Frame();
-				Input.ControllerAction = null;
-				Frame();
-				var pointerOnly = (Label)canvas.Descendants.Single();
-				var fallback = code == "fr" ? "Menu d’apparition\nAccueil DarkRP" : "DarkRP home";
-				check( pointerOnly.Text == fallback && pointerOnly.Style.PointerEvents == PointerEvents.None
-					&& pointerOnly.Tooltip == (code == "fr"
-						? "Ouvrez le menu d’apparition, puis choisissez Accueil DarkRP • M est déjà attribuée"
-						: "No Home shortcut detected for this device."),
-					"menu key assigned elsewhere without a menu origin, localized fallback " + code );
-				Mouse.Active = true;
-				Frame();
-				var interactive = (Button)canvas.Descendants.Single();
-				check( interactive.Icon == "location_city" && interactive.Text == menuText &&
-					interactive.Style.PointerEvents == PointerEvents.All && interactive.Tooltip == (code == "fr"
-					? "Ouvrir avec le pointeur • M est déjà attribuée" : "Open with the pointer • M is already assigned"),
-					"unlocking the pointer mounts the interactive shortcut immediately " + code );
-				Mouse.Active = false;
-				Frame();
-				interactive.Click();
-				check( canvas.Descendants.Single() is Label passive && passive != pointerOnly &&
-					passive.Text == fallback && passive.Style.PointerEvents == PointerEvents.None && passive.Click == null &&
-					scene.Guide == null && !Input.Suppressed,
-					"losing the pointer restores the localized passive hint without a binding refresh " + code );
-			}
+			RealTime.NowDouble += 1;
+			Frame( "M" );
+			check( scene.Guide == null && !Input.Suppressed, "a game action on M keeps the menu key off" );
+			Input.Keyboard.BoundKey = null;
 			Input.Keyboard.Bindings = [];
-			RealTime.NowDouble = originalTime;
-			Game.Language = originalLanguage;
+			RealTime.NowDouble += 1;
+			Frame();
 			Networking.IsActive = false;
 			Blocked( "offline local still in roster" );
-			check( canvas.Descendants.Length == 0, "disconnect removes guide hint" );
 			Networking.IsActive = true;
 			local.IsActive = false;
 			Blocked( "inactive recipient" );
@@ -343,7 +259,6 @@ namespace DarkRPNext.Client
 			Blocked( "same-ID roster replacement" );
 			Connection.All = [local];
 			var priorRoster = scene.RosterSystem;
-			var priorHint = (menuSeen, hintStarted);
 			var roster = new RosterShortcut( scene ) { Mounted = true };
 			try
 			{
@@ -367,7 +282,6 @@ namespace DarkRPNext.Client
 			{
 				if ( scene.Guide != null ) DrnMenu.Toggle();
 				scene.RosterSystem = priorRoster;
-				(menuSeen, hintStarted) = priorHint;
 			}
 			Frame();
 			Game.IsMainMenuVisible = true;
@@ -403,51 +317,15 @@ namespace DarkRPNext.Client
 			check( system.OtherUiOwnsHint(), "the active city overlay covers Use" );
 			check( notices != null && scene.Other == notices, "F4 preserves the active overlay" );
 			OtherOverlay.Toggle();
-			CheckTrailingPointer( "another overlay" );
 			Mouse.Active = false;
 			Frame( "M", "P" );
 			check( scene.Guide == null && !Input.Suppressed, "private reply input wins over the menu key" );
 			Frame();
 			var privateReader = PrivateReplies.Deliver( null, GameManager.Current, local.Id, "private shortcut check", false );
-			Mouse.Active = true;
 			Frame();
-			check( !system.OtherUiOwnsHint(), "a collapsed reply leaves Use available" );
-			var retainedShortcut = (Button)canvas.Descendants.Single();
-			Input.Keyboard.Keys = ["P"];
-			retainedShortcut.Click();
-			check( privateReader.HandlesInput && !privateReader.CoversEditor && scene.Guide == null && !Input.Suppressed,
-				"P takes the retained shortcut edge before the reader covers gameplay" );
-			Input.Keyboard.Keys = [];
-			privateReader.CaptureOpen()();
-			retainedShortcut.Click();
-			check( privateReader.CoversEditor && privateReader.HandlesInput && scene.Guide == null && !Input.Suppressed,
-				"a reader opened since the last HUD update blocks the live pointer callback" );
-			InputFocus.Next = draft;
-			retainedShortcut.Click();
-			check( privateReader.CoversEditor && !privateReader.HandlesInput && InputFocus.Next == draft &&
-				scene.Guide == null && !Input.Suppressed, "pending typing preserves reader cover without taking its input" );
-			InputFocus.Next = null;
-			Mouse.Active = false;
-			Blocked( "expanded private reader" );
-			check( system.OtherUiOwnsHint(), "an expanded private reader covers Use without a new P press" );
-			check( privateReader.HandlesInput && canvas.Descendants.Length == 0,
-				"M and F4 preserve private reader ownership and hide the home shortcut" );
-			Mouse.Active = true;
-			Frame();
-			privateReader.CaptureBack()();
-			CheckTrailingPointer( "private reader" );
-			Mouse.Active = false;
-			Frame();
-			Input.ControllerAction = "Chat";
-			try
-			{
-				Input.Keyboard.Keys = ["P"];
-				((Component.ISceneStage)privateReader).Start();
-				check( !privateReader.Expanded && !Input.Suppressed && !privateReader.HandlesInput,
-					"Chat wins over P before its field has mounted" );
-			}
-			finally { Input.ControllerAction = null; Input.Keyboard.Keys = []; }
+			check( !system.OtherUiOwnsHint(), "a waiting reply leaves Use available" );
 			privateReader.ForceDestroy();
+			Frame();
 
 			// No default shortcut depends on an F-key: F4 opens the menu only after `bind f4 rp_help`.
 			Frame( "F4" );
@@ -457,8 +335,7 @@ namespace DarkRPNext.Client
 			{
 				Frame( key );
 				var opened = scene.Guide;
-				check( opened?.AtMenu == true && Input.Suppressed && canvas.Descendants.Length == 0,
-					key + " opens home and hides the hint" );
+				check( opened?.AtMenu == true && Input.Suppressed, key + " opens home" );
 				Input.Suppressed = false;
 				((Component.ISceneStage)opened).Start();
 				check( scene.Guide == opened, "opening edge cannot also dismiss " + key );
@@ -489,13 +366,8 @@ namespace DarkRPNext.Client
 				system.update();
 				check( scene.Guide == null, "dismissal edge cannot reopen globally " + key );
 				Frame();
-				// 0606be5: once the menu has been opened the key hint retires; show it again for the checks below.
-				check( canvas.Descendants.Length == 0, "the key hint retires after the menu has been opened " + key );
-				ShowHintAgainForChecks();
-				Frame();
-				check( !Input.Suppressed && opened.Panel.Style.Display == DisplayMode.None &&
-					canvas.Descendants.Single() is Label idle && idle.Click == null && idle.Style.PointerEvents == PointerEvents.None,
-					"the closed menu and passive HUD leave the next gameplay frame unclaimed " + key );
+				check( !Input.Suppressed && opened.Panel.Style.Display == DisplayMode.None,
+					"the closed menu leaves the next gameplay frame unclaimed " + key );
 			}
 
 			Frame( "M" );
@@ -526,113 +398,9 @@ namespace DarkRPNext.Client
 				Connection.All = originalRoster;
 			}
 			Frame();
-			var hintClock = RealTime.NowDouble;
-			RealTime.NowDouble += 301;
-			Frame();
-			check( canvas.Descendants.Length == 0, "the key hint retires after 300 seconds even if the menu was never opened" );
-			RealTime.NowDouble = hintClock;
-			ShowHintAgainForChecks();
-			Frame();
-			check( canvas.Descendants.Single() is Label lockedHint && lockedHint.Click == null &&
-				lockedHint.Style.PointerEvents == PointerEvents.None && scene.Guide == null, "locked pointer has no clickable HUD control" );
-			Mouse.Active = true;
-			Frame();
-			var locked = (Button)canvas.Descendants.Single();
-			InputFocus.Next = draft;
-			locked.Click();
-			check( scene.Guide == null && InputFocus.Next == draft, "HUD click cannot displace typing" );
-			InputFocus.Next = null;
-			Connection.Local = new( local.SteamId.Value ) { Id = local.Id };
-			Connection.All = [Connection.Local];
-			locked.Click();
-			check( scene.Guide == null, "old HUD click cannot target a replacement connection" );
-			Frame();
-			Connection.Local = local;
-			Connection.All = [local];
-			Frame();
-			locked.Click();
-			check( scene.Guide == null, "retired HUD button stays inert on returning to the original player" );
-			var detached = (Button)canvas.Descendants.Single();
-			detached.Parent = null;
-			detached.Click();
-			check( scene.Guide == null && !Input.Suppressed, "detached HUD button ignores queued click before redraw" );
-			detached.Parent = canvas;
-			var replacementCanvas = new HudCanvas();
-			canvas.Layer.Canvas = replacementCanvas;
-			detached.Click();
-			check( scene.Guide == null && !Input.Suppressed, "replaced HUD canvas retires its callback immediately" );
-			Frame();
-			var displaced = (Button)replacementCanvas.Descendants.Single();
-			canvas.Layer.Canvas = canvas;
-			Frame();
-			displaced.Click();
-			detached.Click();
-			check( scene.Guide == null && !Input.Suppressed && replacementCanvas.Descendants.Length == 0,
-				"restoring the original canvas cannot revive either retired button" );
-			var staleSceneHint = (Button)canvas.Descendants.Single();
-			var successorScene = Game.ActiveScene = new Scene();
-			try
-			{
-				staleSceneHint.Click();
-				check( successorScene.Guide == null && scene.Guide == null && !Input.Suppressed,
-					"an old scene cannot open the same player's replacement guide" );
-			}
-			finally { Game.ActiveScene = scene; }
-			scene.IsDestroyed = true;
-			try
-			{
-				staleSceneHint.Click();
-				check( scene.Guide == null && !Input.Suppressed && new GuideShortcut( scene ).update == null,
-					"destroyed scene refuses clicks and cannot register another listener" );
-				Frame( "M" );
-				check( scene.Guide == null && !Input.Suppressed && canvas.Descendants.Length == 0,
-					"destroyed scene drops its shortcut without consuming M" );
-			}
-			finally { scene.IsDestroyed = false; }
-			Frame();
-			staleSceneHint.Click();
-			check( scene.Guide == null && !Input.Suppressed, "fresh scene tick cannot restore a torn-down callback" );
-			foreach ( var hideHud in new[] { true, false } )
-			{
-				var gate = hideHud ? "HUD" : "interaction hints";
-				var retained = (Button)canvas.Descendants.Single();
-				var originalVisibility = (GamePreferences.DrawHud, Hud.InteractionHints);
-				try
-				{
-					if ( hideHud ) GamePreferences.DrawHud = false;
-					else Hud.InteractionHints = false;
-					// Visibility changed after drawing. The original button still owns its click listener.
-					retained.Click();
-					check( retained.Style.PointerEvents == PointerEvents.All && canvas.Descendants.Single() == retained
-						&& scene.Guide == null && !Input.Suppressed, gate + " disabled before redraw blocks the retained click" );
-					Frame();
-					check( canvas.Descendants.Length == 0, gate + " disabled removes the shortcut at the next update" );
-					foreach ( var key in new[] { "M" } )
-					{
-						Frame( key );
-						var home = scene.Guide;
-						check( home?.AtMenu == true && Input.Suppressed && canvas.Descendants.Length == 0,
-							key + " still opens home with " + gate + " hidden" );
-						Frame();
-						Frame( key );
-						((Component.ISceneStage)home).Start();
-						check( scene.Guide == null && Input.Suppressed && canvas.Descendants.Length == 0,
-							key + " still dismisses home with " + gate + " hidden" );
-					}
-				}
-				finally { (GamePreferences.DrawHud, Hud.InteractionHints) = originalVisibility; }
-				CheckTrailingPointer( "guide after " + gate + " returns" );
-				retained.Click();
-				check( canvas.Descendants.Single() != retained && scene.Guide == null && !Input.Suppressed,
-					"restoring " + gate + " creates a new shortcut without reviving the old listener" );
-			}
-            CheckRetained151( check, scene, canvas, () => Frame() );
-			var clickable = (Button)canvas.Descendants.Single();
-			clickable.Click();
-			clickable.Click();
-			check( clickable.Style.PointerEvents == PointerEvents.All && scene.Guide?.AtMenu == true && Input.Suppressed,
-				"unlocked HUD opens exactly one home" );
+			Frame( "M" );
 			var closing = scene.Guide;
+			check( closing?.AtMenu == true && Input.Suppressed, "M opens home" );
 			Frame();
 			var menuFocus = new Button { Parent = closing.Panel };
 			menuFocus.Focus();
@@ -640,32 +408,9 @@ namespace DarkRPNext.Client
 			DrnMenuShell.Toggle();
 			check( closing.Panel.Style.Display == DisplayMode.None && InputFocus.Current == null && InputFocus.Next == null,
 				"close hides the menu immediately and releases both owned focus targets" );
-			CheckTrailingPointer( "city guide" );
-			SpawnMenuHost.IsOpen = true;
-			Frame();
-			clickable.Click();
-			check( Mouse.Active && !Input.Suppressed && scene.Guide == null && canvas.Descendants.Length == 0,
-				"the open spawn menu retains its pointer without reviving the closed guide" );
-			SpawnMenuHost.IsOpen = false;
-			for ( var lingering = 0; lingering < 2; lingering++ )
-			{
-				Frame();
-				clickable.Click();
-				check( Mouse.Active && canvas.Descendants.Single() is Label passiveHint && passiveHint.Click == null &&
-					passiveHint.Style.PointerEvents == PointerEvents.None && scene.Guide == null && !Input.Suppressed,
-					"the closing spawn menu cannot leave a live pointer target behind" );
-			}
-			Mouse.Active = false;
-			Frame();
-			Mouse.Active = true;
-			Frame();
-			check( canvas.Descendants.Single() is Button restoredHint && restoredHint != clickable &&
-				restoredHint.Style.PointerEvents == PointerEvents.All && restoredHint.Click != null,
-				"a separate pointer unlock restores an interactive HUD button" );
-			Mouse.Active = false;
 			Frame();
 			Frame( "M" );
-			check( scene.Guide?.AtMenu == true && Input.Suppressed, "M opens the same interactive home as the HUD" );
+			check( scene.Guide?.AtMenu == true && Input.Suppressed, "M opens home again" );
 			Frame();
 			DrnMenuShell.CheckHomeRoutes( check );
 			Frame();
@@ -692,10 +437,7 @@ namespace DarkRPNext.Client
 			DrnMenuShell.Toggle();
 			Frame();
 			DrnMenuShell.CheckIdleRoutes( check );
-			system.Dispose();
-			check( canvas.Descendants.Length == 0 && scene.Guide == null && GameManager.Requests.Count == before,
-				"guide shortcuts stay local and dispose their hint" );
-			scene.ShortcutLayer = null;
+			check( scene.Guide == null && GameManager.Requests.Count == before, "guide shortcuts stay local" );
 		}
 	}
 }

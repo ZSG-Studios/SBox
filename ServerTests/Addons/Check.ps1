@@ -1,8 +1,12 @@
+. (Join-Path $PSScriptRoot '..\DataFolder.ps1')
+. (Join-Path $PSScriptRoot 'OutsideScratch.ps1')
+try {
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path "$PSScriptRoot/../.."
 & "$PSScriptRoot/../CheckCommandIndex.ps1" Addons
-$source = @('AddonJobCatalog.cs','AddonMetadata.cs','NoticeboardResource.cs','NoticeboardCatalog.cs','DenyRuleRegistry.cs','PostCommitEvents.cs','ProductResource.cs','ProductCatalog.cs','PropertyGroupResource.cs','PropertyGroupCatalog.cs') |
+$source = @('AddonJobCatalog.cs','AddonMetadata.cs','NoticeboardToggles.cs','NoticeboardResource.cs','NoticeboardCatalog.cs','DenyRuleRegistry.cs','PostCommitEvents.cs','ProductResource.cs','ProductCatalog.cs','PropertyGroupResource.cs','PropertyGroupCatalog.cs') |
     ForEach-Object { "$root/Code/Roleplay/Extensions/$_" }
+$replacements = "$root/Code/Roleplay/Extensions/AddonReplacements.cs"
 $source += "$root/Examples/Addons/Compiled/LibraryNotices.cs"
 $source += "$root/Examples/Addons/Compiled/MarketNoticeRule.cs"
 $source += "$root/Examples/Addons/Compiled/MarketActivity.cs"
@@ -36,14 +40,32 @@ $club = Get-Content "$bell/Assets/bellsquare/club.drnboard" -Raw
 $engine = $env:FACEPUNCH_ENGINE
 if (!$engine) { $engine = [Environment]::GetEnvironmentVariable('FACEPUNCH_ENGINE','User') }
 if ($engine) {
+    $controls = 'DrnControls.cs','DrnControls.Model.cs' |
+        ForEach-Object { "$root/Code/Roleplay/Configuration/Preferences/$_" }
+    $engineSource = $source + $replacements + $controls + "$root/Code/Roleplay/Client/Interface/Settings/DrnKeyCapture.cs" + "$root/Code/Roleplay/Core/Shared/DrnDevSession.cs"
+    $imports = Join-Path ([IO.Path]::GetTempPath()) ("drn-imports-"+[guid]::NewGuid()+".cs")
+    $engineSource += $imports
     $refs = (Get-ChildItem "$PSHOME/ref/*.dll","$engine/bin/managed/Sandbox.*.dll").FullName
     $output = Join-Path ([IO.Path]::GetTempPath()) ("drn-addon-"+[guid]::NewGuid()+".dll")
     $stockOutput = Join-Path ([IO.Path]::GetTempPath()) ("drn-stock-"+[guid]::NewGuid()+".dll")
 
     try {
-        Add-Type -Path ($source + $adapter + "$root/Code/Roleplay/Extensions/PropertyDoorMarker.cs") -ReferencedAssemblies $refs -OutputAssembly $output
+        [IO.File]::WriteAllText($imports, @'
+global using Sandbox;
+// Only the addon SDK is compiled here. No player profile or account is loaded.
+namespace DarkRPNext.Client
+{
+    internal static class DrnPlayerSettings
+    {
+        public static int Revision => throw new System.NotSupportedException();
+        public static object Saved => throw new System.NotSupportedException();
+        public static DrnChord Chord( DrnControl control ) => throw new System.NotSupportedException();
+    }
+}
+'@)
+        Add-Type -Path ($engineSource + $adapter + "$root/Code/Roleplay/Extensions/PropertyDoorMarker.cs") -ReferencedAssemblies $refs -OutputAssembly $output
         'PASS engine API compile'
-        Add-Type -Path ($source + "$root/Code/Roleplay/Extensions/PropertyDoorMarker.cs") -ReferencedAssemblies $refs -OutputAssembly $stockOutput
+        Add-Type -Path ($engineSource + "$root/Code/Roleplay/Extensions/PropertyDoorMarker.cs") -ReferencedAssemblies $refs -OutputAssembly $stockOutput
         $stockDigest = (Get-FileHash -LiteralPath $stockOutput).Hash
         & "$PSScriptRoot/CheckReaderParent.ps1" -ParentAssembly $stockOutput -ExpectedHash $stockDigest -EngineRoot $engine -WithAdapter $output
         foreach ($scriptText in $reader,$pineReader,$ashReader,$alderReader) {
@@ -56,6 +78,7 @@ if ($engine) {
         }
         'PASS Bell Square, Pine Steps, Ash Pier and Alder Yard readers separately compiled against engine and SDK assemblies'
     } finally {
+        if (Test-Path $imports) { Remove-Item -LiteralPath $imports }
         if (Test-Path $stockOutput) { Remove-Item -LiteralPath $stockOutput }
         if (Test-Path $output) { Remove-Item -LiteralPath $output }
     }
@@ -222,7 +245,7 @@ $scriptFixture += "namespace AlderFixture {`n" + $alderReader + "`n}"
 $fixtureSource = Join-Path ([IO.Path]::GetTempPath()) ("drn-preview-"+[guid]::NewGuid()+".cs")
 try {
     [IO.File]::WriteAllText($fixtureSource, (@($code, $checks, $boards, $rules, $eventTests, $productTests, $propertyTests, $bellTests, $previewTests, $scriptFixture) -join [Environment]::NewLine))
-    Add-Type -Path @($fixtureSource, $adapter, "$PSScriptRoot/AlderChecks.cs", "$root/Code/Roleplay/Extensions/NoticeboardPreviewSystem.Session.cs")
+    Add-Type -Path @($fixtureSource, $replacements, $adapter, "$PSScriptRoot/AlderChecks.cs", "$root/Code/Roleplay/Extensions/NoticeboardPreviewSystem.Session.cs")
 } finally {
     if (Test-Path -LiteralPath $fixtureSource) { Remove-Item -LiteralPath $fixtureSource }
 }
@@ -231,7 +254,7 @@ try {
 [PreviewFixture.Checks]::Run((Get-Content "$pine/garden.drnboard" -Raw), (Get-Content "$ash/tides.drnboard" -Raw))
 'PASS simulated Pine Steps and Ash Pier selection, audience replacement, focus, removal and disposal'
 [AlderFixture.Checks]::Run((Get-Content "$alder/prints.drnboard" -Raw))
-'PASS Alder F10 fresh press, interruption, arbitration and disposed reader'
+'PASS Alder fresh toggle, interruption, arbitration and disposed reader'
 [AlderFixture.Checks]::RunPair($club, (Get-Content "$alder/prints.drnboard" -Raw), (Get-Content "$alder/prints.lang" -Raw))
 'PASS independent Bell and Alder reader removal, remount, French restoration and whole-card fallback'
 [DarkRPNext.Checks]::Run($json)
@@ -420,12 +443,13 @@ if ($project.Type -cne 'addon' -or $project.Metadata.ParentPackage -cne "$($game
     $project.Ident -cne 'papermill_vendor' -or $project.IncludeSourceFiles -ne $false -or
     $project.Resources -cne 'papermillvendor/stalls/canal.drnvend') { throw 'Invalid Paper Mill vendor manifest' }
 # Compile the vendor-only server view separately from the shared job and preview fixtures.
-$vendorSources = 'AddonMetadata.cs','ProductResource.cs','ProductCatalog.cs','VendorResource.cs','VendorCatalog.Server.cs' |
+$vendorSources = 'AddonReplacements.cs','AddonReplacements.Server.cs','AddonMetadata.cs','ProductResource.cs','ProductCatalog.cs','VendorResource.cs','VendorCatalog.Server.cs' |
     ForEach-Object { "$root/Code/Roleplay/Extensions/$_" }
-$vendorCode = (Get-Content $vendorSources -Raw) -join [Environment]::NewLine
-$vendorCode += [Environment]::NewLine + (Get-Content "$PSScriptRoot/VendorChecks.cs" -Raw)
-# Give the isolated view its own type names in this PowerShell process.
-$vendorCode = "namespace VendorFixture {`n" + $vendorCode + "`n}"
+# Separate namespace blocks keep each source file's using directives in scope.
+$vendorCode = ($vendorSources | ForEach-Object {
+    "namespace VendorFixture {`n" + (Get-Content $_ -Raw) + "`n}"
+}) -join [Environment]::NewLine
+$vendorCode += "`nnamespace VendorFixture {`n" + (Get-Content "$PSScriptRoot/VendorChecks.cs" -Raw) + "`n}"
 Add-Type -CompilerOptions /define:SERVER -TypeDefinition $vendorCode
 [VendorFixture.DarkRPNext.VendorChecks]::Run($goods, (Get-Content "$pack/Assets/$($project.Resources)" -Raw))
 'PASS Paper Mill vendor exact lookup, duplicate, approval withdrawal, unload and replacement'
@@ -446,3 +470,4 @@ $groups = foreach ($path in $paths) { Get-Content -LiteralPath "$pack/Assets/$pa
 pwsh -NoProfile -File "$PSScriptRoot/CheckPacks.ps1"
 if ($LASTEXITCODE) { throw 'Pack validation checks failed' }
 if ($IsWindows) { & "$PSScriptRoot/CheckStage.ps1" }
+} finally { Remove-DrnOutsideScratch; Restore-DrnTemp $drnTempOld }

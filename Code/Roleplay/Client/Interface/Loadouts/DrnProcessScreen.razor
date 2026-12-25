@@ -34,12 +34,6 @@
 						</ChildContent>
 					</DrnCard>
 				}
-				@if ( !string.IsNullOrEmpty( DrnProcessing.Note ) )
-				{
-					<div class="proc-note">
-						<DrnBadge Text=@DrnProcessing.Note Kind=@DrnProcessing.NoteTone />
-					</div>
-				}
 				<div class="drn-stack">
 					@foreach ( var recipe in DrnProcessing.Recipes )
 					{

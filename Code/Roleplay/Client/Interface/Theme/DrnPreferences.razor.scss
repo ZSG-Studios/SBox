@@ -6,7 +6,7 @@
 DrnPreferences {
 	width: 100%;
 	max-width: 100%;
-	max-height: 100%;
+	&.standalone { max-height: 100%; }
 	flex-direction: column;
 	gap: $drn-inline-gap;
 	font-family: $drn-font;
@@ -132,41 +132,9 @@ DrnPreferences {
 	.repair { flex-shrink: 0; white-space: normal; }
 }
 
-// Home gives dashboard buttons wide padding and nonshrinking labels.
-// Keep the palette's action rows and paint targets within its own column.
-.home-frame .guide.home-actions > DrnPreferences {
-	.heading { margin-top: 0; font-size: $drn-type-body; flex-shrink: 0; }
-	.preview, .card { gap: $drn-layout-gap; padding: $drn-inset-tight; }
-	.preview .chip { padding: $drn-inset-tight; }
-
-	& > .row button, .recovery button, button.repair {
-		min-width: 0;
-		min-height: $drn-paint;
-		flex-shrink: 1;
-		padding: $drn-layout-gap $drn-nudge;
-		font-size: $drn-type-caption;
-		justify-content: center;
-		align-items: center;
-	}
-	& > .row button label, .recovery button label, button.repair label { font-size: $drn-type-caption; text-align: center; }
-	button.repair { flex-shrink: 0; padding: $drn-layout-gap; white-space: normal; }
-	button.swatch {
-		flex-grow: 0;
-		flex-shrink: 0;
-		min-height: $drn-paint;
-		height: $drn-paint;
-		width: $drn-paint;
-		justify-content: center;
-		padding: $drn-nudge;
-	}
-	button.swatch .paint { flex-grow: 0; flex-shrink: 0; width: 100%; height: 100%; }
-	.textentry.hex { flex-grow: 0; flex-shrink: 0; width: $drn-hex-field-small; min-height: $drn-chip; height: $drn-chip; font-size: $drn-type-label; padding: $drn-space-xs; }
-	.textentry.hex:focus { padding: $drn-nudge; }
-}
-
 // Keep the HUD child mounted in its original scroll host. Only the hotbar
 // section owns its footer while open.
-DrnPreferences, .home-frame .guide.home-actions > DrnPreferences {
+DrnPreferences {
 	.hotbar-link {
 		min-width: 0;
 		width: 100%;
@@ -184,23 +152,17 @@ DrnPreferences, .home-frame .guide.home-actions > DrnPreferences {
 		white-space: normal;
 		word-break: break-word;
 	}
-	&.hotbar-open {
-		> .recovery, > .palette-title, > .presets, > .preview, > .pad-hint,
-		> .repair, > .palette-note, > .fields > .field-row, > .fields > .section-title {
-			display: none;
-		}
-		.fields { flex-basis: 0; }
-	}
+	&.standalone.hotbar-open .fields { flex-basis: 0; }
+	&.standalone .hotbar-page { height: 100%; }
 	.hotbar-page {
 		width: 100%;
-		height: 100%;
 		min-width: 0;
 		min-height: 0;
 		flex-shrink: 0;
 		flex-direction: column;
 		gap: $drn-layout-gap;
 	}
-	.hotbar-page .drn-bar-options {
+	&.standalone .hotbar-page .drn-bar-options {
 		height: auto;
 		flex-basis: 0;
 		flex-grow: 1;
@@ -208,14 +170,44 @@ DrnPreferences, .home-frame .guide.home-actions > DrnPreferences {
 	}
 }
 
+// The Hotbar tab starts where the other tabs' first rows do.
+DrnPreferences.embedded.hotbar-open { padding-top: 0; }
+
 // Embedded in the Settings page: the page's Discard/Apply cover the colours, and the page scrolls, not the editor.
 DrnPreferences.embedded {
-	// s&box rejects max-height: none; a cap far above any screen lifts the base 100% limit.
-	max-height: $drn-max-uncapped;
+	height: auto;
+	min-width: 0;
+	flex-grow: 0;
+	flex-shrink: 0;
+	flex-basis: auto;
+	padding: $drn-inline-gap 0;
+	.presets, .recovery .drn-row-layout, .preview, .card {
+		min-width: 0;
+		max-width: 100%;
+		flex-wrap: wrap;
+	}
+	.palette-heading, .palette-pending, .name .drn-label, .chip {
+		max-width: 100%;
+		white-space: normal;
+		word-break: break-word;
+	}
+	// Colours sit three across, two on a narrow menu; a section title takes its own line.
+	.field-row { width: auto; flex-grow: 1; flex-shrink: 1; flex-basis: 26%; min-width: $drn-side-width; padding: $drn-inline-gap; gap: $drn-inline-gap; }
+	.section-title { width: 100%; }
+	.field-detail { flex-wrap: wrap; }
+	.name { flex-basis: $drn-hex-field; }
+	// Override the shell's full-width text entry without squeezing the field label.
+	.field-detail .textentry.hex {
+		flex-grow: 0;
+		flex-shrink: 0;
+		flex-basis: $drn-hex-field;
+		width: $drn-hex-field;
+		max-width: $drn-hex-field;
+	}
 	.palette-actions { display: none; }
-	.fields { overflow-y: visible; flex-grow: 0; flex-shrink: 0; flex-basis: auto; min-height: auto; }
-	&.hotbar-open .fields { flex-basis: auto; }
-	.hotbar-page { height: auto; }
-	.hotbar-page .drn-bar-options { flex-basis: auto; flex-grow: 0; height: auto; }
-	.drn-bar-options .bar-body { flex-basis: auto; flex-grow: 0; overflow-y: visible; }
+	.fields { flex-direction: row; flex-wrap: wrap; overflow-y: visible; flex-grow: 0; flex-shrink: 0; flex-basis: auto; min-height: auto; }
+	&.hotbar-open .fields { flex-direction: column; flex-wrap: nowrap; flex-basis: auto; }
+	.hotbar-page { height: auto; flex-basis: auto; }
+	.hotbar-page .drn-bar-options { flex-basis: auto; flex-grow: 0; flex-shrink: 0; height: auto; }
+	.drn-bar-options .bar-body { flex-basis: auto; flex-grow: 0; flex-shrink: 0; height: auto; overflow-y: visible; }
 }

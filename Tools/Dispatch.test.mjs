@@ -1,13 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync,mkdirSync,writeFileSync,rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
+
+// Fixtures go under the repository's one data folder, however the test is started.
+const scratch=fileURLToPath(new URL('../.data_drn/tmp/dispatch',import.meta.url))
+mkdirSync(scratch,{recursive:true})
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { inspect,claim } from './Dispatch.mjs'
 
 test('unloaded completed turn requires independent current evidence',async t=>{
-  const root=mkdtempSync(join(tmpdir(),'drn-unloaded-'))
+  const root=mkdtempSync(join(scratch,'drn-unloaded-'))
   t.after(()=>rmSync(root,{recursive:true,force:true}))
   for(const dir of ['Docs/Team','.drn-data']) mkdirSync(join(root,dir),{recursive:true})
   const roster=Object.fromEntries('server settings protection qa client addons coordinator'.split(' ').map(k=>[k,{hostId:'local',threadId:randomUUID()}]))
@@ -35,7 +39,7 @@ test('unloaded completed turn requires independent current evidence',async t=>{
 })
 
 test('Coordinator dispatch safety',async t=>{
-  const root=mkdtempSync(join(tmpdir(),'drn-test-'))
+  const root=mkdtempSync(join(scratch,'drn-test-'))
   t.after(()=>rmSync(root,{recursive:true,force:true}))
   for (const dir of ['Docs/Team','.drn-data']) mkdirSync(join(root,dir),{recursive:true})
   const write=(file,data)=>writeFileSync(join(root,file),data)

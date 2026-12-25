@@ -16,6 +16,7 @@ public static class DrnNpcLabels
 	{
 		"greeter" => "City greeter",
 		"teller" => "Bank teller",
+		"permits" => "Permit clerk",
 		"clerk" => "Clerk",
 		"mechanic" => "Mechanic",
 		"dispatcher" => "Dispatcher",

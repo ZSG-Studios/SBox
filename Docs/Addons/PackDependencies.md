@@ -118,3 +118,11 @@ Missing input or dependency lists, unsupported versions, malformed IDs, repeated
 Outside a dedicated host, the server call returns false before parsing, with an empty order and a host diagnostic. The API is absent from client builds. Branch on the boolean result and reserve the diagnostic for the author. Its wording can change.
 
 For example, remove the `city.goods` object while retaining the vendor's reference. Expect false, no partial order and a diagnostic naming the missing dependency and its consumer. Restore the provider or retire the dependent, then validate the full batch again. Validation never activates a pack.
+
+## Declare what a mounted pack needs
+
+A pack that only works beside other packs ships one `.drnpack` resource ([PackResource](../../Code/Roleplay/Extensions/PackResource.cs)) under its own asset folder: `SchemaVersion` 1, its `PackId` and the `PackId`s in `Dependencies`. It is optional. Packs without one behave as before.
+
+The host checks all mounted declarations together each time it loads jobs, products, vehicles, noticeboards, law templates or civic proposals. A dependency cycle, a prerequisite with no declaration of its own, a duplicate pack ID, a malformed ID or an unknown version rejects those catalogues. The error starts with `Addon packs:` and is shown in the log and on the staff Addons list. Because a prerequisite is known only by its declaration, every pack named in `Dependencies` needs a `.drnpack` too. Property groups and job agendas are not checked.
+
+The offline manifest tools above are separate and unchanged.

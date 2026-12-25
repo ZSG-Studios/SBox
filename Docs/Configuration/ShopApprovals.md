@@ -31,7 +31,7 @@ With just the example prices, check private replies (**P**) for the notebook fir
 
 ## Total inventory limit for new shop purchases
 
-Set `MaxInventoryUnits` at the top level of `darkrp/settings.json`. It accepts integers from 0 through 1,000,000. The default of `0` leaves the total unlimited. A positive limit counts all held units across products, including locked and delisted items. Lowering the limit leaves existing items intact. At or above the limit, further shop purchases are blocked until there is room.
+Set `MaxInventoryUnits` at the top level of `darkrp/settings.json`. It accepts integers from 0 through 1,000,000. The default of `0` leaves the total unlimited. A positive limit counts all held units across products, including locked and delisted items. Lowering the limit leaves existing items intact. At or above the limit, further shop purchases are blocked until there is room. `MaxInventoryUnits`, `MaxInventoryStacks` and `MaxUnitsPerStack` also apply to picking up dropped items, returned drops and starting a process. Nothing already held is removed, and a drop that cannot come back yet stays owed until a later join with room.
 
 For a ten-unit limit on one map, merge this into its [map override](README.md) at `darkrp/maps/<id>.json`.
 

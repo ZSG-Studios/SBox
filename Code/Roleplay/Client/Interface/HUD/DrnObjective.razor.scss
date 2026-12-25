@@ -6,7 +6,7 @@ DrnObjective {
     pointer-events: none;
     flex-direction: column;
     align-items: flex-start;
-    gap: $drn-hud-gap;
+    gap: $drn-hud-pad; // the left column's gap, so every card there is spaced alike
     font-family: $drn-font;
     font-size: $drn-hud-text;
 
@@ -18,7 +18,9 @@ DrnObjective {
         gap: $drn-hud-pad;
         padding: $drn-hud-pad;
         max-width: $drn-hud-notice; // one-off card width, like the notices' 340
+        border: $drn-hairline solid transparent; // or the stripe colour traces the far corners
         border-left: $drn-stripe solid transparent;
+        &.outlined { border: $drn-row-border solid transparent; border-left: $drn-stripe solid transparent; } // high contrast
         border-radius: $drn-hud-radius;
         pointer-events: none;
     }
@@ -55,7 +57,9 @@ DrnObjective {
         gap: $drn-hud-gap;
         padding: $drn-hud-gap $drn-hud-pad;
         max-width: $drn-hud-notice;
+        border: $drn-hairline solid transparent; // or the stripe colour traces the far corners
         border-left: $drn-stripe solid transparent;
+        &.outlined { border: $drn-row-border solid transparent; border-left: $drn-stripe solid transparent; } // high contrast
         border-radius: $drn-hud-radius;
         pointer-events: none;
     }

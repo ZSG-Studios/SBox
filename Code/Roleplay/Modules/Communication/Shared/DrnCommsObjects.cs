@@ -51,6 +51,7 @@ public sealed class DrnMailbox : Component, Component.IPressable
 [Title( "DarkRP Next Bulletin Board" ), Category( "DarkRP Next" ), Icon( "push_pin" )]
 public sealed class DrnBulletinBoard : Component, Component.IPressable
 {
+	/// <summary>Model used until a site names another. It carries its own lettering; the live notices show on the board screen.</summary>
 	public const string DefaultModel = "models/drn/comms/bulletin_board.vmdl";
 
 	/// <summary>Stable id the notices are saved under (a–z, 0–9, - and _). Set by the site config or in the scene.</summary>

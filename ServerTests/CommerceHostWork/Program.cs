@@ -1,0 +1,1 @@
+return GameManager.RunChecks();

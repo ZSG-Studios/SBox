@@ -5,8 +5,9 @@ using Participant = DarkRPNext.Client.CityOverlay.Participant;
 
 namespace DarkRPNext.Client;
 
-/// <summary>Transient private reply or report detail. The report form lives on the Reports page. No chat, cookies or console output.</summary>
-public sealed class ReportPanel : PanelComponent, Component.ISceneStage
+/// <summary>A transient private report reply or case detail, shown as a card on the M menu's Reports page (which also holds
+/// the report form). No window of its own, no chat, cookies or console output.</summary>
+public sealed class ReportPanel : Panel
 {
 	private const string InvalidReport = "Check the other player's active SteamID64 and enter 1–240 plain text characters.";
 	private CityOverlay.Audience audience;
@@ -15,7 +16,6 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 	private string language;
 	private Label heading;
 	private Label body;
-	private Panel replyFocus;
 	private Guid reportId;
 	private Participant reporterAtOpen;
 	private Label reporterNotice;
@@ -25,17 +25,21 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 	private Button reviewAction;
 	private Button progressAction;
 	private Label progressHint;
-	private string progressRoute, progressUnconfirmed, manualProgressRoute;
+	private string progressRoute, progressUnconfirmed;
 	private double progressUntil;
 	private Guid existingReceipt;
-	private CityOverlay progressOwner;
 	private Button dismissAction;
-	private Label repliesHint;
 	private Label resolutionHint;
 	private const int ReasonLimit = 240;
 	private enum ReasonIssue { None, Blank, TooLong, Markup, NonPlain }
 	private double expires;
+	private bool seen;
 	private bool closed;
+	private Scene scene;
+	private static ReportPanel current;
+
+	/// <summary>The reply waiting to be shown, or null.</summary>
+	internal static ReportPanel Shown => current is { closed: false } view && view.ValidSession() ? view : null;
 
 	internal static void Open( GameManager manager, string message, Action<string, string> submit, Guid reportId = default )
 	{
@@ -58,32 +62,32 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 		if ( Connection.Local is not { } local || !CityOverlay.HasLiveRecipient( manager, local.Id ) ) return;
 		var recipient = new CityOverlay.Audience( manager, local, local.Id );
 		var originalAccount = local.SteamId.Value;
-		var panels = scene.GetAllComponents<ReportPanel>().ToArray();
 		var previousOverlay = CityOverlay.ActiveOverlay( scene );
-		foreach ( var previous in panels )
-			previous.Close();
-		// Closing an older panel can synchronously open a newer reply.
+		current?.Close();
+		// Closing an older reply can synchronously bring a newer one.
 		if ( !CanHandOff( scene, recipient, originalAccount, previousOverlay ) ) return;
-
-		// Retire already rendered actions even if this report closes before the next tick.
-		foreach ( var replies in scene.GetAllComponents<PrivateReplies>() ) replies.CollapseForReport();
 		foreach ( var composer in scene.GetAllComponents<StaffComposer>() ) composer.InvalidateActions();
 		if ( !CanHandOff( scene, recipient, originalAccount, previousOverlay ) ) return;
 
-		var overlay = new GameObject( true, "Private report" )
+		var view = new ReportPanel
 		{
-			Flags = GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked
+			scene = scene,
+			audience = recipient,
+			viewerAccount = originalAccount,
+			message = message
 		};
-		overlay.AddComponent<ScreenPanel>().ZIndex = 300;
-		var view = overlay.AddComponent<ReportPanel>();
-		view.audience = recipient;
-		view.viewerAccount = originalAccount;
-		view.message = message;
-		if ( reportId == Guid.Empty ) view.progressOwner = CityOverlay.ActiveOverlay( scene );
 		if ( !string.IsNullOrEmpty( message ) ) view.reportId = reportId;
-		view.expires = RealTime.NowDouble + 30;
+		// An unread reply never expires: its 30 seconds start when it is first on screen (Tick).
+		view.expires = double.PositiveInfinity;
+		current = view;
+		view.Build();
 		if ( view.reportId != Guid.Empty || AssignmentHeading( message ) != null )
 			GameManager.StaffChoicesInvalidated += view.RetireStaffReceipt;
+		// Another screen or a text field may hold input: the card then waits, and the player is told where.
+		if ( !DrnReportsPage.ShowReply() )
+			PrivateReplies.Deliver( PrivateReplies.For( scene ), manager, local.Id, DrnMenu.FrenchSelected()
+				? "Réponse sur votre signalement. Ouvrez Signalements dans le menu."
+				: "Your report has a reply. Open Reports in the menu.", false );
 	}
 
 	private void RetireStaffReceipt()
@@ -92,17 +96,15 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 		Close();
 	}
 
-	protected override void OnTreeFirstBuilt()
+	private void Build()
 	{
 		if ( !ValidSession() ) return;
-		Panel.StyleSheet.Load( DrnThemedPanel.ComponentSheet );
-		Panel.StyleSheet.Load( "/Roleplay/Modules/Moderation/Client/ReportPanel.scss" );
-		DrnThemeSheet.Bind( Panel, ref themePalette );
-		Panel.AddClass( "drn-scrim" );
-		Panel.AddClass( "drn-report-form" );
-		var card = Panel.AddChild<Panel>();
+		StyleSheet.Load( DrnThemedPanel.ComponentSheet );
+		StyleSheet.Load( "/Roleplay/Modules/Moderation/Client/ReportPanel.scss" );
+		AddClass( "drn-report-reply" );
+		var card = AddChild<Panel>();
 		card.AddClass( "report-card" );
-		card.AddClass( "drn-surface" );
+		card.AddClass( "drn-card" );
 		if ( reportId != Guid.Empty ) card.AddClass( "report-detail" );
 		heading = card.AddChild<Label>();
 		heading.AddClass( "report-heading" );
@@ -124,7 +126,6 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 		// Resolve only known status strings ourselves. A leading # in private text is literal.
 		body.Tokenize = false;
 		body.AddClass( "report-body" );
-		body.AddClass( "drn-card" );
 		body.Selectable = true;
 		if ( reportId == Guid.Empty && TryResolutionReceipt( message, out _, out _ ) )
 		{
@@ -142,8 +143,6 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 			card.AddClass( "report-receipt" );
 			progressHint = Caption( content );
 		}
-		if ( Scene.GetAllComponents<PrivateReplies>().Any( reader => reader.HasCoveredList ) )
-			repliesHint = Caption( content );
 		var footer = card.AddChild<Panel>();
 		footer.AddClass( "report-footer" );
 		footer.AddClass( "drn-footer" );
@@ -181,7 +180,7 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 		Close();
 	}
 
-	private static string DismissText() => ReportText( "close", "Close   ·   Esc" );
+	private static string DismissText() => ReportText( "dismiss", DrnMenu.FrenchSelected() ? "Fermer" : "Close" );
 
 	// The private refusal is untyped. Accept only the two complete host formats,
 	// never a reference embedded in a staff review or player-authored text.
@@ -291,35 +290,18 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 
 	private void RefreshReceiptAction()
 	{
-		// Only the receipt's progress check is tied to the overlay it covered. Staff details hand off to the Reports page.
-		var action = progressAction;
-		if ( reportId != Guid.Empty || !action.IsValid() ) return;
-		var current = ReferenceEquals( CityOverlay.ActiveOverlay( Scene ), progressOwner );
-		if ( progressHint.IsValid() )
-		{
-			if ( !current ) progressUntil = 0;
-			var waiting = progressUntil > RealTime.NowDouble;
-			var hint = !current ? manualProgressRoute : progressUntil == 0 ? progressRoute : waiting
-				? (DrnMenu.FrenchSelected() ? "Ce reçu · En attente du statut privé" : "This receipt · Waiting for private status")
-				: progressUnconfirmed;
-			if ( progressHint.Text != hint ) progressHint.Text = hint;
-		}
-		var display = current ? DisplayMode.Flex : DisplayMode.None;
-		if ( action.Style.Display != display ) action.Style.Display = display;
-		if ( !current && (InputFocus.Next ?? InputFocus.Current) == action )
-		{
-			var returnToClose = InputFocus.Current == action && InputFocus.Next == null && dismissAction.IsValid() &&
-				!Input.EscapePressed && !Input.Keyboard.Pressed( "TAB" ) && !Input.Keyboard.Pressed( "ENTER" ) && !Input.Pressed( "Chat" );
-			action.Blur();
-			if ( returnToClose && InputFocus.Next == null && !HasForeignFocus() ) dismissAction.Focus();
-		}
+		if ( reportId != Guid.Empty || !progressAction.IsValid() || !progressHint.IsValid() ) return;
+		var waiting = progressUntil > RealTime.NowDouble;
+		var hint = progressUntil == 0 ? progressRoute : waiting
+			? (DrnMenu.FrenchSelected() ? "Ce reçu · En attente du statut privé" : "This receipt · Waiting for private status")
+			: progressUnconfirmed;
+		if ( progressHint.Text != hint ) progressHint.Text = hint;
 	}
 
 	private void ReadExistingReceipt()
 	{
 		if ( !ValidSession() || reportId != Guid.Empty || existingReceipt == Guid.Empty ||
-			!progressAction.IsValid() || HasForeignFocus() || Input.EscapePressed ||
-			!ReferenceEquals( CityOverlay.ActiveOverlay( Scene ), progressOwner ) ) return;
+			!progressAction.IsValid() || Input.EscapePressed ) return;
 		// The private response has no request token. Never infer success from dispatch.
 		progressUntil = RealTime.NowDouble + 10;
 		GameManager.ReadOwnReportProgress( existingReceipt.ToString( "N" ), DrnMenu.FrenchSelected() );
@@ -327,7 +309,7 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 
 	private void ReviewDisplayedReport()
 	{
-		if ( !ValidSession() || reportId == Guid.Empty || HasForeignFocus() || Input.EscapePressed ) return;
+		if ( !ValidSession() || reportId == Guid.Empty || Input.EscapePressed ) return;
 		var id = reportId;
 		Close();
 		DrnReportsPage.OpenCase( id.ToString( "N" ) );
@@ -444,23 +426,10 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 		return true;
 	}
 
-	private string shownReplyLanguage;
-
 	// Key-free: replies are reopened with "Read replies", never a named key (Client UI bddce7a). Other languages keep their translation.
-	private void RefreshReplyHint( bool force )
-	{
-		if ( !repliesHint.IsValid() ) return;
-		if ( !force && language == shownReplyLanguage ) return;
-		shownReplyLanguage = language;
-		repliesHint.Text = language?.StartsWith( "en", StringComparison.OrdinalIgnoreCase ) == true
-			? "After closing, choose “Read replies” to resume your filtered list before replies expire."
-			: ReportText( "returnReplies", "After closing, choose “Read replies” to resume your filtered list before replies expire." );
-	}
-
 	private void RefreshText()
 	{
 		language = Game.Language?.SelectedCode;
-		RefreshReplyHint( true );
 		// A typed report body can contain the same words as a denial.
 		heading.Text = (reportId == Guid.Empty ? message switch
 		{
@@ -503,9 +472,6 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 		if ( progressAction.IsValid() )
 		{
 			var route = PersonalReceiptRoute();
-			manualProgressRoute = DrnMenu.FrenchSelected()
-				? $"Suivi indisponible ici. Notez cet ID avant de fermer, puis saisissez-le dans {route}."
-				: $"Progress unavailable here. Note this ID before closing, then enter it in {route}.";
 			progressRoute = DrnMenu.FrenchSelected()
 				? $"Seul l’ID affiché sera vérifié. Pour un autre reçu, ouvrez {route}."
 				: $"Only the displayed ID will be checked. For another receipt, open {route}.";
@@ -516,7 +482,6 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 		}
 		RefreshReceiptAction();
 		if ( reviewAction.IsValid() ) reviewAction.Text = ReportText( "review", "Review this report" );
-		replyFocus = null;
 		if ( body.Text != status ) body.Text = status;
 		dismissAction.Text = DismissText();
 	}
@@ -663,42 +628,19 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 		return button;
 	}
 
-	private void FollowReply()
-	{
-		if ( !body.IsValid() || !body.Parent.IsValid() ) return;
-		var card = body.Parent;
-		var focus = InputFocus.Next ?? InputFocus.Current;
-		if ( !focus.IsValid() ) replyFocus = null;
-		else if ( focus != replyFocus && focus.Box.Rect != default && focus.AncestorsAndSelf.Contains( card ) )
-		{
-			if ( body.Box.Rect != default ) card.ScrollIntoView( body.Box.Rect );
-			card.ScrollIntoView( focus.Box.Rect );
-			replyFocus = focus;
-		}
-		// Keep the typed ID and actions in view while reading a long report.
-		Panel reader = reportId == Guid.Empty ? card : body;
-		if ( Input.Keyboard.Pressed( "UPARROW" ) || Input.Keyboard.Pressed( "PGUP" ) )
-			reader.ScrollTo( reader.ScrollOffset + new Vector2( 0, -72 ) );
-		else if ( Input.Keyboard.Pressed( "DOWNARROW" ) || Input.Keyboard.Pressed( "PGDN" ) )
-			reader.ScrollTo( reader.ScrollOffset + new Vector2( 0, 72 ) );
-	}
-
-	internal static bool IsOpen( Scene scene ) =>
-		scene.GetAllComponents<ReportPanel>().Any( view => view.ValidSession() );
-
 	private static bool SameRecipient( Scene scene, CityOverlay.Audience recipient, long account ) =>
 		scene.IsValid() && !scene.IsDestroyed && ReferenceEquals( scene, Game.ActiveScene ) &&
 		ReferenceEquals( recipient.Owner, GameManager.Current ) && recipient.IsCurrent &&
 		recipient.Local.SteamId.Value == account;
 
 	private static bool CanHandOff( Scene scene, CityOverlay.Audience recipient, long account, CityOverlay destination ) =>
-		SameRecipient( scene, recipient, account ) && !IsOpen( scene ) &&
+		SameRecipient( scene, recipient, account ) && current is null or { closed: true } &&
 		ReferenceEquals( destination, CityOverlay.ActiveOverlay( scene ) );
 
 	private bool ValidSession()
 	{
 		if ( closed || audience == null ) return false;
-		if ( SameRecipient( Scene, audience, viewerAccount ) && RealTime.NowDouble < expires ) return true;
+		if ( SameRecipient( scene, audience, viewerAccount ) && RealTime.NowDouble < expires ) return true;
 
 		// A queued click or focus check may observe a disconnect before the next scene stage.
 		// Retire the data now and leave object destruction to Close outside scene enumeration.
@@ -706,27 +648,12 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 		return false;
 	}
 
-	private bool HasForeignFocus( bool dismissing = false ) =>
-		Outside( InputFocus.Current, dismissing ) || Outside( InputFocus.Next, dismissing );
-
-	private bool Outside( Panel focus, bool dismissing )
+	// The page themes the card; only the text that follows time, language and the roster is refreshed here.
+	public override void Tick()
 	{
-		if ( focus == null ) return false;
-		// Escape may dismiss a report covering a focused city overlay. Never submit through it.
-		if ( dismissing && CityOverlay.OwnsOverlayFocus( Scene, focus ) )
-			return false;
-		for ( var item = focus; item != null; item = item.Parent )
-			if ( item == Panel ) return false;
-		return true;
-	}
-
-	// Live palette, contrast and reduced motion for the form's drn-* classes.
-	private StyleSheet themePalette;
-
-	void Component.ISceneStage.Start()
-	{
-		if ( Panel.IsValid() ) DrnThemeSheet.Bind( Panel, ref themePalette );
+		base.Tick();
 		if ( !ValidSession() ) { Close(); return; }
+		if ( !seen && IsVisible ) { seen = true; expires = RealTime.NowDouble + 30; }
 		RefreshReceiptAction();
 		if ( reporterAtOpen != null && !reporterAtOpen.Current )
 		{
@@ -740,40 +667,27 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 			RefreshReportedPlayerCaption();
 		}
 		if ( dismissAction.IsValid() && language != Game.Language?.SelectedCode ) RefreshText();
-		RefreshReplyHint( false );
-		if ( HasForeignFocus( Input.EscapePressed ) ) return;
-		if ( Input.EscapePressed )
-		{
-			Input.EscapePressed = false;
-			DismissReport();
-		}
-		else FollowReply();
-		Input.Suppressed = true;
 	}
 
-	private void Release( bool restoreReceipts = false )
+	private void Release()
 	{
 		GameManager.StaffChoicesInvalidated -= RetireStaffReceipt;
-		if ( audience != null ) DrnMenu.ResumeAfterCover( Scene, restoreReceipts ? Panel : null );
 		audience = null;
 		viewerAccount = 0;
 		message = null;
-		replyFocus = null;
 		reportId = Guid.Empty;
 		var focused = InputFocus.Next ?? InputFocus.Current;
 		if ( focused != null && (focused == dismissAction || focused == reviewAction || focused == progressAction) ) focused.Blur();
 		progressUntil = 0;
 		if ( progressHint.IsValid() ) progressHint.Text = "";
 		progressHint = null;
-		progressRoute = progressUnconfirmed = manualProgressRoute = null;
-		progressOwner = null;
+		progressRoute = progressUnconfirmed = null;
 		existingReceipt = Guid.Empty;
 		progressAction = null;
 		reviewAction = null;
 		dismissAction = null;
 		if ( resolutionHint.IsValid() ) resolutionHint.Text = "";
-		if ( repliesHint.IsValid() ) repliesHint.Text = "";
-		resolutionHint = repliesHint = null;
+		resolutionHint = null;
 		claimedByViewerAtRead = null;
 		ClearReportedPlayer();
 		reportedPlayerCaption = null;
@@ -782,21 +696,20 @@ public sealed class ReportPanel : PanelComponent, Component.ISceneStage
 		heading = body = null;
 	}
 
-	protected override void OnDestroy()
+	public override void OnDeleted()
 	{
 		closed = true;
 		Release();
-		base.OnDestroy();
+		base.OnDeleted();
 	}
 
-	private void Close( bool restoreReceipts = false )
+	private void Close()
 	{
 		if ( closed ) return;
 		closed = true;
-		Release( restoreReceipts );
-		Panel?.DeleteChildren();
-		GameObject.Destroy();
+		Release();
+		if ( ReferenceEquals( current, this ) ) current = null;
+		Delete( true );
 	}
 }
 #endif
-

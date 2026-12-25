@@ -16,6 +16,7 @@ void RunChecks()
 	ActiveChecks.Run( Check );
 	BoundaryChecks.Run( Check );
 	DevProcessingChecks.Run( Check );
+	ConCmdChecks.Run( Check );
 	Console.WriteLine( $"DevSession passed {checks} checks" );
 }
 
@@ -104,6 +105,7 @@ static class BoundaryChecks
 		check( devFiles.Count >= 1, "dev session handler files found" );
 		var unguarded = new List<string>();
 		var handlers = 0;
+		var marketHandlers = 0;
 		foreach ( var file in devFiles )
 		{
 			var lines = File.ReadAllLines( file );
@@ -112,11 +114,19 @@ static class BoundaryChecks
 				if ( !Regex.IsMatch( lines[i], @"^\s*(private|internal|public)?\s*void Dev\w+\(\s*Connection caller\b" ) ) continue;
 				handlers++;
 				var body = string.Join( " ", lines.Skip( i + 1 ).SkipWhile( l => l.Trim() == "{" ).Take( 1 ) );
-				if ( !body.Contains( "DevSessionFor( caller )" ) ) unguarded.Add( $"{Rel( file )}:{i + 1}" );
+				var viaMarket = Regex.IsMatch( body, @"^\s*if \( DevMarketSession\( caller, (token|code) \) is not \{ \} dev \) return;\s*$" );
+				marketHandlers += viaMarket ? 1 : 0;
+				if ( !viaMarket && !body.Contains( "DevSessionFor( caller )" ) ) unguarded.Add( $"{Rel( file )}:{i + 1}" );
 			}
 		}
 		check( handlers >= 5 && unguarded.Count == 0,
 			$"each of the {handlers} caller handlers starts with DevSessionFor( caller ): " + string.Join( ", ", unguarded ) );
+
+		// Property quote and confirm share one gate. It must itself refuse on DevSessionFor before touching any state.
+		var market = File.ReadAllText( devFiles.Single( f => Path.GetFileName( f ) == "GameManager.DevSession.Property.cs" ) );
+		check( marketHandlers == 2 && Regex.IsMatch( market,
+				@"private DevProfile DevMarketSession\( Connection caller, Guid request \)\s*\{\s*if \( request == Guid\.Empty \|\| DevSessionFor\( caller \) is not \{ \} dev \|\|[^;&]*\) return null;" ),
+			"the property market gate refuses first unless DevSessionFor( caller ) admits the caller" );
 
 		// 4. DevSessionFor refuses unless the session is active, the caller is the local connection and the
 		// scene is not the editor scene.
@@ -226,6 +236,9 @@ static class DevProcessingChecks
 			"dev processing: rp_dev_station places a workbench only while the dev session is active" );
 		check( InOrder( main, "internal void DevSessionTick()", "if ( DevSessionFor( Connection.Local ) is not { } dev ) return;", "DevProcessTick( dev );" ),
 			"dev processing: DevSessionTick advances the dev process only while the dev session is active" );
+		check( InOrder( main, "dev.PushedPawn = pawn.GameObject.Id;", "DevBankPush( dev );", "DevApplyArmor( dev, pawn );" )
+			&& InOrder( Read( "Roleplay/Modules/Banking/Shared/GameManager.Banking.Dev.cs" ), "private void DevBankPush( DevProfile dev )", "ReceiveBankBalances(", "DevPushJob( dev," ),
+			"dev session: each new pawn gets cash and bank balances, then the job" );
 		check( dev.Contains( "new( \"dev.apple_juice\", \"workbench\"" ) && dev.Contains( "new( \"dev.bread_basket\", \"workbench\"" )
 			&& InOrder( dev, "new( \"dev.field_kit\", \"workbench\"", "[\"dev.medic\"] )" ),
 			"dev processing: three dev recipes: affordable, MissingInputs and job-locked (WrongJob)" );

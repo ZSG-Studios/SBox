@@ -1,9 +1,9 @@
-﻿<#
+<#
 .SYNOPSIS
     Rehearses a DarkRP Next upgrade from one commit to another, with an upgrade backup and a rollback, on copies only.
 
 .DESCRIPTION
-    Everything happens in a new %TEMP%\drn-ops\rehearsal-<from>-<to>-<utc>\ folder. Never touches .drn-data, a real
+    Everything happens in .data_drn\runs\ops\rehearsal\, emptied at the start; its copies are deleted at the end (-Keep keeps them). Never touches .drn-data, a real
     server folder or the Steam install. Steps (each PASS or FAIL, with timings, in rehearsal.md):
 
       1. Old install and old data: git archive -From into install\; the load harness built at -From writes data\
@@ -32,13 +32,13 @@ param(
     [Parameter(Mandatory)][string]$To,
     [int]$Players = 16,
     [double]$Minutes = 5,
-    [switch]$Record
+    [switch]$Record,
+    [switch]$Keep
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'DrnOps.Common.ps1')
 $repo = Get-DrnFullPath (Join-Path $PSScriptRoot '..\..')
-$ops = Join-Path $env:TEMP 'drn-ops'
-$null = New-Item -ItemType Directory -Force -Path $ops
+$trees = Get-DrnOutput 'tmp' 'rehearsal-src' -Clean
 $dotnet = Join-Path $env:USERPROFILE '.dotnet\dotnet.exe'
 if (Test-Path $dotnet) { $env:DOTNET_ROOT = Split-Path $dotnet } else { $dotnet = 'dotnet' }
 $env:MSBUILDDISABLENODEREUSE = '1'; $env:UseSharedCompilation = 'false'; $env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
@@ -46,8 +46,7 @@ $env:MSBUILDDISABLENODEREUSE = '1'; $env:UseSharedCompilation = 'false'; $env:DO
 $fromSha = (git -C $repo rev-parse --short $From).Trim()
 $toSha = (git -C $repo rev-parse --short $To).Trim()
 $stamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')
-$work = Join-Path $ops "rehearsal-$fromSha-$toSha-$stamp"
-$null = New-Item -ItemType Directory -Path $work
+$work = Get-DrnOutput 'runs' 'rehearsal' -Clean
 $install = Join-Path $work 'install'
 $data = Join-Path $work 'data'
 $log = Join-Path $work 'rehearsal.log'
@@ -63,14 +62,15 @@ function Export-DrnCommit([string]$Sha, [string]$Dest) {
     $null = New-Item -ItemType Directory -Path $Dest
     $tar = "$Dest.tar"
     git -C $repo archive -o $tar $Sha
-    tar -xf $tar -C $Dest
+    & "$env:SystemRoot\System32\tar.exe" -xmf $tar -C $Dest
+    & (Join-Path $PSScriptRoot '../Sandbox/Copy-Module.ps1') -Target $Dest -Commit $Sha
     Remove-Item -LiteralPath $tar
 }
 function Get-Harness([string]$Sha) {
     # Builds Load.Economy (today's harness project) against that commit's Code/Roleplay; returns the DLL or $null.
-    $tree = Join-Path $ops "head-$Sha"
+    $tree = Join-Path $trees $Sha
     if (-not (Test-Path -LiteralPath $tree)) { Export-DrnCommit $Sha $tree }
-    $build = Join-Path $ops "load-build-$Sha"
+    $build = Get-DrnOutput 'build' "rehearsal-$(if ($Sha -eq $fromSha) { 'from' } else { 'to' })"
     $out = & $dotnet build (Join-Path $repo 'Tools\Ops\Load\Economy\Load.Economy.csproj') -c Release -nologo -v q "-p:Rp=$tree\Code\Roleplay" --artifacts-path $build 2>&1
     $out | ForEach-Object { Add-Content -LiteralPath $log -Value "  [build $Sha] $_" -Encoding UTF8 }
     if ($LASTEXITCODE -ne 0) { return $null }
@@ -133,7 +133,7 @@ try {
     $guardFile = @(Get-ChildItem -LiteralPath (Join-Path $install 'Code') -Recurse -Filter 'DataFormatGuard*.cs' -ErrorAction SilentlyContinue | Select-Object -First 1)
     $guardWhich = if ($guardFile.Count) { "$toSha's $($guardFile[0].FullName.Substring($install.Length + 1).Replace('\', '/'))" } else { 'the Ops prototype (Tools/Ops/Upgrade; not in this release yet)' }
     $guardSource = if ($guardFile.Count) { $guardFile[0].FullName } else { Join-Path $repo 'Tools\Ops\Upgrade\DataFormatGuard.Server.cs' }
-    $guardBuild = Join-Path $ops "upgrade-guard-$toSha"
+    $guardBuild = Get-DrnOutput 'build' 'upgrade-guard'
     $out = & $dotnet build (Join-Path $repo 'Tools\Ops\Upgrade\Upgrade.Guard.csproj') -c Release -nologo -v q "-p:Guard=$guardSource" --artifacts-path $guardBuild 2>&1
     $out | ForEach-Object { Add-Content -LiteralPath $log -Value "  [build guard] $_" -Encoding UTF8 }
     $guardDll = (Get-ChildItem (Join-Path $guardBuild 'bin') -Recurse -Filter Upgrade.Guard.dll -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
@@ -217,7 +217,7 @@ $verdict = if ($failed) { 'FAIL' } else { 'PASS' }
 $md = New-Object Text.StringBuilder
 $null = $md.AppendLine("# Upgrade rehearsal $fromSha to ${toSha}: $verdict")
 $null = $md.AppendLine()
-$null = $md.AppendLine("$([DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm')) UTC, Tools/Ops/Rehearse-DrnUpgrade.ps1, $Players players x $Minutes simulated minutes per load, on copies under %TEMP%\drn-ops. Total $([Math]::Round($clock.Elapsed.TotalSeconds, 1)) s.")
+$null = $md.AppendLine("$([DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm')) UTC, Tools/Ops/Rehearse-DrnUpgrade.ps1, $Players players x $Minutes simulated minutes per load, on copies under .data_drn. Total $([Math]::Round($clock.Elapsed.TotalSeconds, 1)) s.")
 $null = $md.AppendLine()
 $null = $md.AppendLine('| Step | Result | Detail | s |')
 $null = $md.AppendLine('|---|---|---|---:|')
@@ -229,6 +229,10 @@ if ($Record) {
     $dest = Join-Path $repo "Docs\Team\evidence\ops\rehearsal-$fromSha-$toSha-$stamp.md"
     Copy-Item -LiteralPath (Join-Path $work 'rehearsal.md') -Destination $dest
     Write-Output "recorded $dest"
+}
+if (-not $Keep) {
+    Get-ChildItem -LiteralPath $work -Directory -Force | Remove-Item -Recurse -Force
+    Remove-Item -LiteralPath $trees -Recurse -Force
 }
 Write-Output "REHEARSAL $verdict ($work)"
 exit $(if ($failed) { 1 } else { 0 })

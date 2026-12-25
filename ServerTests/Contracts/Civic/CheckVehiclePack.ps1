@@ -1,5 +1,7 @@
 # Run in CheckCivic's isolated reader fixture with simulated model handles.
 param([string]$Root)
+. (Join-Path $PSScriptRoot '..\..\DataFolder.ps1')
+try {
 $ErrorActionPreference = 'Stop'
 $scratch = [IO.Directory]::CreateTempSubdirectory('qa-fleet-').FullName
 try {
@@ -43,3 +45,4 @@ try {
         (Get-Item -LiteralPath $resolved).LinkType) { throw 'Unexpected vehicle cleanup path' }
     Remove-Item -LiteralPath $resolved -Recurse -Force
 }
+} finally { Restore-DrnTemp $drnTempOld }

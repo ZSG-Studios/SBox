@@ -26,6 +26,7 @@
 		<div class="drn-row-layout">
 			<DrnButton Text="Axis locks" Compact=@true Variant=@(selectedAction == Axis ? DrnButton.Kind.Secondary : DrnButton.Kind.Ghost) Pressed=@(() => { SelectAction( Axis ); }) />
 			<DrnButton Text="Collisions" Compact=@true Variant=@(selectedAction == Collisions ? DrnButton.Kind.Secondary : DrnButton.Kind.Ghost) Pressed=@(() => { SelectAction( Collisions ); }) />
+			<DrnButton Text="Keypad" Compact=@true Variant=@(selectedAction == Keypad ? DrnButton.Kind.Secondary : DrnButton.Kind.Ghost) Pressed=@(() => { SelectAction( Keypad ); }) />
 		</div>
 
 		<div class="drn-row-layout">
@@ -60,6 +61,14 @@
 </ChildContent>
 			</DrnCard>
 		}
+
+		<div class="drn-row-layout">
+			<DrnButton Text=@(confirmClear ? "Confirm clear" : "Clear all my shares") Compact=@true Variant=@(confirmClear ? DrnButton.Kind.Danger : DrnButton.Kind.Ghost) Pressed=@ClearShares />
+			@if ( confirmClear )
+			{
+				<DrnButton Text="Keep them" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { confirmClear = false; StateHasChanged(); }) />
+			}
+		</div>
 
 		@if ( feedback is not null )
 		{
@@ -100,6 +109,8 @@
 
 	private const string Axis = "axis";
 	private const string Collisions = "collisions";
+	private const string Keypad = "keypad";
+	private bool confirmClear;
 	private string account = "";
 	private string confirmationCode = "";
 	private string selectedAction = Axis;
@@ -193,14 +204,33 @@
 	private static bool ValidAccount( string value ) => value?.Length == 17 && value[0] != '0'
 		&& long.TryParse( value, out var id ) && id > 0 && Connection.Local is { } local && id != local.SteamId.Value;
 
-	private static string PermissionName( string action ) => action == Axis ? "axis locks" : "collisions";
+	private static string PermissionName( string action ) => action == Axis ? "axis locks" : action == Keypad ? "keypad" : "collisions";
 
 	private void SelectAction( string action )
 	{
-		if ( action is not (Axis or Collisions) || action == selectedAction ) return;
+		if ( action is not (Axis or Collisions or Keypad) || action == selectedAction ) return;
 		BindInputOwner();
 		selectedAction = action;
 		InvalidateReviews();
+	}
+
+	/// <summary>Runs after "Clear all my shares", for a host page that also holds saved grants.</summary>
+	public Action Cleared { get; set; }
+
+	private void ClearShares()
+	{
+		if ( !Presented() || CanAct?.Invoke() != true ) return;
+		if ( !confirmClear )
+		{
+			confirmClear = true;
+			StateHasChanged();
+			return;
+		}
+		confirmClear = false;
+		InvalidateReviews();
+		GameManager.ScreenClearShares();
+		Cleared?.Invoke();
+		StateHasChanged();
 	}
 
 	private void RequestPreview()
@@ -214,7 +244,7 @@
 		confirmationCode = "";
 		revoke = null;
 		preview = new( owner, Account, selectedAction, ++revision );
-		GameManager.ManageBuilder( preview.Account, preview.Action, "grant" );
+		GameManager.ScreenManageBuilder( preview.Account, preview.Action, "grant" );
 		feedback = Feedback.PreviewSent;
 		StateHasChanged();
 	}
@@ -231,7 +261,7 @@
 			return;
 		}
 
-		GameManager.ConfirmBuilder( shownCode );
+		GameManager.ScreenConfirmBuilder( shownCode );
 		confirmationCode = "";
 		preview = null;
 		revision++;
@@ -287,7 +317,7 @@
 			return;
 		}
 
-		GameManager.ManageBuilder( shown.Account, shown.Action, "revoke" );
+		GameManager.ScreenManageBuilder( shown.Account, shown.Action, "revoke" );
 		revoke = null;
 		revision++;
 		feedback = Feedback.RevokeSent;
@@ -491,6 +521,6 @@
 		}
 		return HashCode.Combine(
 			HashCode.Combine( CanAct, account, selectedAction, confirmationCode, preview, revoke, feedback, revision ),
-			DrnTheme.Revision, CurrentInputOwner(), rowRevision, string.Join( ",", players.Select( c => $"{c.Id}/{c.SteamId.Value}/{c.DisplayName}" ) ) );
+			DrnTheme.Revision, CurrentInputOwner(), HashCode.Combine( rowRevision, confirmClear ), string.Join( ",", players.Select( c => $"{c.Id}/{c.SteamId.Value}/{c.DisplayName}" ) ) );
 	}
 }

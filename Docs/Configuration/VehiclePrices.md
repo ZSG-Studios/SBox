@@ -142,10 +142,19 @@ Players can also own cars that the garage stores and brings out on demand. These
   - A car dealer sale grants one. The dealer sells only models priced in its store file (`CarPrices`, owned by Stores) and checks the buyer has room before charging.
   - An operator can grant one with `rp_vehicle_grant <SteamID64> <modelId>` in the server console.
   - `rp_vehicle_owned <SteamID64>` lists a player's cars, with each car shown as out or stored.
-  - Models: `drn.buggy` (the Sandbox buggy), `drn.ambulance` and `drn.service_van` are built in. Every addon vehicle pack entry that ships a `Prefab` (see Docs/Addons/VehicleModels.md) can also be owned, under its pack id; entries without a prefab are metadata only. Packs are re-read at most every 10 seconds. A player may own up to 10 cars.
+  - Built-in models: `drn.hatchback`, `drn.hatchback_red`, `drn.pickup` and `drn.pickup_yellow` (sold by default), `drn.police`, `drn.taxi`, `drn.box_truck`, `drn.ambulance` and `drn.service_van` (work vehicles), and `drn.buggy` (the Sandbox buggy, no longer sold; saved ones keep working). A dealer sells any of them once it is in `CarPrices`. Every addon vehicle pack entry that ships a `Prefab` (see Docs/Addons/VehicleModels.md) can also be owned, under its pack id; entries without a prefab are metadata only. Packs are re-read at most every 10 seconds. A player may own up to 10 cars.
 - **Taking a car out.** In **M → Garage**, select a parked car and choose **Take out**. It appears on flat ground a few metres in front of the player, owned by them. A player can have only one owned car out at a time.
 - **Storing a car.** Choose **Park** with the car empty, stopped and within 256 units. This removes it from the world.
 - **When cars return to the garage.** A car that is out goes back to the garage when its owner leaves. After a server restart, every owned car is in the garage.
 - **Modules.** Owned cars need `Modules.Vehicles` on. They do not use the price rules above.
 
-To test, grant yourself the buggy and open **M → Garage** on a dedicated server. In the editor, use the dev session (`rp_dev_session 1`), which shows a stand-in fleet.
+To test, grant yourself `drn.hatchback` and open **M → Garage** on a dedicated server. In the editor, use the dev session (`rp_dev_session 1`), which shows a stand-in fleet.
+
+## Job cars
+
+Ambulances, police cars, taxis, the box truck and the service van are parked for staff at bays. They cost nothing, belong to nobody and are never saved. The bays and prefabs are set per job: [Medical.md](Medical.md), [Laws.md](../Laws.md) and [Services.md](Services.md).
+
+- **Driving.** Only staff on duty at the car's business can drive it; anyone else is put out of the driver seat. Each player can have one job car out at a time and must park it at its bay before taking another.
+- **Passengers.** Staff on duty can get in at any time. Other players can ride while staff on duty are at the wheel.
+- **Going back.** A car left away from its bay with nobody driving returns after the job's return time. When its driver goes off duty or leaves the server, the car goes at once, unless another staff member on duty is in it; anyone still inside is put out first.
+- **Bays.** One car per bay. A new one appears only while no player, vehicle or prop stands in the bay.

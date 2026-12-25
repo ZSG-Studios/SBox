@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U1-29, "appearance settings: presets, colours, scale, compact, reduced motion, high contrast" (UI-Plan §6).
+       The settings store, the palette and the theme sheet are compiled as they are (client build) over Doubles.cs; the
+       stylesheets and the screens that apply the choices are read as source. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Configuration/Preferences/DrnControls.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.cs" />
+    <Compile Include="$(Rp)/Client/Interface/Theme/DrnTheme.cs;$(Rp)/Client/Interface/Theme/DrnThemeSheet.cs;$(Rp)/Client/Interface/Theme/DrnMenuLook.cs" />
+    <AssemblyMetadata Include="DrnRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))" />
+  </ItemGroup>
+</Project>

@@ -26,6 +26,7 @@ public sealed partial class GameManager
 		if ( groups.Count == 0 ) return;
 		ProvisionPropertyVacancies( lookup, groups );
 		SyncBusinessPremises( lookup, groups );
+		MoveInWaiting( lookup, groups );
 	}
 
 	private void ProvisionPropertyVacancies( PropertyTitleLookup lookup, IReadOnlyList<(PropertyKey Key, GameObject Target, int? Price)> groups )
@@ -36,7 +37,7 @@ public sealed partial class GameManager
 		var written = 0;
 		foreach ( var (key, target, price) in groups )
 		{
-			if ( price is not > 0 || journal.Find( key ) is not null ) continue;
+			if ( PropertyJournal.IsRetiredHatch( key ) || price is not > 0 || journal.Find( key ) is not null ) continue;
 			// Fresh evidence per title: each append moves the tip and the checkpoint with it.
 			if ( propertyCheckpoint.Latest() is not { } checkpoint || journal.Tip is not { } tip
 				|| tip.Sequence != checkpoint.Sequence ) return;
@@ -59,11 +60,20 @@ public sealed partial class GameManager
 		}
 	}
 
+	// A founded business whose old unit became part of a building. A store moves when its counter is placed.
+	private void MoveInWaiting( PropertyTitleLookup lookup, IReadOnlyList<(PropertyKey Key, GameObject Target, int? Price)> groups )
+	{
+		foreach ( var (key, _, _) in groups )
+			if ( !PropertyJournal.IsRetiredHatch( key ) && lookup.TryGetOwner( key.MapId, key.GroupId, out var owner ) )
+				businessBook?.MoveInWaiting( owner, key.GroupId );
+	}
+
 	private void SyncBusinessPremises( PropertyTitleLookup lookup, IReadOnlyList<(PropertyKey Key, GameObject Target, int? Price)> groups )
 	{
 		if ( !DarkRPNext.Businesses.Available ) return;
 		foreach ( var (key, _, _) in groups )
 		{
+			if ( PropertyJournal.IsRetiredHatch( key ) ) continue;
 			if ( DarkRPNext.Businesses.ForPremises( key.GroupId ) is not { } id || DarkRPNext.Businesses.Get( id ) is not { } record
 				|| !lookup.TryGetOwner( key.MapId, key.GroupId, out var owner ) || record.Owner == owner ) continue;
 			var name = owner == 0 ? "" : Connection.All.FirstOrDefault( c => (long)c.SteamId == owner )?.DisplayName ?? "Owner";

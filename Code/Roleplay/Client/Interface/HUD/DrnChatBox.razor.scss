@@ -1,0 +1,118 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// Left edge, under the objective column: beside the HUD piece, or above it (DrnHudMount.PlaceSides).
+DrnChatBox {
+    position: absolute;
+    left: $drn-hud-edge;
+    bottom: $drn-hud-ammo-rest; // the HUD's bottom line; the mount lifts it above the piece where there is no room beside
+    width: $drn-hud-chat-width;
+    max-width: 45%;
+    pointer-events: none;
+    font-family: $drn-font;
+    font-size: $drn-hud-text;
+
+    .box {
+        width: 100%;
+        flex-direction: column;
+        gap: $drn-hud-gap;
+        border-radius: $drn-hud-radius;
+        pointer-events: none;
+    }
+
+    .head {
+        width: 100%;
+        flex-shrink: 0;
+        flex-direction: row;
+        align-items: center;
+        gap: $drn-hud-gap;
+    }
+
+    .glyph { width: $drn-hud-icon; flex-shrink: 0; font-size: $drn-hud-icon; }
+    .title { flex-grow: 1; font-weight: 700; }
+    .messages { flex-shrink: 0; padding: $drn-nudge $drn-hud-pad; border-radius: $drn-radius-sm; font-size: $drn-hud-caption; cursor: pointer; pointer-events: all; }
+
+    .lines {
+        width: 100%;
+        max-height: $drn-hud-chat-height;
+        min-height: 0;
+        flex-direction: column;
+        justify-content: flex-end;
+        overflow: hidden;
+        gap: $drn-hud-gap;
+        pointer-events: none;
+    }
+
+    // Two columns: the channel chip, then the name and words, so every message starts on the same edge. Closed, each
+    // message is a card of its own, like the left column's: its stripe and padding put the words exactly where the
+    // open box's stripe and padding do, so opening never moves them sideways.
+    .line {
+        width: 100%;
+        flex-direction: row;
+        flex-shrink: 0;
+        align-items: flex-start;
+        gap: $drn-hud-gap;
+        padding: $drn-hud-pad;
+        border: $drn-hairline solid transparent; // or the stripe colour traces the far corners
+        border-left: $drn-stripe solid transparent; // the accent edge, coloured inline
+        border-radius: $drn-hud-radius;
+        &.outlined { border: $drn-row-border solid transparent; border-left: $drn-stripe solid transparent; } // high contrast
+        pointer-events: none;
+    }
+
+    // The chip sits on the middle of the name's line, the icon of a system line too.
+    .channel { width: $drn-hud-chat-tag; height: $drn-hud-line-tight; flex-shrink: 0; align-items: center; justify-content: center; }
+    .tag { padding: 0 $drn-hud-gap; border-radius: $drn-radius-xs; font-size: $drn-hud-small; font-weight: 700; white-space: nowrap; }
+    .note { font-size: $drn-hud-icon; }
+
+    .words { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; flex-direction: column; }
+    .name { font-weight: 700; font-size: $drn-hud-caption; line-height: $drn-hud-line-tight; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .text { width: 100%; line-height: $drn-hud-line-tight; white-space: normal; word-break: break-word; }
+
+    // Where the channels do not fit in one row (a narrow chat) they wrap, never squeeze.
+    .targets { width: 100%; flex-shrink: 0; flex-direction: row; flex-wrap: wrap; gap: $drn-hud-gap; }
+    .target { flex-grow: 1; flex-shrink: 0; flex-basis: auto; justify-content: center; white-space: nowrap; padding: $drn-nudge $drn-hud-gap; border-radius: $drn-radius-sm; font-size: $drn-hud-caption; font-weight: 600; cursor: pointer; pointer-events: all; }
+
+    .entry {
+        width: 100%;
+        flex-shrink: 0;
+        align-items: center;
+        min-height: $drn-hud-row-pickup;
+        padding: $drn-hud-gap $drn-hud-pad;
+        border-radius: $drn-radius-sm;
+        border: $drn-row-border solid transparent;
+    }
+
+    // Kept in the tree so it can take focus the moment the box opens.
+    .entry.shut { opacity: 0; height: 0; min-height: 0; border: 0; padding: 0; overflow: hidden; }
+
+    TextEntry, textentry {
+        width: 100%;
+        font-family: $drn-font;
+        font-size: $drn-hud-text;
+        background-color: transparent;
+        border: 0;
+        padding: 0;
+        pointer-events: all;
+        .placeholder { opacity: 0.5; }
+    }
+
+    .keys { flex-shrink: 0; width: 100%; font-size: $drn-hud-small; white-space: normal; text-align: center; }
+
+    // The hidden entry takes no gap, so the last card stands on the HUD's bottom line.
+    .box { gap: 0; }
+
+    &.open {
+        pointer-events: all;
+        .box {
+            pointer-events: all;
+            padding: $drn-hud-pad;
+            gap: $drn-hud-gap;
+            border: $drn-hairline solid transparent; // or the stripe colour traces the far corners
+            border-left: $drn-stripe solid transparent; // the accent edge of the open card, coloured inline
+            &.outlined { border: $drn-row-border solid transparent; border-left: $drn-stripe solid transparent; } // high contrast
+        }
+        .lines { overflow-y: scroll; justify-content: flex-start; max-height: $drn-hud-chat-open; pointer-events: all; }
+        .line { padding: $drn-nudge 0; border: 0; border-radius: 0; }
+        .entry.shut { opacity: 1; }
+    }
+}

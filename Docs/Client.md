@@ -28,8 +28,8 @@ Use these instead of building your own. Ask the owning role for a change; don't 
 | Theme components | Theme | `DrnPage`, `DrnCard`, `DrnButton`, `DrnTabs`, `DrnToggle`, `DrnSelect`, `DrnPager`, `DrnSettingRow`, `DrnSettingNote`, `DrnListRow`, `DrnBadge`, `DrnEmptyState`, `DrnConfirm`, `DrnMenuPopup` and the rest of `Client/Interface/Theme` | Shared building blocks; see [Theme components](#theme-components). |
 | Item tiles | Theme | `DrnItemTile`, `DrnItemTints` | One square tile for inventory, equipment, shop and hotbar items: icon, name, amount. |
 | Item → icon and category mapping | UI Inventory | `DrnItemLook.Product( id, ... )` → `DrnItemVisual` | The one mapping from an item ID to its tile art, glyph and tint. Display only. |
-| Notices | HUD | `Notices.AddNotice( ... )` (Sandbox source, hidden), drawn by `DrnNotices` | Short HUD notices, including building refusals. Sandbox's own panel never shows (`DrnHudVeto`). |
-| Viewport preview | Theme | `rp_dev_viewport W H` (`DrnViewportPreview`) | Editor only: lay the UI out as a W×H window for UI-Matrix shots. |
+| Notices | HUD | `DrnNotify.Show` on the client, `DrnNotify.Send` / `SendAll` from the host (`HUD/DrnNotify.cs`), drawn by `DrnNotices`; Sandbox messages are taken over too | Short HUD notices, including building refusals. Sandbox's own panel never shows (`DrnHudVeto`). Over an open menu the newest two show at the free spot nearest the bottom right corner (`DrnNotifySpot`). |
+| View size | Theme | `view W H` in `Tools/Checks/lib.sh` (`Editor.SceneViewWidget.Current.SetForceResolution`) | Editor only: gives the game view a real size for UI-Matrix shots; `view 0` restores the user's choice. It is not a console command in the game. |
 | Look preview | Theme | `rp_dev_look <default\|gray\|dawn> [scale] [contrast 0\|1] [compact 0\|1]`, `rp_dev_look reset` (`DrnDevLook`) | Editor only: preview colour preset, interface scale, high contrast and compact layout for UI-Matrix shots without saving anything. Scale applies when a menu next opens; opening Settings ends the preview. |
 | Dev session focus | Server (Core) | `DrnFocus.Has`, `rp_dev_session 1` | Treats the unfocused editor as focused during dev-session checks; equals `Application.IsFocused` elsewhere. |
 | Dev Building off | Protection | `rp_dev_building 0` or `1` (`DrnBuildingSwitch`) | Editor dev session only: 0 makes BuildAccess treat Building as off (tool use and spawns refused with the BuildingOff notice); 1 restores the setting. |
@@ -75,7 +75,7 @@ To use the classes on your own elements, either inherit `DrnThemedPanel` (`@inhe
 
 - `appearance.reducedMotion` adds `drn-reduced-motion` to each bound root, which turns off `drn-*` transitions. Check `DrnThemeSheet.ReducedMotion` before starting your own animations.
 - `appearance.highContrast` swaps in a high-contrast sheet: secondary text becomes full text, and buttons, tabs and rows get visible borders. Bound roots also get `drn-high-contrast` for your own rules.
-- `appearance.scale` is exposed as `DrnThemeSheet.MenuScale` (0.9–1.3). Menu owners multiply their root panel scale by it when the menu opens; the setting applies on next open.
+- `appearance.scale` ("Interface size", the only size option) is exposed as `DrnThemeSheet.MenuScale` (0.8–1.3). Every screen and HUD piece reads that one factor, live; `DrnInterfaceScale` applies it to the M menu, scoreboard, staff screens and private replies; the HUD, Q and C menus and pre-join screens read `MenuScale` themselves. The setting applies live.
 
 ### Tokens
 
@@ -90,9 +90,9 @@ To use the classes on your own elements, either inherit `DrnThemedPanel` (`@inhe
 | `$drn-card-pad` | 16px | Padding inside a card |
 | `$drn-inline-gap` | 10px | Controls side by side; blocks inside one card |
 | `$drn-list-gap` | 5px | Rows in a list, tiles in a tile grid |
-| `$drn-page-max` | 1040px | The one centred content column, the same on every page (`$drn-page-narrow` is retired and equals it) |
+| `$drn-page-max` | 100% | Every page fills the menu at every aspect ratio; wide menus get more or wider columns |
 | `$drn-button` / `$drn-button-compact` | 45 / 36px | Button heights |
-| `$drn-tile-size` / `$drn-slot-size` / `$drn-hotbar-size` | 64 / 72 / 54px | Sizing units for widths (columns, search boxes, HUD slots). Not a tile size: the 64px item tile is superseded by the 92px `$drn-item-box` (user, 2026-12-18); item tiles use the `$drn-item-*` tokens |
+| `$drn-tile-size` / `$drn-slot-size` | 64 / 72px | Sizing units for widths (columns, search boxes, HUD slots). Not a tile size: the 64px item tile is superseded by the 92px `$drn-item-box` (user, 2026-12-18); item tiles use the `$drn-item-*` tokens |
 | `$drn-tile-large` | 96px | A sizing unit only (picture boxes, wide columns); the old large tile is retired |
 | `$drn-item-box` / `$drn-item-plate` / `$drn-item-glyph` | 92 / 88 / 58px | `DrnItemTile` box, its tinted plate (fills the inside, no ring), the icon; art `$drn-item-image` 74px (~84% of the inside, aspect kept) |
 | `$drn-item-box-compact` / `-plate-compact` / `-glyph-compact` | 54 / 50 / 34px (art 42) | `DrnItemTile Compact` (hotbar editor cells) |
@@ -108,6 +108,7 @@ To use the classes on your own elements, either inherit `DrnThemedPanel` (`@inhe
 | `$drn-ui-scrim`, `$drn-ui-shade-strong` / `-shade` / `-shade-soft` / `-shade-clear` | rgba 0.55 (dark) and background at 0.96 / 0.8 / 0.52 / 0.04 | Only for screens drawn before the palette sheet binds (startup, intro, joining): scrims and fades over art. Everywhere else use `drn-scrim` and the drn-* classes. |
 | `$drn-shadow-dialog` | 0 8px 32px, black 0.45 | Lifted cards over art or the world on screens drawn before the palette binds (intro). |
 | `$drn-wordmark-width` / `$drn-wordmark-height` | 290 / 58px | The "DarkRP Next" wordmark box on startup and joining. |
+| `$drn-round-up` | 0.25px | One screen pixel at any scale: top margin on icons and text in buttons and tabs, so centring rounds instead of flooring |
 | `$drn-hairline` / `$drn-nudge` / `$drn-inset-tight` / `$drn-focus-ring` | 1 / 2 / 3 / 3px | Fine measurements: dividers and inner insets, gaps between stacked text lines, corner marks on Mini tiles, focus outline width |
 | `$drn-radius-hair` / `$drn-radius-xs` | 2 / 4px | Thin marks and stripes; badges and small chips |
 | `$drn-icon` / `$drn-icon-large` / `$drn-mark` | 20 / 28 / 16px | Icon glyphs in rows, menus and buttons; stat and empty-state glyphs; round state marks and amount pills |
@@ -334,9 +335,9 @@ The editor's play viewport is whatever size its dock happens to be (for example 
 
 **How the engine scales (measured in the Steam editor, 2026-12-18):** a `ScreenPanel` with `AutoScreenScale` draws at *window height ÷ 1080* screen pixels per unit, under both `ScaleStrategy` values (the 1537×829 viewport gave 0.7676 = 829/1080). So every window is a layout **1080 units high**, and its width is `W × 1080 / H`. Only the aspect ratio changes the layout: 1280×720 and 1920×1080 are the same 1920×1080 layout, 1024×768 is 1440×1080, and 2560×1080 stays 2560×1080. Interface scale (Settings · Appearance) multiplies on top, for the M menu and roster.
 
-`rp_dev_viewport W H` (editor only; run it after play starts, `rp_dev_viewport 0` restores) lays every screen panel out as that window. It draws the layout in the top-left of the viewport, scaled to fit, and shrinks the area each screen component lays out in, so right- and bottom-anchored panels move with it. A panel's own Scale (interface scale) is kept and multiplies the simulated window, including when a menu opens or reopens at a new interface scale while the preview is on. The command logs the layout size and the drawn size; record both with each shot. Code that reads `Screen.Width/Height` directly still sees the real viewport, so measure your panel's own box (`Box.Rect × ScaleFromScreen`) instead.
+`view W H` (in `Tools/Checks/lib.sh`; inside a script `con "rp_dev_viewport W H"` is rerouted to it) sets the editor's own game view to that real resolution, the same control as the size menu above the view (`Editor.SceneViewWidget.Current.SetForceResolution( new Vector2( w, h ) )`, `SetForceAspect( ratio )`, `SetFreeSize()`). `Screen.Width/Height`, the layout and the `ui_screenshot` picture all have that size. `view 0` puts back the size the user chose; every size test ends with it. `lib.sh` restores it when its shell ends, so set the size and shoot in the same shell. `rp_dev_viewport` is not a console command in the game.
 
-Sizes to check: `rp_dev_viewport 1920 1080` (16:9; this also covers 1280×720), `1024 768` (4:3) and `2560 1080` (21:9).
+Sizes to check: 1280×720, 1920×1080, 2560×1440, 3840×2160, 1024×768, 1920×1200, 2560×1080, 3440×1440, 3840×1080 and 5120×1440.
 
 Looks to check: `rp_dev_look gray 130 0` (or `dawn`) and `rp_dev_look default 100 1` (high contrast); `rp_dev_look reset` after. Nothing is saved: the palette changes in memory and the rest rides an unsaved settings draft.
 
@@ -348,4 +349,4 @@ Looks to check: `rp_dev_look gray 130 0` (or `dawn`) and `rp_dev_look default 10
 - The first launch takes about 4 minutes of shader compiles before sbox-cli connects.
 - Take shots with one camera you move, or destroy any camera you add; never leave extra cameras in the scene. Every camera renders every frame: extra ones ran the editor out of GPU and system memory on 2026-12-18. `Tools/EditorSnapshot.ps1 -Launch` logs the editor's memory once a minute to `%TEMP%/drn-editor-snapshot/memory.log`.
 
-The full check for a screen (CLAUDE.md): the sizes above, interface scale 130%, a non-default colour preset (Gray or Golden Dawn), and high contrast.
+A change is checked with one 1920x1080 picture, plus one other size only if it is about size or layout. The release run is in the drn-ui skill (`references/verify.md`).

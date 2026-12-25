@@ -10,6 +10,7 @@
     <Rp>../../Code/Roleplay</Rp>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
     <Compile Include="../GuardedRunner.cs" />
     <Compile Include="$(Rp)/Configuration/NeedsPolicy.Server.cs" />
     <Compile Include="$(Rp)/Configuration/NeedsPolicy.Consumables.Server.cs" />
@@ -21,6 +22,7 @@
     <Compile Include="$(Rp)/Extensions/ProductResource.cs" />
     <Compile Include="$(Rp)/Extensions/AddonReplacements.cs" />
     <Compile Include="$(Rp)/Modules/Needs/Server/HungerState.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Server/RestSession.Server.cs" />
     <Compile Include="$(Rp)/Modules/Needs/Server/HungerSession.Server.cs" />
     <Compile Include="$(Rp)/Modules/Needs/Server/NeedsController.Server.cs" />
     <Compile Include="$(Rp)/Modules/Needs/Server/NeedsRoster.Server.cs" />

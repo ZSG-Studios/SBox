@@ -31,8 +31,15 @@
 			</div>
 		</Toolbar>
 		<ChildContent>
-			<div class="inv-top">
-				<DrnCard Title="Equipment">
+			@* Two columns. row-reverse draws equipment and details on the right; they stay first here so Details() settles the selection before any tile renders. *@
+			@{
+				// Small screens: an item or worn piece gets the page to itself until Back. Hotbar cells keep the bars in view.
+				if ( !Equals( selected, viewDismissed ) ) viewDismissed = null;
+				var viewing = Details() != null && selected.Zone != Zone.Hotbar && viewDismissed == null;
+			}
+			<div class="@(viewing ? "inv-columns viewing" : "inv-columns")">
+			<div class="inv-side">
+				<DrnCard class="inv-equip-card" Title="Equipment">
 					<ChildContent>
 						@if ( equipRevision < 0 )
 						{
@@ -48,7 +55,7 @@
 									var slot = view;
 									var cell = new Cell( Zone.Equip, slot.Slot );
 									var occupied = slot.Instance != Guid.Empty;
-									var look = occupied ? DrnItemLook.Product( slot.Product ) : default;
+									var look = !occupied ? default : DrnInventoryBrowser.Find( slot.Product ) is { } carried ? DrnItemLook.Row( carried ) : DrnItemLook.Product( slot.Product );
 									var name = occupied ? ProductName( slot.Product, slot.Name ) : SlotLabel( slot.Slot );
 									<DrnDragCell @key=@slot.Slot Fit=@tileSize Target=@cell Draggable=@occupied Started=@begin Moved=@moved Ended=@ended>
 										<ChildContent>
@@ -64,19 +71,16 @@
 								</div>
 							</div>
 						}
-						@if ( equipNotice.Length > 0 && equipRevision >= 0 )
-						{
-							<Label class="drn-caption drn-warning-text" Tokenize=@false Text=@equipNotice />
-						}
 					</ChildContent>
 				</DrnCard>
 				@{ var detail = Details(); }
-				<DrnDetailSlot Chosen=@(detail != null) Placeholder="Pick an item">
+				<DrnDetailSlot Chosen=@(detail != null) Placeholder="Select an item for details">
 					<ChildContent>
 						@if ( detail != null )
 						{
+							<DrnButton class="inv-back" Text="Back to inventory" Icon="arrow_back" Compact=@true Pressed=@(() => { viewDismissed = selected; }) />
 							<div class="drn-row-layout inv-detail-head">
-								<DrnItemTile Image=@detail.Look.Image Icon=@detail.Look.Icon Tint=@detail.Look.Tint Texture=@detail.Texture Amount=@detail.Amount />
+								<DrnItemTile Compact=@true Image=@detail.Look.Image Icon=@detail.Look.Icon Tint=@detail.Look.Tint Texture=@detail.Texture Amount=@detail.Amount />
 								<div class="drn-stack drn-grow">
 									<Label class="drn-title" Tokenize=@false Text=@detail.Name />
 									<Label class="drn-caption drn-muted" Tokenize=@false Text=@detail.Line />
@@ -98,7 +102,7 @@
 									<Label class="drn-caption drn-grow" Tokenize=@false Text=@effect />
 								</div>
 							}
-							<div class="drn-row-layout">
+							<div class="drn-row-layout inv-actions">
 								@if ( detail.CanUse )
 								{
 									<DrnButton Text="Use" Icon="play_arrow" Compact=@true Pressed=@(() => { Use( detail ); }) />
@@ -128,10 +132,6 @@
 										Pressed=@(() => { SendLayout( "assign", free, 0, hotKey ); }) />
 								}
 							</div>
-							@if ( useNotice.Length > 0 )
-							{
-								<Label class="drn-caption drn-muted" Tokenize=@false Text=@useNotice />
-							}
 							@if ( detail.Row != null )
 							{
 								<DrnItemManage @key=@detail.Row.Id Row=@detail.Row CanAct=@allowed />
@@ -140,6 +140,8 @@
 					</ChildContent>
 				</DrnDetailSlot>
 			</div>
+
+			<div class="inv-main">
 
 			<DrnCard Title="Hotbars">
 				<Actions>
@@ -195,10 +197,6 @@
 							</div>
 						}
 					</div>
-					@if ( hotbarNotice.Length > 0 )
-					{
-						<Label class="drn-caption drn-warning-text" Tokenize=@false Text=@hotbarNotice />
-					}
 					@* Always one line (not only while a cell is selected), so selecting never moves the page. *@
 					@if ( KeyHint() is { Length: > 0 } keyHint )
 					{
@@ -207,7 +205,7 @@
 				</ChildContent>
 			</DrnCard>
 
-			<DrnCard Title="Items" Subtitle=@ItemsSubtitle( rows.Count, weapons.Length )>
+			<DrnCard Title="Items" Subtitle=@ItemsLine( rows.Count, weapons.Length )>
 				<ChildContent>
 					<div class="inv-items-zone" @ref="itemsZone">
 						@if ( rows.Count == 0 && weapons.Length == 0 && category == DrnInventoryFilters.Favorites && query.Trim() == "" )
@@ -251,15 +249,13 @@
 								</DrnDragCell>
 							}
 						</div>
-						@if ( dropNotice.Length > 0 )
-						{
-							<Label class=@(dropFailed ? "drn-caption drn-warning-text" : "drn-caption drn-muted") Tokenize=@false Text=@dropNotice />
-						}
 						<DrnPager Offset=@DrnInventoryBrowser.Offset PageSize=@DrnInventoryBrowser.PageSize Total=@DrnInventoryBrowser.Total
 							Busy=@DrnInventoryBrowser.Busy Changed=@((int offset) => { GoToPage( offset ); }) />
 					</div>
 				</ChildContent>
 			</DrnCard>
+			</div>
+			</div>
 		</ChildContent>
 	</DrnPage>
 	<div class="inv-ghost-layer" @ref="ghostLayer">
@@ -302,7 +298,7 @@
 		SyncSession();
 		return HashCode.Combine(
 			HashCode.Combine( DrnInventoryBrowser.Generation, DrnLoadout.Generation, DrnTheme.Revision, equipRevision, slots, equipPending ),
-			HashCode.Combine( selected, query, category, sort, GearHash() ), dragging, hover, HashCode.Combine( equipNotice, hotbarNotice, useNotice, dropNotice, dropFailed, capacityUsed, capacityLimit ), confirmClear,
+			HashCode.Combine( selected, query, category, sort, GearHash() ), dragging, HashCode.Combine( hover, viewDismissed ), HashCode.Combine( equipNotice, capacityUsed, capacityLimit ), confirmClear,
 			HashCode.Combine( DrnLoadout.Inventory?.ActiveWeapon, tileSize, SizeClass( hotbarCell ), SizeClass( equipCell ), carry, DrnLoadout.Busy ) );
 	}
 }

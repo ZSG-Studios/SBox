@@ -4,17 +4,21 @@ Status rows: H1-17 (updates and rollback tested), U5-64 (backup, rollback and in
 
 This is the real-engine version of [Rehearse-DrnUpgrade.ps1](../../Tools/Ops/Rehearse-DrnUpgrade.ps1), which runs only on engine-free copies. It uses Platform & Release's disposable local server ([LocalMultiplayer.md](../Release/LocalMultiplayer.md)). That server's data goes to `<engine>/data/local/drnlocalmp/`, never to darkrp_next's data or `.drn-data`. Every step below touches only that test folder and Platform's staged copies under `%TEMP%\drn-platform\localmp\`.
 
+## Scripted run
+
+`Invoke-DrnServerRehearsal.ps1 -From <old commit> -To HEAD -Record` starts the old build, backs up its data, updates, checks, restores the data and starts the old build again, printing PASS or FAIL for each. The steps below remain for a run by hand, where a player joins and looks. Tested against a stand-in server only.
+
 ## Before you start
 - **Who runs it:** Ops, or the Coordinator in its local run. One client (A) is enough. Steps 3 and 7 need A to join, which is a real client (Start-LocalClient.ps1).
 - **Two commits:**
   - `NEW` is the candidate (HEAD).
   - `OLD` is the newest commit before the last `DataFormatGuard.CurrentFormat` bump whose `Assets/` equals NEW's, so the same compiled resources serve both. Check with `git diff --quiet OLD NEW -- Assets`. Format 2 began at 590b6623.
   - If no such commit exists, use any older commit with equal `Assets/`. The format steps (4–5) then show "format N -> N" only; say so in the result.
-- **Staging an older commit:** Start-LocalServer.ps1 stages HEAD only. It needs a `-Commit <sha>` option (asked of Platform & Release, 2026-12-19).
+- **Staging an older commit:** `Start-LocalServer.ps1 -Commit <sha>`. Compiled resources are matched against that commit's own sources.
 - **Variables:**
   - `$D = <engine>/data/local/drnlocalmp`
   - `$OldStage` and `$NewStage` are Platform's stage folders.
-  - `$Out = %TEMP%\drn-ops\dedicated`
+  - `$Out = .data_drn\runs\ops\dedicated`
 
 ## Steps
 | # | Do | Pass rule |
@@ -29,7 +33,7 @@ This is the real-engine version of [Rehearse-DrnUpgrade.ps1](../../Tools/Ops/Reh
 | 8 | Stop, start NEW again | no second pre-upgrade backup |
 | 9 | Stop. `Tools/Ops/Invoke-DrnRollback.ps1 -Point <point> -InstallRoot $NewStage -DataRoot $D -InstallOnly` | if the format changed: refused ("today's data is save format Y…"), nothing changed. If it didn't: allowed |
 | 10 | `Tools/Ops/Invoke-DrnRollback.ps1 -Point <point> -InstallRoot $NewStage -DataRoot $D`, then start the restored install (`$NewStage` now holds OLD; start it as Platform's script allows) | install and data back at the point, today's kept aside. A sees the step-2 state |
-| 11 | While it runs, start a second server on the same `$D` (Platform: a second port) | the second server logs "Another DarkRP Next server is using this data folder" and refuses payments. The first is unaffected |
+| 11 | While it runs, start a second server on the same `$D` (`Start-LocalServer.ps1 -Instance two -Start`) | the second server logs "Another DarkRP Next server is using this data folder" and refuses payments. The first is unaffected |
 | 12 | `Tools/Ops/Test-DrnInstall.ps1 -InstallRoot <running stage> -DataRoot $D` | `INSTALL CHECK OK` |
 
 Record the server log lines for steps 1, 5, 8 and 11, plus each script's last line, in `Docs/Team/evidence/ops/dedicated-<OLD>-<NEW>-<utc>.md`.

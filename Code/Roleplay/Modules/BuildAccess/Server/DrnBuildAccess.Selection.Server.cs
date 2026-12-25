@@ -19,8 +19,9 @@ internal sealed partial class DrnBuildAccess
 		var owner = gun.Network.Owner;
 		if ( !AdmitsActor( gun.Scene, owner, caller, out var bag ) || !ReferenceEquals( bag.GetWeapon<Toolgun>(), gun ) )
 			return false;
-		if ( Selectable( gun, mode ) ) return true;
-		if ( caller is not null ) DrnBuildRefusals.Send( owner, DrnBuildRefusal.ToolNotApproved );
+		var barred = Selectable( gun, mode ) ? DrnToolAccess.Check( mode.Name, owner ) : DrnBuildRefusal.ToolNotApproved;
+		if ( barred == DrnBuildRefusal.None ) return true;
+		if ( caller is not null ) DrnBuildRefusals.Send( owner, barred );
 		return false;
 	}
 

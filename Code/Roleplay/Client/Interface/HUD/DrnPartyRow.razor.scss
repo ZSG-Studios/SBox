@@ -1,0 +1,83 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// The slim bars. All even, as the shared bar's, so box, bar and circle share one centre.
+$drn-party-slim-box: 24px;   // 8 slim rows fit DrnLeftStack's 55% at 130%
+$drn-party-slim-badge: 22px;
+$drn-party-slim-art: 18px;
+$drn-party-slim-bar: 10px;
+
+DrnPartyRow {
+	width: 100%;
+	flex-direction: column;
+	gap: $drn-hairline;
+	font-family: $drn-font;
+	font-size: $drn-hud-caption;
+	pointer-events: none;
+
+	// The wallet is one column at the right end, so the words give way and a long name is shortened before it.
+	.top { width: 100%; flex-direction: row; align-items: center; gap: $drn-hud-gap; pointer-events: none; }
+	.words { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; flex-direction: column; gap: $drn-hairline; pointer-events: none; }
+	.face { position: relative; flex-shrink: 0; width: $drn-button; height: $drn-button; border-radius: $drn-button; align-items: center; justify-content: center; pointer-events: none; }
+	.letter { font-size: $drn-type-title; font-weight: $drn-weight-bold; pointer-events: none; }
+	.picture { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: $drn-button; pointer-events: none; }
+
+	.member {
+		width: 100%;
+		height: $drn-hud-line-tight; // DrnLeftStack: 8 slim rows fit the column at 130%
+		flex-direction: row;
+		align-items: center;
+		gap: $drn-hud-gap;
+		pointer-events: none;
+	}
+
+	.dot {
+		flex-shrink: 0;
+		width: calc( $drn-hud-meter * 2 );
+		height: calc( $drn-hud-meter * 2 );
+		border-radius: $drn-hud-meter;
+		pointer-events: none;
+	}
+
+	.who {
+		flex-shrink: 1;
+		flex-grow: 1;
+		min-width: 0;
+		font-weight: 600;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		pointer-events: none;
+	}
+
+	// Under the name, past the online dot.
+	.where {
+		padding-left: calc( $drn-hud-meter * 2 + $drn-hud-gap );
+		line-height: $drn-hud-line-tight;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		pointer-events: none;
+	}
+
+	.brief { flex-shrink: 0; white-space: nowrap; font-weight: 600; pointer-events: none; }
+	.mark, .leader { flex-shrink: 0; font-size: $drn-hud-caption; pointer-events: none; }
+	.leader { font-variation-settings: "FILL" 1; }
+	.wanted { flex-shrink: 0; padding: 0 $drn-nudge; border: $drn-row-border solid; border-radius: $drn-nudge; font-size: $drn-hud-small; line-height: $drn-hud-line-mini; font-weight: 700; pointer-events: none; }
+
+	// Two equal boxes across the whole width, mirrored round its middle.
+	.bars { width: 100%; flex-direction: row; gap: $drn-card-gap; pointer-events: none; }
+	.bars DrnHudMeter { width: auto; min-width: 0; flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
+
+	&.full {
+		gap: $drn-hud-gap;
+		.member { height: $drn-hud-line-body; }
+		.who { font-size: $drn-hud-text; line-height: $drn-hud-line-body; }
+	}
+
+	&.slim .bars DrnHudMeter.small {
+		height: $drn-party-slim-box;
+		DrnHudBar { height: $drn-party-slim-bar; }
+		DrnHudBadge { width: $drn-party-slim-badge; height: $drn-party-slim-badge; }
+		DrnHudBadge .art { width: $drn-party-slim-art; height: $drn-party-slim-art; }
+	}
+}

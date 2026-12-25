@@ -14,11 +14,21 @@
       "NetworkTransmit": false,
       "Components": [
         {
+          "__type": "Sandbox.CameraComponent",
+          "__guid": "865af23a-55f8-43c7-a524-592d08880645",
+          "__enabled": true,
+          "IsMainCamera": true,
+          "BackgroundColor": "0.07,0.065,0.06,1",
+          "ClearFlags": "All",
+          "EnablePostProcessing": false,
+          "Viewport": "0,0,1,1"
+        },
+        {
           "__type": "Sandbox.ScreenPanel",
           "__guid": "9c51ac95-ab51-45d6-8f4b-659bfba68936",
           "__enabled": true,
           "AutoScreenScale": true,
-          "ScaleStrategy": "FollowDesktopScaling",
+          "ScaleStrategy": "ConsistentHeight",
           "Scale": 1,
           "Opacity": 1,
           "ZIndex": 10

@@ -74,7 +74,7 @@ public partial class DrnStaffUpdatesPage
 		base.Tick();
 		DrnReportLink.Pump();
 		if ( !started ) { started = true; Load(); }
-		if ( state == DrnPage.Status.Loading && deadline <= 0 ) Fail( "No reply from the server." );
+		if ( state == DrnPage.Status.Loading && deadline <= 0 ) Fail( "The server didn't answer." );
 		if ( rereadPending && reread <= 0 ) { rereadPending = false; ReadAlerts(); }
 		if ( sending == Sending.Waiting && replyDeadline <= 0 )
 		{
@@ -223,7 +223,7 @@ public partial class DrnStaffUpdatesPage
 	private string Status => sending switch
 	{
 		Sending.Waiting => "Sending…",
-		Sending.NoReply => "No reply from the server. Try again.",
+		Sending.NoReply => "The server didn't answer. Try again.",
 		_ => statusText ?? ""
 	};
 

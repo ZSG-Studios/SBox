@@ -6,6 +6,7 @@
     <DefineConstants>SERVER</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Code/Roleplay/Core/Server/GameManager.ReplyHints.Server.cs" />
     <Compile Include="../../Code/Player/UndoSystem/IUndoEvents.cs" />
     <Compile Condition="'$(EngineDir)' != ''" Include="../../Code/Components/ConstraintCleanup.cs" />
     <Compile Include="../../Code/Builder/BuilderShapeKey.cs" />
@@ -17,16 +18,18 @@
   </ItemGroup>
   <ItemGroup Condition="'$(EngineDir)' == ''">
     <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Server/DrnPropStaff.Server.cs" />
     <Compile Include="../../Code/Roleplay/Core/Server/GameManager.Builders.Server.cs" />
     <Compile Include="../../Code/Player/UndoSystem/UndoSystem.cs" />
     <Compile Include="../../Code/Roleplay/Core/Shared/GameManager.Builders.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/PropProtection/Server/GameManager.PropShares.Server.cs" />
     <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Server/DrnPlacementAudit.Server.cs" />
     <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Server/DrnToolSelectionGuard.Server.cs;../../Code/Roleplay/Modules/BuildAccess/Server/DrnSpawnAudit.Server.cs;../../Code/Roleplay/Modules/BuildAccess/Server/DrnBuildAccess.Selection.Server.cs;../../Code/Roleplay/Modules/BuildAccess/Shared/DrnToolPolicy.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(EngineDir)' != ''">
     <Compile Include="../../Code/Roleplay/Api/Jobs.cs" />
     <Compile Include="../../Code/Player/UndoSystem/UndoSystem.cs;../../Code/Utility/LocalizedText.cs" />
-    <Compile Remove="Program.cs;SceneDouble.cs;DisconnectChecks.cs;QuotaChecks.cs;PasteChecks.cs;ProtectionRowChecks.cs" />
+    <Compile Remove="Program.cs;SceneDouble.cs;DisconnectChecks.cs;QuotaChecks.cs;PasteChecks.cs;ProtectionRowChecks.cs;StaffChecks.cs" />
     <Compile Include="../../Code/Assembly.cs;../../Code/Roleplay/Extensions/PropertyDoorMarker.cs;../../Code/Components/Ownable.cs;../../Code/UI/ContextMenu/ContextMenuAttribute.cs" />
     <Compile Include="../../Code/Roleplay/Configuration/BuildingModelPolicy.Server.cs;../../Code/Roleplay/Configuration/BuildingBurstPolicy.Server.cs;../../Code/Roleplay/Configuration/BuildingBurstBudget.Server.cs;../../Code/Roleplay/Configuration/PolicyValidation.Server.cs" />
     <Compile Include="../../Code/Roleplay/Configuration/RpConfig.Server.cs;../../Code/Roleplay/Configuration/RpConfig.Bank.Server.cs" />

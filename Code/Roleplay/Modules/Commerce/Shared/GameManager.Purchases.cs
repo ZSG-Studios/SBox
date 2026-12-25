@@ -33,6 +33,7 @@ public sealed partial class GameManager
 	private void RequestPurchaseReview( string productId, Guid request )
 	{
 #if SERVER
+		using var screen = ScreenReplies();
 		if ( request != Guid.Empty && DarkRPNext.AddonMetadata.ValidId( productId ) )
 			IssuePurchaseQuote( Rpc.Caller, productId, request );
 #else
@@ -76,6 +77,20 @@ public sealed partial class GameManager
 		IssuePurchaseQuote( Rpc.Caller, productId );
 #else
 		if ( DarkRPNext.AddonMetadata.ValidId( productId ) ) DevPurchaseQuoteRequest( productId, Guid.Empty );
+#endif
+	}
+
+	/// <summary>The Shop page's Confirm: the same purchase as rp_buy_confirm, answered without command hints.</summary>
+	internal static void ScreenConfirmPurchase( string code ) => Current?.RequestScreenPurchaseConfirmation( code );
+
+	[Rpc.Host]
+	private void RequestScreenPurchaseConfirmation( string code )
+	{
+#if SERVER
+		using var screen = ScreenReplies();
+		CompletePurchase( Rpc.Caller, code );
+#else
+		DevPurchaseConfirmRequest( code );
 #endif
 	}
 

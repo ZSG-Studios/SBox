@@ -49,7 +49,7 @@ internal sealed class DrnRideVisit
             pawn.IsDriving || pawn.IsDriveHolding || !GamePreferences.DrawHud || !Hud.IsVisible(HudElement.ToolInfo) ||
             (pawn.HiddenHud & HudElement.ToolInfo) != 0 || !Networking.IsActive || !DrnFocus.Has ||
             Game.IsOnMenu || Game.IsMainMenuVisible || Inventory.IsOpen || SpawnMenuHost.IsOpen ||
-            CityOverlay.ActiveOverlay(scene) != null || CityOverlay.ReportOpen(scene))
+            CityOverlay.ActiveOverlay(scene) != null)
             return Hide();
 
         var hud = scene.Get<HudLayer>();

@@ -15,7 +15,7 @@
 	var name = !string.IsNullOrEmpty( characterName ) ? characterName : info.Name;
 }
 <root>
-	<DrnPage Title="Home" State=@PageState StateTitle=@StateTitle StateDetail=@StateDetail StateIcon="home" Retry=@Reload>
+	<DrnPage Columns=@true Title="Home" State=@PageState StateTitle=@StateTitle StateDetail=@StateDetail StateIcon="home" Retry=@Reload>
 		<ChildContent>
 			<DrnCard>
 				<ChildContent>
@@ -52,74 +52,77 @@
 				</div>
 			}
 
-			@if ( news.Length > 0 )
-			{
-				<DrnCard Title="City news">
-					<ChildContent>
-						<div class="drn-list">
-							@foreach ( var row in news )
-							{
-								<DrnListRow Icon=@row.Icon Title=@row.Title Detail=@row.Detail />
-							}
-						</div>
-					</ChildContent>
-				</DrnCard>
-			}
-
-			@if ( DrnActivitiesCard.Shown )
-			{
-				<DrnActivitiesCard />
-			}
-
-			<div class="drn-grid cols-2">
-				<DrnCard Title="Quick actions">
-					<ChildContent>
-						<div class="drn-list">
-							@if ( unread > 0 )
-							{
-								<DrnListRow @key=@("replies") Icon="mail" Title=@(unread == 1 ? "1 new private reply" : $"{unread} new private replies")
-									Detail=@RepliesKey() Pressed=@(() => { OpenReplies(); }) />
-							}
-							@foreach ( var action in Actions )
-							{
-								var route = action.Route;
-								<DrnListRow @key=@route Icon=@action.Icon Title=@action.Title Detail=@ActionKey( action )
-									Pressed=@(Navigate == null ? (Action)null : () => { Go( route ); }) />
-							}
-							@if ( CanCallEms() )
-							{
-								<DrnListRow @key=@("ems") Icon="emergency" Title="Call EMS"
-									Detail=@(string.IsNullOrEmpty( emsStatus ) ? "For a downed player near you" : emsStatus)
-									Pressed=@(emsBusy ? (Action)null : () => { CallEms(); }) />
-							}
-						</div>
-					</ChildContent>
-				</DrnCard>
-
-				<DrnCard Title="Staff online">
-					<Actions>
-						<DrnBadge Text=@info.Staff.Length.ToString() Kind=@(info.Staff.Length > 0 ? DrnBadge.Tone.Success : DrnBadge.Tone.Neutral) />
-					</Actions>
-					<ChildContent>
-						<div class="drn-list">
-							@if ( info.Staff.Length == 0 )
-							{
-								<DrnListRow Icon="schedule" Title="No staff online" />
-							}
-							else
-							{
-								@foreach ( var staff in info.Staff.Take( StaffShown ) )
+			@* Two columns across the full menu: what you can do on the left, what is going on on the right, so neither is below the fold. *@
+			<div class="drn-grid cols-2 fit">
+				<div class="drn-column">
+					<DrnCard Title="Quick actions">
+						<ChildContent>
+							<div class="drn-list">
+								@if ( unread > 0 )
 								{
-									<DrnListRow @key=@staff Icon="verified_user" Title=@staff />
+									<DrnListRow @key=@("replies") Icon="mail" Title=@(unread == 1 ? "1 new private reply" : $"{unread} new private replies")
+										Detail=@RepliesKey() Pressed=@(() => { OpenReplies(); }) />
 								}
-								@if ( info.Staff.Length > StaffShown )
+								@foreach ( var action in Actions )
 								{
-									<DrnListRow Icon="group" Title=@($"{info.Staff.Length - StaffShown} more") />
+									var route = action.Route;
+									<DrnListRow @key=@route Icon=@action.Icon Title=@action.Title Detail=@ActionKey( action )
+										Pressed=@(Navigate == null ? (Action)null : () => { Go( route ); }) />
 								}
-							}
-						</div>
-					</ChildContent>
-				</DrnCard>
+								@if ( CanCallEms() )
+								{
+									<DrnListRow @key=@("ems") Icon="emergency" Title="Call EMS"
+										Detail=@(emsBusy ? "Calling EMS…" : "For a downed player near you")
+										Pressed=@(emsBusy ? (Action)null : () => { CallEms(); }) />
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+				</div>
+				<div class="drn-column">
+					<DrnCard Title="Staff online">
+						<Actions>
+							<DrnBadge Text=@info.Staff.Length.ToString() Kind=@(info.Staff.Length > 0 ? DrnBadge.Tone.Success : DrnBadge.Tone.Neutral) />
+						</Actions>
+						<ChildContent>
+							<div class="drn-list">
+								@if ( info.Staff.Length == 0 )
+								{
+									<DrnListRow Icon="schedule" Title="No staff online" />
+								}
+								else
+								{
+									@foreach ( var staff in info.Staff.Take( StaffShown ) )
+									{
+										<DrnListRow @key=@staff Icon="verified_user" Title=@staff />
+									}
+									@if ( info.Staff.Length > StaffShown )
+									{
+										<DrnListRow Icon="group" Title=@($"{info.Staff.Length - StaffShown} more") />
+									}
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+
+					@if ( news.Length > 0 )
+					{
+						<DrnCard Title="City news">
+							<ChildContent>
+								<div class="drn-list">
+									@foreach ( var row in news )
+									{
+										<DrnListRow Icon=@row.Icon Title=@row.Title Detail=@row.Detail />
+									}
+								</div>
+							</ChildContent>
+						</DrnCard>
+					}
+					@if ( DrnActivitiesCard.Shown )
+					{
+						<DrnActivitiesCard />
+					}
+				</div>
 			</div>
 		</ChildContent>
 	</DrnPage>
@@ -202,7 +205,7 @@
 	{
 		var info = Snapshot();
 		return HashCode.Combine( info.Name, info.Job, HashCode.Combine( info.Cash, info.Bank, info.Gross, info.Interval ), info.Online,
-			HashCode.Combine( info.MoneyHidden, info.SalaryHidden, string.Join( "|", info.Staff ) ), Navigate != null, HashCode.Combine( characterName, unread, government, emsStatus, emsBusy, CanCallEms(), Objective() ),
-			HashCode.Combine( DrnControls.Label( DrnControl.Inventory ), PageState ) );
+			HashCode.Combine( info.MoneyHidden, info.SalaryHidden, string.Join( "|", info.Staff ) ), Navigate != null, HashCode.Combine( characterName, unread, government, emsBusy, CanCallEms(), Objective() ),
+			HashCode.Combine( DrnControls.Label( DrnControl.Inventory ), PageState, DrnActivitiesCard.Shown ) );
 	}
 }

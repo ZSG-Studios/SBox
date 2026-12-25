@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The door card's one-line guide, copied unchanged out of DrnDoorLabel.razor. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+  </ItemGroup>
+  <Target Name="Copy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <CopyFile>$(IntermediateOutputPath)Guide.g.cs</CopyFile>
+      <Label>$([System.IO.File]::ReadAllText('../../Code/Roleplay/Client/Interface/World/DrnDoorLabel.razor'))</Label>
+      <Guide>$([System.Text.RegularExpressions.Regex]::Match($(Label), '(?s)\tinternal static string Guide\(.*?\r?\n\t\}').Value)</Guide>
+    </PropertyGroup>
+    <Error Condition="'$(Guide)' == ''" Text="Guide was not found in DrnDoorLabel.razor" />
+    <WriteLinesToFile File="$(CopyFile)" Overwrite="true" Lines="public enum PropertyDoorOwnership { Unowned, ForSale, Owned };static class Card {;$([MSBuild]::Escape($(Guide)));}" />
+    <ItemGroup>
+      <Compile Include="$(CopyFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

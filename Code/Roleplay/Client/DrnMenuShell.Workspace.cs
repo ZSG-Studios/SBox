@@ -267,7 +267,7 @@ public partial class DrnMenuShell
         if(workspaceVisit is not { } work)return;
         if(!SameWorkspaceHome(work) || (work.Attached!=null && (!WorkspaceCurrent(work) ||
             !WorkspaceFocus(work,InputFocus.Next) || !WorkspaceFocus(work,InputFocus.Current) ||
-            Input.Pressed("Chat") || ReportOpen(Scene) || Scene.GetAllComponents<PrivateReplies>().Any(p=>p.HandlesInput || p.CoversEditor) ||
+            Input.Pressed("Chat") || Scene.GetAllComponents<PrivateReplies>().Any(p=>p.HandlesInput || p.CoversEditor) ||
             !work.Shell.IsValid() || work.Shell.IsDeleting || work.Shell.Parent!=work.Attached)))
             LeaveWorkspace(work,false);
     }

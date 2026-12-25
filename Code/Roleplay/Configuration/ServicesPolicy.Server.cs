@@ -95,7 +95,11 @@ internal sealed class ServicesPolicy
 	internal int ShipmentBaseFee { get; private set; } = 30;
 	internal int ShipmentFeePerUnit { get; private set; } = 2;
 	internal int ShipmentMaxFee { get; private set; } = 400;
-	/// <summary>Seconds a van-post van may stand empty away from its post before it is parked back there.</summary>
+	/// <summary>The cars parked at van posts, by the post's company. "" = that company gets no parked cars.</summary>
+	internal string MechanicCarPrefab { get; private set; } = "prefabs/drn/vehicles/service_van.prefab";
+	internal string TaxiCarPrefab { get; private set; } = "prefabs/drn/vehicles/taxi.prefab";
+	internal string CourierCarPrefab { get; private set; } = "prefabs/drn/vehicles/box_truck.prefab";
+	/// <summary>Seconds a van-post car may stand away from its post with nobody driving before it is parked back there.</summary>
 	internal int VanReturnSeconds { get; private set; } = 120;
 
 	private static bool Bool( JsonElement value, string name ) =>
@@ -104,6 +108,18 @@ internal sealed class ServicesPolicy
 	private static int Int( JsonElement value, string name, int min, int max ) =>
 		value.ValueKind == JsonValueKind.Number && value.TryGetInt32( out var v ) && v >= min && v <= max ? v
 		: throw new JsonException( $"{name} must be a whole number from {min} to {max}." );
+
+	private static string CarPrefab( JsonElement value, string name )
+	{
+		var text = value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+		if ( text == "" ) return "";
+		if ( text is not { Length: >= 8 and <= 160 } || !text.EndsWith( ".prefab", StringComparison.Ordinal ) || text.Contains( ".." ) )
+			throw new JsonException( $"{name} must be a lowercase prefab path such as prefabs/drn/vehicles/taxi.prefab, or empty for none." );
+		foreach ( var c in text )
+			if ( c is not (>= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '/' or '.' or '-') )
+				throw new JsonException( $"{name} must be a lowercase prefab path such as prefabs/drn/vehicles/taxi.prefab, or empty for none." );
+		return text;
+	}
 
 	internal static ServicesPolicy Parse( string json )
 	{
@@ -159,6 +175,9 @@ internal sealed class ServicesPolicy
 				case nameof( ShipmentBaseFee ): p.ShipmentBaseFee = Int( v, n, 0, MaxAmount ); break;
 				case nameof( ShipmentFeePerUnit ): p.ShipmentFeePerUnit = Int( v, n, 0, 10_000 ); break;
 				case nameof( ShipmentMaxFee ): p.ShipmentMaxFee = Int( v, n, 0, MaxAmount ); break;
+				case nameof( MechanicCarPrefab ): p.MechanicCarPrefab = CarPrefab( v, n ); break;
+				case nameof( TaxiCarPrefab ): p.TaxiCarPrefab = CarPrefab( v, n ); break;
+				case nameof( CourierCarPrefab ): p.CourierCarPrefab = CarPrefab( v, n ); break;
 				case nameof( VanReturnSeconds ): p.VanReturnSeconds = Int( v, n, 10, 3600 ); break;
 				default: throw new JsonException( $"Unknown services field {n}." );
 			}

@@ -2,10 +2,8 @@
 namespace Sandbox
 {
 	public static class FileSystem { public static Mem Data { get; } = new(); }
-	public class Mem
+	public class Mem : DrnStandins.TextFiles
 	{
-		public Dictionary<string, string> Files = new();
-		public bool FileExists( string p ) => Files.ContainsKey( p );
-		public string ReadAllText( string p ) => Files[p];
+		public override string ReadAllText( string path ) => Files[path];
 	}
 }

@@ -140,10 +140,10 @@ public sealed partial class GameManager
 				{
 					total = checked( total + price.Cost );
 					included++;
-					line = french ? $"+1 pour {price.Cost} $" : $"+1 for ${price.Cost}";
+					line = french ? $"+1 pour {DrnMoney.Number( price.Cost )} $" : $"+1 for {DrnMoney.Text( price.Cost )}";
 				}
 				else if ( fitsBudget )
-					line = french ? $"Autre choix : +1 pour {price.Cost} $" : $"Alternative: +1 for ${price.Cost}";
+					line = french ? $"Autre choix : +1 pour {DrnMoney.Number( price.Cost )} $" : $"Alternative: +1 for {DrnMoney.Text( price.Cost )}";
 				else if ( included >= space )
 					line = french ? "Limite totale d’unités atteinte" : "Total unit limit reached";
 				else
@@ -153,13 +153,13 @@ public sealed partial class GameManager
 		}
 
 		var shortfall = Math.Max( 0L, total - balance );
-		var summary = french ? $"Unités incluses : {included} | Total estimé : {total} $" : $"Units included: {included} | Estimated total: ${total}";
+		var summary = french ? $"Unités incluses : {included} | Total estimé : {DrnMoney.Number( total )} $" : $"Units included: {included} | Estimated total: {DrnMoney.Text( total )}";
 		if ( shortfall > 0 )
 		{
-			summary += french ? $" | Manque : {shortfall} $" : $" | Short by ${shortfall}";
+			summary += french ? $" | Manque : {DrnMoney.Number( shortfall )} $" : $" | Short by {DrnMoney.Text( shortfall )}";
 			var picks = affordable.Count > 0 ? string.Join( ", ", affordable ) : (french ? "aucun" : "none");
-			summary += french ? $"\nEstimation selon le solde | Emplacements : {picks} | {subtotal} $"
-				: $"\nWithin-budget estimate | Slots: {picks} | ${subtotal}";
+			summary += french ? $"\nEstimation selon le solde | Emplacements : {picks} | {DrnMoney.Number( subtotal )} $"
+				: $"\nWithin-budget estimate | Slots: {picks} | {DrnMoney.Text( subtotal )}";
 		}
 		rows.Add( summary + (french ? " | Vendeur commun non vérifié." : " | Common seller not checked.") );
 		return string.Join( "\n", rows );
@@ -172,8 +172,8 @@ public sealed partial class GameManager
 		if ( add == fits ) return (add, "");
 
 		var extra = checked( fits * unitCost - budget );
-		var note = french ? $" | Budget restant : {budget} $ | Pour +{fits}, il manque {extra} $"
-			: $" | Remaining budget: ${budget} | For +{fits}, need ${extra} more";
+		var note = french ? $" | Budget restant : {DrnMoney.Number( budget )} $ | Pour +{fits}, il manque {DrnMoney.Number( extra )} $"
+			: $" | Remaining budget: {DrnMoney.Text( budget )} | For +{fits}, need {DrnMoney.Text( extra )} more";
 		return (add, note);
 	}
 
@@ -222,8 +222,8 @@ public sealed partial class GameManager
 			if ( add < needed ) note += RestockLimits( needed, fits, add, french );
 
 			return french
-				? $"{id} | Stock : {held} | Objectif : {target} | +{add} pour {cost} $ | Manque : {needed - add}{note}"
-				: $"{id} | Held: {held} | Target: {target} | +{add} for ${cost} | Shortfall: {needed - add}{note}";
+				? $"{id} | Stock : {held} | Objectif : {target} | +{add} pour {DrnMoney.Number( cost )} $ | Manque : {needed - add}{note}"
+				: $"{id} | Held: {held} | Target: {target} | +{add} for {DrnMoney.Text( cost )} | Shortfall: {needed - add}{note}";
 		}
 
 		var firstRow = Allocate( plan.First, plan.FirstTarget, firstPrice, out var firstAmount );
@@ -237,8 +237,8 @@ public sealed partial class GameManager
 		var thirdRow = plan.Third is null ? "" : "\n" + Allocate( plan.Third, plan.ThirdTarget, thirdPrice, out thirdAmount );
 		amounts = (firstAmount, secondAmount, thirdAmount);
 		if ( plan.AmountRequest.HasValue ) return null;
-		var summary = french ? $"Total estimé : {totalCost} $ | Aucune réservation."
-			: $"Estimated total: ${totalCost} | Nothing reserved.";
+		var summary = french ? $"Total estimé : {DrnMoney.Number( totalCost )} $ | Aucune réservation."
+			: $"Estimated total: {DrnMoney.Text( totalCost )} | Nothing reserved.";
 		return $"{firstRow}\n{secondRow}{thirdRow}\n{summary}";
 	}
 
@@ -266,13 +266,13 @@ public sealed partial class GameManager
 		{
 			var attainable = held + additional;
 			return french
-				? $"{id} × {held} | Objectif : {target} | Prix unitaire : {price.Cost} $\nMarge pour ce produit : {room} | Places libres dans l’inventaire : {inventoryRoom}\nTotal estimé selon le solde et les limites : {attainable} (+{additional} pour {cost} $){note}"
-				: $"{id} × {held} | Target: {target} | Unit price: ${price.Cost}\nRoom under product limit: {room} | Free inventory units: {inventoryRoom}\nEstimated total within balance and limits: {attainable} (+{additional} for ${cost}){note}";
+				? $"{id} × {held} | Objectif : {target} | Prix unitaire : {DrnMoney.Number( price.Cost )} $\nMarge pour ce produit : {room} | Places libres dans l’inventaire : {inventoryRoom}\nTotal estimé selon le solde et les limites : {attainable} (+{additional} pour {DrnMoney.Number( cost )} $){note}"
+				: $"{id} × {held} | Target: {target} | Unit price: {DrnMoney.Text( price.Cost )}\nRoom under product limit: {room} | Free inventory units: {inventoryRoom}\nEstimated total within balance and limits: {attainable} (+{additional} for {DrnMoney.Text( cost )}){note}";
 		}
 
 		return french
-			? $"{id} × {held} | Objectif : {target} | Prix unitaire : {price.Cost} $ | Marge sous la limite : {room}\nEstimation selon le solde : +{additional} pour {cost} ${note}"
-			: $"{id} × {held} | Target: {target} | Unit price: ${price.Cost} | Room under limit: {room}\nEstimated within balance: +{additional} for ${cost}{note}";
+			? $"{id} × {held} | Objectif : {target} | Prix unitaire : {DrnMoney.Number( price.Cost )} $ | Marge sous la limite : {room}\nEstimation selon le solde : +{additional} pour {DrnMoney.Number( cost )} ${note}"
+			: $"{id} × {held} | Target: {target} | Unit price: {DrnMoney.Text( price.Cost )} | Room under limit: {room}\nEstimated within balance: +{additional} for {DrnMoney.Text( cost )}{note}";
 	}
 
 	private static long PhysicalStackRoom( long freeUnits, int held, RpSettings settings )
@@ -763,14 +763,14 @@ public sealed partial class GameManager
 					var ceiling = PurchaseQuotes.StackLimit( price, settings );
 					var room = Math.Max( 0, ceiling - quantity );
 					pricing = french
-						? $"\nPrix unitaire : {price.Cost} $ | Limite par compte : {ceiling} | Marge sous la limite : {room}"
-						: $"\nUnit price: ${price.Cost} | Account limit: {ceiling} | Room under limit: {room}";
+						? $"\nPrix unitaire : {DrnMoney.Number( price.Cost )} $ | Limite par compte : {ceiling} | Marge sous la limite : {room}"
+						: $"\nUnit price: {DrnMoney.Text( price.Cost )} | Account limit: {ceiling} | Room under limit: {room}";
 					if ( room > 0 )
 					{
 						var estimate = (long)price.Cost * room;
 						pricing += french
-							? $"\nEstimation au prix catalogue pour {room} unité(s) : {estimate} $"
-							: $"\nCatalog estimate for {room} more: ${estimate}";
+							? $"\nEstimation au prix catalogue pour {room} unité(s) : {DrnMoney.Number( estimate )} $"
+							: $"\nCatalog estimate for {room} more: {DrnMoney.Text( estimate )}";
 					}
 				}
 			}

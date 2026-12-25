@@ -6,34 +6,49 @@
 @namespace DarkRPNext.Client
 @inherits Panel
 
-@* DarkRP Next's notice stack. Sandbox.UI.Notices stays in the scene only as the message source (its
-   AddNotice/SendNotice API is used by Sandbox tools and our own roles); its panel is kept invisible and
-   every live notice is drawn here as a HUD card instead. *@
+@* The one notification stack (DrnNotify). Sandbox.UI.Notices stays in the scene only as the source of Sandbox tools' own
+   messages: its panel is kept invisible and each of its notices is taken into the same queue as ours. *@
 <root>
     @if ( rows.Count > 0 )
     {
         var colors = DrnTheme.Current;
-        var line = DrnThemeSheet.HighContrast ? $"border:{DrnHudSizes.CardBorder}px solid {DrnTheme.Mix( colors.Raised, colors.Text, 55 )};" : "";
+        // The left cards' ground. A menu has that same colour, so over one the card is solid and gets a thin edge.
+        var back = overMenu ? colors.Panel : DrnPlayerHud.PanelBack( DrnHudColors.CardFor( colors, DrnThemeSheet.HighContrast ) );
+        var shape = DrnThemeSheet.HighContrast ? "outlined" : "";
+        // Colours only, and always stated: an emptied inline style would keep the old one. The widths are in the sheet.
+        var line = overMenu && !DrnThemeSheet.HighContrast ? $"border-color:{DrnTheme.Mix( colors.Raised, colors.Text, 25 )};" : DrnHudCard.Outline( colors );
         <div class="stack">
             @foreach ( var row in rows )
             {
-                var tint = row.Danger ? colors.Danger : row.Warning ? colors.Warning : colors.Accent;
-                <div class="notice" @key=@row.Key style=@($"background-color:{colors.Panel};color:{colors.Text};{line}")>
+                var tint = row.Kind switch
+                {
+                    DrnNotifyKind.Error => colors.Danger, DrnNotifyKind.Warning => colors.Warning,
+                    DrnNotifyKind.Success or DrnNotifyKind.Money => colors.Success, _ => colors.Accent
+                };
+                // The left cards' accent edge, mirrored.
+                var edge = $"border-right-color:{tint};";
+                <div class="notice @shape" @key=@row.Id style=@($"background-color:{back};color:{colors.Text};{line}{edge}")>
                     <div class="body">
                         @if ( !string.IsNullOrEmpty( row.Icon ) )
                         {
                             <IconPanel class="glyph" Text=@row.Icon style=@($"color:{tint};") />
                         }
-                        <Label class="copy" Tokenize=@false Text=@row.Text />
+                        <div class="copy">
+                            <Label class="title" Tokenize=@false Text=@row.Title />
+                            @if ( row.Detail.Length > 0 )
+                            {
+                                <Label class="detail" Tokenize=@false Text=@row.Detail style=@($"color:{colors.Muted};") />
+                            }
+                        </div>
                         @if ( row.Count > 1 )
                         {
                             <Label class="count" Tokenize=@false Text=@($"×{row.Count}") style=@($"background-color:{colors.Raised};color:{colors.Text};") />
                         }
                     </div>
-                    @if ( row.Remaining is float left )
+                    @if ( row.Seconds > 0 )
                     {
                         <div class="track" style=@($"background-color:{colors.Raised};")>
-                            <div class="remaining" style=@(FormattableString.Invariant( $"width:{left * 100:0.#}%;background-color:{tint};" ))></div>
+                            <DrnNotifyBar class="remaining" Card=@row style=@($"background-color:{tint};")></DrnNotifyBar>
                         </div>
                     }
                 </div>
@@ -43,10 +58,19 @@
 </root>
 
 @code {
-    private const int Visible = 4;
+    private IReadOnlyList<DrnNotifyCard> rows = Array.Empty<DrnNotifyCard>();
+    private readonly List<DrnNotifyCard> refusals = new();
+    private const int MenuRows = 2; // over a menu, so the cards fit a small free space
+    private bool overMenu;
 
-    private readonly record struct Row( int Key, string Icon, string Text, float? Remaining, bool Warning, bool Danger, int Count = 1 );
-    private readonly List<Row> rows = new();
+    /// <summary>Lets go of what belongs to a removed scene (DrnSceneCleanup).</summary>
+    internal static void ForgetScene() => Stack = null;
+
+    /// <summary>The stack in its own corner, so the pickup feed can keep clear of it; null while a menu has moved it.</summary>
+    internal static Panel Stack { get; private set; }
+    // Sandbox notices already taken in; a manual one (a tool's progress) is followed until it leaves.
+    private readonly Dictionary<NoticePanel, (string Key, Label Text, string Words)> taken = new();
+    private readonly List<NoticePanel> gone = new();
 
     public DrnNotices()
     {
@@ -59,48 +83,103 @@
     /// <summary>True while a DrnNotices is mounted and ticking. Otherwise DrnHudVeto hides the stock notices.</summary>
     internal static bool Presenting => Application.FrameCount - presentedFrame <= 1;
 
-    // Read the stock stack each frame: newest last, at most four, skipping notices that are dying. Identical notices
-    // (same icon and text) merge into one card with a count, kept at the newest one's place and timer.
     public override void Tick()
     {
         base.Tick();
         presentedFrame = Application.FrameCount;
-        rows.Clear();
+        SetClass( "drn-reduced-motion", DrnThemeSheet.ReducedMotion );
         var source = Notices.Current?.Panel;
-        if ( source.IsValid() && GamePreferences.DrawHud && Hud.IsVisible( HudElement.Notices ) )
-        {
-            var live = source.Children.OfType<NoticePanel>().Where( n => n.IsValid() && !n.IsDeleting && !n.IsDead ).ToList();
-            foreach ( var notice in live )
-            {
-                var labels = notice.Descendants.OfType<Label>().ToList();
-                var text = labels.FirstOrDefault( l => l.HasClass( "text" ) )?.Text;
-                if ( string.IsNullOrWhiteSpace( text ) ) continue;
-                var icon = labels.FirstOrDefault( l => l.HasClass( "icon" ) );
-                var color = icon?.Style.FontColor;
-                float? remaining = notice.Manual || !(notice.Duration > 0) ? null
-                    : Math.Clamp( (float)(notice.TimeUntilDie.Relative / notice.Duration), 0f, 1f );
-                var count = 1;
-                var same = rows.FindIndex( r => r.Text == text && r.Icon == icon?.Text );
-                if ( same >= 0 )
-                {
-                    count += rows[same].Count;
-                    rows.RemoveAt( same );
-                }
-                rows.Add( new Row( notice.GetHashCode(), icon?.Text, text, remaining,
-                    color is { } c && c.r > .8f && c.g > .8f && c.b < .3f,
-                    color is { } d && d.r > .8f && d.g < .3f && d.b < .3f, count ) );
-            }
-            if ( rows.Count > Visible ) rows.RemoveRange( 0, rows.Count - Visible );
-        }
-        // The stock panel never shows; it stays only as the message source and keeps its own layout.
+        if ( source.IsValid() ) Take( source );
+        DrnNotify.Queue.Expire( RealTime.NowDouble );
+        rows = GamePreferences.DrawHud && Hud.IsVisible( HudElement.Notices ) ? DrnNotify.Queue.Cards : MenuRefusals();
+        // Over a menu: the newest two, stacked up from the bottom right corner or the nearest spot free of controls.
+        var covered = DrnMenu.IsOpen( Game.ActiveScene );
+        SpawnMenus( ref covered );
+        overMenu = covered;
+        SetClass( "over-menu", overMenu );
+        if ( overMenu && rows.Count > MenuRows ) rows = new[] { rows[rows.Count - 2], rows[rows.Count - 1] };
+        Stack = overMenu ? null : this;
+        PlaceOverMenu();
+        // The stock panel never shows; it stays only as Sandbox's message source and keeps its own layout.
         if ( source.IsValid() && source.Style.Opacity != 0f ) source.Style.Opacity = 0f;
     }
 
+    // DrnNotices.Client.cs: the Q and C menus exist only on the client.
+    partial void SpawnMenus( ref bool open );
+    partial void PlaceOverMenu();
+
+    // With notices hidden, an open menu still shows why something it asked for was refused: the page has no line of its own.
+    private IReadOnlyList<DrnNotifyCard> MenuRefusals()
+    {
+        refusals.Clear();
+        if ( !DrnMenu.IsOpen( Game.ActiveScene ) ) return refusals;
+        foreach ( var card in DrnNotify.Queue.Cards )
+            if ( card.Kind is DrnNotifyKind.Warning or DrnNotifyKind.Error ) refusals.Add( card );
+        return refusals;
+    }
+
+    // Runs every frame, so it walks a notice's labels only once (and reads a manual one's kept label after that).
+    private void Take( Panel source )
+    {
+        var any = false;
+        foreach ( var child in source.Children )
+        {
+            if ( child is not NoticePanel notice || !notice.IsValid() || notice.IsDeleting || notice.IsDead ) continue;
+            any = true;
+            if ( taken.TryGetValue( notice, out var was ) )
+            {
+                if ( was.Key is not null && was.Text.Text != was.Words ) Push( notice, was.Key, was.Text );
+                continue;
+            }
+            var text = Find( notice, "text" );
+            if ( string.IsNullOrWhiteSpace( text?.Text ) ) continue;
+            Push( notice, notice.Manual ? $"sandbox:{notice.GetHashCode()}" : null, text );
+        }
+        if ( taken.Count == 0 ) return;
+        foreach ( var (notice, entry) in taken )
+        {
+            if ( any && notice.IsValid() && !notice.IsDeleting && !notice.IsDead ) continue;
+            gone.Add( notice );
+        }
+        foreach ( var notice in gone )
+        {
+            if ( taken[notice].Key is { } key ) DrnNotify.Dismiss( key );
+            // Hidden panels don't tick, so a finished one would never remove itself, and tools that wait for it to go stay silent.
+            if ( notice.IsValid() && notice.IsDead ) notice.Delete( true );
+            taken.Remove( notice );
+        }
+        gone.Clear();
+    }
+
+    private void Push( NoticePanel notice, string key, Label text )
+    {
+        var icon = Find( notice, "icon" );
+        DrnNotify.Show( KindOf( icon?.Style.FontColor ), text.Text, key: key, icon: icon?.Text,
+            seconds: notice.Manual ? -1 : notice.Duration );
+        taken[notice] = (key, text, text.Text);
+    }
+
+    private static Label Find( Panel panel, string name )
+    {
+        foreach ( var child in panel.Descendants )
+            if ( child is Label label && label.HasClass( name ) ) return label;
+        return null;
+    }
+
+    // Sandbox says what a notice is about only through its icon colour.
+    internal static DrnNotifyKind KindOf( Color? color ) => color switch
+    {
+        { r: > .8f, g: > .8f, b: < .3f } => DrnNotifyKind.Warning,
+        { r: > .8f, g: < .3f, b: < .3f } => DrnNotifyKind.Error,
+        { r: < .5f, g: > .7f, b: < .6f } => DrnNotifyKind.Success,
+        _ => DrnNotifyKind.Info
+    };
+
     protected override int BuildHash()
     {
-        var hash = HashCode.Combine( DrnTheme.Revision, DrnThemeSheet.HighContrast, rows.Count );
+        var hash = HashCode.Combine( DrnTheme.Revision, DrnThemeSheet.HighContrast, overMenu, rows.Count, DrnNotify.Queue.Revision, DrnPlayerHud.BackgroundRevision );
         foreach ( var row in rows )
-            hash = HashCode.Combine( hash, row.Key, row.Text, row.Icon, row.Remaining is float r ? (int)(r * 100) : -1, row.Count );
+            hash = HashCode.Combine( hash, row.Id );
         return hash;
     }
 }

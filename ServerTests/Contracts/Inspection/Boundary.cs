@@ -85,3 +85,9 @@ public sealed partial class GameManager
         rows.Clear();
     }
 }
+
+// Room rentals (ServerTests/Tenancy covers the rules): no door here is let.
+public sealed partial class GameManager
+{
+	internal void RoomDoorRights( Connection caller, string building, string door, ref bool canUse, ref bool canLock ) { }
+}

@@ -4,14 +4,16 @@ using System.Collections.Generic;
 namespace DarkRPNext.Client;
 
 /// <summary>How one item is drawn on a <see cref="DrnItemTile"/>: a texture path (weapon art) or a glyph, and the category tint.</summary>
-/// <param name="Image">Texture path such as "ui/weapons/ar_4_icon.png", or null. Pass to <c>DrnItemTile.Image</c>.</param>
+/// <param name="Image">Texture path such as "ui/drn/weapons/ar_4_icon.png", or null. Pass to <c>DrnItemTile.Image</c>.</param>
 /// <param name="Icon">Material Symbols glyph, used when Image is null. Pass to <c>DrnItemTile.Icon</c>.</param>
 /// <param name="Tint">Category tint. Pass to <c>DrnItemTile.Tint</c>.</param>
 public readonly record struct DrnItemVisual( string Image, string Icon, DrnItemTile.Category Tint );
 
 /// <summary>
 /// The one item → tile look mapping for Inventory, Equipment, Shop and the hotbars.
-/// Weapons use the solid renders in Assets/UI/drn/weapons (upstream Assets/UI/weapons line art as fallback); every other item gets its own glyph, tinted by category.
+/// Every picture is rendered from the item's real model: weapons in Assets/UI/drn/weapons (upstream Assets/UI/weapons line art
+/// as fallback), other items with a model in Assets/UI/drn/items (<see cref="DrnItemModels"/>). Items without a model get their
+/// own glyph, tinted by category.
 /// Display only: nothing here grants or checks anything.
 /// </summary>
 public static class DrnItemLook
@@ -22,7 +24,7 @@ public static class DrnItemLook
 	/// </summary>
 	public static DrnItemVisual Product( string id, string category = null, string hostIcon = null, string weaponPrefab = null )
 	{
-		var words = Words( id );
+		var words = DrnItemModels.Words( id );
 		var tint = Tint( words, category );
 		// Survival's food and drink table names the family outright.
 		if ( DrnConsumables.TryGet( id, out var consumable ) )
@@ -34,7 +36,7 @@ public static class DrnItemLook
 		if ( !string.IsNullOrWhiteSpace( weaponPrefab ) && Weapon( weaponPrefab ) is { Image: not null } given ) return given;
 		var image = WeaponArt( words );
 		if ( image != null ) return new( image, null, DrnItemTile.Category.Weapon );
-		return new( null, Glyph( words, tint ), tint );
+		return ModelArt( words ) is { } art ? new( art, null, tint ) : new( null, Glyph( words, tint ), tint );
 	}
 
 	/// <summary>Look for an inventory browse row (uses the host's icon and category when it sends them).</summary>
@@ -65,7 +67,10 @@ public static class DrnItemLook
 		var slash = file.LastIndexOfAny( new[] { '/', '\\' } );
 		if ( slash >= 0 ) file = file[(slash + 1)..];
 		if ( file.EndsWith( ".prefab", StringComparison.OrdinalIgnoreCase ) ) file = file[..^7];
-		var image = WeaponArt( new[] { file.ToLowerInvariant() } );
+		var name = file.ToLowerInvariant();
+		// Keys are carried like a weapon but are a tool with no art: their own glyph, not the generic weapon one.
+		if ( name == "keys" ) return new( null, "key", DrnItemTile.Category.Tool );
+		var image = WeaponArt( new[] { name } ) ?? ModelArt( new[] { name } );
 		return image != null
 			? new( image, null, DrnItemTile.Category.Weapon )
 			: new( null, "swords", DrnItemTile.Category.Weapon );
@@ -97,25 +102,26 @@ public static class DrnItemLook
 	// Weapon art by prefab file name or product word. Paths are relative to Assets, as the prefabs use them.
 	private static readonly Dictionary<string, string> WeaponImages = new( StringComparer.Ordinal )
 	{
-		["m4a1"] = "ui/weapons/ar_4_icon.png", ["m4"] = "ui/weapons/ar_4_icon.png", ["rifle"] = "ui/weapons/ar_4_icon.png", ["ar"] = "ui/weapons/ar_4_icon.png",
-		["mp5"] = "ui/weapons/sg_5_icon.png", ["smg"] = "ui/weapons/sg_5_icon.png",
-		["shotgun"] = "ui/weapons/spaghelli_m4_icon.png",
-		["sniper"] = "ui/weapons/m700_icon.png", ["m700"] = "ui/weapons/m700_icon.png",
-		["usp"] = "ui/weapons/up_45_icon.png", ["pistol"] = "ui/weapons/up_45_icon.png",
-		["colt1911"] = "ui/weapons/heritage__45_icon.png", ["colt"] = "ui/weapons/heritage__45_icon.png", ["1911"] = "ui/weapons/heritage__45_icon.png",
-		["revolver"] = "ui/weapons/ironwood__357_icon.png", ["magnum"] = "ui/weapons/ironwood__357_icon.png", ["357"] = "ui/weapons/ironwood__357_icon.png",
-		["crowbar"] = "ui/weapons/crowbar_icon.png",
+		["m4a1"] = "ui/drn/weapons/ar_4_icon.png", ["m4"] = "ui/drn/weapons/ar_4_icon.png", ["rifle"] = "ui/drn/weapons/ar_4_icon.png", ["ar"] = "ui/drn/weapons/ar_4_icon.png",
+		["mp5"] = "ui/drn/weapons/sg_5_icon.png", ["smg"] = "ui/drn/weapons/sg_5_icon.png",
+		["shotgun"] = "ui/drn/weapons/spaghelli_m4_icon.png",
+		["sniper"] = "ui/drn/weapons/m700_icon.png", ["m700"] = "ui/drn/weapons/m700_icon.png",
+		["usp"] = "ui/drn/weapons/up_45_icon.png", ["pistol"] = "ui/drn/weapons/up_45_icon.png",
+		["colt1911"] = "ui/drn/weapons/heritage__45_icon.png", ["colt"] = "ui/drn/weapons/heritage__45_icon.png", ["1911"] = "ui/drn/weapons/heritage__45_icon.png",
+		["revolver"] = "ui/drn/weapons/ironwood__357_icon.png", ["magnum"] = "ui/drn/weapons/ironwood__357_icon.png", ["357"] = "ui/drn/weapons/ironwood__357_icon.png",
+		["crowbar"] = "ui/drn/weapons/crowbar_icon.png",
 		["knife"] = "ui/weapons/melee/trench_knife_01.png", ["bayonet"] = "ui/weapons/melee/bayonet_01.png",
-		["grenade"] = "ui/weapons/grenade_icon.png",
-		["fists"] = "ui/weapons/fists_icon.png",
-		["camera"] = "ui/weapons/camera_icon.png",
-		["physgun"] = "ui/weapons/physgun_icon.png",
-		["toolgun"] = "ui/weapons/toolgun_icon.png",
+		["grenade"] = "ui/drn/weapons/grenade_icon.png",
+		["rpg"] = "ui/drn/weapons/ashford_r_7_icon.png",
+		["fists"] = "ui/drn/weapons/fists_icon.png",
+		["camera"] = "ui/drn/weapons/camera_icon.png",
+		["physgun"] = "ui/drn/weapons/physgun_icon.png",
+		["toolgun"] = "ui/drn/weapons/toolgun_icon.png",
 	};
 
 	// DarkRP Next's solid weapon renders live in ui/drn/weapons under the same file names; the upstream line art in
-	// ui/weapons stays untouched and is the fallback when a render is missing (fists, the melee folder).
-	private const string UpstreamWeapons = "ui/weapons/", SolidWeapons = "ui/drn/weapons/";
+	// ui/weapons stays untouched and is the fallback when a render is missing (the melee folder).
+	private const string UpstreamWeapons = "ui/weapons/", SolidWeapons = "ui/drn/weapons/", Renders = "ui/drn/";
 	private static readonly Dictionary<string, string> solidCache = new( StringComparer.Ordinal );
 
 	/// <summary>
@@ -123,7 +129,7 @@ public static class DrnItemLook
 	/// the same on every screen), otherwise the weapon's own DisplayIcon.
 	/// </summary>
 	public static Sandbox.Texture WeaponTexture( DrnItemVisual look, Sandbox.Texture displayIcon ) =>
-		look.Image != null && look.Image.StartsWith( SolidWeapons, StringComparison.Ordinal ) ? null : displayIcon;
+		look.Image != null && look.Image.StartsWith( Renders, StringComparison.Ordinal ) ? null : displayIcon;
 
 	private static string Solid( string path )
 	{
@@ -133,6 +139,19 @@ public static class DrnItemLook
 		var chosen = Sandbox.FileSystem.Mounted.FileExists( solid ) ? solid : path;
 		solidCache[path] = chosen;
 		return chosen;
+	}
+
+	// The render of this item's model, when it has one and the picture is there. A more specific word that names something
+	// else stops the search, so an "armor_license" stays a license.
+	private static string ModelArt( string[] words )
+	{
+		foreach ( var word in words )
+		{
+			if ( DrnItemModels.ByWord.TryGetValue( word, out var entry ) )
+				return Sandbox.FileSystem.Mounted.FileExists( entry.Icon ) ? entry.Icon : null;
+			if ( Glyphs.ContainsKey( word ) ) break;
+		}
+		return null;
 	}
 
 	// One glyph per item word; the first matching word wins. All are Material Symbols names in the engine font.
@@ -179,22 +198,6 @@ public static class DrnItemLook
 		["hammer"] = DrnItemTile.Category.Tool, ["toolkit"] = DrnItemTile.Category.Tool, ["crowbar"] = DrnItemTile.Category.Tool,
 		["ammo"] = DrnItemTile.Category.Weapon,
 	};
-
-	// Words of a product ID, pack prefix dropped, last word first: "goods.water_large" → ["large", "water"], "drn.drink.coffee" → ["coffee", "drink"].
-	private static string[] Words( string id )
-	{
-		if ( string.IsNullOrWhiteSpace( id ) ) return Array.Empty<string>();
-		var dot = id.IndexOf( '.' );
-		var key = (dot >= 0 ? id[(dot + 1)..] : id).ToLowerInvariant();
-		return Specific( key.Split( new[] { '_', '-', ' ', '.' }, StringSplitOptions.RemoveEmptyEntries ) );
-	}
-
-	// Most specific word first: the last word names the thing ("drink.coffee", "food.apple"), earlier ones its family.
-	private static string[] Specific( string[] words )
-	{
-		Array.Reverse( words );
-		return words;
-	}
 
 	private static string WeaponArt( string[] words )
 	{

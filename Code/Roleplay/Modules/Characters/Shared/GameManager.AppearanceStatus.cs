@@ -2,7 +2,13 @@ public sealed partial class GameManager
 {
 #if !SERVER
 	private Connection reviewedAppearanceOwner;
-	private Player reviewedAppearancePawn;
+	// Weak: whatever holds the manager after its scene must not keep the pawn, and through it that scene.
+	private System.WeakReference<Player> reviewedAppearancePawnRef;
+	private Player reviewedAppearancePawn
+	{
+		get => reviewedAppearancePawnRef is { } held && held.TryGetTarget( out var value ) ? value : null;
+		set => reviewedAppearancePawnRef = value is null ? null : new( value );
+	}
 	private PlayerData reviewedAppearanceData;
 	private Guid reviewedAppearanceRequest;
 	internal static event Action<Guid, bool> ReviewedAppearanceResult;
@@ -292,6 +298,8 @@ public sealed partial class GameManager
 #if SERVER
 		if ( request != Guid.Empty )
 			ShowAppearanceStatus( Rpc.Caller, false, request: request, paletteStatus: true );
+#else
+		DevTintPaletteStatus( Rpc.Caller, request );
 #endif
 	}
 
@@ -475,6 +483,8 @@ public sealed partial class GameManager
 #if SERVER
 		if ( request != Guid.Empty )
 			ReadJobBriefCore( Rpc.Caller, null, french, request, currentUniform: true );
+#else
+		DevCurrentUniformTint( Rpc.Caller, request );
 #endif
 	}
 
@@ -548,6 +558,11 @@ public sealed partial class GameManager
 		privateReplies = DarkRPNext.Client.PrivateReplies.Deliver( privateReplies, this, recipient, message, false );
 #endif
 	}
+
+#if !SERVER
+	partial void DevTintPaletteStatus( Connection caller, Guid request );
+	partial void DevCurrentUniformTint( Connection caller, Guid request );
+#endif
 }
 
 namespace DarkRPNext

@@ -14,3 +14,27 @@ DrnPropertyPage {
 	min-height: $drn-button-compact;
 	align-items: center;
 }
+
+// One column (no cards to pair): the facing card keeps its height and a state or empty message fills the rest, centred.
+DrnPropertyPage.drn-property-single .drn-page .drn-page-content.drn-columns {
+	flex-direction: column;
+	flex-wrap: nowrap;
+
+	> .drn-empty {
+		flex-grow: 1;
+	}
+}
+
+// Search takes the row; the area choice keeps one width.
+.drn-property-filters {
+	flex-wrap: nowrap;
+	width: 100%;
+}
+
+.drn-property-area {
+	width: $drn-side-width;
+	flex-shrink: 0;
+}
+
+// Property rows in columns: the grid's column gap (DrnGridLayout counts on it) with a list's row gap.
+.drn-grid.drn-property-rows { row-gap: $drn-list-gap; }

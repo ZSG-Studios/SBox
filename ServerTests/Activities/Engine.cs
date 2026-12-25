@@ -117,23 +117,10 @@ namespace Sandbox
 
 	public static class FileSystem { public static DataFiles Data { get; } = new(); }
 
-	public sealed class DataFiles
+	public sealed class DataFiles : DrnStandins.TextFiles
 	{
-		public readonly Dictionary<string, string> Files = new( StringComparer.Ordinal );
-		public bool FileExists( string path ) => Files.ContainsKey( path );
-		public bool DirectoryExists( string path ) => true;
-		public void CreateDirectory( string path ) { }
-		public string ReadAllText( string path ) => Files[path];
-		public void WriteAllText( string path, string text ) => Files[path] = text;
-	}
-}
-
-namespace Sandbox.UI
-{
-	public static class Notices
-	{
-		public static readonly List<string> Shown = new();
-		public static void AddNotice( string icon, Color color, string text, float seconds ) => Shown.Add( text );
+		public override bool DirectoryExists( string path ) => true;
+		public override string ReadAllText( string path ) => Files[path];
 	}
 }
 
@@ -143,4 +130,10 @@ namespace Sandbox
 	{
 		public static Color White => new( 1, 1, 1 );
 	}
+}
+
+namespace DarkRPNext.Client
+{
+	// Settings · Notifications: these tests run with the default.
+	public static class DrnPlayerSettings { public static string Effective( string id ) => "all"; }
 }

@@ -1,12 +1,8 @@
 @import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
 
-// Top centre, below the custody card's line, while a care offer is open.
+// In the HUD's top-centre column (DrnTopStack), after the banner and cards, while a care offer is open.
 DrnCareOffer {
-    position: absolute;
     pointer-events: none;
-    left: 0;
-    right: 0;
-    top: 15%;
     justify-content: center;
     font-family: $drn-font;
 
@@ -16,6 +12,8 @@ DrnCareOffer {
         flex-direction: row;
         align-items: center;
         gap: $drn-hud-pad;
+        padding: $drn-hud-pad;
+        min-width: $drn-side-width; // the top column's banner width, so its cards line up
         max-width: $drn-hud-banner; // one-off card width
         border-radius: $drn-hud-radius;
     }

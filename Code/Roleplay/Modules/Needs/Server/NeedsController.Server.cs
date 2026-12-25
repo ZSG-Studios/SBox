@@ -89,8 +89,10 @@ internal sealed class NeedsController
 			Pause();
 			return false;
 		}
-		var food = !policy.FoodEnabled || session.Advance( now, policy.SecondsPerPoint );
-		var drink = !policy.WaterEnabled || water.Advance( now, policy.WaterSecondsPerPoint );
+		// The stamina held over this interval: it is spent or regained only after the sample.
+		var rules = policy.Stamina;
+		var food = !policy.FoodEnabled || session.Advance( now, policy.SecondsPerPoint, rules.FoodFactor( Stamina.Value ) );
+		var drink = !policy.WaterEnabled || water.Advance( now, policy.WaterSecondsPerPoint, rules.WaterFactor( Stamina.Value ) );
 		activeSample = food && drink && double.IsFinite( now ) && now >= 0;
 		return activeSample;
 	}

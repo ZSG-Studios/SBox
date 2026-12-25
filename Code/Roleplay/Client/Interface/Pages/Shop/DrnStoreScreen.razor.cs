@@ -31,8 +31,6 @@ public partial class DrnStoreScreen
 	private double pendingSince;
 	private Review review;
 	private (Guid Code, string Product, double Sent)? bought;
-	private string status;
-	private bool statusGood;
 	private bool reopening;
 	private double reopenedAt;
 	private bool staffView;
@@ -127,7 +125,7 @@ public partial class DrnStoreScreen
 
 	private string Facts( DrnStoreRow row )
 	{
-		var parts = new List<string> { $"{DrnFormat.Money( row.Price )} each" };
+		var parts = new List<string>();
 		if ( row.Stock >= 0 ) parts.Add( row.Stock == 0 ? "Out of stock" : $"{DrnFormat.Number( row.Stock )} in stock" );
 		// A car dealer's limit is the garage size: Held reaches Limit only when the garage is full.
 		if ( Snapshot.Kind == DrnStoreKind.Car ) { if ( AtLimit( row ) ) parts.Add( "Garage full" ); }
@@ -140,6 +138,20 @@ public partial class DrnStoreScreen
 			if ( food.Stamina > 0 ) parts.Add( $"+{food.Stamina} Stamina" );
 		}
 		return string.Join( " · ", parts );
+	}
+
+	// Under the tile. Stock below zero means the city clerk, who never runs out.
+	private static string StockLine( DrnStoreRow row ) =>
+		row.Stock < 0 ? "In stock" : row.Stock == 0 ? "Out of stock" : $"{DrnFormat.Number( row.Stock )} left";
+
+	// Where the money comes from, while there is nothing else to say.
+	private static string PayLine( DrnStoreRow row ) => SplitLine( row.Price ).TrimStart( ' ', '·' );
+
+	// The first item on sale is chosen on opening, so the buy button is there without a first click.
+	private void ChooseFirst()
+	{
+		if ( selectedId is not null || Snapshot.Rows.Count == 0 ) return;
+		selectedId = Snapshot.Rows.OrderBy( r => r.Stock == 0 ).First().ProductId;
 	}
 
 	private bool CanReview( DrnStoreRow row ) =>
@@ -158,22 +170,20 @@ public partial class DrnStoreScreen
 	{
 		if ( review is { } quote && quote.Product == row.ProductId )
 			return $"Quote held for {DrnFormat.Duration( Math.Max( 0, (int)Math.Ceiling( quote.Expires - RealTime.NowDouble ) ) )}{SplitLine( quote.Cost )}";
-		if ( !string.IsNullOrEmpty( status ) ) return status;
+		if ( bought is { } sent && sent.Product == row.ProductId ) return "Buying…";
 		if ( row.Stock == 0 ) return "Out of stock.";
 		if ( AtLimit( row ) ) return Snapshot.Kind == DrnStoreKind.Car ? "Your garage is full." : "You already have the most you can hold.";
 		if ( !Affordable( row ) ) return Balances.Cash is null ? "Not enough money in your wallet." : "Not enough cash and bank money.";
 		return null;
 	}
 
-	private string StatusClass => statusGood ? "drn-caption drn-success-text" :
-		review != null ? "drn-caption" : "drn-caption drn-warning-text";
+	private string StatusClass => review != null ? "drn-caption" : "drn-caption drn-warning-text";
 
 	private void Select( DrnStoreRow row )
 	{
 		if ( selectedId == row.ProductId ) return;
 		if ( review is { } quote ) { GameManager.CancelStoreReview( quote.Code ); review = null; }
 		selectedId = row.ProductId;
-		status = null;
 		offerFor = null;
 	}
 
@@ -181,7 +191,6 @@ public partial class DrnStoreScreen
 	{
 		if ( !CanReview( row ) ) return;
 		Subscribe();
-		status = null;
 		waiting = true;
 		pendingRequest = Guid.NewGuid();
 		pendingSince = RealTime.NowDouble;
@@ -201,13 +210,13 @@ public partial class DrnStoreScreen
 		if ( waiting && request == pendingRequest )
 		{
 			waiting = false;
-			Status( DrnStoreRules.Reason( refusal ), false );
+			Notify( DrnNotifyKind.Warning, DrnStoreRules.Reason( refusal ) );
 			if ( refusal is DrnStoreRefusal.Changed or DrnStoreRefusal.OutOfStock or DrnStoreRefusal.Closed or DrnStoreRefusal.NotListed ) Reopen();
 		}
 		else if ( reopening && request == Snapshot.Site )
 		{
 			reopening = false;
-			Status( DrnStoreRules.Reason( refusal ), false );
+			Notify( DrnNotifyKind.Warning, DrnStoreRules.Reason( refusal ) );
 		}
 	}
 
@@ -215,11 +224,10 @@ public partial class DrnStoreScreen
 	{
 		if ( review is not { } quote ) return;
 		review = null;
-		if ( RealTime.NowDouble > quote.Expires ) { Status( "That quote expired. Buy again for a new one.", false ); return; }
+		if ( RealTime.NowDouble > quote.Expires ) { Notify( DrnNotifyKind.Warning, "That quote expired. Buy again for a new one." ); return; }
 		// Record and listen first: the editor dev host answers inside the send call.
 		bought = (quote.Code, quote.Product, RealTime.NowDouble);
 		Subscribe();
-		Status( "Buying…", false );
 		GameManager.ConfirmStorePurchase( quote.Code );
 	}
 
@@ -230,9 +238,9 @@ public partial class DrnStoreScreen
 		if ( done )
 		{
 			var name = Snapshot.Rows.FirstOrDefault( r => r.ProductId == sent.Product ).Name ?? "the item";
-			Status( $"Bought {name}.", true );
+			Notify( DrnNotifyKind.Money, $"Bought {name}." );
 		}
-		else Status( DrnStoreRules.Reason( refusal ) is { Length: > 0 } reason ? reason : "The purchase didn't go through.", false );
+		else Notify( DrnNotifyKind.Warning, DrnStoreRules.Reason( refusal ) is { Length: > 0 } reason ? reason : "The purchase didn't go through." );
 		Reopen();
 	}
 
@@ -241,7 +249,6 @@ public partial class DrnStoreScreen
 		if ( review is not { } quote ) return;
 		review = null;
 		GameManager.CancelStoreReview( quote.Code );
-		status = null;
 	}
 
 	// Ask the host for a fresh snapshot (prices, stock, held counts); it arrives through StoreOpened and replaces Snapshot.
@@ -260,11 +267,7 @@ public partial class DrnStoreScreen
 		Closed?.Invoke();
 	}
 
-	private void Status( string text, bool good )
-	{
-		status = text;
-		statusGood = good;
-	}
+	private static void Notify( DrnNotifyKind kind, string text ) => DrnNotify.Show( kind, text, key: "store" );
 
 	private DrnStoreSnapshot seen;
 
@@ -276,7 +279,7 @@ public partial class DrnStoreScreen
 			// A new snapshot is the host's answer to Use or Reopen.
 			if ( seen is null || seen.Site != Snapshot?.Site )
 			{
-				selectedId = null; status = null; filter = ""; staffView = false; offerFor = null; donateOpen = false;
+				selectedId = null; filter = ""; staffView = false; offerFor = null; donateOpen = false;
 #if !SERVER
 				// Staff see a Stock tab here: make sure the role list is current.
 				GameManager.RequestMyBusinesses();
@@ -285,15 +288,17 @@ public partial class DrnStoreScreen
 			seen = Snapshot;
 			reopening = false;
 			if ( selectedId != null && Snapshot.Rows.All( r => r.ProductId != selectedId ) ) selectedId = null;
+			ChooseFirst();
 		}
 		var now = RealTime.NowDouble;
+		SetClass( "buying", !staffView );
 		TickOffer( now );
-		if ( waiting && now - pendingSince > ReplySeconds ) { waiting = false; Status( "The store didn't quote this item. Try again.", false ); }
-		if ( review is { } quote && now > quote.Expires ) { review = null; Status( "That quote expired. Buy again for a new one.", false ); }
+		if ( waiting && now - pendingSince > ReplySeconds ) { waiting = false; Notify( DrnNotifyKind.Error, "The store didn't quote this item. Try again." ); }
+		if ( review is { } quote && now > quote.Expires ) { review = null; Notify( DrnNotifyKind.Warning, "That quote expired. Buy again for a new one." ); }
 		if ( bought is { } sent && now - sent.Sent > ReplySeconds )
 		{
 			bought = null;
-			Status( "No answer from the store. Check your inventory before buying again.", false );
+			Notify( DrnNotifyKind.Error, "No answer from the store. Check your inventory before buying again." );
 		}
 		if ( reopening && now - reopenedAt > ReplySeconds ) reopening = false;
 	}
@@ -310,7 +315,6 @@ public partial class DrnStoreScreen
 		hash.Add( review );
 		if ( review is { } quote ) hash.Add( (int)Math.Ceiling( quote.Expires - RealTime.NowDouble ) );
 		hash.Add( bought );
-		hash.Add( status );
 		hash.Add( staffView );
 		hash.Add( StaffBusiness );
 		hash.Add( SellerBusiness );

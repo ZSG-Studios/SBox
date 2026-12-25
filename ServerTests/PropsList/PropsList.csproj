@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Props list rules (user, 2026-12-23): nothing over 512 units, no vehicle parts in Steel.
+       DrnSpawnPolicy.cs is compiled unchanged against the real Steel spawnlist.
+       -p:Root=<folder> runs it on a copy of the tree (with a held patch applied); the vehicle part names come from
+       shipped.spawn, the Steel list as Sandbox ships it, so removing them from the game's list still counts.
+       Run: dotnet run \-\-project ServerTests/PropsList/PropsList.csproj [-p:Root=C:/.../copy] -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Repo>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../..'))</Repo>
+    <Root Condition="'$(Root)' == ''">$(Repo)</Root>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Root)/Code/Roleplay/Modules/BuildAccess/Shared/DrnSpawnPolicy.cs" />
+    <None Include="$(Root)/Assets/spawnlists/sandbox/steel_structures.spawn" Link="copy.spawn" CopyToOutputDirectory="Always" />
+    <None Include="shipped.spawn" Link="original.spawn" CopyToOutputDirectory="Always" />
+    <Compile Include="$(Root)/Code/Roleplay/Modules/BuildAccess/Shared/DrnSpawnPolicy.Length.cs" Condition="Exists('$(Root)/Code/Roleplay/Modules/BuildAccess/Shared/DrnSpawnPolicy.Length.cs')" />
+  </ItemGroup>
+</Project>

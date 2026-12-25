@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U3-17, U3-18, U3-27. SpawnMenuTabs.cs and DrnStaffAdminAccess.cs are compiled unchanged; the menu mount's tab rules, our settings
+       panel's page list and Sandbox's Q and C open logic are copied unchanged at build time. Stand-ins are in Doubles.cs.
+       Run: dotnet run \-\-project ServerTests/U3Rows/U3Rows.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Code>../../Code</Code>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Code)/UI/SpawnMenu/SpawnMenuTabs.cs;$(Code)/Roleplay/Client/Interface/Staff/DrnStaffAdminAccess.cs;$(Code)/Roleplay/Modules/BuildAccess/Shared/DrnToolPolicy.cs" />
+    <None Include="$(Code)/**/*.cs;$(Code)/**/*.razor;$(Code)/**/*.scss" Exclude="$(Code)/obj/**;$(Code)/bin/**;$(Code)/Properties/**" Link="code/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CopyMenuMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Mount>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Code)/Roleplay/Client/Interface/Spawn/DrnToolPanelMount.cs'))</Mount>
+      <Order>$([System.Text.RegularExpressions.Regex]::Match($(Mount), 'private static readonly string\[\] Order = [^\r\n]*').Value)</Order>
+      <Ours>$([System.Text.RegularExpressions.Regex]::Match($(Mount), 'internal static bool Ours\([^\r\n]*').Value)</Ours>
+      <Others>$([System.Text.RegularExpressions.Regex]::Match($(Mount), 'static void RemoveOthers[^\r\n]*').Value)</Others>
+      <Keep>$([System.Text.RegularExpressions.Regex]::Match($(Mount), '(?s)private static void Keep\(.*?\r?\n\t\}').Value)</Keep>
+      <Spawn>$([System.Text.RegularExpressions.Regex]::Match($(Mount), 'Keep\( spawnTabs\.TabBar, (name =&gt; [^;]*) \);').Groups[1].Value)</Spawn>
+      <Panel>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Code)/Roleplay/Client/Interface/Spawn/DrnUtilityPanel.razor'))</Panel>
+      <Types>$([System.Text.RegularExpressions.Regex]::Match($(Panel), '(?s)static IEnumerable&lt;TypeDescription&gt; Types\(\) =&gt;[^;]*;').Value)</Types>
+      <Host>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Code)/UI/SpawnMenuHost.razor'))</Host>
+      <State>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)void UpdateSpawnMenuState\(\).*?\n    \}').Value)</State>
+      <Pinned>$([System.Text.RegularExpressions.Regex]::Match($(Host), 'bool IsPinned =>[^\r\n]*').Value)</Pinned>
+      <Pin>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)internal void TogglePin\(\).*?\n    \}').Value)</Pin>
+      <Focus>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)void OnMenuFocus\( PanelEvent e \).*?\n    \}').Value)</Focus>
+    </PropertyGroup>
+    <Error Condition="'$(Order)' == '' Or '$(Ours)' == '' Or '$(Others)' == '' Or '$(Keep)' == '' Or '$(Spawn)' == '' Or '$(Types)' == '' Or '$(State)' == '' Or '$(Pinned)' == '' Or '$(Pin)' == '' Or '$(Focus)' == ''" Text="A copied menu member was not found." />
+    <ItemGroup>
+      <Member Include="mount" Text="$([MSBuild]::Escape('using Sandbox%3b using Sandbox.UI%3b using TabBar = Sandbox.TabPanel.Bar%3b namespace DarkRPNext.Client%3b internal static class Mount {'))%0A$([MSBuild]::Escape($(Order)))%0A$([MSBuild]::Escape($(Ours)))%0Apublic $([MSBuild]::Escape($(Others)))%0A$([MSBuild]::Escape($(Keep)))%0Apublic static void Spawn( TabBar bar ) =&gt; Keep( bar, $([MSBuild]::Escape($(Spawn))) )%3b }" />
+      <Member Include="utility" Text="$([MSBuild]::Escape('using Sandbox%3b namespace DarkRPNext.Client%3b internal static class UtilityList {'))%0Apublic $([MSBuild]::Escape($(Types)))%0A}" />
+      <Member Include="host" Text="$([MSBuild]::Escape('using Sandbox%3b using Sandbox.UI%3b namespace Sandbox%3b internal partial class MenuHost {'))%0A$([MSBuild]::Escape($(State)))%0A$([MSBuild]::Escape($(Pinned)))%0A$([MSBuild]::Escape($(Pin)))%0A$([MSBuild]::Escape($(Focus)))%0A}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)%(Member.Identity).g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="%(Member.Text)" />
+    <ItemGroup>
+      <Compile Include="@(Member->'$(IntermediateOutputPath)%(Identity).g.cs')" />
+    </ItemGroup>
+  </Target>
+</Project>

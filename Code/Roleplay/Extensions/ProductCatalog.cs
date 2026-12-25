@@ -33,17 +33,20 @@ namespace DarkRPNext
 			out ProductCatalog catalog, out string error )
 		{
 			IEnumerable<ProductResource> mounted;
-			try { mounted = ResourceLibrary.GetAll<ProductResource>(); }
+			try
+			{
+				mounted = ResourceLibrary.GetAll<ProductResource>();
+				if ( mounted is not null )
+				{
+					mounted = AddonReplacements.Apply( "product", mounted, x => x?.ProductId, x => x?.Replaces, out var replaceError );
+					if ( mounted is null ) { catalog = null; error = replaceError; return false; }
+				}
+			}
 			catch ( Exception )
 			{
 				catalog = null;
 				error = "Product discovery failed.";
 				return false;
-			}
-			if ( mounted is not null )
-			{
-				mounted = AddonReplacements.Apply( "product", mounted, x => x?.ProductId, x => x?.Replaces, out var replaceError );
-				if ( mounted is null ) { catalog = null; error = replaceError; return false; }
 			}
 			var assets = mounted?.Select( x => x is null ? default :
 				new ProductDefinition( x.SchemaVersion, x.ProductId, x.DisplayName, x.Description ) );

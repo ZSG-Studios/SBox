@@ -36,8 +36,9 @@ sealed class Markers
 		var clientStrings = new HashSet<string>( StringComparer.Ordinal );
 		var serverNames = new Dictionary<string, string>( StringComparer.Ordinal );
 		var serverStrings = new Dictionary<string, string>( StringComparer.Ordinal );
-		var client = new CSharpParseOptions( LanguageVersion.Preview );
-		var server = client.WithPreprocessorSymbols( "SERVER" );
+		// The engine defines SANDBOX in every build. Without it, client-only "#if SANDBOX" code reads as disabled text.
+		var client = new CSharpParseOptions( LanguageVersion.Preview ).WithPreprocessorSymbols( "SANDBOX" );
+		var server = client.WithPreprocessorSymbols( "SANDBOX", "SERVER" );
 
 		foreach ( var file in Directory.EnumerateFiles( codePath, "*.*", SearchOption.AllDirectories ) )
 		{

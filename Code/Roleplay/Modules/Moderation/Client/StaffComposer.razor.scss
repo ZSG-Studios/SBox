@@ -13,14 +13,15 @@ StaffComposer {
 	label, Label { min-width: 0; white-space: normal; word-break: break-word; }
 
 	.desk {
-		width: calc( $drn-tile-size * 11 );
-		max-width: 94%;
-		height: 80%;
+		width: 100%;
+		max-width: 100%;
+		height: 100%;
 		flex-direction: column;
-		padding: $drn-space-md $drn-page-pad $drn-page-pad $drn-page-pad;
+		align-items: center;
+		padding: $drn-page-pad;
 		gap: $drn-section-gap;
-		border-radius: $drn-radius-md;
 	}
+	.desk > * { width: 100%; }
 	.task-tabs { flex-shrink: 0; }
 
 	.sheet {

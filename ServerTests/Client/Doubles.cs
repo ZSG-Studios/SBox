@@ -53,7 +53,7 @@ public partial class Scene
 	public DrnMenuShell Guide;
 	public OtherOverlay Other;
 	public CivicBallotPanel Ballot;
-	public ReportPanel Report;
+
 	public StaffInbox Inbox;
 	public StaffComposer Composer;
 	public DrnIntro Intro;
@@ -71,7 +71,7 @@ public partial class Scene
 			OnNextPrivateReplyLookup = null;
 			callback?.Invoke();
 		}
-		return Retiring.Concat( Maps ).Concat( new Component[] { Guide, Other, Ballot, Report, Inbox, Composer, Replies, Intro, WhatsNew } ).OfType<T>();
+		return Retiring.Concat( Maps ).Concat( new Component[] { Guide, Other, Ballot, Inbox, Composer, Replies, Intro, WhatsNew } ).OfType<T>();
 	}
 }
 public readonly record struct Vector2( float X, float Y )
@@ -112,6 +112,9 @@ public sealed partial class GameManager
 		ReceiveTitledJobRevision( recipient, pawnId, english, french, changed );
 	internal void DeliverJobChange( Guid recipient ) => ReceiveJobRevision( recipient );
 	public Scene Scene = Game.ActiveScene;
+	// The editor dev session's Protect stand-in (GameManager.DevSession.Protect.cs) needs the dev session, which this
+	// suite does not compile. Outside the editor it does nothing, as here.
+	private void DevProtectStack( Connection caller, Guid request, string id, int expectedCount, bool expectedPersonal, bool enabled ) { }
 	public static List<string> Requests = [];
 	public static List<(string Recipient, string Amount)> Quotes = [];
 	internal static readonly List<(string Recipient,string Amount,Guid Request)> PaymentReviews = [];
@@ -126,6 +129,8 @@ public sealed partial class GameManager
 	private void RequestPaymentCancellation( Guid code, bool capture = true ) => PaymentCancellations.Add( code );
 	[System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
 	private void RequestPaymentConfirmation( string code, bool capture = true ) => PaymentConfirmations.Add( code );
+	[System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+	private void RequestScreenPaymentConfirmation( string code, bool capture = true ) => PaymentConfirmations.Add( code );
 	internal void DeliverPaymentReview( Guid player, Guid request, string id, int amount, Guid code ) =>
 		ReceivePaymentReview( player, request, id, amount, code );
 	// Capture picker calls without requiring the engine's outbound RPC generator.
@@ -134,6 +139,8 @@ public sealed partial class GameManager
 		Requests.Add( $"rp_access {recipient} {right} {change}" );
 	[System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
 	public static void RoleplayCommand( string command, bool capture = true ) => Requests.Add( command );
+	[System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+	public static void ScreenRoleplayCommand( string command, bool capture = true ) => Requests.Add( command );
 	public static void ReadNoticeboard() => Requests.Add( "nearby" );
 }
 public partial class Component
@@ -164,7 +171,6 @@ public partial class GameObject( bool active, string name )
 		if ( active && component is PrivateReplies replies ) scene.Replies = replies;
 		if ( active && name != null && component is OtherOverlay other ) scene.Other = other;
 		if ( active && name != null && component is CivicBallotPanel ballot ) scene.Ballot = ballot;
-		if ( active && name != null && component is ReportPanel report ) scene.Report = report;
 		if ( active && component is StaffInbox inbox ) scene.Inbox = inbox;
 		if ( active && component is StaffComposer composer ) scene.Composer = composer;
 		if ( active && component is DrnIntro intro ) scene.Intro = intro;
@@ -184,7 +190,6 @@ public partial class GameObject( bool active, string name )
 		if ( scene.Replies?.GameObject == this ) scene.Replies = null;
 		if ( scene.Other?.GameObject == this ) scene.Other = null;
 		if ( scene.Ballot?.GameObject == this ) scene.Ballot = null;
-		if ( scene.Report?.GameObject == this ) scene.Report = null;
 		if ( scene.Intro?.GameObject == this ) scene.Intro = null;
 		if ( scene.WhatsNew?.GameObject == this ) scene.WhatsNew = null;
 		if ( scene.Inbox?.GameObject == this ) scene.Inbox = null;
@@ -240,6 +245,7 @@ namespace Sandbox.UI
 		public bool Active => GameObject?.IsDestroyed == false;
 		public Panel Panel = new();
 		protected virtual void OnTreeFirstBuilt() { }
+		protected virtual void OnTreeBuilt() { }
 		internal void RenderTree() => OnTreeFirstBuilt();
 		protected virtual int BuildHash() => 0;
 		internal int Redraws { get; private set; }

@@ -22,7 +22,7 @@ public sealed partial class GameManager
 			foreach ( var target in new[] { scene, Game.ActiveScene }.Distinct() )
 			{
 				check( target.Ballot == null && Log.Messages.Count == logs, reason + " rejects ballot and fallback" );
-				check( target.Report == null, reason + " rejects report" );
+				check( DarkRPNext.Client.ReportPanel.Shown == null, reason + " rejects report" );
 				check( target.Inbox == null, reason + " rejects staff message" );
 			}
 		}

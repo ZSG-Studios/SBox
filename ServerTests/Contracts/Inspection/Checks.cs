@@ -230,7 +230,7 @@ public sealed partial class GameManager
         const string config = "darkrp/settings.json";
         const string path = "darkrp/property-prices/drn.old-town.json";
         const string hint = "Aim directly at a nearby marked property door.";
-        const string loft = "Clock Lane Loft (clocklane.loft) | Configured price $12500";
+        const string loft = "Clock Lane Loft (clocklane.loft) | Configured price $12.5K";
         const string studio = "Lantern Studio (clocklane.studio) | No listed price";
         var host = new Connection { IsHost = true };
         var other = new Connection { SteamId = 76561198000000202 };
@@ -317,14 +317,14 @@ public sealed partial class GameManager
         const string labels = "darkrp/property-labels/drn.old-town.json";
         FileSystem.Data[labels] = """{"clocklane.studio":{"English":"Workshop"},"clocklane.loft":{"English":"Tower","French":"Tour"}}""";
         Refresh();
-        Check(Private(target, loft) && Inspect(target, french:false) == "Citizen | $500 | Tower (clocklane.loft) | Configured price $12500"
-            && Inspect(balcony.GameObject, french:true) == "Citizen | $500 | Tour (clocklane.loft) | Prix configuré : 12500 $"
+        Check(Private(target, loft) && Inspect(target, french:false) == "Citizen | $500 | Tower (clocklane.loft) | Configured price $12.5K"
+            && Inspect(balcony.GameObject, french:true) == "Citizen | $500 | Tour (clocklane.loft) | Prix configuré : 12.5K $"
             && Inspect(target, elapsed:0.125) == null, "legacy title and localized doors share exact group, price and cooldown");
         Check(Inspect(markers["studio_front"].GameObject, french:true) == "Citizen | $500 | Workshop (clocklane.studio) | Aucun prix indiqué",
             "French unlisted door uses only its own English fallback");
-        Check(Directory(1) == "Citizen | $500 | Workshop | No listed price\nTower | Configured price $12500"
+        Check(Directory(1) == "Citizen | $500 | Workshop | No listed price\nTower | Configured price $12.5K"
             && Inspect(target, elapsed:0.125) == null
-            && Directory(1, true) == "Citizen | $500 | Workshop | Aucun prix indiqué\nTour | Prix configuré : 12500 $"
+            && Directory(1, true) == "Citizen | $500 | Workshop | Aucun prix indiqué\nTour | Prix configuré : 12.5K $"
             && Directory(8) == "Citizen | $500 | No properties on that page." && Directory(9) == unavailable,
             "private directory only shows localized title and price in configured order with shared throttle");
         balcony.Active = false;
@@ -334,7 +334,7 @@ public sealed partial class GameManager
         FileSystem.Data.Remove(directory);
         FileSystem.Data[labels] = """{"clocklane.loft":{"English":"Partial"},"unknown.group":{"English":"Other"}}""";
         Refresh();
-        Check(Inspect(target, french:true) == "Citizen | $500 | Clock Lane Loft (clocklane.loft) | Prix configuré : 12500 $"
+        Check(Inspect(target, french:true) == "Citizen | $500 | Clock Lane Loft (clocklane.loft) | Prix configuré : 12.5K $"
             && Inspect(markers["studio_front"].GameObject, french:false) == "Citizen | $500 | " + studio
             && LocalStore.Writes.SequenceEqual(writes) && profiles.Get(owner.Id) == original,
             "bad label refresh restores authored titles without changing prices or profiles");

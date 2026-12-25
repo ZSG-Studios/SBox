@@ -47,6 +47,9 @@ namespace DarkRPNext
 			&& DrnFocus.Has && scene.IsValid() && scene == Game.ActiveScene
 			&& !scene.IsEditor && InputFocus.Current == null && InputFocus.Next == null && !DarkRPNext.Client.DrnControls.AnyHeld();
 
+		/// <summary>The player's palette, supplied by NoticeboardPresentation.Theme.cs.</summary>
+		static partial void Theme( ref Color fill, ref Color title, ref Color ink );
+
 		private static void Paint( Scene scene, string heading, string message, string hint )
 		{
 			using var painter = scene.Camera.BeginHud();
@@ -55,13 +58,17 @@ namespace DarkRPNext
 			var width = System.MathF.Min( 500, bounds.Width - 32 );
 			var left = (bounds.Width - width) / 2;
 			var top = (bounds.Height - 184) / 2;
-			painter.Fill = new Color( 0.04f, 0.10f, 0.14f, 0.97f );
+			var fill = new Color( 0.04f, 0.10f, 0.14f, 0.97f );
+			var title = new Color( 1, 0.82f, 0.48f );
+			var ink = Color.White;
+			Theme( ref fill, ref title, ref ink );
+			painter.Fill = fill;
 			painter.Rect( new Rect( left, top, width, 184 ), 10 );
-			painter.TextStyle = new TextStyle { FontSize = 20, FontWeight = 700, Color = new Color( 1, 0.82f, 0.48f ), Alignment = TextFlag.Center | TextFlag.WordWrap };
+			painter.TextStyle = new TextStyle { FontSize = 20, FontWeight = 700, Color = title, Alignment = TextFlag.Center | TextFlag.WordWrap };
 			painter.Text( heading, new Rect( left + 16, top + 8, width - 32, 52 ) );
-			painter.TextStyle = new TextStyle { FontSize = 16, Alignment = TextFlag.Center | TextFlag.WordWrap };
+			painter.TextStyle = new TextStyle { FontSize = 16, Color = ink, Alignment = TextFlag.Center | TextFlag.WordWrap };
 			painter.Text( message, new Rect( left + 16, top + 60, width - 32, 84 ) );
-			painter.TextStyle = new TextStyle { FontSize = 14, Alignment = TextFlag.Center, Color = Color.White.WithAlpha( 0.8f ) };
+			painter.TextStyle = new TextStyle { FontSize = 14, Alignment = TextFlag.Center, Color = ink.WithAlpha( 0.8f ) };
 			painter.Text( hint, new Rect( left + 16, top + 146, width - 32, 26 ) );
 		}
 	}

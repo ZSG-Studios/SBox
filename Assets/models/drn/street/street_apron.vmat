@@ -1,0 +1,17 @@
+// Square concrete pad around the Downtown street covers (build-street.py).
+Layer0
+{
+    shader "shaders/standard.shader"
+    F_SPECULAR 1
+    F_METALNESS_TEXTURE 0
+    g_flMetalness "0"
+    TextureColor "models/drn/street/street_apron_color.png"
+    TextureNormal "models/drn/street/street_apron_normal.png"
+    TextureRoughness "models/drn/street/street_apron_rough.png"
+    TextureAmbientOcclusion "models/drn/street/street_apron_ao.png"
+    g_flRoughnessScaleFactor "1"
+    g_flModelTintAmount "1"
+    g_vColorTint "[1 1 1 1]"
+    g_bFogEnabled "1"
+    SystemAttributes { PhysicsSurfaceProperties "concrete" }
+}

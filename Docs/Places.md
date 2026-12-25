@@ -19,7 +19,7 @@ serves each one.
 | City Hall | pair016 (684, -2360, 0) | Permits desk post `downtown.cityhall_desk` in the lobby; a lockdown city door |
 | Clinic (hospital) | pair001 (-5944, 1340, 0) | Medical's doctor NPC and station |
 | Jobs office | pair029 (472, 1908, 0) | Job center clerk post `downtown.jobcenter` |
-| Police / courthouse | pair028 (-864, -1220, 0) and pair027 | Police front desk post: not placed until the lobby is looked at; custody cells and release points are Government's |
+| Police / courthouse | pair028 (-864, -1220, 0) and pair027 | Police front desk post `downtown.police_desk` inside the hall; custody cells and release points are Government's |
 | Spawn corner | (-1620, 1180) | City greeter post `downtown.greeter`; garage attendant `downtown.garage` nearby at (-1450, 900, 0), with Services' courier dispatcher (-1330, 900, 0) and mechanic (-1570, 900, 0) beside it (fc8693cf) |
 
 Not on the map's street entrances: the theatre, a restaurant, a police-department sign and any car lot (Sites.md).
@@ -42,7 +42,7 @@ what real thing replaces it. "Keep" rows are attached to a real object and aren'
 | 9 | `CustodyPointMarker` (detention and release points) | `Extensions/CustodyPointMarker.cs`, `CustodyPointCatalog.Server.cs` | Addons / Government | hidden map data | Not a place players look for; the cells and police station are real map objects | Audited: keep (no world display) |
 | 10 | `DowntownOverlay` | `Modules/Downtown/DowntownOverlay.cs` | Downtown | system | Not a marker: it spawns real door, window and opening objects on the map | Audited: keep |
 | 11 | `NoticeboardMarker`, `PropertyDoorMarker`, `GarageVehicleMarker` | `Extensions/`, `Modules/Vehicles/Shared` | Addons, Settings | identity on a real object | Already on a real board, door or vehicle | Keep |
-| 12 | Door and owner labels, use prompt, nameplates | `Client/Interface/World/DrnDoorLabel`, `DrnOwnerLabel`, `DrnUsePrompt`; `Client/Interface/RosterWorld/DrnNameplate*` | HUD, Scoreboard | look-at labels | Already on a real door, object or player, shown up close only | Keep |
+| 12 | Door and owner labels, use prompt, nameplates | `Client/Interface/World/DrnDoorLabel`, `DrnUsePrompt`; `Client/Interface/RosterWorld/DrnNameplate*` | HUD, Scoreboard | look-at labels | Already on a real door, object or player, shown up close only | Keep |
 | 13 | `Api/CityGuide.cs` | `Code/Roleplay/Api` | Addons | API | No marker: it only opens M-menu pages | Keep |
 | 14 | Bank (no place yet) | — | Banking | missing place | Bank teller NPC (post `downtown.bank`) + Banking's ATMs | DONE: the teller stands behind the bank's teller window at the surveyed spot (Sites.md) |
 | 15 | Wiring endpoint chips and link preview | `Client/Interface/Spawn/DrnObjectCard.Markers.cs` (`DrnWireMarkers`) | UI Tools | build overlay on real props, only while C's inspector is open | Not a marker for a place: tool feedback on the objects being wired, like row 12 | Audited: keep (QA Modules 1af81bd1) |
@@ -76,7 +76,7 @@ wanders) and a `DrnNpcPost` for Use. NPCs are tagged `drn_npc_post`, never saved
 | Kind | Use opens | Default role (outfit) |
 |---|---|---|
 | greeter | M menu, City page | greeter |
-| teller | Banking's ATM screen, through a desk ATM 70 units in front of the teller (the customer side of the window) | teller |
+| teller | Banking's ATM screen, through a desk ATM 96 units in front of the built-in Downtown teller, 70 for file-defined tellers (the customer side of the window) | teller |
 | jobs | M menu, Jobs page | clerk |
 | garage | M menu, Garage page | mechanic |
 | permits | M menu, City page, Permits tab (`DrnCityPage.OpenPermits`; Government re-checks every permit action) | greeter (police desk: police_officer) |
@@ -97,7 +97,7 @@ posts and logs why, so a typo never puts an NPC in a wall.
 ] }
 ```
 
-The position above only shows the format; the built-in teller stands at (378, -2150, 0) behind the bank's window.
+The position above only shows the format; the built-in teller stands at (378, -2186, 0) behind the bank's window.
 `Id` is lower-case `area.name`. `Kind` is greeter, teller, jobs, garage or permits. `Yaw` is optional (left out: face the
 nearest player spawn). `Business`, `Role`, `Prefab` and `Name` are optional. At most 64 posts.
 
@@ -108,9 +108,9 @@ nearest player spawn). `Business`, `Role`, `Prefab` and `Name` are optional. At 
 | downtown.greeter | greeter | (-1620, 1180, 32) | faces spawn | drn.cityhall | old City guide point; kept by the survey |
 | downtown.jobcenter | jobs | (420, 1700, 0) | 90 | drn.cityhall | survey: inside the jobs office |
 | downtown.garage | garage | (-1450, 900, 0) | faces spawn | — | old Garage point; kept by the survey |
-| downtown.bank | teller | (378, -2150, 0) | 90 | — | survey: behind the bank's left teller window (space behind it not traced yet; R6 checks it) |
-| downtown.cityhall_desk | permits | (800, -2250, 0) | 180 | drn.cityhall | survey: City Hall lobby, facing the entrance (R6 checks it); Government's desk for self-service permits |
-| downtown.police_desk | permits | not placed yet | — | drn.police | Government; police_officer outfit, "Police front desk". Waits for a look inside the courthouse lobby: the public steps are custody release points (release_1, release_2), so no NPC stands there |
+| downtown.bank | teller | (378, -2186, 0) | 90 | — | survey: behind the bank's left teller window with desk at (378, -2090, 0) |
+| downtown.cityhall_desk | permits | (800, -2202, 0) | 180 | drn.cityhall | survey: City Hall lobby, facing the entrance (R6 checks it); Government's desk for self-service permits |
+| downtown.police_desk | permits | (-660, -1590, 16) | 180 | drn.police | Government; police_officer outfit, "Police front desk". Inside the courthouse hall. Placed from saved geometry, not yet seen |
 
 **Other roles' NPCs stay compatible, not duplicated:** Stores places store clerks per store site
 (`darkrp/stores/<map>.json`, `DrnStoreUse`). Services (d3097fa) places its own dynamic posts from
@@ -155,7 +155,7 @@ store counters (`DrnStoreSite.In`) in `DrnCityPage.Places.cs`.
    `[drn.npcs] darkrp/npcs/<map>.json: <reason>`. Fix it and save. Deleting the file goes back to the built-in posts
    (only `thieves.rpdowntown3t` has any). A file with `{ "Posts": [] }` turns posts off on that map.
 6. **Check each post.** Players must be able to see the NPC's chest from where they stand, within 160 units. Use
-   through a wall is refused. For a teller, the ATM screen opens from a point 70 units in front of the NPC, within
+   through a wall is refused. For a file-defined teller, the ATM screen opens from a point 70 units in front of the NPC, within
    `AtmUseDistance` (96 by default) of the player, so keep that point on the customer's side of any counter.
 
 Store clerks are placed with Stores' `darkrp/stores/<map>.json`. Mechanics, dispatchers and taxi offices use

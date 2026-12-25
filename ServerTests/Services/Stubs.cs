@@ -16,14 +16,11 @@ namespace Sandbox
 		public static void Info( string m ) => Lines.Add( "info " + m );
 		public static void Warning( string m ) => Lines.Add( "warn " + m );
 	}
-	public class Mem
+	public class Mem : DrnStandins.TextFiles
 	{
-		public Dictionary<string, string> Files = new();
-		public bool FileExists( string p ) => Files.ContainsKey( p );
-		public string ReadAllText( string p ) => Files[p];
-		public void WriteAllText( string p, string t ) { if ( FailWrites ) throw new IOException( "disk full" ); Files[p] = t; }
+		public override string ReadAllText( string path ) => Files[path];
 		public bool FailWrites;
-		public void CreateDirectory( string p ) { }
+		public override void WriteAllText( string p, string t ) { if ( FailWrites ) throw new IOException( "disk full" ); Files[p] = t; }
 	}
 }
 namespace DarkRPNext

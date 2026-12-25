@@ -16,7 +16,7 @@ namespace Sandbox.Platform
 public sealed partial class GameManager
 {
 	internal readonly List<(string Code, int Choice)> Votes = [];
-	private void RequestVote( string code, int choice ) => Votes.Add( (code, choice) );
+	private void RequestBallotChoice( string code, int choice ) => Votes.Add( (code, choice) );
 	internal void Deliver( Guid recipient, Guid id, double remaining = 10 ) =>
 		ReceiveBallotView( recipient, id, "Where?", "Hill\nRiver\nPark", remaining );
 }
@@ -98,7 +98,7 @@ static class BallotPanelChecks
 		}
 		DrnMenuShell.Toggle();
 		manager.Deliver( local.Id, id );
-		check( scene.Guide != null && scene.Ballot == null && Log.Messages.Last().Contains( "rp_vote" ), "busy guide retained" );
+		check( scene.Guide != null && scene.Ballot == null && DarkRPNext.Client.DrnNotify.Shown.Last().Title.Contains( "open the ballot again" ), "busy guide retained" );
 		DrnMenuShell.Toggle();
 		manager.Deliver( local.Id, id );
 		var panel = scene.Ballot;

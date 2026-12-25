@@ -257,7 +257,7 @@ public sealed class DrnDrawDefinition
 	public string[] Jobs { get; set; }
 }
 
-/// <summary>Progress counters. Built in: job minutes (measured by the host) and courier deliveries; other modules report theirs through <see cref="DrnActivitiesHost.Record"/>.</summary>
+/// <summary>Progress counters. Built in: job minutes (measured by the host) and courier deliveries; other modules report theirs through <see cref="DrnActivitiesHost.Record(Sandbox.Connection, string, int)"/>.</summary>
 public static class DrnActivityMetrics
 {
 	/// <summary>Active (not away) minutes in a job other than Citizen, or in the challenge's own jobs.</summary>

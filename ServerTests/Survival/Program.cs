@@ -17,9 +17,11 @@ void RunChecks()
 	PolicyChecks.Run( Check );
 	RateChecks.Run( Check );
 	ConsumableChecks.Run( Check );
+	ExertionChecks.Run( Check );
 	RespawnChecks.Run( Check );
 	ToggleChecks.Run( Check );
 	StaminaChecks.Run( Check );
+	RestChecks.Run( Check );
 	StatusChecks.Run( Check );
 	ReloadChecks.Run( Check );
 	SourceChecks.Run( Check );
@@ -48,9 +50,9 @@ static class PolicyChecks
 			&& d.LowMoveSpeedPercent == NeedsDefaults.LowMoveSpeedPercent && d.EmptyMoveSpeedPercent == NeedsDefaults.EmptyMoveSpeedPercent
 			&& d.RespawnLevel == NeedsDefaults.RespawnLevel, "policy defaults are the shared NeedsDefaults the dev session also uses" );
 		check( (NeedsDefaults.FoodSecondsPerPoint, NeedsDefaults.WaterSecondsPerPoint, NeedsDefaults.LowLevel, NeedsDefaults.LowRegenPercent,
-			NeedsDefaults.LowMoveSpeedPercent, NeedsDefaults.EmptyMoveSpeedPercent, NeedsDefaults.RespawnLevel) == (60, 45, 25, 50, 85, 70, 50)
+			NeedsDefaults.LowMoveSpeedPercent, NeedsDefaults.EmptyMoveSpeedPercent, NeedsDefaults.RespawnLevel) == (120, 90, 25, 50, 85, 70, 50)
 			&& (d.StarveDamage, d.StarveIntervalSeconds, d.StarveMinHealth, d.RememberMinutes) == (1, 5, 0, 30),
-			"documented defaults (NeedsPolicy.md): 60/45 s per point, low 25, regen 50 %, move 85/70 %, respawn 50, starve 1 per 5 s, remember 30 min" );
+			"documented defaults (NeedsPolicy.md): 120/90 s per point, low 25, regen 50 %, move 85/70 %, respawn 50, starve 1 per 5 s, remember 30 min" );
 		check( d.Stamina == StaminaRules.Default, "the stamina rules pushed by default equal StaminaRules.Default" );
 
 		check( Policies.Parse( "{}" ) is { Enabled: true, LowMoveSpeedPercent: 85 }, "{} restores the defaults" );
@@ -79,10 +81,12 @@ static class PolicyChecks
 
 static class RateChecks
 {
+	// Behaviour is checked at fixed rates, so a new default does not move the numbers.
+	private const string OldRates = "{\"SecondsPerPoint\":60,\"WaterSecondsPerPoint\":45}";
 	internal static void Run( Action<bool, string> check )
 	{
 		var life = new NeedsLifecycle();
-		check( life.ApplyPolicy( Policies.Parse( "{}" ) ), "policy applies" );
+		check( life.ApplyPolicy( Policies.Parse( OldRates ) ), "policy applies" );
 		var session = Guid.NewGuid();
 		check( life.TryJoin( session, true, out var h ) && h is not null && !life.TryJoin( session, true, out _ ), "join once per session" );
 		check( !life.TryJoin( Guid.NewGuid(), false, out _ ), "no join before the profile is ready" );
@@ -108,13 +112,13 @@ static class RateChecks
 
 		// Switching water off: water stops draining and the interval is not charged later.
 		var w = new NeedsLifecycle();
-		w.ApplyPolicy( Policies.Parse( "{\"WaterEnabled\":false}" ) );
+		w.ApplyPolicy( Policies.Parse( "{\"WaterEnabled\":false,\"SecondsPerPoint\":60}" ) );
 		var ws = Guid.NewGuid();
 		w.TryJoin( ws, true, out var wh );
 		w.Sample( ws, wh, 0, true, true, true );
 		w.Sample( ws, wh, 4500, true, true, true );
 		check( wh.Water == 100 && wh.Fullness == 25, "with WaterEnabled false only Food drains (4500 s: Food 25, Water 100)" );
-		w.ApplyPolicy( Policies.Parse( "{}" ) );
+		w.ApplyPolicy( Policies.Parse( OldRates ) );
 		w.Sample( ws, wh, 9000, true, true, true );
 		check( wh.Water == 100, "turning a need back on does not charge the time it was off" );
 		w.Sample( ws, wh, 9045, true, true, true );
@@ -122,7 +126,7 @@ static class RateChecks
 
 		// A changed rate pauses, so a gap is never charged at the new rate.
 		var r = new NeedsLifecycle();
-		r.ApplyPolicy( Policies.Parse( "{}" ) );
+		r.ApplyPolicy( Policies.Parse( OldRates ) );
 		var rs = Guid.NewGuid();
 		r.TryJoin( rs, true, out var rh );
 		r.Sample( rs, rh, 0, true, true, true );
@@ -174,7 +178,7 @@ static class ConsumableChecks
 
 		// Eating: the cap, the switch per need, and one debit per receipt.
 		var life = new NeedsLifecycle();
-		life.ApplyPolicy( Policies.Parse( "{\"WaterEnabled\":false}" ) );
+		life.ApplyPolicy( Policies.Parse( "{\"WaterEnabled\":false,\"SecondsPerPoint\":60}" ) );
 		var s = Guid.NewGuid();
 		life.TryJoin( s, true, out var h );
 		check( h.PreviewConsume( apple ) == default, "nothing is restored before the first live sample" );
@@ -188,7 +192,7 @@ static class ConsumableChecks
 		check( h.TryApplyConsumeDebit( 1, receipt, apple, out var gained ) && gained == (50, 0, 0) && h.Fullness == 80, "a committed unit restores its values" );
 		check( !h.TryApplyConsumeDebit( 1, receipt, apple, out _ ) && !h.TryApplyConsumeDebit( 2, receipt, apple, out _ )
 			&& !h.TryApplyConsumeDebit( 0, Guid.NewGuid(), apple, out _ ) && h.Fullness == 80, "a replayed receipt or an old sequence restores nothing" );
-		h.Stamina.Spend( 0, 5, StaminaRules.Default );
+		h.Stamina.Spend( 0, 10, StaminaRules.Default );
 		check( h.PreviewConsume( DrnConsumables.BuiltIn.First( c => c.Id == "drn.coffee" ) ) == (0, 0, 40), "coffee restores stamina (Water off here)" );
 	}
 
@@ -251,7 +255,7 @@ static class StaminaChecks
 {
 	internal static void Run( Action<bool, string> check )
 	{
-		var rules = StaminaRules.Default; // drain 12/s, jump 10, regen 15/s after 1 s, recover at 25
+		var rules = StaminaRules.Default with { SprintDrainPerSecond = 12, JumpCost = 10 }; // drain 12/s, jump 10, regen 15/s after 1 s, recover at 25
 		var m = new StaminaMeter();
 		check( m.CanSprint( rules ) && m.CanJump( rules ) && m.Value == 100, "a fresh meter is full" );
 		m.Spend( 5, 0, rules );
@@ -464,7 +468,8 @@ static class SourceChecks
 
 		var system = Src( "Shared/DrnStaminaMovement.cs" );
 		check( system.Contains( "DrnStatusEffects.Register( \"survival\", DrnSurvival.StatusEffects );" )
-			&& Span( system, "private void Attach()" ).Contains( "DrnStatusEffects.ResetSession();" ),
+			&& Span( system, "internal static void Serve(" ).Contains( "DrnStatusEffects.ResetSession();" )
+			&& Span( system, "private void Attach()" ).Contains( "Serve( current );" ),
 			"the client registers Survival's effects and clears pushed effects on a new session" );
 		var rules = Span( Src( "Shared/GameManager.Survival.cs" ), "private void ReceiveSurvivalRules(" );
 		check( rules.IndexOf( ") return;", StringComparison.Ordinal ) < rules.IndexOf( "DrnSurvival.ReceiveRules(", StringComparison.Ordinal )
@@ -479,7 +484,7 @@ static class ToggleChecks
 {
 	internal static void Run( Action<bool, string> check )
 	{
-		var on = Policies.Parse( "{}" );
+		var on = Policies.Parse( "{\"SecondsPerPoint\":60,\"WaterSecondsPerPoint\":45}" );
 		var off = Policies.Parse( "{\"Enabled\":false}" );
 		var life = new NeedsLifecycle();
 		life.ApplyPolicy( on );

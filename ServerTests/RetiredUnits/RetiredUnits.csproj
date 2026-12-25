@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Writes ../BuildingMigration/retired.tsv: the real DowntownBuildings.Retired list, built with the Downtown suite's stand-ins.
+       Run after the unit table changes: dotnet run \-\-project ServerTests/RetiredUnits/RetiredUnits.csproj, giving the output path -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>$(NoWarn);CS0108;CS0114;CS0162;CS0168;CS0169;CS0219;CS0414;CS0649;CS8321;CS0067;CS0436</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Down>$(Rp)/Modules/Downtown</Down>
+    <Buildings Condition="'$(Buildings)' == ''">$(Down)/DowntownBuildings.cs</Buildings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs;../Downtown/Doubles.cs;../Downtown/Standins.cs;../Downtown/KeysStandins.cs" />
+    <Compile Include="$(Rp)/Extensions/AddonMetadata.cs" />
+    <Compile Include="$(Down)/DowntownOpenings.cs;$(Down)/DowntownFit.cs;$(Down)/DowntownFittingGlass.cs;$(Down)/DowntownSlides.cs;$(Buildings);$(Down)/DowntownPairStyles.cs;$(Down)/DowntownGovernment.cs;$(Down)/DowntownUnits.cs" />
+    <Compile Include="$(Down)/DowntownCity.cs;$(Down)/DowntownCustody.cs;$(Down)/DowntownOverlay.cs;$(Down)/DowntownDoors.cs;$(Down)/DowntownWindows.cs;$(Down)/DowntownDoorUse.Server.cs;$(Down)/DowntownKeys.cs" />
+  </ItemGroup>
+</Project>

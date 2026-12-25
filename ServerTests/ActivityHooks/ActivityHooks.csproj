@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- R-67: the host's fare, repair and courier methods call Activities' hook. The four methods are copied unchanged out
+       of the Services host files at build time and run against stand-ins. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+  </ItemGroup>
+  <Target Name="ServiceCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <CopyFile>$(IntermediateOutputPath)Services.g.cs</CopyFile>
+      <Host>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Services/Server/GameManager.Services.Server.cs'))</Host>
+      <Ship>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Services/Server/Shipments.Server.cs'))</Ship>
+      <Fare>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate DrnServiceRefusal ChargeFare\(.*?\r?\n\t\}').Value)</Fare>
+      <Repair>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate DrnServiceRefusal RepairDoOnHost\(.*?\r?\n\t\}').Value)</Repair>
+      <Deliver>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate DrnServiceRefusal CourierDeliverOnHost\(.*?\r?\n\t\}').Value)</Deliver>
+      <Hand>$([System.Text.RegularExpressions.Regex]::Match($(Ship), '(?s)\tprivate DrnServiceRefusal CourierHandOverOnHost\(.*?\r?\n\t\}').Value)</Hand>
+    </PropertyGroup>
+    <Error Condition="'$(Fare)' == '' Or '$(Repair)' == '' Or '$(Deliver)' == '' Or '$(Hand)' == ''" Text="A service method was not found" />
+    <WriteLinesToFile File="$(CopyFile)" Overwrite="true" Lines="using System%3B;using System.Linq%3B;using DarkRPNext%3B;public sealed partial class GameManager {;$([MSBuild]::Escape($(Fare)));$([MSBuild]::Escape($(Repair)));$([MSBuild]::Escape($(Deliver)));$([MSBuild]::Escape($(Hand)));}" />
+    <ItemGroup>
+      <Compile Include="$(CopyFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

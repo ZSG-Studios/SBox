@@ -48,6 +48,7 @@ public sealed partial class GameManager
 		Reply( actor, $"{observed.Door.Group.GroupId} — {change} {right} for {account}? Aim at this door and enter rp_access_confirm {pending.Code:N} within 30 seconds." );
 	}
 
+	partial void LogAccessChange( Connection actor, long recipient, string right, bool allow, GameObject door );
 	private void ApplyAccess( Connection actor, string code )
 	{
 		if ( !TryAimAtProperty( actor, out var target, out _, out _ ) ) return;
@@ -66,6 +67,7 @@ public sealed partial class GameManager
 			Reply( actor, "Access change unconfirmed. Check the current title before retrying." );
 			return;
 		}
+		LogAccessChange( actor, pending.Recipient, pending.Right.ToString(), pending.Allow, target );
 		Reply( actor, "Property access updated." );
 	}
 }

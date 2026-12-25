@@ -63,6 +63,8 @@ public sealed partial class DrnStaffAdmin
 			case DrnStaffOp.StopView: StopView( caller, request ); return;
 			case DrnStaffOp.Settings: if ( Require( caller, request, DrnStaffCapability.Settings, op ) ) Answer( caller, request, true, "", StaffLiveSettings.Read() ); return;
 			case DrnStaffOp.SetSetting: if ( Require( caller, request, DrnStaffCapability.Settings, op, first ) ) SetSetting( caller, request, first, value ); return;
+			case DrnStaffOp.Safeguard: if ( Require( caller, request, DrnStaffCapability.Settings, op ) ) Answer( caller, request, true, "", SafeguardView() ); return;
+			case DrnStaffOp.SetSafeguard: if ( Require( caller, request, DrnStaffCapability.Settings, op, first ) ) SetSafeguard( caller, request, first, value ); return;
 			case DrnStaffOp.Maps: if ( Require( caller, request, DrnStaffCapability.Maps, op ) ) Answer( caller, request, true, "", new DrnStaffMaps( CurrentMap(), StaffMaps.Allowed( CurrentMap() ) ) ); return;
 			case DrnStaffOp.ChangeMap: if ( Require( caller, request, DrnStaffCapability.Maps, op, first ) ) ChangeMap( caller, request, first ); return;
 			case DrnStaffOp.RestartMap: if ( Require( caller, request, DrnStaffCapability.Maps, op ) ) ChangeMap( caller, request, CurrentMap(), restart: true ); return;
@@ -78,7 +80,11 @@ public sealed partial class DrnStaffAdmin
 			case DrnStaffOp.SettingsStatus: if ( Require( caller, request, DrnStaffCapability.Settings, op ) ) SettingsStatus( caller, request ); return;
 			case DrnStaffOp.SettingsReload: if ( Require( caller, request, DrnStaffCapability.Settings, op ) ) SettingsReload( caller, request ); return;
 			case DrnStaffOp.Addons: if ( Require( caller, request, DrnStaffCapability.View, op ) ) AddonList( caller, request ); return;
-			default: Refuse( caller, request, op, "", "Unknown request." ); return;
+			default:
+				var handled = false;
+				AddonSettings( caller, request, op, first, second, ref handled );
+				if ( !handled ) Refuse( caller, request, op, "", "Unknown request." );
+				return;
 		}
 	}
 
@@ -93,14 +99,16 @@ public sealed partial class DrnStaffAdmin
 
 	private static bool ReadOnly( string op ) => op is DrnStaffOp.Access or DrnStaffOp.Overview or DrnStaffOp.Audit or DrnStaffOp.Groups
 		or DrnStaffOp.Players or DrnStaffOp.Settings or DrnStaffOp.Maps or DrnStaffOp.Lookup or DrnStaffOp.Addons
-		or DrnStaffOp.SettingsPreview or DrnStaffOp.SettingsStatus;
+		or DrnStaffOp.SettingsPreview or DrnStaffOp.SettingsStatus or DrnStaffOp.Safeguard or DrnStaffOp.AddonSettings;
 
+	static partial void LogStaffPace( Connection actor );
 	private bool Paced( Connection actor )
 	{
 		var entry = pace.GetValueOrDefault( actor.Id );
 		if ( entry.Window > 1 ) entry = (0, 0);
 		entry.Count++;
 		pace[actor.Id] = entry;
+		if ( entry.Count > PacePerSecond ) LogStaffPace( actor );
 		return entry.Count <= PacePerSecond;
 	}
 
@@ -334,16 +342,16 @@ public sealed partial class DrnStaffAdmin
 		if ( target is null || !target.IsActive ) { Refuse( actor, request, DrnStaffOp.Spectate, targetId, "That player left." ); return; }
 		if ( target == actor ) { Refuse( actor, request, DrnStaffOp.Spectate, Name( target ), "You can't spectate yourself." ); return; }
 		if ( !Outranks( actor, target ) ) { Refuse( actor, request, DrnStaffOp.Spectate, Name( target ), "They rank at or above you." ); return; }
-		SetView( actor, request, DrnStaffView.Spectate, target.Id, $"Spectating {Name( target )}" );
+		SetView( actor, request, DrnStaffView.Spectate, target.Id, $"Spectating {Name( target )}", "view and nearby voice" );
 	}
 
-	private void SetView( Connection actor, Guid request, DrnStaffView mode, Guid target, string message )
+	private void SetView( Connection actor, Guid request, DrnStaffView mode, Guid target, string message, string detail = "" )
 	{
 		views[actor.Id] = (mode, target);
 		using ( Rpc.FilterInclude( actor ) )
 			Grant( actor.Id, (int)mode, target );
 		Done( actor, request, mode == DrnStaffView.Spectate ? DrnStaffOp.Spectate : DrnStaffOp.FreeCam,
-			mode == DrnStaffView.Spectate ? Name( Connection.Find( target ) ) : "", "", message + "." );
+			mode == DrnStaffView.Spectate ? Name( Connection.Find( target ) ) : "", detail, message + "." );
 	}
 
 	private void StopView( Connection actor, Guid request )
@@ -361,6 +369,33 @@ public sealed partial class DrnStaffAdmin
 	{
 		if ( !StaffLiveSettings.TryApply( key, value, out var previous, out var error ) ) { Refuse( actor, request, DrnStaffOp.SetSetting, key, error ); return; }
 		Done( actor, request, DrnStaffOp.SetSetting, key, $"{previous} → {value}", "Setting saved." );
+	}
+
+	// ---- prop safety rules (the host side of Safeguard is wired in Core/Server) ----
+
+	partial void SafeguardRules( ref DrnStaffRule[] rows );
+	partial void SafeguardSet( string key, int value, ref bool ok );
+
+	// Add-on limits, in DrnStaffAdmin.AddonSettings.Server.cs.
+	partial void AddonSettings( Connection caller, Guid request, string op, string first, string second, ref bool handled );
+
+	private DrnStaffSafeguard SafeguardView()
+	{
+		DrnStaffRule[] rows = null;
+		SafeguardRules( ref rows );
+		return new( rows is not null, rows ?? [] );
+	}
+
+	private void SetSafeguard( Connection actor, Guid request, string key, int value )
+	{
+		var rule = DrnSafeguardCatalog.Find( key );
+		var before = SafeguardView().Rows.FirstOrDefault( r => r.Key == key );
+		if ( rule is null || before is null ) { Refuse( actor, request, DrnStaffOp.SetSafeguard, key, "Prop safety has no such rule here." ); return; }
+		if ( value < rule.Min || value > rule.Max ) { Refuse( actor, request, DrnStaffOp.SetSafeguard, key, $"{rule.Label}: use {rule.Min}–{rule.Max}." ); return; }
+		var ok = false;
+		SafeguardSet( key, value, ref ok );
+		if ( !ok ) { Refuse( actor, request, DrnStaffOp.SetSafeguard, key, "Prop safety refused that value. The freeze speed must be 0 or at least the speed cap." ); return; }
+		Done( actor, request, DrnStaffOp.SetSafeguard, key, $"{before.Value} → {value}", $"{rule.Label} changed.", SafeguardView() );
 	}
 
 	private string CurrentMap()
@@ -392,6 +427,16 @@ public sealed partial class DrnStaffAdmin
 		{
 			changingMap = false;
 			StaffAudit.Write( null, DrnStaffOp.ChangeMap, map, "Scene change failed", false );
+			return;
+		}
+		// The new map loads into this same Scene and keeps this system, so reset what belonged to the old map.
+		changingMap = false;
+		foreach ( var id in views.Keys.ToArray() )
+		{
+			views.Remove( id );
+			if ( Connection.Find( id ) is not { } actor ) continue;
+			using ( Rpc.FilterInclude( actor ) )
+				Grant( id, 0, Guid.Empty );
 		}
 	}
 

@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-05: a business whose premises is a property group follows that group's title owner. SyncBusinessPremises and
+       Businesses.ForPremises/Get/SetOwner are copied unchanged at build time; the real business book and policy are
+       compiled. The title lookup is a stand-in (Program.cs): buying the title itself is not tested here.
+       Run: dotnet run \-\-project ServerTests/OfflineRowsPremises/OfflineRowsPremises.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../Business/Stubs.cs" />
+    <Compile Include="$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Modules/Business/Server/BusinessBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessContractBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessApplicationBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessLogMerge.Server.cs;$(Rp)/Modules/Business/Server/BusinessAbsence.Server.cs;$(Rp)/Modules/Business/Server/BusinessPayouts.Server.cs;$(Rp)/Modules/Business/Server/BusinessLedger.Server.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/CityBudgetPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Upkeep>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Core/Server/GameManager.PropertyUpkeep.Server.cs'))</Upkeep>
+      <Api>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Business/Server/Businesses.Server.cs'))</Api>
+      <Sync>$([System.Text.RegularExpressions.Regex]::Match($(Upkeep), '(?s)\tprivate void SyncBusinessPremises\(.*?\r?\n\t\}').Value)</Sync>
+      <For>$([System.Text.RegularExpressions.Regex]::Match($(Api), '(?s)internal static string ForPremises\(.*?%3B').Value)</For>
+      <Get>$([System.Text.RegularExpressions.Regex]::Match($(Api), 'internal static BusinessRecord Get\( string id \) =>[^\r\n]*').Value)</Get>
+      <Owner>$([System.Text.RegularExpressions.Regex]::Match($(Api), '(?s)internal static DrnBusinessRefusal SetOwner\(.*?return result%3B\s*\}').Value)</Owner>
+    </PropertyGroup>
+    <Error Condition="'$(Sync)' == '' or '$(For)' == '' or '$(Get)' == '' or '$(Owner)' == ''" Text="A copied member was not found in its source file" />
+    <ItemGroup>
+      <Copied Include="using DarkRPNext%3B" />
+      <Copied Include="public sealed partial class GameManager {%0A$([MSBuild]::Escape($(Sync)))%0A}" />
+      <Copied Include="namespace DarkRPNext { internal static partial class Businesses {%0A$([MSBuild]::Escape($(For)))%0A$([MSBuild]::Escape($(Get)))%0A$([MSBuild]::Escape($(Owner)))%0A} }" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(Copied)" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Members.g.cs" /></ItemGroup>
+  </Target>
+</Project>

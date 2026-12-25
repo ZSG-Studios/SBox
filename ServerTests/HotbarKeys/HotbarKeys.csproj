@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U2-26: rebinding the bar switches and the manage key reaches what the hotbar reads. The real DrnControls and player
+       settings, with the stand-ins the Settings suite already keeps; the hotbar's own manage-key members are copied
+       unchanged from DrnHudMount.Weapons.cs.
+       Run: dotnet run \-\-project ServerTests/HotbarKeys/HotbarKeys.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+    <Weapons>$(Rp)/Client/Interface/HUD/DrnHudMount.Weapons.cs</Weapons>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../Settings/SavedChecks.cs;../Settings/EngineDriveChecks.cs" />
+    <Compile Include="$(Rp)/Configuration/Preferences/DrnControls.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.cs;$(Rp)/Configuration/Preferences/DrnControls.cs;$(Rp)/Configuration/Preferences/DrnEngineKeys.cs" />
+  </ItemGroup>
+  <Target Name="CopyHotbarKeys" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Source>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Weapons)'))</Source>
+      <BarControl>$([System.Text.RegularExpressions.Regex]::Match($(Source), 'internal static DrnControl BarControl\([^\r\n]*').Value)</BarControl>
+      <ManageKey>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)private static string ManageKey\(\).*?chord\.Key%3B\s*\}').Value)</ManageKey>
+      <ManageHeld>$([System.Text.RegularExpressions.Regex]::Match($(Source), 'private static bool ManageHeld\(\)[^\r\n]*').Value)</ManageHeld>
+    </PropertyGroup>
+    <Error Condition="'$(BarControl)' == '' Or '$(ManageKey)' == '' Or '$(ManageHeld)' == ''" Text="A hotbar key member was not found in DrnHudMount.Weapons.cs" />
+    <ItemGroup>
+      <Generated Include="using Sandbox%3B using DarkRPNext.Client%3B internal static partial class Bar {" />
+      <Generated Include="$([MSBuild]::Escape($(BarControl.Replace('internal static', 'internal static'))))" />
+      <Generated Include="$([MSBuild]::Escape($(ManageKey.Replace('private static', 'internal static'))))" />
+      <Generated Include="$([MSBuild]::Escape($(ManageHeld.Replace('private static', 'internal static'))))" />
+      <Generated Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Bar.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(Generated)" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Bar.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

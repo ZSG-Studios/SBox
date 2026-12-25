@@ -29,6 +29,8 @@ stay. Unknown or repeated fields are refused, so a typo never silently does noth
 `Sites` entries: `Map` (the map ident, or `*` for every map), `Mailboxes` and `Boards`, each a list of objects with
 `Position` `[x, y, z]`, `Yaw`, optional `Label` and `Model`. Boards also need a unique `Id` (a–z, 0–9, `-`, `_`, up to
 32): notices are saved under it, so keep it when you move a board.
+Without `Model` a mailbox is the street collection box. `"Model": "models/drn/comms/mailbox_personal.vmdl"` gives the small
+personal mailbox on a post, for a house or a shop.
 
 ```json
 {
@@ -42,6 +44,10 @@ stay. Unknown or repeated fields are refused, so a typo never silently does noth
   ]
 }
 ```
+
+On the downtown map (`thieves.rpdowntown3t`) four mailboxes (bank, jobs office, City Hall, spawn) and three boards (ids
+`cityhall`, `jobs`, `spawn`) are placed by default. A `Sites` entry naming that map replaces them; a `*` entry adds to
+them.
 
 A map or an NPC desk may also carry the `DrnMailbox` or `DrnBulletinBoard` component directly; a board needs its
 `BoardId` set. Saved data: `drn_comms/accounts/<SteamID64>.json` and `drn_comms/boards/<id>.json` (back these up with

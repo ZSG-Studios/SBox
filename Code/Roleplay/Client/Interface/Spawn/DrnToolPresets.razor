@@ -1,0 +1,129 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using System.Text.Json.Nodes
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* A tool's saved settings, kept on this computer. The same files Sandbox's preset bar used (ToolPresetStore), with no
+   popup: pick one to apply it, type a name to save the current settings, or update and delete the chosen one. *@
+<root>
+    <div class="line">
+        <DrnSelect class="drn-grow" Compact=@true Options=@Options() Selected=@selected.ToString() Changed=@((string id) => { Pick( id ); }) />
+        <DrnButton Icon="restart_alt" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="Back to the tool's default settings" Pressed=@(() => { Reset(); }) />
+    </div>
+    <div class="line">
+        <DrnField class="drn-grow" Placeholder="Name these settings" Value=@name MaxLength=@(64) Changed=@((string t) => { name = t; StateHasChanged(); }) />
+        <DrnButton Icon="add" Text="Save" Compact=@true Disabled=@(string.IsNullOrWhiteSpace( name )) Pressed=@(() => { SaveNew(); }) />
+    </div>
+    @if ( Chosen() is { } preset )
+    {
+        <div class="line">
+            <DrnButton Icon="save" Text="Update" Compact=@true Wide=@true Tooltip="Replace this preset with the current settings" Pressed=@(() => { Update(); }) />
+            <DrnButton Icon="delete" Text=@(confirming ? "Delete it?" : "Delete") Variant=@DrnButton.Kind.Danger Compact=@true Wide=@true Pressed=@(() => { DeleteChosen(); }) />
+        </div>
+    }
+    @if ( !string.IsNullOrEmpty( error ) )
+    {
+        <Label class="drn-caption drn-danger-text" Tokenize=@false Text=@error />
+    }
+</root>
+
+@code {
+    [Parameter] public ToolMode Mode { get; set; }
+
+    private ToolMode bound;
+    private List<ToolPreset> presets = new();
+    private Guid selected;
+    private string name = "";
+    private string error;
+    private bool confirming;
+    private int revision = -1;
+
+    private string Key => ToolPresetStore.Key( Mode );
+    private ToolPreset Chosen() => presets.FirstOrDefault( p => p.Id == selected );
+
+    private List<DrnSelect.Option> Options() => new[] { new DrnSelect.Option( Guid.Empty.ToString(), "Current settings", "tune" ) }
+        .Concat( presets.Select( p => new DrnSelect.Option( p.Id.ToString(), p.Name, "bookmark" ) ) ).ToList();
+
+    public override void Tick()
+    {
+        base.Tick();
+        if ( !Mode.IsValid() || (Mode == bound && revision == ToolPresetStore.Revision) ) return;
+        if ( Mode != bound ) { selected = Guid.Empty; name = ""; confirming = false; }
+        bound = Mode;
+        revision = ToolPresetStore.Revision;
+        error = null;
+        Run( () => presets = ToolPresetStore.Load( Key ), () => presets = new() );
+    }
+
+    private void Run( Action action, Action failed = null )
+    {
+        try { action(); }
+        catch ( Exception e )
+        {
+            failed?.Invoke();
+            error = ToolPresetStore.ErrorText( e );
+        }
+        StateHasChanged();
+    }
+
+    private void Pick( string id )
+    {
+        if ( !Mode.IsValid() || !Guid.TryParse( id, out var next ) ) return;
+        confirming = false;
+        error = null;
+        var preset = presets.FirstOrDefault( p => p.Id == next );
+        Run( () =>
+        {
+            if ( preset is not null ) { ToolPresetSettings.Apply( Mode, preset.Values ); Mode.SaveCookies(); }
+            selected = next;
+        } );
+    }
+
+    private void SaveNew()
+    {
+        if ( !Mode.IsValid() || string.IsNullOrWhiteSpace( name ) ) return;
+        error = null;
+        Run( () =>
+        {
+            selected = ToolPresetStore.Save( Key, Guid.Empty, name, ToolPresetSettings.Capture( Mode ) ).Id;
+            name = "";
+        } );
+    }
+
+    private void Update()
+    {
+        if ( !Mode.IsValid() || Chosen() is not { } preset ) return;
+        error = null;
+        confirming = false;
+        Run( () => ToolPresetStore.Save( Key, preset.Id, preset.Name, ToolPresetSettings.Capture( Mode ) ) );
+    }
+
+    // Two presses, so a stray click never loses a preset.
+    private void DeleteChosen()
+    {
+        if ( !Mode.IsValid() || Chosen() is not { } preset ) return;
+        if ( !confirming ) { confirming = true; StateHasChanged(); return; }
+        confirming = false;
+        error = null;
+        Run( () => { ToolPresetStore.Delete( Key, preset.Id ); selected = Guid.Empty; } );
+    }
+
+    private void Reset()
+    {
+        if ( !Mode.IsValid() ) return;
+        error = null;
+        confirming = false;
+        Run( () =>
+        {
+            ToolPresetSettings.Apply( Mode, ToolPresetSettings.Defaults( Mode ) );
+            Mode.SaveCookies();
+            selected = Guid.Empty;
+        } );
+    }
+
+    protected override int BuildHash() => HashCode.Combine( Mode, revision, selected, name, error, confirming, presets.Count );
+}

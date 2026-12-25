@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- D-50, D-53: the host's own party file callbacks (GameManager.Parties.Server.cs), copied unchanged at build time and
+       run against real files through a stand-in for FileSystem.Data. The stand-in assumes FindDirectory and FindFile
+       return names without the folder, as the callbacks expect. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632</NoWarn>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="$(Rp)/Modules/Parties/Shared/PartyBook.cs;$(Rp)/Modules/Parties/Shared/DrnParty.cs;$(Rp)/Configuration/PartyPolicy.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Host>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Parties/Server/GameManager.Parties.Server.cs'))</Host>
+      <Store>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)var store = new PartyStore\(.*?data\.DeleteFile\( path \); \} \);').Value)</Store>
+    </PropertyGroup>
+    <Error Condition="'$(Store)' == ''" Text="The host's PartyStore construction was not found" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="namespace DarkRPNext%3B%0Ainternal static class Host {%0Ainternal static PartyStore Store( DataFiles data ) {%0A$([MSBuild]::Escape($(Store)))%0Areturn store%3B%0A}%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

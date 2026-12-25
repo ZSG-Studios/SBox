@@ -65,16 +65,28 @@ public sealed partial class GameManager
 	{
 		if ( !StoreStaff( caller, out _ ) ) return;
 		storeReload = true;
+		LogStoreEdit( caller, "reload", "" );
 		Reply( caller, $"Reloading {StoreSites.PathFor( storeMap )}." );
 	}
 
-	private void SaveStoreSites( Connection caller, StoreSiteSpec[] sites, string done )
+	// Activity log (Docs/Logging.md): only past the staff check.
+	partial void LogStoreEdit( Connection caller, string action, string detail );
+	private bool TrySaveStoreSites( StoreSiteSpec[] sites, out string error )
 	{
 		// Once moved, shelves live in the shelf book (drn_store_shelves), not in the server owner's store file.
 		var moved = FileSystem.Data.FileExists( StoreShelfBook.PathFor( storeMap ) );
 		var next = storeConfig with { Sites = moved ? sites.Select( s => s with { Shelves = null } ).ToArray() : sites };
-		if ( !StoreSites.Save( storeMap, next, out var error ) ) { Reply( caller, $"Could not save {StoreSites.PathFor( storeMap )}: {error}" ); return; }
+		if ( !StoreSites.Save( storeMap, next, out error ) ) return false;
+		// The next edit builds on this one even before the tick reloads. The sites keep their shelves here; only the file drops them.
+		storeConfig = storeConfig with { Sites = sites };
 		storeReload = true;
+		return true;
+	}
+
+	private void SaveStoreSites( Connection caller, StoreSiteSpec[] sites, string done )
+	{
+		if ( !TrySaveStoreSites( sites, out var error ) ) { Reply( caller, $"Could not save {StoreSites.PathFor( storeMap )}: {error}" ); return; }
+		LogStoreEdit( caller, "edit", done );
 		Log.Info( $"[drn.stores] {caller.SteamId.Value}: {done}" );
 		Reply( caller, $"{done} Saved to {StoreSites.PathFor( storeMap )}." );
 	}

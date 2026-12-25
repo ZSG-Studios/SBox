@@ -11,6 +11,8 @@
   <ItemGroup>
     <Compile Include="../GuardedRunner.cs" />
     <Compile Include="$(Rp)/Modules/Npcs/Shared/DrnNpcPosts.cs" />
+    <Compile Include="$(Rp)/Modules/Downtown/DowntownGovernment.cs" />
+    <Compile Include="$(Rp)/Modules/Downtown/DowntownUnits.cs" />
     <AssemblyMetadata Include="DrnRoot" Value="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))" />
   </ItemGroup>
   <!-- DrnNpcLabels (06f6aba) is engine-bound (GameObject); its pure parts, RoleTitle and Clean, are copied unchanged at build. -->

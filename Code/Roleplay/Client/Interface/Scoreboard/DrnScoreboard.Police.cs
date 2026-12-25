@@ -8,7 +8,7 @@ namespace DarkRPNext.Client;
 /// Police actions on the roster's player card (Government cf203bb, 26adc9f): Fine, Arrest and Release the chosen player.
 /// Shown only while the host says the viewer is on duty as police (DrnGovernmentStatus.IsPolice); staff with custody
 /// grants see Arrest and Release too. Every action is one GameManager.RequestGovernmentAction; the host checks role,
-/// distance, cooldown, money and custody, and its result line (DrnGovernmentText) is shown as sent.
+/// distance, cooldown, money and custody, and its result line (DrnGovernmentText) is notified as sent.
 /// </summary>
 public partial class DrnScoreboard
 {
@@ -71,9 +71,11 @@ public partial class DrnScoreboard
 	{
 		if ( request == Guid.Empty || request != policeRequest ) return;
 		policeRequest = Guid.Empty;
-		policeWarning = refusal != DrnGovernmentRefusal.None;
-		policeStatus = string.IsNullOrWhiteSpace( message ) ? (policeWarning ? DrnGovernmentText.Reason( refusal ) : "Done.") : message.Trim();
-		if ( !policeWarning ) { policeReason = ""; fineAmount = ""; }
+		policeStatus = null;
+		var refused = refusal != DrnGovernmentRefusal.None;
+		DrnNotify.Show( refused ? DrnNotifyKind.Warning : DrnNotifyKind.Success,
+			string.IsNullOrWhiteSpace( message ) ? (refused ? DrnGovernmentText.Reason( refusal ) : "Done.") : message.Trim(), key: "police" );
+		if ( !refused ) { policeReason = ""; fineAmount = ""; }
 		StateHasChanged();
 	}
 #endif
@@ -83,15 +85,15 @@ public partial class DrnScoreboard
 		if ( PoliceBusy && policeUntil <= 0 )
 		{
 			policeRequest = Guid.Empty;
-			policeStatus = "No reply from the server. Try again.";
-			policeWarning = true;
+			policeStatus = null;
+			DrnNotify.Show( DrnNotifyKind.Error, "The server didn't answer. Try again.", key: "police" );
 		}
 	}
 
-	/// <summary>The status line belongs to one player; picking another clears it.</summary>
+	/// <summary>The line under the actions (a request under way, or what the form still needs) belongs to one player.</summary>
 	private string PoliceStatusFor( Row row ) => row.Id == policeTarget ? policeStatus : null;
 
-	private string FineHint => fineMax > 0 ? $"${fineMin}–${fineMax}" : null;
+	private string FineHint => fineMax > 0 ? $"{DrnMoney.Text( fineMin )}–{DrnMoney.Text( fineMax )}" : null;
 
 	private bool ReasonOk => (policeReason ?? "").Trim().Length is >= 3 and <= 120;
 
@@ -100,7 +102,7 @@ public partial class DrnScoreboard
 	private void Fine( Row row )
 	{
 		if ( !ReasonOk ) { Warn( row, "Give a reason (3–120 characters)." ); return; }
-		if ( !FineOk ) { Warn( row, fineMax > 0 ? $"Fines are ${fineMin}–${fineMax}." : "Fines are not available." ); return; }
+		if ( !FineOk ) { Warn( row, fineMax > 0 ? $"Fines are {DrnMoney.Text( fineMin )}–{DrnMoney.Text( fineMax )}." : "Fines are not available." ); return; }
 		Police( row, "Fining…", Act.Fine, int.Parse( fineAmount ) );
 	}
 

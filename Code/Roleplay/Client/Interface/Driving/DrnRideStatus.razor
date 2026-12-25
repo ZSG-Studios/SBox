@@ -34,6 +34,8 @@
 
 @code {
 	public DrnRideStatus() => StyleSheet.Load( "/Roleplay/Client/Interface/Driving/DrnRideStatus.razor.scss" );
+	/// <summary>Editor dev session only: what last kept this card away, for the editor run's report.</summary>
+	public static string HeldBackBy { get; internal set; }
 	internal const int WarningHeight = 26;
 	public enum LocalRole { None, Driver, Passenger }
 	private sealed record Visit( Panel Canvas, HudLayer Layer, Scene World, CameraComponent Camera,
@@ -78,7 +80,7 @@
 			!v.Camera.IsValid() || !v.Camera.Active || !ReferenceEquals( scene.Camera, v.Camera ) ||
 			!Networking.IsActive || Game.IsOnMenu || Game.IsMainMenuVisible || !DrnFocus.Has ||
 			!GamePreferences.DrawHud || !Hud.IsVisible( HudElement.ToolInfo ) || SpawnMenuHost.IsOpen ||
-			Inventory.IsOpen || CityOverlay.ActiveOverlay( scene ) != null || CityOverlay.ReportOpen( scene ) ||
+			Inventory.IsOpen || CityOverlay.ActiveOverlay( scene ) != null ||
 			v.Local is not { IsActive: true } || v.Local.Id == Guid.Empty || !ReferenceEquals( Connection.Local, v.Local ) ||
 			!ReferenceEquals( GameManager.Current, v.Manager ) || !CityOverlay.HasLiveRecipient( v.Manager, v.Local.Id ) ||
 			!pawn.IsValid() || !pawn.Active || pawn.GameObject.IsDestroyed || pawn.Scene != scene || !(pawn.Health > 0) ||

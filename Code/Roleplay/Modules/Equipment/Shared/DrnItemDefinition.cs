@@ -91,6 +91,8 @@ namespace DarkRPNext
 		public string Capability { get; init; } = "";
 		/// <summary>Armor points granted while equipped in the armor slot, 0–100. Damage depletes them.</summary>
 		public int ArmorPoints { get; init; }
+		/// <summary>Optional game display tier. Independent of armor points, wear and combat rules.</summary>
+		public string ArmorTier { get; init; }
 		/// <summary>
 		/// Environmental protection while equipped: damage tag (see <see cref="DrnItemEffects.ResistanceTags"/>) to
 		/// percent reduction, 1–75. Equipped items do not add up: each tag uses the highest equipped value.
@@ -149,6 +151,8 @@ namespace DarkRPNext
 	public static class DrnItemEffects
 	{
 		public const int MinResistance = 1, MaxResistance = 75;
+		internal static string KnownArmorTier( string tier ) => tier is "HG1" or "HG2" or "RF1" or "RF2" or "RF3" ? tier : null;
+
 		public const string Armor = "armor", Weapon = "weapon", ResistPrefix = "resist.";
 
 		/// <summary>Damage tags that environmental protection may reduce. Combat damage is left to armor.</summary>
@@ -163,6 +167,8 @@ namespace DarkRPNext
 			if ( item is null ) return "";
 			var parts = new List<string>();
 			if ( item.ArmorPoints > 0 ) parts.Add( $"{Armor}:{item.ArmorPoints}" );
+			if ( item.Slot == DrnEquipmentSlotDefinition.Armor && KnownArmorTier( item.ArmorTier ) is { } tier )
+				parts.Add( $"tier:{tier}" );
 			foreach ( var tag in ResistanceTags )
 				if ( item.Resistances.TryGetValue( tag, out var percent ) ) parts.Add( $"{ResistPrefix}{tag}:{percent}" );
 			if ( item.WeaponPrefab.Length > 0 ) parts.Add( $"{Weapon}:1" );
@@ -215,7 +221,7 @@ namespace DarkRPNext
 		public const string Armor = "armor", Special = "special", Job = "job";
 
 		/// <summary>
-		/// Retired weapon slots (user decision 2026-12-18: no weapon equipment slots). Kept only to recognise old saves
+		/// Retired weapon slots (design decision 2026-12-18: no weapon equipment slots). Kept only to recognise old saves
 		/// and old registrations: anything saved in them returns to the owner's inventory on the next load.
 		/// </summary>
 		public const string Primary = "primary", Secondary = "secondary", Melee = "melee";

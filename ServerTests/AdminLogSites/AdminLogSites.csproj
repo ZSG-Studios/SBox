@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- L-01 to L-05: the activity log's hook calls, run inside the owners' real methods. Each method is copied whole at
+       build time with a #line mark, so a hit names the owner's file and line. What the methods touch is Doubles.cs.
+       CheckLogSites.ps1 adds the calls that other suites already run. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <DebugType>portable</DebugType>
+    <Optimize>false</Optimize>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632;CS0162;CS0168;CS0219</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Property/Shared/DrnTenancy.cs;$(Rp)/Core/Shared/DrnCharge.cs" />
+  </ItemGroup>
+  <UsingTask TaskName="CopyMethods" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <List ParameterType="System.String" Required="true" />
+      <Root ParameterType="System.String" Required="true" />
+      <Output ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        // Each row: file|class head|namespace or empty|text of the method's first line.
+        var text = new StringBuilder("using System;\nusing System.Collections.Generic;\nusing System.Linq;\nusing System.Text.Json;\nusing Sandbox;\nusing DarkRPNext;\n");
+        foreach (var row in File.ReadAllLines(List)) {
+          if (row.Trim().Length == 0) continue;
+          var part = row.Split('|');
+          var path = Path.GetFullPath(Path.Combine(Root, part[0]));
+          var lines = File.ReadAllLines(path);
+          var start = Array.FindIndex(lines, l => l.Contains(part[3]));
+          if (start < 0) { Log.LogError("Not found in " + part[0] + ": " + part[3]); return false; }
+          var indent = lines[start].Substring(0, lines[start].Length - lines[start].TrimStart('\t').Length);
+          var end = start;
+          while (end < lines.Length && lines[end].TrimEnd() != indent + "}") end++;
+          if (end == lines.Length) { Log.LogError("No end for " + part[3]); return false; }
+          if (part[2].Length > 0) text.Append("namespace " + part[2] + " {\n");
+          text.Append(part[1] + " {\n#line " + (start + 1) + " \"" + path + "\"\n");
+          for (var i = start; i <= end; i++) text.Append(lines[i] + "\n");
+          text.Append("#line default\n}\n");
+          if (part[2].Length > 0) text.Append("}\n");
+        }
+        File.WriteAllText(Output, text.ToString());
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="CopyHookMethods" BeforeTargets="CoreCompile">
+    <CopyMethods List="$(MSBuildProjectDirectory)/Methods.txt" Root="$(MSBuildProjectDirectory)/$(Rp)" Output="$(IntermediateOutputPath)Methods.g.cs" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Methods.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

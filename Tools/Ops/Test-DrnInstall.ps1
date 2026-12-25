@@ -6,6 +6,8 @@
     Install (-InstallRoot, the game folder holding darkrp_next.sbproj):
       - the .sbproj parses, is the darkrp_next game, and its MenuScene, StartupScene and SystemScene exist
       - Code/Roleplay, Localization/en and ProjectSettings exist
+      - in a bundle (SANDBOX-FILES.txt): the Sandbox files are fetched into .sbox/cloud and none lies in Assets
+        (-Into Assets: the fallback, all of them in Assets). -BeforeFetch skips this, for a bundle not yet unpacked
       - with -Manifest (a manifest.json from a Backup-DrnData -Kind Install of the release you meant to install),
         every file is present with the same SHA-256; extra files are listed as warnings
     Engine (-EngineDir, optional): sbox-server.exe is there.
@@ -26,7 +28,9 @@ param(
     [string]$DataRoot,
     [string]$EngineDir,
     [string]$Manifest,
-    [string]$SchemaDir
+    [string]$SchemaDir,
+    [ValidateSet('Assets', 'Cloud')][string]$Into = 'Cloud',
+    [switch]$BeforeFetch
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'DrnOps.Common.ps1')
@@ -53,6 +57,19 @@ if ($InstallRoot) {
     }
     foreach ($need in 'Code/Roleplay', 'Localization/en', 'ProjectSettings') {
         if (-not (Test-Path -LiteralPath (Join-Path $root $need))) { $r.Errors.Add("$need is missing") }
+    }
+    if ((Test-Path -LiteralPath (Join-Path $root 'SANDBOX-FILES.txt')) -and -not $BeforeFetch) {
+        $at = $DrnSandboxTargets[$Into]
+        $names = @(Get-DrnSandboxNames $root $Into)
+        $lack = @($names | Where-Object { -not [IO.File]::Exists((Join-Path (Join-Path $root $at) $_)) })
+        $fetch = "run Tools/Ops/Get-SandboxAssets.ps1$(if ($Into -eq 'Assets') { ' -Into Assets' })"
+        if ($lack.Count * 100 -gt $names.Count) { $r.Errors.Add("$($lack.Count) of $($names.Count) Sandbox files are not in $at (first: $($lack[0])): $fetch") }
+        elseif ($lack.Count) { $r.Warnings.Add("$($lack.Count) Sandbox files are not in $at (first: $($lack[0]))") }
+        else { $r.Notes.Add("$($names.Count) Sandbox files present in $at") }
+        if ($Into -eq 'Cloud') {
+            $sent = @($names | Where-Object { [IO.File]::Exists((Join-Path (Join-Path $root 'Assets') $_)) })
+            if ($sent.Count) { $r.Errors.Add("$($sent.Count) Sandbox files are in Assets and would be sent to players (first: $($sent[0])): unpack the bundle into an empty folder and $fetch") }
+        }
     }
     if ($Manifest) {
         $m = Read-DrnManifest $Manifest

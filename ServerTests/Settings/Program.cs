@@ -14,6 +14,9 @@ void RunChecks()
 	ChordChecks.Run( Check );
 	EngineKeyChecks.Run( Check );
 	StateChecks.Run( Check );
+	SavedChecks.Run( Check );
+	EngineDriveChecks.Run( Check );
+	FavoriteChecks.Run( Check );
 	Console.WriteLine( $"Settings passed {checks} checks" );
 }
 
@@ -42,7 +45,7 @@ static class EngineKeyChecks
 		var engine = DrnControlCatalog.Engine;
 		check( engine.Count > 0 && engine.All( e => e.IsEngine && !string.IsNullOrEmpty( e.EngineAction ) && !string.IsNullOrEmpty( e.Group ) && e.SettingId.StartsWith( "controls." ) ),
 			"every engine key names its s&box action and a group" );
-		check( DrnControlCatalog.All.All( d => !d.IsEngine ) && DrnControlCatalog.Every.SequenceEqual( DrnControlCatalog.All.Concat( engine ) ),
+		check( DrnControlCatalog.All.All( d => !d.IsEngine ) && DrnControlCatalog.Every.SequenceEqual( DrnControlCatalog.All.Concat( engine ).Concat( DrnControlCatalog.Addon ) ),
 			"Every is All then Engine; All holds no engine key" );
 		check( DrnControlCatalog.Every.Select( d => d.Id ).Distinct().Count() == DrnControlCatalog.Every.Count
 			&& DrnControlCatalog.Every.Select( d => d.SettingId ).Distinct().Count() == DrnControlCatalog.Every.Count
@@ -56,7 +59,7 @@ static class EngineKeyChecks
 			.Select( e => $"{e.EngineAction}={e.Default.Encode()} (Input.config {(keys.TryGetValue( e.EngineAction, out var k ) ? k : "missing")})" ).ToList();
 		check( wrong.Count == 0, "each engine key's default is its Input.config key: " + string.Join( ", ", wrong ) );
 		var keyboard = new[] { "Forward", "Backward", "Left", "Right", "Jump", "Run", "Walk", "Duck", "Reload", "Use", "Snap", "Symmetry", "Slot1", "Slot2", "Slot3", "Slot4",
-			"Slot5", "Slot6", "Slot7", "Slot8", "Slot9", "Slot0", "View", "PhotoMode", "Voice", "Drop", "Flashlight", "Score", "Die", "Spray", "InspectMenu", "Undo", "SpawnMenu", "Noclip" };
+			"Slot5", "Slot6", "Slot7", "Slot8", "Slot9", "Slot0", "View", "Voice", "Drop", "Flashlight", "Score", "Die", "Spray", "InspectMenu", "Undo", "SpawnMenu", "Noclip" };
 		var missing = keyboard.Where( a => !engine.Any( e => string.Equals( e.EngineAction, a, StringComparison.OrdinalIgnoreCase ) ) ).ToList();
 		check( missing.Count == 0, "every keyboard action in Input.config is rebindable: " + string.Join( ", ", missing ) );
 		check( engine.Single( e => e.EngineAction == "Slot0" ).Id == DrnControl.HotbarSlot10 && engine.Single( e => e.EngineAction == "Use" ).SettingId == "controls.use",
@@ -112,7 +115,9 @@ static class StateChecks
 
 		var draft = new DrnSettingsDraft( saved );
 		check( draft.SetChord( DrnControl.MoveForward, new DrnChord( "I", false ) ) && draft.Value( "controls.forward" ) == "I" && draft.Dirty, "moving W to I is an edit" );
-		check( draft.Set( "controls.scoreboardHold", "T" ) && draft.Conflicts( null ).Any( c => c.Control == DrnControl.ScoreboardHold && c.Blocking ), "Tab to T clashes with Symmetry and Spray" );
+		check( draft.Set( "controls.scoreboardHold", "T" ) && draft.Conflicts( null ).Any( c => c.Control == DrnControl.ScoreboardHold && c.Blocking ), "Tab to T clashes with Symmetry" );
+		check( !DrnControlCatalog.Find( DrnControl.Spray ).Offered && DrnControlCatalog.Every.Count( d => !d.Offered ) == 1
+			&& !draft.Conflicts( null ).Any( c => c.Control == DrnControl.Spray || c.Other == DrnControl.Spray ), "Spray is not offered and raises no conflict" );
 		draft.Reset( DrnSettingGroup.Controls );
 		check( draft.Value( "controls.forward" ) == "W" && draft.Value( "controls.use" ) == "E" && draft.Value( "controls.slot1" ) == "1" && draft.Value( "controls.scoreboardHold" ) == "TAB"
 			&& draft.Conflicts( null ).Count == 0, "Reset(Controls) puts engine keys and shortcuts back to their defaults" );

@@ -3,5 +3,5 @@
   "AllowV4FoodDebits": false,
   "ShowFoodPicker": true,
   "ShowFoodInfo": true,
-  "SecondsPerPoint": 60
+  "SecondsPerPoint": 120
 }

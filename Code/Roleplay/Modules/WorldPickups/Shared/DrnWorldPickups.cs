@@ -41,6 +41,9 @@ public sealed class DrnWorldPickups : GameObjectSystem<DrnWorldPickups>, Compone
 	private readonly List<PickupEntry> pickups = new();
 	private RealTimeSince sincePickupTick = 10;
 
+	/// <summary>Host: set by BuildAccess, called in the same frame a pickup appears (pick up only, no physgun).</summary>
+	internal static System.Action<GameObject> Registered { get; set; }
+
 	/// <summary>
 	/// Host: put a pickup under pickup handling. Call once after it is spawned (networked). <paramref name="pickup"/> must be a
 	/// component on the pickup's root object. Safe to call again; returns false when it cannot be registered.
@@ -54,6 +57,7 @@ public sealed class DrnWorldPickups : GameObjectSystem<DrnWorldPickups>, Compone
 
 		system.pickups.Add( new PickupEntry { Pickup = pickup, Root = root, Age = 0, Order = ++system.order } );
 		if ( rules.PickupsOn ) SetPickupTag( root, true );
+		Registered?.Invoke( root );
 		return true;
 	}
 

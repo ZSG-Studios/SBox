@@ -11,6 +11,7 @@ public sealed partial class GameManager
         internal DrnLayout InitialShortcuts;
         internal string PushedAvailability;
         internal long PushedLayoutRevision=-1;
+        internal string PushedTools;
     }
 
     private bool LayoutMeal(Session session,Profile profile,string product)=>
@@ -34,7 +35,7 @@ public sealed partial class GameManager
             {
                 case 'w': return live && DrnShortcuts.Owned(bag,key).IsValid() ? '+' : '-';
                 case 't':
-                    if(DrnShortcuts.Tool(key)==null)return 'r';
+                    if(DrnShortcuts.Tool(key)==null || !DrnToolAccess.Allows(target,owner))return 'r';
                     return live && RpConfig.Current.Enabled("Building") && bag.HasWeapon<Toolgun>() ? '+' : '-';
                 case 'i':
                     if(!AddonMetadata.ValidId(target))return '?';
@@ -83,6 +84,13 @@ public sealed partial class GameManager
             if(!DrnLayoutStore.TryCommit(account,current,retired.Encode(),out var saved))return;
             current=saved;layout=retired;
         }
+        // A job change can open or close tools (darkrp/building-tools.json). Before the first layout reply there is nothing to correct.
+        var tools=LayoutTools(owner);
+        if(session.PushedTools is { } shown && shown!=tools)
+        {
+            session.PushedTools=tools;
+            using(Rpc.FilterInclude(owner))ReceiveLayoutTools(owner.Id,tools);
+        }
         var bag=LivePawn(owner)?.GetComponent<PlayerInventory>();
         var availability=LayoutAvailability(owner,session,profile,bag,layout);
         if(availability==session.PushedAvailability && current==session.PushedLayoutRevision)return;
@@ -91,6 +99,25 @@ public sealed partial class GameManager
         using(Rpc.FilterInclude(owner))
             ReceiveLayoutAvailability(owner.Id,current,availability);
     }
+
+    /// <summary>
+    /// Approved, uniquely named modes this player may choose, sent whether or not a toolgun is held: selecting one is how a
+    /// player gets a toolgun (HostSetToolMode checks building access first, then the mode). Advice only; every operation
+    /// is rechecked.
+    /// </summary>
+    private static string LayoutTools(Connection owner)
+    {
+        if(!RpConfig.Current.Enabled("Building"))return "";
+        var tools=string.Join("|",Game.TypeLibrary.GetTypes<ToolMode>()
+            .Select(t => t.TargetType.Name).Where(DrnToolPolicy.Allows)
+            .GroupBy(n => n, StringComparer.Ordinal).Where(g => g.Count() == 1)
+            .Select(g => g.Key).Where(n => DrnToolAccess.Allows(n,owner)).OrderBy(n => n, StringComparer.Ordinal));
+        // Not a tool, but the same list tells the Q menu whether to show it.
+        ListTurret(owner,ref tools);
+        return tools;
+    }
+
+    static partial void ListTurret(Connection owner,ref string tools);
 
     private void HandleLayout(Connection owner, Guid request, long expected, string operation,int a,int b,string id)
     {
@@ -136,22 +163,11 @@ public sealed partial class GameManager
                         status="Inventory page empty";
                 }
             }
-            // Approved, uniquely named modes, sent whether or not a toolgun is held: selecting one is how a
-            // player gets a toolgun (HostSetToolMode checks building access first, then the mode). Advice only;
-            // every operation is rechecked.
-            var tools = "";
-            if (state != null && RpConfig.Current.Enabled("Building"))
-            {
-                var names = Game.TypeLibrary.GetTypes<ToolMode>()
-                    .Select(t => t.TargetType.Name).Where(DrnToolPolicy.Allows)
-                    .GroupBy(n => n, StringComparer.Ordinal).Where(g => g.Count() == 1)
-                    .Select(g => g.Key).OrderBy(n => n, StringComparer.Ordinal);
-                tools = string.Join("|", names);
-            }
+            var tools = state != null ? LayoutTools(owner) : "";
             var stock = RpConfig.Current.Enabled("Inventory")
                 ? DrnShortcutStock.Project(state,profile.Inventory,Food) : "";
             var availability = LayoutAvailability(owner,session,profile,bag,state);
-            if(state!=null){session.PushedAvailability=availability;session.PushedLayoutRevision=version;}
+            if(state!=null){session.PushedAvailability=availability;session.PushedLayoutRevision=version;session.PushedTools=tools;}
             if(!CurrentOwner())return;
             using(Rpc.FilterInclude(owner))
                 ReceiveLayout(owner.Id,request,version,state?.Encode()??"",status,page,start,total,tools,stock,availability);

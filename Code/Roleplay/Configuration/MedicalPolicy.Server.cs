@@ -61,10 +61,8 @@ internal sealed class MedicalPolicy
 	/// <summary>Seconds the NPC crew stays at the body after a revive.</summary>
 	internal int CrewLingerSeconds { get; private set; } = 8;
 	internal string DoctorPrefab { get; private set; } = "prefabs/drn/npc/outfit_doctor.prefab";
-	/// <summary>The drivable ambulance parked at each station's Bay (Settings' drn.ambulance, 005d61f).</summary>
+	/// <summary>The drivable ambulance parked at each station's Bay (the drn.ambulance car). "" = no ambulances.</summary>
 	internal string AmbulancePrefab { get; private set; } = "prefabs/drn/vehicles/ambulance.prefab";
-	/// <summary>Fallback when AmbulancePrefab can't load: the static parked model (Assets c8826f0).</summary>
-	internal string AmbulanceModel { get; private set; } = "models/drn/vehicles/ambulance.vmdl";
 	/// <summary>Seconds a bay's ambulance may stand away from its bay with nobody in it before it goes back.</summary>
 	internal int AmbulanceReturnSeconds { get; private set; } = 180;
 	internal string ParamedicPrefab { get; private set; } = "prefabs/drn/npc/outfit_paramedic.prefab";
@@ -77,13 +75,13 @@ internal sealed class MedicalPolicy
 	internal const string DowntownMap = "thieves.rpdowntown3t";
 
 	/// <summary>Downtown's R1 survey (ad3b2a95; rp_dev_medical clinic uses the same numbers): the clinic behind door pair001, the doctor in the tiled corridor facing
-	/// the entrance. The bay is not surveyed yet, so downtown has no parked ambulance by default.</summary>
+	/// the entrance. The ambulance bay is the street west of the clinic.</summary>
 	private static MedicalDoctorSite[] DowntownDoctors( string business ) =>
 		new[] { new MedicalDoctorSite( DowntownMap, business, new Vector3( -5968, 1100, 8 ), 90 ) };
 
 	// A method, not a static field: the static Defaults above is built before any later static field is set (a null Stations broke the tick).
-	/// <summary>The pavement outside the clinic entrance (Downtown R1, ad3b2a95).</summary>
-	private static MedicalStationSite[] DowntownStations() => new[] { new MedicalStationSite( DowntownMap, new Vector3( -5944, 1560, 0 ), 300 ) };
+	/// <summary>The pavement outside the clinic entrance (Downtown R1, ad3b2a95). Bay: 260 x 140 clear street (Downtown survey, measured offline).</summary>
+	private static MedicalStationSite[] DowntownStations() => new[] { new MedicalStationSite( DowntownMap, new Vector3( -5944, 1560, 0 ), 300, new Vector3( -6250, 1500, 0 ), 90 ) };
 
 	internal const int MaxSites = 32;
 
@@ -117,12 +115,12 @@ internal sealed class MedicalPolicy
 			: throw new JsonException( $"{name} must be a lowercase prefab path such as prefabs/drn/npc/outfit_doctor.prefab." );
 	}
 
-	private static string Model( JsonElement value, string name )
+	private static void Model( JsonElement value, string name )
 	{
 		var text = value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-		return text is { Length: >= 6 and <= 160 } && text.EndsWith( ".vmdl", StringComparison.Ordinal ) && !text.Contains( ".." )
-			&& text.All( c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '/' or '.' or '-' ) ? text
-			: throw new JsonException( $"{name} must be a lowercase model path such as models/drn/vehicles/ambulance.vmdl." );
+		if ( text is not { Length: >= 6 and <= 160 } || !text.EndsWith( ".vmdl", StringComparison.Ordinal ) || text.Contains( ".." )
+			|| !text.All( c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '/' or '.' or '-' ) )
+			throw new JsonException( $"{name} must be a lowercase model path." );
 	}
 
 	private static string Map( JsonElement value )
@@ -213,8 +211,11 @@ internal sealed class MedicalPolicy
 				case nameof( RequestIntervalMs ): p.RequestIntervalMs = Int( f.Value, f.Name, 0, 5000 ); break;
 				case nameof( CrewLingerSeconds ): p.CrewLingerSeconds = Int( f.Value, f.Name, 1, 120 ); break;
 				case nameof( DoctorPrefab ): p.DoctorPrefab = Prefab( f.Value, f.Name ); break;
-				case nameof( AmbulancePrefab ): p.AmbulancePrefab = Prefab( f.Value, f.Name ); break;
-				case nameof( AmbulanceModel ): p.AmbulanceModel = Model( f.Value, f.Name ); break;
+				case nameof( AmbulancePrefab ):
+					p.AmbulancePrefab = f.Value.ValueKind == JsonValueKind.String && f.Value.GetString() == "" ? "" : Prefab( f.Value, f.Name );
+					break;
+				// No longer used (it was a static stand-in for the ambulance). Files that still name it stay valid.
+				case "AmbulanceModel": Model( f.Value, f.Name ); break;
 				case nameof( AmbulanceReturnSeconds ): p.AmbulanceReturnSeconds = Int( f.Value, f.Name, 10, 3600 ); break;
 				case nameof( ParamedicPrefab ): p.ParamedicPrefab = Prefab( f.Value, f.Name ); break;
 				case nameof( Doctors ):

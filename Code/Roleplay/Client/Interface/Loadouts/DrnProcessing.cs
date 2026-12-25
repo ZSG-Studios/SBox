@@ -40,10 +40,6 @@ internal static class DrnProcessing
 	private static bool pendingCancel;
 	private static double pendingDeadline;
 
-	/// <summary>The last outcome line, and whether it is good news.</summary>
-	internal static string Note { get; private set; } = "";
-	internal static DrnBadge.Tone NoteTone { get; private set; }
-
 	/// <summary>Bumps on every change, for BuildHash.</summary>
 	internal static int Generation { get; private set; }
 
@@ -66,7 +62,7 @@ internal static class DrnProcessing
 		string runningRecipe = "", string output = "", int units = 0, float secondsLeft = 0 )
 	{
 		Subscribe();
-		if ( station != Station ) { Note = ""; pending = Guid.Empty; }
+		if ( station != Station ) pending = Guid.Empty;
 		Station = station;
 		Kind = kind ?? "";
 		Recipes = recipes?.Where( x => x is not null ).ToList() ?? new List<DrnRecipe>();
@@ -93,7 +89,7 @@ internal static class DrnProcessing
 		Wait( request, false );
 		if ( GameManager.RequestProcessStart( request, recipe.Id, Station ) ) return true;
 		pending = Guid.Empty;
-		Say( "Processing is unavailable right now.", DrnBadge.Tone.Danger );
+		Say( DrnNotifyKind.Error, "Processing is unavailable right now." );
 		return false;
 	}
 
@@ -106,7 +102,7 @@ internal static class DrnProcessing
 		Wait( request, true );
 		if ( GameManager.RequestProcessCancel( request ) ) return true;
 		pending = Guid.Empty;
-		Say( "Processing is unavailable right now.", DrnBadge.Tone.Danger );
+		Say( DrnNotifyKind.Error, "Processing is unavailable right now." );
 		return false;
 	}
 
@@ -116,13 +112,13 @@ internal static class DrnProcessing
 		if ( Busy && RealTime.NowDouble > pendingDeadline )
 		{
 			pending = Guid.Empty;
-			Say( "The server didn't answer. Try again.", DrnBadge.Tone.Danger );
+			Say( DrnNotifyKind.Error, "The server didn't answer. Try again." );
 		}
 		// The host's Finished or Refunded closes a run; past its end with no word, just stop counting.
 	}
 
 	/// <summary>Show a refusal that came without a request of ours (the station open was refused while the screen is up).</summary>
-	internal static void Refuse( DrnProcessRefusal code ) => Say( Reason( code ), DrnBadge.Tone.Danger );
+	internal static void Refuse( DrnProcessRefusal code ) => Say( DrnNotifyKind.Warning, Reason( code ) );
 
 	/// <summary>"For Medic" for a job-gated recipe (the host decides with WrongJob), else "".</summary>
 	internal static string JobsLine( DrnRecipe recipe )
@@ -145,6 +141,7 @@ internal static class DrnProcessing
 		DrnProcessRefusal.WrongJob => "This recipe is for another job.",
 		DrnProcessRefusal.MissingInputs => "You don't have everything this recipe needs.",
 		DrnProcessRefusal.Busy => "You're already making something. Wait a moment.",
+		DrnProcessRefusal.InventoryFull => "Your inventory is full. Make room for what this makes.",
 		DrnProcessRefusal.NotRunning => "Nothing is running.",
 		DrnProcessRefusal.Interrupted => "Stopped: you left the station. Your items are back.",
 		DrnProcessRefusal.Cancelled => "Cancelled. Your items are back.",
@@ -163,25 +160,24 @@ internal static class DrnProcessing
 				// Only our own waiting request; an old refusal never overwrites newer news.
 				if ( !ours ) return;
 				pending = Guid.Empty;
-				Say( Reason( code ), code == DrnProcessRefusal.NotRunning ? DrnBadge.Tone.Neutral : DrnBadge.Tone.Danger );
+				Say( code == DrnProcessRefusal.NotRunning ? DrnNotifyKind.Info : DrnNotifyKind.Warning, Reason( code ) );
 				if ( code == DrnProcessRefusal.NotRunning ) Running = "";
 				break;
 			case DrnProcessStage.Started:
 				if ( ours ) pending = Guid.Empty;
 				Run( recipeId, output, units, seconds );
 				DrnInventoryBrowser.Reload();
-				Say( "", DrnBadge.Tone.Neutral );
 				break;
 			case DrnProcessStage.Finished:
 				if ( ours || pendingCancel ) pending = Guid.Empty;
 				Running = "";
-				Say( $"Made {(units > 1 ? $"{units} × " : "")}{DrnItemPresentation.Name( output )}.", DrnBadge.Tone.Success );
+				Say( DrnNotifyKind.Success, $"Made {(units > 1 ? $"{units} × " : "")}{DrnItemPresentation.Name( output )}." );
 				DrnInventoryBrowser.Reload();
 				break;
 			case DrnProcessStage.Refunded:
 				if ( ours || pendingCancel ) pending = Guid.Empty;
 				Running = "";
-				Say( Reason( code ), code == DrnProcessRefusal.Cancelled ? DrnBadge.Tone.Neutral : DrnBadge.Tone.Warning );
+				Say( code == DrnProcessRefusal.Cancelled ? DrnNotifyKind.Info : DrnNotifyKind.Warning, Reason( code ) );
 				DrnInventoryBrowser.Reload();
 				break;
 			default:
@@ -207,14 +203,13 @@ internal static class DrnProcessing
 		pending = request;
 		pendingCancel = cancel;
 		pendingDeadline = RealTime.NowDouble + AnswerSeconds;
-		Note = "";
 		Generation++;
 	}
 
-	private static void Say( string text, DrnBadge.Tone tone )
+	// Only while the screen is open: closed, the HUD tells the same news (DrnHudMount.Processing).
+	private static void Say( DrnNotifyKind kind, string text )
 	{
-		Note = text ?? "";
-		NoteTone = tone;
+		if ( Station != Guid.Empty ) DrnNotify.Show( kind, text, key: "processing" );
 		Generation++;
 	}
 

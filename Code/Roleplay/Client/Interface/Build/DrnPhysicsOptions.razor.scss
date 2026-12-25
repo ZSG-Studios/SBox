@@ -17,7 +17,7 @@ DrnPhysicsOptions {
 		min-width: 0;
 		min-height: $drn-chip;
 	}
-	.beam { flex-grow: 1; min-width: $drn-chip; height: $drn-hud-meter; border-radius: calc($drn-hud-meter / 2); }
+	.beam { flex-grow: 1; min-width: $drn-chip; height: $drn-hud-meter; border-radius: $drn-radius-hair; }
 	.outline { width: $drn-chip; height: $drn-chip; border-radius: $drn-radius-sm; flex-shrink: 0; }
 	.swatch { width: $drn-chip; height: $drn-chip; border-radius: $drn-radius-sm; flex-shrink: 0; }
 	.drn-field { flex-grow: 1; min-width: 0; }

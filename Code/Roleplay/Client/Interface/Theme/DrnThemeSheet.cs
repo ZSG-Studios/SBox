@@ -17,6 +17,8 @@ public static class DrnThemeSheet
 	private static StyleSheet sheet;
 	private static int built = -1;
 	private static bool builtContrast;
+	private static DrnMenuLook builtLook;
+	private static DrnMenuLook look = DrnMenuLook.Normal;
 
 	private static int sampledRevision = -1;
 	private static double sampledAt = double.MinValue;
@@ -29,7 +31,8 @@ public static class DrnThemeSheet
 	public static bool HighContrast { get { Sample(); return highContrast; } }
 	/// <summary>appearance.compact ("Compact layout"): bound roots get the drn-compact class (tighter cards, compact buttons and rows).</summary>
 	public static bool Compact { get { Sample(); return compact; } }
-	/// <summary>appearance.scale as a factor (0.9–1.3). Menu owners apply it to their root panel scale when opening.</summary>
+	/// <summary>"Interface size" (appearance.scale) as a factor, 0.8–1.3: the one size every screen and HUD piece reads, live.
+	/// Menus get it from DrnInterfaceScale; no screen adds a factor of its own.</summary>
 	public static float MenuScale { get { Sample(); return menuScale / 100f; } }
 
 	// Settings reads walk the saved record, so sample at most a few times a second
@@ -43,16 +46,23 @@ public static class DrnThemeSheet
 			reducedMotion = DrnPlayerSettings.Flag( "appearance.reducedMotion" );
 			highContrast = DrnPlayerSettings.Flag( "appearance.highContrast" );
 			compact = DrnPlayerSettings.Compact;
-			menuScale = Math.Clamp( DrnPlayerSettings.Percent( "appearance.scale" ), 50, 200 );
+			menuScale = Math.Clamp( DrnPlayerSettings.Percent( "appearance.scale" ), 80, 130 );
+			look = new( DrnPlayerSettings.Percent( "appearance.menuOpacity" ), DrnPlayerSettings.Effective( "appearance.corners" ) );
+			// A setting the running game has not registered yet reads empty: keep the normal look.
+			if ( string.IsNullOrEmpty( look.Corners ) ) look = DrnMenuLook.Normal;
 		}
 		catch ( Exception )
 		{
 			reducedMotion = highContrast = compact = false;
 			menuScale = 100;
+			look = DrnMenuLook.Normal;
 		}
 		sampledRevision = DrnPlayerSettings.Revision;
 		sampledAt = now;
 	}
+
+	/// <summary>Menu opacity and corners (appearance.*).</summary>
+	public static DrnMenuLook Look { get { Sample(); return look; } }
 
 	/// <summary>The shared sheet for the current palette and contrast setting.</summary>
 	public static StyleSheet Current
@@ -60,12 +70,14 @@ public static class DrnThemeSheet
 		get
 		{
 			var contrast = HighContrast;
-			if ( sheet != null && built == DrnTheme.Revision && builtContrast == contrast ) return sheet;
+			var menu = Look;
+			if ( sheet != null && built == DrnTheme.Revision && builtContrast == contrast && builtLook == menu ) return sheet;
 			var palette = DrnTheme.Current;
-			var key = "drn-theme-" + string.Join( "", palette.Values ).Replace( "#", "" ) + (contrast ? "-hc" : "");
-			sheet = StyleSheet.FromInline( Css( palette, contrast ), key: key );
+			var key = "drn-theme-" + string.Join( "", palette.Values ).Replace( "#", "" ) + (contrast ? "-hc" : "") + (menu == DrnMenuLook.Normal ? "" : "-" + menu);
+			sheet = StyleSheet.FromInline( Css( palette, contrast ) + menu.Rules( palette ), key: key );
 			built = DrnTheme.Revision;
 			builtContrast = contrast;
+			builtLook = menu;
 			return sheet;
 		}
 	}
@@ -78,10 +90,11 @@ public static class DrnThemeSheet
 	public static void Bind( Panel panel, ref StyleSheet applied )
 	{
 		if ( panel == null || !panel.IsValid() ) return;
-		panel.SetClass( "drn-reduced-motion", ReducedMotion );
-		panel.SetClass( "drn-high-contrast", HighContrast );
-		panel.SetClass( "drn-compact", Compact );
+		// Current samples all three settings together, including on a palette cache hit.
 		var next = Current;
+		panel.SetClass( "drn-reduced-motion", reducedMotion );
+		panel.SetClass( "drn-high-contrast", highContrast );
+		panel.SetClass( "drn-compact", compact );
 		if ( ReferenceEquals( next, applied ) ) return;
 		if ( applied != null ) panel.StyleSheet.Remove( applied );
 		panel.StyleSheet.Add( next );
@@ -127,6 +140,9 @@ public static class DrnThemeSheet
 			.drn-btn.danger:focus { border-color: {{p.DangerInk}}; }
 			.drn-btn.ghost { background-color: transparent; color: {{p.Text}}; }
 			.drn-btn.ghost:hover { background-color: {{p.Raised}}; }
+			.drn-btn.ghost.framed, .drn-btn.ghost.framed.disabled { border-color: {{line}}; }
+			.drn-btn.ghost.framed.disabled { background-color: transparent; }
+			.drn-btn.ghost.framed:focus { border-color: {{p.Text}}; }
 			.drn-btn.disabled, .drn-btn:disabled { background-color: {{p.Panel}}; color: {{muted}}; border-color: {{line}}; }
 
 			.drn-tab { background-color: transparent; color: {{muted}}; border: {{RowBorder}} solid {{outline}}; }
@@ -138,6 +154,8 @@ public static class DrnThemeSheet
 			.drn-tab .drn-tab-count { color: {{muted}}; }
 			.drn-tabs.chips .drn-tab { border-color: {{line}}; }
 			.drn-tabs.chips .drn-tab.selected { border-color: {{p.Accent}}; }
+			.pay-preset.chosen { border-color: {{p.Accent}}; }
+			.pay-preset > .pay-preset-mark { color: {{p.Accent}}; }
 			.drn-scroll-area .drn-scroll-thumb { background-color: {{DrnTheme.Mix( p.Panel, p.Text, highContrast ? 70 : 35 )}}; }
 			/* Outline for content that needs one on any palette (tint swatches, previews): a hairline in the line colour. */
 			.drn-line-border { border: {{Hairline}} solid {{line}}; }
@@ -155,10 +173,14 @@ public static class DrnThemeSheet
 			.drn-item.clickable:hover .drn-item-box { border-color: {{DrnTheme.Mix( line, p.Text, 45 )}}; background-color: {{p.Hover}}; }
 			.drn-item:focus .drn-item-box { border-color: {{p.Text}}; }
 			.drn-item.selected .drn-item-box { border-color: {{p.Accent}}; background-color: {{p.Selected}}; }
+			.drn-item.selected.clickable:hover .drn-item-box { border-color: {{p.Accent}}; background-color: {{p.Selected}}; }
 			.drn-item.drop-valid .drn-item-box { border-color: {{p.Accent}}; box-shadow: 0 0 {{DropGlow}} {{DrnItemTints.Alpha( p.Accent, "0.45" )}}; }
 			.drn-item.ghost .drn-item-box { border-color: {{p.Accent}}; }
 			.drn-item-glyph { color: {{p.Text}}; }
 			.drn-item.empty .drn-item-box { background-color: {{p.Background}}; border-color: {{line}}; }
+			/* The empty look would otherwise cover focus and selection (same weight, later in the sheet). */
+			.drn-item.empty:focus .drn-item-box { border-color: {{p.Text}}; }
+			.drn-item.empty.selected .drn-item-box { border-color: {{p.Accent}}; background-color: {{p.Selected}}; }
 			.drn-item.empty .drn-item-glyph { color: {{muted}}; }
 			.drn-item.empty .drn-item-empty-text { color: {{muted}}; }
 			.drn-item.empty.drop-valid .drn-item-box { border-color: {{p.Accent}}; }

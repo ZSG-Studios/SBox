@@ -9,7 +9,7 @@
    checks every action again and writes it to the audit log. Players never see this page. *@
 <root>
 	<DrnPage Title="Staff admin" Subtitle=@Subtitle State=@state StateTitle=@stateTitle StateDetail=@stateDetail StateIcon=@stateIcon
-		Toolbar=@ToolbarFragment Retry=@(() => { Load(); })>
+		Toolbar=@ToolbarFragment Retry=@(state == DrnPage.Status.Error ? () => { Load(); } : (System.Action)null)>
 		<Actions>
 			@if ( tab == "groups" && groups != null )
 			{
@@ -20,7 +20,7 @@
 		<ChildContent>
 			@if ( notice != null )
 			{
-				<Label class=@(noticeOk ? "drn-caption drn-success-text notice" : "drn-caption drn-warning-text notice") Tokenize=@false Text=@notice />
+				<Label class="drn-caption drn-warning-text notice" Tokenize=@false Text=@notice />
 			}
 			@if ( tab == "overview" && overview is { } o )
 			{
@@ -30,29 +30,17 @@
 					<DrnStat Icon="category" Label="Props" Value=@DrnFormat.Number( o.Props ) />
 					<DrnStat Icon="schedule" Label="Uptime" Value=@DrnFormat.Duration( o.UptimeSeconds ) Tone=@DrnBadge.Tone.Neutral />
 				</div>
-				<div class="drn-grid cols-2">
-					<DrnCard Title="You" Subtitle=@(access.Group.Length > 0 ? $"{access.Group} · rank {access.Rank}" : "No group · rank 0")>
-						<ChildContent>
-							<div class="drn-list">
-								@foreach ( var c in access.Capabilities ?? [] )
-								{
-									<DrnListRow Dense=@true Icon="check" Title=@DrnStaffCapability.Label( c ) />
-								}
-							</div>
-						</ChildContent>
-					</DrnCard>
-					<DrnCard Title="Server" Subtitle=@(o.Map.Length > 0 ? o.Map : "No map")>
-						<ChildContent>
-							<div class="drn-list">
-								<DrnListRow Dense=@true Icon="admin_panel_settings" Title="Groups" Detail=@DrnFormat.Number( o.Groups ) />
-								@if ( o.AuditEntries >= 0 )
-								{
-									<DrnListRow Dense=@true Icon="history" Title="Audit records" Detail=@DrnFormat.Number( o.AuditEntries ) />
-								}
-							</div>
-						</ChildContent>
-					</DrnCard>
-				</div>
+				<DrnCard Title="Server" Subtitle=@(o.Map.Length > 0 ? o.Map : "No map")>
+					<ChildContent>
+						<div class="drn-list staff-facts">
+							<DrnListRow Dense=@true Icon="admin_panel_settings" Title="Groups" Detail=@DrnFormat.Number( o.Groups ) />
+							@if ( o.AuditEntries >= 0 )
+							{
+								<DrnListRow Dense=@true Icon="history" Title="Audit records" Detail=@DrnFormat.Number( o.AuditEntries ) />
+							}
+						</div>
+					</ChildContent>
+				</DrnCard>
 				@if ( (o.Recent?.Length ?? 0) > 0 )
 				{
 					<DrnCard Title="Recent staff actions">
@@ -66,6 +54,16 @@
 						</ChildContent>
 					</DrnCard>
 				}
+				<DrnCard Title="You" Subtitle=@(access.Group.Length > 0 ? $"{access.Group} · rank {access.Rank}" : "No group · rank 0")>
+					<ChildContent>
+						<div class="drn-list staff-caps">
+							@foreach ( var c in access.Capabilities ?? [] )
+							{
+								<DrnListRow Dense=@true Icon="check" Title=@DrnStaffCapability.Label( c ) />
+							}
+						</div>
+					</ChildContent>
+				</DrnCard>
 			}
 			else if ( tab == "players" && players != null )
 			{
@@ -88,9 +86,19 @@
 						</div>
 					</div>
 					<div class="drn-split-side">
+						@if ( access.Has( DrnStaffCapability.Logs ) && SelectedPlayer is { } logged )
+						{
+							<DrnCard Title=@logged.Name Subtitle=@logged.Account>
+								<ChildContent>
+									<div class="drn-actions">
+										<DrnButton Icon="receipt_long" Text="Activity history" Pressed=@(() => { ShowHistory( logged.Account ); }) />
+									</div>
+								</ChildContent>
+							</DrnCard>
+						}
 						<DrnCard Title="Camera" Subtitle=@CameraText>
 							<ChildContent>
-								<div class="drn-actions">
+								<div class="drn-actions staff-stack">
 									@if ( DrnStaffCamera.Mode != DrnStaffView.None )
 									{
 										<DrnButton Icon="videocam_off" Text="Stop" Variant=@DrnButton.Kind.Primary Disabled=@busy Pressed=@(() => { Act( DrnStaffOp.StopView ); }) />
@@ -173,6 +181,14 @@
 									<ChildContent>
 										<div class="drn-list">
 											<DrnListRow Dense=@true Icon="schedule" Title=@SeenText( sl ) Detail=@(sl.FirstSeen > 0 ? $"First seen {When( sl.FirstSeen )} · {DrnFormat.Count( sl.Visits, "visit" )}" : null) />
+										</div>
+										@if ( access.Has( DrnStaffCapability.Logs ) )
+										{
+											<div class="drn-actions">
+												<DrnButton Icon="receipt_long" Text="History" Compact=@true Pressed=@(() => { ShowHistory( sl.Account ); }) />
+											</div>
+										}
+										<div class="drn-list">
 											<DrnListRow Dense=@true Icon="shield" Title=@(sl.Group.Length > 0 ? sl.Group : "No staff group") Detail=@(sl.Rank > 0 ? $"rank {sl.Rank}" : null) />
 										</div>
 										@if ( sl.Actionable )
@@ -374,6 +390,10 @@
 					</div>
 				</div>
 			}
+			else if ( tab == "logs" )
+			{
+				<DrnStaffLogs @key=@($"{revision}:{DrnStaffAdminAccess.Revision}:{logPlayer}") Start=@logPlayer />
+			}
 			else if ( tab == "settings" && settings != null )
 			{
 				<DrnCard Title="Settings files" Subtitle="Check what's on disk, then load it without a restart.">
@@ -414,7 +434,7 @@
 										}
 										else
 										{
-											<div class="drn-row-layout">
+											<div class="drn-row-layout staff-number">
 												<DrnField Numeric=@true Value=@SettingDraft( row ) MaxLength=@(10) Changed=@((string v) => { drafts[row.Key] = v; }) />
 												<DrnButton Text="Save" Compact=@true Disabled=@(busy || !SettingChanged( row )) Pressed=@(() => { SaveSetting( row ); }) />
 											</div>
@@ -424,6 +444,55 @@
 							</div>
 						</ChildContent>
 					</DrnCard>
+				}
+			}
+			else if ( tab == "safeguard" && safeguard != null )
+			{
+				@if ( !safeguard.Available )
+				{
+					<DrnEmptyState Icon="shield" Title="Prop safety isn't running" Detail="This server has no Safeguard rules to change." />
+				}
+				else
+				{
+					<Label class="drn-caption" Tokenize=@false Text=@("Changes apply at once and last until the server restarts or settings are reloaded. To keep one, put it in darkrp/safeguard.json.") />
+					@foreach ( var group in DrnSafeguardCatalog.Groups )
+					{
+						<DrnCard Title=@group>
+							<ChildContent>
+								<div class="drn-settings">
+									@foreach ( var entry in RulesIn( group ) )
+									{
+										var rule = entry.Rule;
+										var value = entry.Value;
+										<DrnSettingRow Label=@rule.Label Hint=@RuleHint( rule )><ChildContent>
+											@if ( rule.IsSwitch )
+											{
+												<DrnToggle Value=@(value != 0) Disabled=@busy Text=@(value != 0 ? "On" : "Off") Changed=@((bool v) => { SwitchRule( this, rule, v ); }) />
+											}
+											else if ( rule.Choice != null )
+											{
+												<div class="drn-actions">
+													@for ( var i = 0; i < rule.Choice.Length; i++ )
+													{
+														var pick = i;
+														<DrnButton Text=@rule.Choice[pick] Icon=@(value == pick ? "radio_button_checked" : "radio_button_unchecked") Compact=@true Disabled=@busy
+															PressedFrom=@((Panel from) => { ChooseRule( from, rule, pick ); }) />
+													}
+												</div>
+											}
+											else
+											{
+												<div class="drn-row-layout staff-number">
+													<DrnField Numeric=@true Value=@RuleDraft( rule.Key, value ) MaxLength=@(10) Changed=@((string v) => { drafts["safeguard." + rule.Key] = v; }) />
+													<DrnButton Text="Save" Compact=@true Disabled=@(busy || !RuleChanged( rule.Key, value )) Pressed=@(() => { SaveRule( rule, value ); }) />
+												</div>
+											}
+										</ChildContent></DrnSettingRow>
+									}
+								</div>
+							</ChildContent>
+						</DrnCard>
+					}
 				}
 			}
 			else if ( tab == "map" )
@@ -462,7 +531,7 @@
 										</ChildContent></DrnListRow>
 									}
 								</div>
-								<div class="drn-row-layout">
+								<div class="drn-row-layout staff-add">
 									<DrnField Placeholder="org.map" Value=@mapAdd MaxLength=@(127) Changed=@((string v) => { mapAdd = v; }) />
 									<DrnButton Icon="add" Text="Add" Compact=@true Disabled=@(busy || mapAdd.Trim().Length == 0) Pressed=@(() => { AddMap(); }) />
 								</div>
@@ -487,7 +556,7 @@
 			}
 			else if ( tab == "diagnostics" )
 			{
-				<DrnCard Title="Diagnostics overlay" Subtitle="Server load, objects and props, top left of your screen. Only you see it.">
+				<DrnCard Title="Diagnostics overlay" Subtitle="Server load, objects and props, on the right of your screen. Only you see it.">
 					<ChildContent>
 						<div class="drn-settings">
 							<DrnSettingRow Label="Show overlay"><ChildContent>
@@ -541,11 +610,11 @@
 		}
 	</div>;
 
-	private RenderFragment Tabs => @<DrnTabs Selected=@tab Changed=@((string id) => { Switch( id ); }) Items=@TabItems() />;
+	private RenderFragment Tabs => @<DrnTabs class="staff-tabs" Selected=@tab Changed=@((string id) => { logPlayer = ""; Switch( id ); }) Items=@TabItems() />;
 
 	protected override int BuildHash() => HashCode.Combine(
 		HashCode.Combine( state, stateTitle, stateDetail, tab, revision, busy, notice ),
 		HashCode.Combine( playerQuery, playerSelected, auditFilter, groupSelected, editTitle, editRank, editInherits, editCaps.Count ),
 		HashCode.Combine( memberAccount, mapSelected, DrnStaffCamera.Mode, DrnStaffOverlay.Sample, DrnStaffAdminAccess.Revision, drafts.Count, string.Join( ",", drafts.Values ) ),
-		HashCode.Combine( Switcher, lookupQuery, lookupSelected, lookupMessage, mapAdd, mapDraft?.Count ?? -1, mapDraft == null ? "" : string.Join( ",", mapDraft ), settingsText ) );
+		HashCode.Combine( Switcher, lookupQuery, lookupSelected, lookupMessage, mapAdd, mapDraft?.Count ?? -1, mapDraft == null ? "" : string.Join( ",", mapDraft ), HashCode.Combine( settingsText, safeguard ) ) );
 }

@@ -4,7 +4,19 @@
 @inherits DrnSlotPanel
 
 <root>
-	<IconPanel class="drn-icon drn-empty-icon" Text=@(Loading ? "hourglass_empty" : Icon ?? "inventory_2") />
+	@if ( Loading )
+	{
+		@* Placeholder rows where the content will be. *@
+		<div class="drn-skeleton">
+			<div class="drn-skeleton-line drn-raised"></div>
+			<div class="drn-skeleton-line drn-raised"></div>
+			<div class="drn-skeleton-line drn-raised short"></div>
+		</div>
+	}
+	else
+	{
+		<div class="drn-icon drn-empty-icon"><IconPanel @ref="glyph" style=@(DrnIconCentre.Balance( Icon ?? "inventory_2", nudge )) Text=@(Icon ?? "inventory_2") /></div>
+	}
 	<Label class="drn-heading" Tokenize=@false Text=@Title />
 	@if ( !string.IsNullOrEmpty( Detail ) )
 	{
@@ -19,10 +31,19 @@
 	[Parameter] public string Title { get; set; }
 	/// <summary>What the player can do about it.</summary>
 	[Parameter] public string Detail { get; set; }
-	/// <summary>Loading variant: hourglass icon.</summary>
+	/// <summary>Loading variant: placeholder rows instead of the icon.</summary>
 	[Parameter] public bool Loading { get; set; }
+
+	private Panel glyph = null;
+	private Vector2 nudge; // the half pixel layout dropped (DrnIconCentre.Dropped)
+
+	public override void Tick()
+	{
+		base.Tick();
+		nudge = DrnIconCentre.Dropped( glyph );
+	}
 
 	public DrnEmptyState() => AddClass( "drn-empty" );
 
-	protected override int BuildHash() => HashCode.Combine( Revision, Icon, Title, Detail, Loading, ChildContent );
+	protected override int BuildHash() => HashCode.Combine( Revision, Icon, Title, Detail, Loading, ChildContent, nudge );
 }

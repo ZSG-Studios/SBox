@@ -105,6 +105,29 @@ namespace DarkRPNext
 			return list;
 		}
 
+		/// <summary>Only a unique, empty armor slot confirms Unarmored. Missing or unrated is unknown.</summary>
+		internal static string ArmorTier( IReadOnlyList<DrnEquipmentSlotView> slots )
+		{
+			DrnEquipmentSlotView armor = null;
+			foreach ( var slot in slots )
+			{
+				if ( slot.Slot != DrnEquipmentSlotDefinition.Armor ) continue;
+				if ( armor is not null || slot.Kind != DrnSlotKind.Armor || slot.Restricted ) return null;
+				armor = slot;
+			}
+			if ( armor is null ) return null;
+			if ( armor.Instance == Guid.Empty ) return string.IsNullOrEmpty( armor.Product ) ? "Unarmored" : null;
+			if ( string.IsNullOrEmpty( armor.Product ) || string.IsNullOrEmpty( armor.Effects ) ) return null;
+			string tier = null;
+			foreach ( var part in armor.Effects.Split( ',' ) )
+			{
+				if ( !part.StartsWith( "tier:", StringComparison.Ordinal ) ) continue;
+				if ( tier is not null ) return null;
+				tier = part[5..];
+			}
+			return DrnItemEffects.KnownArmorTier( tier );
+		}
+
 		internal static string EncodeUnits( IEnumerable<DrnTrackedUnitView> units ) => string.Join( Row, units.Select( u =>
 			string.Join( Field, u.Instance.ToString( "N" ), u.Product, u.Condition, u.MaxCondition ) ) );
 

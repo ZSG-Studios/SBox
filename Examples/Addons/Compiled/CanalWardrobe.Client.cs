@@ -32,7 +32,7 @@ public sealed class CanalWardrobe : IDisposable
 		var scene = Game.ActiveScene;
 		return Application.IsFocused && scene.IsValid() && !scene.IsDestroyed
 			&& InputFocus.Current is not TextEntry && InputFocus.Next is not TextEntry
-			&& !scene.GetAllComponents<CityOverlay>().Any() && !scene.GetAllComponents<ReportPanel>().Any();
+			&& !scene.GetAllComponents<CityOverlay>().Any();
 	}
 
 	public CanalWardrobe( bool french, Func<string, Action, IDisposable> addButton, Action<string> showStatus )

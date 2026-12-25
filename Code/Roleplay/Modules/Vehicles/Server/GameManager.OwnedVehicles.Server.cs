@@ -113,8 +113,10 @@ public sealed partial class GameManager
 			if ( !ownedOut.TryGetValue( car, out var entry ) || !OwnedCarOut( car ) ) return "blocked";
 			var root = entry.Root;
 			if ( GarageSeatsTaken( root ) ) return "occupied";
-			if ( player.WorldPosition.Distance( root.WorldPosition ) > OwnedParkReach ) return "too_far";
-			if ( root.GetComponent<Rigidbody>() is { } body && body.Velocity.Length > OwnedParkSpeed ) return "moving";
+			var distance = player.WorldPosition.Distance( root.WorldPosition );
+			if ( !float.IsFinite( distance ) ) return "blocked";
+			if ( distance > OwnedParkReach ) return "too_far";
+			if ( root.GetComponent<Rigidbody>() is { } body && !(body.Velocity.Length <= OwnedParkSpeed) ) return "moving";
 			root.Destroy();
 			ownedOut.Remove( car );
 			return "parked";
@@ -140,20 +142,43 @@ public sealed partial class GameManager
 		// The prefab's driver seat is a plain chair: the guard keeps it to the owner and those they gave Vehicles.
 		go.AddComponent<DrnOwnedCarGuard>().Account = account;
 		go.Enabled = true;
-		go.NetworkSpawn( true, null );
-		ownedOut[car] = (account, caller.Id, go);
-		return "retrieved";
+		var spawned = false;
+		try
+		{
+			spawned = go.NetworkSpawn( true, null ) && go.IsValid() && !go.IsDestroyed;
+			if ( !spawned ) return "unavailable";
+			ownedOut[car] = (account, caller.Id, go);
+			return "retrieved";
+		}
+		finally
+		{
+			if ( !spawned && go.IsValid() && !go.IsDestroyed ) go.Destroy();
+		}
 	}
 
-	/// <summary>Store cars whose owner left, and forget cars removed from the world. Cheap; runs on garage use and every few seconds.</summary>
+	/// <summary>
+	/// Store cars whose owner left, and forget cars removed from the world. Cheap; runs on garage use and every few seconds.
+	/// A car somebody else is sitting in stays listed as out until it empties, so it can't be taken out twice.
+	/// </summary>
 	internal void SweepOwnedVehicles()
 	{
 		foreach ( var (car, entry) in ownedOut.ToArray() )
 		{
 			var gone = !entry.Root.IsValid() || entry.Root.IsDestroyed;
 			var ownerLeft = Connection.Find( entry.Connection ) is not { IsActive: true } owner || (long)owner.SteamId != entry.Account;
-			if ( !gone && ownerLeft && !GarageSeatsTaken( entry.Root ) ) entry.Root.Destroy();
-			if ( gone || ownerLeft ) ownedOut.Remove( car );
+			// The owner came back while the car was still occupied: it is theirs again.
+			if ( !gone && ownerLeft && Connection.All.FirstOrDefault( c => c.IsActive && (long)c.SteamId == entry.Account ) is { } back )
+			{
+				Ownable.Set( entry.Root, back );
+				ownedOut[car] = (entry.Account, back.Id, entry.Root);
+				continue;
+			}
+			if ( !gone && ownerLeft && !GarageSeatsTaken( entry.Root ) )
+			{
+				entry.Root.Destroy();
+				gone = true;
+			}
+			if ( gone ) ownedOut.Remove( car );
 		}
 	}
 
@@ -177,7 +202,7 @@ public sealed partial class GameManager
 	}
 
 	[ConCmd( "rp_vehicle_grant", ConVarFlags.Server | ConVarFlags.Admin,
-		Help = "rp_vehicle_grant <SteamID64> <modelId>. Give a player a car they can take out of their garage. Models: drn.buggy, drn.ambulance, drn.service_van and pack cars." )]
+		Help = "rp_vehicle_grant <SteamID64> <modelId>. Give a player a car they can take out of their garage. Models: for example drn.hatchback or drn.pickup; a wrong id lists them all." )]
 	public static void GrantVehicleCommand( Connection caller, string steamId, string modelId )
 	{
 		if ( !Application.IsDedicatedServer || !Networking.IsHost || caller?.IsHost != true ) return;

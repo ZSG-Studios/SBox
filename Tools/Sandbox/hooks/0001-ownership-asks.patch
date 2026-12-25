@@ -1,0 +1,19 @@
+Who may change an object: HasAccess asks DrnSandboxHooks.Access, naming the method that asks. Null leaves it to Sandbox.
+
+diff --git a/Code/Components/Ownable.cs b/Code/Components/Ownable.cs
+index e5848f2..204dd55 100644
+--- a/Code/Components/Ownable.cs
++++ b/Code/Components/Ownable.cs
+@@ -76,10 +76,11 @@ public static class OwnableExtensions
+ 	/// Whether a host RPC from <paramref name="caller"/> may change this object. A player and everything
+ 	/// they carry only answers to that player, props follow <see cref="Ownable.OwnershipChecks"/>.
+ 	/// </summary>
+-	public static bool HasAccess( this GameObject go, Connection caller )
++	public static bool HasAccess( this GameObject go, Connection caller, [System.Runtime.CompilerServices.CallerMemberName] string asking = null )
+ 	{
+ 		if ( !go.IsValid() || caller is null ) return false;
+ 		if ( caller.IsHost ) return true;
++		if ( DarkRPNext.DrnSandboxHooks.Access( go, caller, asking ) is { } answer ) return answer;
+ 
+ 		if ( go.FindPlayer() is { } player )
+ 			return player.Network.Owner == caller || Permissions.Has( caller, Permissions.Admin );

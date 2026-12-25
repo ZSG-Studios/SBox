@@ -1,3 +1,29 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// The ATM's own painted face, a world panel on the cabinet. Its colours belong to the object, not to the player's
+// menu palette, so they are named here rather than taken from the theme.
+$drn-atm-ink: #f9f1e3;
+$drn-atm-fascia: #233833;
+$drn-atm-gold: #efdbad;
+$drn-atm-trim-top: #786444;
+$drn-atm-trim-bottom: #967949;
+$drn-atm-idle: #161415;
+$drn-atm-rule-colour: #544842;
+$drn-atm-orange: #ff982c;
+// Sizes are in the panel's own design pixels.
+$drn-atm-fascia-type: 45px;
+$drn-atm-tracking: 5px;
+$drn-atm-trim: 2px;
+$drn-atm-identity-type: 120px;
+$drn-atm-identity-gap: 24px;
+$drn-atm-mark-width: 10px;
+$drn-atm-mark-height: 95px;
+$drn-atm-mark-radius: 3px;
+$drn-atm-rule-height: 2px;
+$drn-atm-hint-type: 34px;
+$drn-atm-hint-gap: 12px;
+$drn-atm-hint-icon: 44px;
+
 DrnAtmStandby {
 	width: 100%;
 	height: 100%;
@@ -5,21 +31,21 @@ DrnAtmStandby {
 	align-items: center;
 	justify-content: center;
 	flex-direction: column;
-	font-family: Inter;
-	color: #f9f1e3;
+	font-family: $drn-font;
+	color: $drn-atm-ink;
 	&.fascia {
-		background-color: #233833;
-		color: #efdbad;
-		font-size: 45px;
-		font-weight: 800;
-		letter-spacing: 5px;
-		border-top: 2px solid #786444;
-		border-bottom: 2px solid #967949;
+		background-color: $drn-atm-fascia;
+		color: $drn-atm-gold;
+		font-size: $drn-atm-fascia-type;
+		font-weight: $drn-weight-heavy;
+		letter-spacing: $drn-atm-tracking;
+		border-top: $drn-atm-trim solid $drn-atm-trim-top;
+		border-bottom: $drn-atm-trim solid $drn-atm-trim-bottom;
 	}
-	&.idle { background-color: #161415; }
-	.identity { align-items: center; gap: 24px; font-size: 120px; font-weight: 800; }
-	.mark { width: 10px; height: 95px; border-radius: 3px; background-color: #ff982c; }
-	.rule { width: 72%; height: 2px; background-color: #544842; margin: 24px 0; }
-	.hint { align-items: center; font-size: 34px; font-weight: 600; gap: 12px; }
-	iconpanel { font-size: 44px; color: #ff982c; }
+	&.idle { background-color: $drn-atm-idle; }
+	.identity { align-items: center; gap: $drn-atm-identity-gap; font-size: $drn-atm-identity-type; font-weight: $drn-weight-heavy; }
+	.mark { width: $drn-atm-mark-width; height: $drn-atm-mark-height; border-radius: $drn-atm-mark-radius; background-color: $drn-atm-orange; }
+	.rule { width: 72%; height: $drn-atm-rule-height; background-color: $drn-atm-rule-colour; margin: $drn-atm-identity-gap 0; }
+	.hint { align-items: center; font-size: $drn-atm-hint-type; font-weight: $drn-weight-medium; gap: $drn-atm-hint-gap; }
+	iconpanel { font-size: $drn-atm-hint-icon; color: $drn-atm-orange; }
 }

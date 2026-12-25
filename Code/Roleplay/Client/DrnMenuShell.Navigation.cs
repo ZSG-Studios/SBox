@@ -36,7 +36,7 @@ public partial class DrnMenuShell
 		}
 	}
 
-	// Same as GuideShortcut.CityPressed, which is client-only. DrnControls.Pressed is false on the server.
+	// Same as DrnMenuKeys.CityPressed, which is client-only. DrnControls.Pressed is false on the server.
 	private static bool CityKeyPressed => !DrnKeyCapture.HoldsKeys && (DrnControls.Pressed( DrnControl.City ) || DrnControls.Pressed( DrnControl.CityAlternate ));
 
 	private int PadPosition( Panel focus ) => focus == null ? -1 : Array.FindIndex( HomePadOrder, card => PadControl( card ) == focus );

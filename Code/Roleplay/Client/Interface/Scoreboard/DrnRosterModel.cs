@@ -166,7 +166,7 @@ internal static class DrnRosterJobs
 	internal static PublicJob For( Connection c )
 	{
 		var data = PlayerData.For( c );
-		// On duty for a business (Server b4043b0): "Hospital · Doctor", grouped after the built-in jobs.
+		// On duty for a business: "Hospital · Doctor", grouped after the built-in jobs.
 		if ( data?.PublicBusinessName is { } business && !string.IsNullOrWhiteSpace( business ) )
 		{
 			var role = data.PublicBusinessRole?.Trim();

@@ -7,8 +7,9 @@
 @* M-menu Messages (rail id "messages"): private messages, letters, party/business/job channels, the bulletin board in
    use, event messages and the block list. Reads DrnComms; every action is a request the host checks again
    (Modules/Communication/Shared/DrnCommsHost.cs). Design: Docs/Communication.md. *@
-<root>
-	<DrnPage Title="Messages" Subtitle=@Subtitle State=@PageState StateTitle=@StateTitle StateDetail=@StateDetail
+<root class=@(view == DrnCommsView.Inbox || PageState != DrnPage.Status.Ready
+	|| view == DrnCommsView.Board && BoardState != BoardLoad.Ready ? "drn-msg-single" : "")>
+	<DrnPage Columns=@true Title="Messages" Subtitle=@Subtitle State=@PageState StateTitle=@StateTitle StateDetail=@StateDetail
 		StateIcon="mail" Retry=@Refresh>
 		<Actions>
 			@if ( view == DrnCommsView.Inbox && State?.Mail.Any( m => m.Read && m.Kind == DrnMailKind.Message ) == true )
@@ -18,17 +19,19 @@
 			<DrnButton Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Refresh />
 		</Actions>
 		<Toolbar>
-			<DrnTabs Chips=@true Items=@Tabs Selected=@ViewId Changed=@SelectView />
+			<DrnTabs Items=@Tabs Selected=@ViewId Changed=@SelectView />
 		</Toolbar>
 		<ChildContent>
-			@if ( !string.IsNullOrEmpty( status ) )
+			@if ( showReplies )
 			{
-				<Label class=@(statusGood ? "drn-caption drn-success-text" : "drn-caption drn-warning-text") Tokenize=@false Text=@status />
+				<DrnMessagesReplies />
 			}
-			@switch ( view )
+			else
+			{
+			switch ( view )
 			{
 				case DrnCommsView.Inbox:
-					<div class="drn-split drn-msg-split">
+					<div class="drn-split fill drn-msg-split">
 						<DrnCard class="drn-split-side" Title="Conversations">
 							<Actions>
 								<DrnButton Text="New" Icon="edit" Compact=@true Disabled=@(!State.MessagesOn) Pressed=@StartNew />
@@ -91,7 +94,13 @@
 								}
 								else
 								{
-									<DrnEmptyState Icon="forum" Title="Pick a conversation" Detail="Or press New to write to someone in the city." />
+									var none = !Threads.Any();
+									<DrnEmptyState Icon="forum" Title=@(none ? "Start a conversation" : "Pick a conversation")
+										Detail=@(none ? "Write to someone in the city." : "Or write to someone new.")>
+										<ChildContent>
+											<DrnButton Text="New message" Icon="edit" Variant=@DrnButton.Kind.Primary Disabled=@(!State.MessagesOn) Pressed=@StartNew />
+										</ChildContent>
+									</DrnEmptyState>
 								}
 							</ChildContent>
 						</DrnCard>
@@ -310,6 +319,7 @@
 						</ChildContent>
 					</DrnCard>
 					break;
+			}
 			}
 		</ChildContent>
 	</DrnPage>

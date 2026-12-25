@@ -38,7 +38,7 @@ public sealed record DrnStoreSnapshot( Guid Site, string Title, DrnStoreKind Kin
 public readonly record struct DrnStoreStockRow( string ProductId, string Name, int BasePrice, int Price, int MaxPrice, int Stock );
 
 /// <summary>
-/// Pure store rules shared by the host, the editor dev session, the store screen and the QA suites: price maths,
+/// Pure store rules shared by the host, the editor dev session, the store screen and the test suites: price maths,
 /// markup bounds, the NPC handover state machine and the row wire format. No scene, storage or network access.
 /// </summary>
 public static class DrnStoreRules
@@ -126,7 +126,7 @@ public static class DrnStoreRules
 
 	/// <summary>
 	/// The client's phrase lookup (Game.Language.GetPhrase), set by GameManager on clients; null on the host and in offline
-	/// suites, where the English text is used. Keys: drn.stores.{reason,kind,shelf}.<camelCase name> (Localization/en/drn_stores.json).
+	/// suites, where the English text is used. Keys: drn.stores.{reason,kind,shelf}.&lt;camelCase name&gt; (Localization/en/drn_stores.json).
 	/// </summary>
 	public static System.Func<string, string> Phrase { get; set; }
 
@@ -145,9 +145,55 @@ public static class DrnStoreRules
 	{
 		DrnStoreKind.Gun => "Gun store",
 		DrnStoreKind.Hardware => "Hardware store",
-		DrnStoreKind.Armour => "Armour store",
+		DrnStoreKind.Armour => "Armor store",
 		DrnStoreKind.Car => "Car dealer",
 		_ => "General store"
+	};
+
+	/// <summary>
+	/// A trade or restock reply from its key (drn.stores.message.&lt;key&gt;) and values. The host sends the key, the
+	/// client words it. "reason" takes a refusal number.
+	/// </summary>
+	public static string Message( string key, params string[] args )
+	{
+		args ??= System.Array.Empty<string>();
+		if ( key == "reason" )
+			return args.Length == 1 && int.TryParse( args[0], out var why ) && why >= 0 && why <= (int)LastRefusal
+				? Reason( (DrnStoreRefusal)why ) : Reason( DrnStoreRefusal.Unavailable );
+		var english = MessageEnglish( key );
+		if ( english.Length == 0 ) return Reason( DrnStoreRefusal.Unavailable );
+		var values = new object[4];
+		for ( var i = 0; i < values.Length; i++ ) values[i] = i < args.Length ? args[i] : "";
+		try { return string.Format( Localize( "message", key, english ), values ); }
+		catch ( System.FormatException ) { return string.Format( english, values ); }
+	}
+
+	private static string MessageEnglish( string key ) => key switch
+	{
+		"counterFloor" => "Look at the floor within 3 m where the counter should stand.",
+		"counterNotYours" => "Stand inside your building. Only its owner can place the counter of a store founded there.",
+		"counterIndoors" => "Place the counter inside your building, in sight of one of its doors.",
+		"counterFull" => "This map has no room for another store.",
+		"counterPlaced" => "Your counter is placed. It opens in a moment.",
+		"standInStore" => "Stand in the store you work at, near its counter.",
+		"carsAtCounter" => "Cars are sold at the counter.",
+		"tradeStaffedOnly" => "Trades work only while staff run the store.",
+		"noPlayer" => "No player by that name is online.",
+		"severalPlayers" => "Several players match that name; type more of it.",
+		"standByBuyer" => "Stand next to the player you're selling to.",
+		"offered" => "Offered {0} for ${1} to {2}. They have {3} seconds to buy it.",
+		"offeredToYou" => "{0} offers you {1} for ${2}.",
+		"noPermission" => "Only on-duty staff with the right role can do that here.",
+		"stockUnreadable" => "This store's stock book can't be read right now. Try again shortly.",
+		"restockRange" => "Restock 1 to {0} units at a time, up to {1} of one product in stock or on the way.",
+		"paymentChecking" => "The payment for that stock is still being checked. The units arrive once it is confirmed; don't order them again yet.",
+		"businessCantPay" => "The business account couldn't pay ${0} for that stock.",
+		"ordered" => "Ordered {0} × {1} for ${2} (${3} shipping). A courier brings it to the store, or your staff can collect it at the depot.",
+		"paidNotRecorded" => "The stock was paid for but couldn't be recorded. Staff have been told in the server log.",
+		"bought" => "Bought {0} × {1} for ${2}. {3} in stock.",
+		"priceRange" => "Set a price from ${0} to ${1}.",
+		"priceSet" => "{0} now sells for ${1} while staff serve.",
+		_ => ""
 	};
 
 	/// <summary>Short English reason for a refusal.</summary>

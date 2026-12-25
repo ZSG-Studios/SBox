@@ -1,13 +1,16 @@
 // DarkRP Next performance probe: a run_csharp method body (sbox-cli), run in an editor play session.
+// Also run on a dedicated server and a game client of a two-player run (Invoke-DrnPerfClient.ps1).
 // Owner: Ops & Performance. Budgets and procedure: Docs/Operations/Performance.md. Driver: Invoke-DrnPerf.ps1.
 // Starts itself in the background and returns at once (a long run_csharp call would time out); it writes
-// perf-status.txt while it runs and perf-result.json (or perf-error.txt) when done, in %TEMP%/drn-ops/perf/.
+// perf-status.txt while it runs and perf-result.json (or perf-error.txt) when done, in the folder its driver writes in place of the __PERF_DIR__ token
+// (.data_drn/runs/ops/perf). Run without a driver it uses %TEMP%/drn-ops/perf/.
 // Reads engine statistics only. Its one action is the console command rp_help (open/close the M menu), which
 // any player can run. Writes perf-result.json to the exchange directory and returns a short summary.
 // Engine members it can't find are reported as "n/a" (reflection), so an engine update can't break the run.
 
 var settings = new Dictionary<string, int> { ["warm"] = 120, ["idle"] = 600, ["menu"] = 600, ["cycles"] = 10 };
-var outDir = System.IO.Path.Combine( System.IO.Path.GetTempPath(), "drn-ops", "perf" );
+var outDir = @"__PERF_DIR__";
+if ( outDir.StartsWith( "__" ) ) outDir = System.IO.Path.Combine( System.IO.Path.GetTempPath(), "drn-ops", "perf" );
 System.IO.Directory.CreateDirectory( outDir );
 foreach ( var old in new[] { "perf-result.json", "perf-error.txt", "perf-status.txt" } ) System.IO.File.Delete( System.IO.Path.Combine( outDir, old ) );
 var cfgPath = System.IO.Path.Combine( outDir, "perf-settings.txt" );
@@ -91,6 +94,13 @@ double Pct( List<double> xs, double p )
 	return s[Math.Min( s.Count - 1, (int)Math.Ceiling( p / 100.0 * s.Count ) - 1 )];
 }
 
+// A statistic the engine no longer offers is written as null, never as 0: Show-DrnPerf.ps1 fails a budgeted null.
+double? Known( double x ) => double.IsNaN( x ) ? null : x;
+
+// The vitals card is on screen. Without it the idle window measured no HUD (dead, hidden, not spawned).
+bool HudDrawn() => scene.GetAllComponents<PanelComponent>().Any( c => c.GetType().Name == "DrnPlayerHud" && c.Active && c.Panel is not null
+	&& c.Panel.Descendants.Any( p => p.HasClass( "card" ) && p.IsVisible && p.Box.Rect.Width > 0 && p.Box.Rect.Height > 0 ) );
+
 async Task<Dictionary<string, object>> Window( string label, int frames )
 {
 	var frameMs = new List<double>();
@@ -105,10 +115,10 @@ async Task<Dictionary<string, object>> Window( string label, int frames )
 		await NextFrame();
 		frameMs.Add( Num( Stat( "FrameTime" ) ) * 1000.0 );
 		alloc.Add( Num( Stat( "BytesAllocated" ) ) );
-		gen0 += Num( Stat( "Gen0Collections" ) ) is var g0 && !double.IsNaN( g0 ) ? g0 : 0;
-		gen1 += Num( Stat( "Gen1Collections" ) ) is var g1 && !double.IsNaN( g1 ) ? g1 : 0;
-		gen2 += Num( Stat( "Gen2Collections" ) ) is var g2 && !double.IsNaN( g2 ) ? g2 : 0;
-		exceptions += Num( Stat( "Exceptions" ) ) is var ex && !double.IsNaN( ex ) ? ex : 0;
+		gen0 += Num( Stat( "Gen0Collections" ) );
+		gen1 += Num( Stat( "Gen1Collections" ) );
+		gen2 += Num( Stat( "Gen2Collections" ) );
+		exceptions += Num( Stat( "Exceptions" ) );
 		foreach ( var c in categories ) cat[c.Name].Add( Num( Member( c.Scope, "CurrentMs" ) ) );
 	}
 	var seconds = stopwatch.Elapsed.TotalSeconds - t0;
@@ -120,8 +130,8 @@ async Task<Dictionary<string, object>> Window( string label, int frames )
 		["seconds"] = Math.Round( seconds, 2 ),
 		["frameMs"] = new { avg = Math.Round( frameMs.Average(), 3 ), p50 = Math.Round( Pct( frameMs, 50 ), 3 ), p95 = Math.Round( Pct( frameMs, 95 ), 3 ), p99 = Math.Round( Pct( frameMs, 99 ), 3 ), max = Math.Round( frameMs.Max(), 3 ) },
 		["allocKBPerFrame"] = new { avg = Math.Round( alloc.Where( x => !double.IsNaN( x ) ).DefaultIfEmpty( double.NaN ).Average() / 1024, 2 ), p95 = Math.Round( Pct( alloc, 95 ) / 1024, 2 ) },
-		["gc"] = new { gen0, gen1, gen2, processGen2Delta = GC.CollectionCount( 2 ) - gcStart },
-		["exceptions"] = exceptions,
+		["gc"] = new { gen0 = Known( gen0 ), gen1 = Known( gen1 ), gen2 = Known( gen2 ), processGen2Delta = GC.CollectionCount( 2 ) - gcStart },
+		["exceptions"] = Known( exceptions ),
 		["categoriesMs"] = cat.ToDictionary( k => k.Key, k => new { avg = Math.Round( k.Value.Where( x => !double.IsNaN( x ) ).DefaultIfEmpty( double.NaN ).Average(), 3 ), p95 = Math.Round( Pct( k.Value.Where( x => !double.IsNaN( x ) ).ToList(), 95 ), 3 ), max = Math.Round( k.Value.Where( x => !double.IsNaN( x ) ).DefaultIfEmpty( double.NaN ).Max(), 3 ) } ),
 		["panels"] = panels.Total,
 		["panelsByComponent"] = panels.ByRoot.OrderByDescending( x => x.Value ).Take( 25 ).ToDictionary( x => x.Key, x => x.Value ),
@@ -151,6 +161,17 @@ async Task<(double FirstMs, double SettledMs, double WorstFrameMs)> ToggleMenu( 
 	return (first, settled, worst);
 }
 
+void Finish()
+{
+	try { result["hostStats"] = Json.Serialize( Networking.HostStats ); } catch ( Exception e ) { notes.Add( "HostStats: " + e.Message ); }
+	try
+	{
+		result["connectionStats"] = Connection.All.Select( c => new { c.DisplayName, c.IsHost, stats = Json.Serialize( Member( c, "Stats" ) ) } ).ToList();
+	}
+	catch ( Exception e ) { notes.Add( "Connection stats: " + e.Message ); }
+	result["processMemoryMB"] = Math.Round( Num( Stat( "ApproximateProcessMemoryUsage" ) ) / 1048576.0, 1 );
+}
+
 async Task Run()
 {
 Status( "warming up" );
@@ -160,8 +181,26 @@ if ( MenuOpen() ) { await ToggleMenu( false ); notes.Add( "menu was open at star
 for ( var i = 0; i < settings["warm"]; i++ ) await NextFrame();
 
 Status( "HUD idle window" );
+var drawnBefore = Application.IsDedicatedServer || HudDrawn();
 result["hudIdle"] = await Window( "HUD only, idle", settings["idle"] );
+if ( !drawnBefore || !(Application.IsDedicatedServer || HudDrawn()) )
+{
+	System.IO.File.WriteAllText( System.IO.Path.Combine( outDir, "perf-error.txt" ), "The HUD was not drawn " + (drawnBefore ? "at the end" : "at the start") + " of the idle window, so nothing about it was measured." );
+	Status( "failed: HUD not drawn" );
+	return;
+}
 var baselinePanels = PanelCounts().Total;
+
+// A dedicated server has no screen: its frame time is the tick cost.
+if ( Application.IsDedicatedServer )
+{
+	notes.Add( "dedicated server: no menu windows; frameMs in hudIdle is server frame time" );
+	Finish();
+	result["notes"] = notes;
+	System.IO.File.WriteAllText( System.IO.Path.Combine( outDir, "perf-result.json" ), Json.Serialize( result ) );
+	Status( "done (server)" );
+	return;
+}
 
 Status( "menu window" );
 var open1 = await ToggleMenu( true );
@@ -201,13 +240,7 @@ result["menuCycles"] = new
 	panelsAfterEachClose = after,
 	retainedPanelGrowth = after.Count > 0 ? after.Last() - baselinePanels : 0,
 };
-try { result["hostStats"] = Json.Serialize( Networking.HostStats ); } catch ( Exception e ) { notes.Add( "HostStats: " + e.Message ); }
-try
-{
-	result["connectionStats"] = Connection.All.Select( c => new { c.DisplayName, c.IsHost, stats = Json.Serialize( Member( c, "Stats" ) ) } ).ToList();
-}
-catch ( Exception e ) { notes.Add( "Connection stats: " + e.Message ); }
-result["processMemoryMB"] = Math.Round( Num( Stat( "ApproximateProcessMemoryUsage" ) ) / 1048576.0, 1 );
+Finish();
 result["notes"] = notes;
 result["capturedUtc"] = DateTime.UtcNow.ToString( "u" );
 

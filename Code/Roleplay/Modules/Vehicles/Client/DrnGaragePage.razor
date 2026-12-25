@@ -22,56 +22,61 @@
 			{
 				@* Theme's detail slot holds its place, so picking a vehicle never moves the list. Tall holds one picture row high in both states. *@
 				var car = Selected;
-				<DrnDetailSlot class="drn-garage-detail" Tall=@true Chosen=@(car != null) Placeholder=@(note ?? "Pick a vehicle") Icon="directions_car">
-					<ChildContent>
-						@if ( car != null )
-						{
-						<div class="drn-garage-detail-row">
-							<GarageVehicleThumb class="drn-garage-preview drn-raised" Large=@true ModelId=@car.ModelId />
-							<div class="drn-garage-detail-text">
-									<Label class="drn-title" Tokenize=@false Text=@NameOf( car ) />
-									<DrnBadge Text=@(car.Parked ? "Parked" : "Active") Kind=@(car.Parked ? DrnBadge.Tone.Neutral : DrnBadge.Tone.Success) />
-									<div class="drn-row-layout drn-garage-actions">
-										<DrnButton Text=@(car.Parked ? "Take out" : "Park") Icon=@(car.Parked ? "directions_car" : "local_parking")
-											Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => { ParkOrTakeOut( car ); }) />
-										<DrnButton Text="Locate" Icon="explore" Disabled=@Busy Pressed=@(() => { Locate( car ); }) />
-										<DrnButton Text=@(Pinned( car ) ? "Unpin" : "Pin") Icon="push_pin" Tooltip="Pinned vehicles stay at the top of your fleet"
-											Variant=@DrnButton.Kind.Ghost Pressed=@(() => { TogglePin( car ); }) />
-										@if ( !car.Parked )
+				<div class="drn-grid cols-2 fit">
+					<div class="drn-column">
+						<DrnDetailSlot class="drn-garage-detail" Tall=@true Chosen=@(car != null) Placeholder=@(note ?? "Pick a vehicle") Icon="directions_car">
+							<ChildContent>
+								@if ( car != null )
+								{
+								<div class="drn-garage-detail-row">
+									<GarageVehicleThumb class="drn-garage-preview drn-raised" Large=@true ModelId=@car.ModelId />
+									<div class="drn-garage-detail-text">
+											<Label class="drn-title" Tokenize=@false Text=@NameOf( car ) />
+											<DrnBadge Text=@(car.Parked ? "Parked" : "Active") Kind=@(car.Parked ? DrnBadge.Tone.Neutral : DrnBadge.Tone.Success) />
+											<div class="drn-row-layout drn-garage-actions">
+												<DrnButton Text=@(car.Parked ? "Take out" : "Park") Icon=@(car.Parked ? "directions_car" : "local_parking")
+													Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => { ParkOrTakeOut( car ); }) />
+												<DrnButton Text="Locate" Icon="explore" Disabled=@Busy Pressed=@(() => { Locate( car ); }) />
+												<DrnButton Text=@(Pinned( car ) ? "Unpin" : "Pin") Icon="push_pin" Tooltip="Pinned vehicles stay at the top of your fleet"
+													Variant=@DrnButton.Kind.Ghost Pressed=@(() => { TogglePin( car ); }) />
+												@if ( !car.Parked )
+												{
+													<DrnButton Text="Lend" Icon="key" Disabled=@Busy Pressed=@(() => { LendFrom( car ); }) />
+												}
+											</div>
+										@if ( note != null )
 										{
-											<DrnButton Text="Lend" Icon="key" Disabled=@Busy Pressed=@(() => { LendFrom( car ); }) />
+											<Label class="drn-garage-note drn-muted" Tokenize=@false Text=@note />
 										}
 									</div>
-								@if ( note != null )
+								</div>
+								}
+							</ChildContent>
+						</DrnDetailSlot>
+					</div>
+					<div class="drn-column">
+						@if ( tab == Find )
+						{
+							<DrnSearch Placeholder="Search your vehicles" Value=@query Changed=@((string text) => { query = text ?? ""; }) />
+						}
+
+						@{ var shown = Shown(); }
+						@if ( shown.Count == 0 )
+						{
+							<DrnEmptyState Icon="search_off" Title="No matching vehicles" />
+						}
+						else
+						{
+							<div class="drn-list">
+								@foreach ( var row in shown )
 								{
-									<Label class=@NoteClass Tokenize=@false Text=@note />
+									<DrnListRow @key=@row.Id Icon=@(Pinned( row ) ? "push_pin" : "directions_car") Title=@NameOf( row ) Detail=@DetailOf( row ) Selectable=@true
+										Selected=@(row.Id == selectedId) Pressed=@(() => { Select( row ); }) />
 								}
 							</div>
-						</div>
-						}
-					</ChildContent>
-				</DrnDetailSlot>
-
-				@if ( tab == Find )
-				{
-					<DrnSearch Placeholder="Search your vehicles" Value=@query Changed=@((string text) => { query = text ?? ""; }) />
-				}
-
-				var shown = Shown();
-				@if ( shown.Count == 0 )
-				{
-					<DrnEmptyState Icon="search_off" Title="No matching vehicles" />
-				}
-				else
-				{
-					<div class="drn-list">
-						@foreach ( var row in shown )
-						{
-							<DrnListRow @key=@row.Id Icon=@(Pinned( row ) ? "push_pin" : "directions_car") Title=@NameOf( row ) Detail=@DetailOf( row ) Selectable=@true
-								Selected=@(row.Id == selectedId) Pressed=@(() => { Select( row ); }) />
 						}
 					</div>
-				}
+				</div>
 			}
 			else if ( tab == Guests )
 			{
@@ -119,14 +124,14 @@
 						}
 						@if ( guestNote != null )
 						{
-							<Label class=@GuestNoteClass Tokenize=@false Text=@guestNote />
+							<Label class="drn-garage-note drn-muted" Tokenize=@false Text=@guestNote />
 						}
 					</ChildContent>
 				</DrnCard>
 
 				<DrnCard Title="Passes you gave">
 					<ChildContent>
-						@if ( issuedToken == Guid.Empty && issuedHeld == 0 && issuedNote == null )
+						@if ( issuedToken == Guid.Empty && issuedHeld == 0 )
 						{
 							<DrnEmptyState Icon="key_off" Title="No passes given" />
 						}
@@ -142,7 +147,7 @@
 							}
 							else
 							{
-								<Label class="drn-grow drn-muted" Tokenize=@false Text=@(issuedNote ?? (issuedHeld is int given ? DrnFormat.Count( given, "active pass", "active passes" ) : "Checking…")) />
+								<Label class="drn-grow drn-muted" Tokenize=@false Text=@(issuedHeld is int given ? DrnFormat.Count( given, "active pass", "active passes" ) : "Checking…") />
 								<DrnButton Text="Take back all" Tooltip="Ends every driver pass you've given" Compact=@true Disabled=@Busy Pressed=@(() => { ReviewIssued(); }) />
 							}
 						</div>
@@ -154,7 +159,7 @@
 			{
 				<DrnCard Title="Borrowed vehicles">
 					<ChildContent>
-						@if ( borrowedToken == Guid.Empty && borrowedHeld == 0 && borrowedNote == null )
+						@if ( borrowedToken == Guid.Empty && borrowedHeld == 0 )
 						{
 							<DrnEmptyState Icon="swap_horiz" Title="Nothing borrowed" />
 						}
@@ -170,7 +175,7 @@
 							}
 							else
 							{
-								<Label class="drn-grow drn-muted" Tokenize=@false Text=@(borrowedNote ?? (borrowedHeld is int held ? DrnFormat.Count( held, "borrowed vehicle" ) : "Checking…")) />
+								<Label class="drn-grow drn-muted" Tokenize=@false Text=@(borrowedHeld is int held ? DrnFormat.Count( held, "borrowed vehicle" ) : "Checking…") />
 								<DrnButton Text="Return all" Tooltip="Gives back every vehicle someone lent you" Compact=@true Disabled=@Busy Pressed=@(() => { ReviewBorrowed(); }) />
 							}
 						</div>

@@ -4,7 +4,56 @@ DrnControlsSettings {
 	width: 100%;
 	min-width: 0;
 	gap: $drn-section-gap;
+	flex-shrink: 0;
 
-	// A row and the notes under it (conflict, refused key). Key width and note indent come from Theme (drn-key, DrnSettingNote).
+	// Two stacks of cards, each card as tall as its rows; too narrow for two, the second goes under the first.
+	.controls-columns { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: $drn-section-gap; width: 100%; flex-shrink: 0; }
+	.controls-column { flex-direction: column; gap: $drn-section-gap; flex-basis: $drn-controls-fit; flex-grow: 1; flex-shrink: 1; min-width: 0; }
+
+	.drn-card, .drn-settings, .control-entry, .drn-setting-row, .drn-setting-note { flex-shrink: 0; }
+	// The same label edge, row height and row gap as the other tabs.
+	// Card padding and the row edge stay two separate lengths, as on the other tabs (a padding and a border): the
+	// engine rounds each px length up, so one summed length put the labels a pixel or two elsewhere.
+	.drn-card { padding-left: $drn-space-sm; padding-right: $drn-space-sm; }
+	.drn-card > .drn-header { padding-left: $drn-row-border; padding-right: $drn-row-border; }
+	.drn-settings { gap: $drn-space-xs; }
 	.control-entry { flex-direction: column; gap: $drn-list-gap; width: 100%; min-width: 0; }
+
+	// Move the whole action group below the label before squeezing the buttons.
+	.drn-setting-row {
+		flex-wrap: wrap;
+		// A wrapping row keeps its line at the top without this: label and keys sat high in the row.
+		align-content: center;
+		gap: $drn-inline-gap;
+		padding: $drn-space-xs $drn-row-border;
+		min-height: $drn-setting-height;
+
+		.drn-setting-label { flex-grow: 1; max-width: 100%; gap: $drn-list-gap; }
+		// A hint is short enough for one line; where a row is very narrow it takes a second, which the row height holds.
+		.drn-setting-label { flex-basis: $drn-setting-label; flex-shrink: 1; min-width: 0; }
+		.drn-setting-label .drn-caption { white-space: normal; }
+		.drn-setting-control {
+			width: $drn-controls-column;
+			max-width: 100%;
+			flex-grow: 0;
+			flex-wrap: wrap;
+			// Keys and switches end at the card's right edge, the same inset as the label on the left.
+			justify-content: flex-end;
+			min-height: $drn-button-compact;
+			align-content: center;
+			.drn-btn { flex-shrink: 0; }
+			.drn-btn.drn-key { width: $drn-controls-key; min-width: $drn-button-compact; }
+			.drn-btn.icon-only { width: $drn-button-compact; }
+		}
+	}
+
+	// A conflict belongs to the entire entry, even when the buttons have wrapped.
+	.drn-setting-note {
+		padding-left: $drn-row-border;
+		flex-wrap: wrap;
+		gap: $drn-list-gap;
+		.drn-badge { max-width: 100%; }
+		.drn-badge Label { white-space: normal; word-break: break-word; min-width: 0; }
+		> .drn-caption { flex-basis: $drn-setting-label; }
+	}
 }

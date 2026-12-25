@@ -124,6 +124,19 @@ internal static class WriterLockChecks
 			check( DrnWriterLock.TryHold( out refusal ) && refusal == null && Mine() && !DrnWriterLock.Refused,
 				"writer lock: a read fault is not permanent: once its own claim reads back, writes resume (bd868bad)" );
 
+			// A server that stops cleanly gives its claim up, so a quick restart is not refused.
+			Reset();
+			DrnWriterLock.TryHold( out _ );
+			DrnWriterLock.Release();
+			check( DrnWriterLock.Tenure == 0 && data.Rows[DrnWriterLock.Path] == Claim( self, 0 ),
+				"writer lock: a clean stop leaves a claim any server can take at once" );
+			check( DrnWriterLock.TryHold( out _ ) && Mine() && data.Rows[DrnWriterLock.Path] != Claim( self, 0 ),
+				"writer lock: a write after the release claims the folder again" );
+			fresh = Claim( other, Now() );
+			data.Rows[DrnWriterLock.Path] = fresh;
+			DrnWriterLock.Release();
+			check( data.Rows[DrnWriterLock.Path] == fresh, "writer lock: a release never touches another server's claim" );
+
 			// H1-09 (Server 6de4af61): a failed save-format check blocks every later write, before any other test, even off a dedicated host.
 			Reset();
 			DrnWriterLock.TryHold( out _ );

@@ -12,6 +12,7 @@ DrnBuilderWheel {
     justify-content: center;
     pointer-events: none;
     display: flex;
+    &.idle { width: 0; height: 0; }
 
     .wheel {
         position: relative;
@@ -44,9 +45,10 @@ DrnBuilderWheel {
         left: 50%;
         top: 50%;
         width: calc( $drn-tile-large + $drn-tile-size );
-        margin-left: calc( ( $drn-tile-large + $drn-tile-size ) * -0.5 );
-        margin-top: calc( $drn-tile-large * -0.5 );
-        height: $drn-tile-large;
+        // No parentheses: the engine drops them, which pushed this label right, over a slot.
+        margin-left: calc( $drn-tile-large * -0.5 - $drn-tile-size * 0.5 );
+        margin-top: calc( $drn-tile-large * -0.5 - $drn-tile-size * 0.5 );
+        height: calc( $drn-tile-large + $drn-tile-size );
         flex-direction: column;
         align-items: center;
         justify-content: center;

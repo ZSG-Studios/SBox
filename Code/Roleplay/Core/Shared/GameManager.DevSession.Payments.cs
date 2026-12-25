@@ -60,7 +60,7 @@ public sealed partial class GameManager
 					account.ToString( System.Globalization.CultureInfo.InvariantCulture ), value, quote.Code );
 			return;
 		}
-		DevReply( dev, $"Pay ${value} to Steam ID {account}? No money has moved. Confirm within {DevPaymentSeconds} seconds with rp_pay_confirm {quote.Code:N}" );
+		DevReply( dev, $"Pay {DrnMoney.Exact( value )} to Steam ID {account}? No money has moved. Confirm within {DevPaymentSeconds} seconds with rp_pay_confirm {quote.Code:N}" );
 	}
 
 	private void DevPaymentConfirm( Connection caller, string code )
@@ -82,7 +82,7 @@ public sealed partial class GameManager
 		}
 		dev.Wallet -= quote.Amount;
 		DevPushJob( dev, Player.FindLocalPlayer() );
-		DevCommerceResult( dev, code, false, true, $"Paid ${quote.Amount} to Steam ID {quote.To}." );
+		DevCommerceResult( dev, code, false, true, $"Paid {DrnMoney.Text( quote.Amount )} to Steam ID {quote.To}." );
 	}
 
 	private void DevPaymentCancel( Connection caller, Guid code )

@@ -1,5 +1,6 @@
 using System;
 using Sandbox;
+using Sandbox.UI;
 
 namespace DarkRPNext.Client;
 
@@ -30,6 +31,7 @@ public partial class DrnReportsPage
 	private static ReportViewer caseViewer, formViewer;
 	private bool ReportCurrent => IsValid && !IsDeleting && reportViewer?.Current == true;
 	private int summaryVersion;
+	private int devRevision;
 
 #if !SERVER
 	// Other pages can pump the shared queue before this page gets its next tick.
@@ -95,6 +97,7 @@ public partial class DrnReportsPage
 	public override void Tick()
 	{
 		base.Tick();
+		AttachReply();
 		if ( started && !ReportCurrent ) RetireReports();
 		if ( !started )
 		{
@@ -113,6 +116,7 @@ public partial class DrnReportsPage
 		}
 		DrnReportLink.Pump();
 		if ( !started ) { started = true; Read(); CheckStaff(); StartMine(); }
+		if ( devRevision != DrnDevPageState.Revision ) Read();
 		TickMine();
 		if ( caseRequest != null )
 		{
@@ -122,7 +126,7 @@ public partial class DrnReportsPage
 			caseViewer = null;
 		}
 		TickForm();
-		if ( state == DrnPage.Status.Loading && deadline <= 0 ) Fail( "No reply from the server." );
+		if ( state == DrnPage.Status.Loading && deadline <= 0 ) Fail( "The server didn't answer." );
 	}
 
 	private void Read()
@@ -134,6 +138,13 @@ public partial class DrnReportsPage
 		stateTitle = "Loading reports…";
 		stateDetail = null;
 		deadline = 6f;
+		devRevision = DrnDevPageState.Revision;
+		// A forced state sends nothing (rp_dev_page_state reports); Retry fails again until it is off.
+		switch ( DrnDevPageState.For( "reports" ) )
+		{
+			case DrnDevPageState.Forced.Loading: deadline = float.MaxValue; return;
+			case DrnDevPageState.Forced.Error: Fail( "The server didn't answer." ); return;
+		}
 #if !SERVER
 		if ( ListenHostOnly ) { Fail( ListenHostDetail ); return; }
 		var french = DrnMenu.FrenchSelected();
@@ -183,6 +194,43 @@ public partial class DrnReportsPage
 #endif
 
 	internal const string ListenHostDetail = "Reports need a dedicated server. This game is hosted on your own machine.";
+
+	// ReportPanel's reply card sits at the top of "My reports".
+	// The razor page's @ref sets this in both builds but only the client reads it, so the server build would call it unused.
+#pragma warning disable CS0169
+	private Panel replyHost;
+#pragma warning restore CS0169
+#if !SERVER
+	private static bool replyRequested;
+#endif
+
+	/// <summary>Opens the M menu on Reports to show the waiting reply. False when the menu cannot take it now.</summary>
+	internal static bool ShowReply()
+	{
+#if !SERVER
+		replyRequested = true;
+#endif
+		return DrnMenu.ShowPage( "reports" );
+	}
+
+#if !SERVER
+	private static object WaitingReply => ReportPanel.Shown;
+#else
+	private static object WaitingReply => null;
+#endif
+
+	private void AttachReply()
+	{
+#if !SERVER
+		if ( replyRequested && ReportPanel.Shown != null )
+		{
+			replyRequested = false;
+			section = "mine";
+			StateHasChanged();
+		}
+		if ( ReportPanel.Shown is { } reply && replyHost.IsValid() && reply.Parent != replyHost ) reply.Parent = replyHost;
+#endif
+	}
 
 	private static string caseRequest;
 

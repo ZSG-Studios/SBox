@@ -12,7 +12,9 @@ DrnVoiceCard {
         flex-direction: column;
         gap: $drn-nudge;
         padding: $drn-hud-gap $drn-hud-pad;
+        border: $drn-hairline solid transparent; // or the stripe colour traces the far corners
         border-left: $drn-stripe solid transparent;
+        &.outlined { border: $drn-row-border solid transparent; border-left: $drn-stripe solid transparent; } // high contrast
         border-radius: $drn-hud-radius;
         pointer-events: none;
     }

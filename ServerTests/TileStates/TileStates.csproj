@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U2-07: which mark an inventory tile and an equipment slot show, and the hotbar digit. The page's real methods,
+       cut from its code, over the real row types. The tile's drawing is not checked. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Page>../../Code/Roleplay/Client/Interface/Loadouts/DrnInventoryPage.razor.cs</Page>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Loadouts/Shared/DrnLayout.cs" />
+  </ItemGroup>
+  <Target Name="PageMethods" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Wire>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Modules/Equipment/Shared/DrnInventoryWire.cs'))</Wire>
+      <Items>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Modules/Equipment/Shared/DrnItemDefinition.cs'))</Items>
+      <Flags>$([System.Text.RegularExpressions.Regex]::Match($(Wire), '(?s)public enum DrnItemFlags.*?\r?\n\t\}').Value)</Flags>
+      <Record>$([System.Text.RegularExpressions.Regex]::Match($(Wire), '(?s)public sealed record DrnInventoryRow\(.*?\r?\n\t\}').Value)</Record>
+      <View>$([System.Text.RegularExpressions.Regex]::Match($(Wire), '(?s)public sealed record DrnEquipmentSlotView\(.*?\);').Value)</View>
+      <Actions>$([System.Text.RegularExpressions.Regex]::Match($(Items), '(?s)public enum DrnItemActions.*?\r?\n\t\}').Value)</Actions>
+      <Kind>$([System.Text.RegularExpressions.Regex]::Match($(Items), 'public enum DrnSlotKind \{[^}]*\}').Value)</Kind>
+    </PropertyGroup>
+    <Error Condition="'$(Flags)' == '' Or '$(Record)' == '' Or '$(View)' == '' Or '$(Actions)' == '' Or '$(Kind)' == ''" Text="A row type is missing." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Types.g.cs" Overwrite="true" Lines="using System%3Bnamespace DarkRPNext { $([MSBuild]::Escape($(Flags))) $([MSBuild]::Escape($(Record))) $([MSBuild]::Escape($(View))) $([MSBuild]::Escape($(Actions))) $([MSBuild]::Escape($(Kind))) }" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Types.g.cs" /></ItemGroup>
+    <PropertyGroup>
+      <Source>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Page)'))</Source>
+      <Shortcut>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)private static string ShortcutKey\( DrnInventoryRow row \).*?\r?\n\t\}').Value)</Shortcut>
+      <Mark>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)private static string HotbarMark\(.*?\r?\n\t\}').Value)</Mark>
+      <Row>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)private static DrnItemTile.State RowStatus\(.*?DrnItemTile.State.None;').Value)</Row>
+      <Slot>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)private static DrnItemTile.State SlotStatus\(.*?DrnItemTile.State.None;').Value)</Slot>
+    </PropertyGroup>
+    <Error Condition="'$(Shortcut)' == '' Or '$(Mark)' == '' Or '$(Row)' == '' Or '$(Slot)' == ''" Text="A tile method is missing from the page." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Page.g.cs" Overwrite="true" Lines="using System%3Busing DarkRPNext%3Binternal static partial class Page { $([MSBuild]::Escape($(Shortcut))) $([MSBuild]::Escape($(Mark))) $([MSBuild]::Escape($(Row))) $([MSBuild]::Escape($(Slot))) }" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Page.g.cs" /></ItemGroup>
+  </Target>
+</Project>

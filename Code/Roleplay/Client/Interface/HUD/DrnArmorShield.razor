@@ -1,0 +1,34 @@
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* The armor badge, as the reference draws it: a filled shield with a coloured edge and the vest's rating ("HG2",
+   "RF1") inside; no vest is an empty outline. The layers are white art, tinted, so their colours are set here. *@
+<root>
+    @if ( DrnArmorLevels.Of( Tier ) > 0 )
+    {
+        <div class="fill-art" style="background-tint: @(Fill ?? DrnHudColors.CardFor( DrnTheme.Current, DrnThemeSheet.HighContrast ).ShieldFill)"></div>
+        <div class="outline-art" style="background-tint: @Tint"></div>
+        <Label class="rating" Tokenize=@false Text=@Tier style=@($"color: {Ink ?? DrnHudColors.CardRating};") />
+    }
+    else
+    {
+        <div class="outline-art" style="background-tint: @Tint"></div>
+    }
+</root>
+
+@code {
+    public string Tier { get; set; }
+
+    /// <summary>The outline's colour: the class colour, or muted grey with no vest.</summary>
+    public string Tint { get; set; }
+
+    /// <summary>The shield's inside; the warning's track colour while armor is low.</summary>
+    public string Fill { get; set; }
+
+    /// <summary>The rating's colour.</summary>
+    public string Ink { get; set; }
+
+    protected override int BuildHash() => System.HashCode.Combine( Tier, Tint, Fill, Ink );
+}

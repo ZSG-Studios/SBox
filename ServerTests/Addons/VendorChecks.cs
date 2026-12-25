@@ -1,6 +1,14 @@
 namespace Sandbox
 {
 	public class GameResource { }
+	public static class FileSystem
+	{
+		public static class Data
+		{
+			public static bool FileExists( string path ) => false;
+			public static string ReadAllText( string path ) => throw new System.IO.FileNotFoundException( path );
+		}
+	}
 	public enum AssetTypeFlags { NoEmbedding }
 	public class AssetTypeAttribute : System.Attribute { public string Name, Extension; public AssetTypeFlags Flags; }
 	public static class ResourceLibrary

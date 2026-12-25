@@ -9,14 +9,16 @@
     2. Analyzer build: MSBuild with Microsoft's Razor SDK and Sandbox.Generator.dll as an analyzer, client
        and server variants (Tools/AnalyzerBuild template + Tools/Variants.targets). Catches C# the editor
        compile reports differently and keeps the IDE build honest.
-    Optional -Tests runs every ServerTests suite afterwards.
-    -Paths <files> checks HEAD plus only your change: HEAD is exported to %TEMP%\drn-<role>\prereport-head\tree, the listed working
+    Optional -Tests runs every ServerTests suite afterwards, then CheckCivic, CheckCommerce and, when node is available, the
+    Node contract suites. Tools/Test-All.ps1 also runs the other check scripts.
+    -Paths <files> checks HEAD plus only your change: HEAD is exported to .data_drn\test\<role>\prereport-head\tree (deleted after the run), the listed working
     files (relative to the repository root, separated by commas; a deleted file is deleted from the copy) are copied over it, and the same
     checks run there, so other roles' unsaved or uncommitted files never turn your check red. Outputs go to
-    %TEMP%\drn-<role>\prereport-head\out. Without -Paths the shared working tree is checked, as before.
+    .data_drn\build\<role>\prereport-head. Without -Paths the shared working tree is checked, as before.
     -Role (required, your role name in lower case) keeps roles apart: every output goes to
-    %TEMP%\drn-<role>\prereport (or -OutputRoot), never into the repository. The analyzer template is built
+    .data_drn\build\<role>\prereport (or -OutputRoot); temporary files to .data_drn\tmp\<role>. The analyzer template is built
     in place with its sources linked from Code/, so nothing is written into Code/.
+    -Queue waits for a build slot first (Tools/Build/README.md). Do not add it while you hold drn-build.lock yourself.
     Reads the engine from -SboxDir and never modifies it.
 
 .EXAMPLE
@@ -27,9 +29,10 @@
 param(
     [string]$Role,
     [string]$OutputRoot,
-    [string]$SboxDir = 'C:/Program Files (x86)/Steam/steamapps/common/sbox',
+    [string]$SboxDir = $(if ($env:FACEPUNCH_ENGINE) { "$env:FACEPUNCH_ENGINE" } else { 'C:/Program Files (x86)/Steam/steamapps/common/sbox' }),
     [switch]$Tests,
-    [string[]]$Paths
+    [string[]]$Paths,
+    [switch]$Queue
 )
 $ErrorActionPreference = 'Stop'
 # Checked here rather than with [Parameter(Mandatory)], which would wait for keyboard input when it's missing.
@@ -38,27 +41,44 @@ if ($Role -cnotmatch '^[a-z]+$') {
     exit 1
 }
 $root = Split-Path $PSScriptRoot
+. (Join-Path $PSScriptRoot 'DataRoot.ps1')
+if ($Queue) {
+    . (Join-Path $PSScriptRoot 'Build\BuildQueue.ps1')
+    $slot = Enter-DrnBuild -Role $Role
+    $again = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Role', $Role, '-SboxDir', $SboxDir)
+    if ($OutputRoot) { $again += '-OutputRoot', $OutputRoot }
+    if ($Tests) { $again += '-Tests' }
+    if ($Paths) { $again += '-Paths', ($Paths -join ',') }
+    try { & powershell.exe @again; $code = $LASTEXITCODE } finally { if ($slot) { Exit-DrnBuild $slot } }
+    exit $code
+}
+# Sandbox and Buildkit's addons at the locked commits: fetched when absent or outdated, or the build stops here.
+if ($env:DRN_MODULE_READY -ne '1') {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Sandbox/Ensure.ps1') | ForEach-Object { Write-Output $_ }
+    if ($LASTEXITCODE) { Write-Output 'PRE-REPORT FAILED: Sandbox or Buildkit files (see the [ensure] lines)'; exit 1 }
+    # For what this run starts: the EditorCompile project, and the copy -Paths makes.
+    $env:DRN_MODULE_READY = '1'
+}
 if ($PSBoundParameters.ContainsKey('Paths')) {
     # HEAD plus my change: export HEAD's tracked files, overlay only the listed working files (a listed path that
     # no longer exists is deleted from the copy), then run this same script inside that copy. Other roles' unsaved
     # or uncommitted files never reach the check. Screenshot evidence (Docs/Team/evidence) and asset binaries are
     # left out; scenes and prefabs, which the suites read, are kept.
-    $base = Join-Path ([IO.Path]::GetTempPath()) "drn-$Role"
+    $base = Get-DrnData test $Role
     $head = Join-Path $base 'prereport-head\tree'
-    if (!$OutputRoot) { $OutputRoot = Join-Path $base 'prereport-head\out' }
+    if (!$OutputRoot) { $OutputRoot = Join-Path (Get-DrnData build $Role) 'prereport-head' }
     $null = New-Item -ItemType Directory -Force $base
     $listed = @()
     # powershell -File passes "-Paths a,b,c" as one string: split on commas and semicolons.
     foreach ($p in @($Paths | ForEach-Object { $_ -split '[,;]' })) {
         $rel = ($p -replace '\\', '/').Trim()
         if (!$rel) { continue }
-        if ([IO.Path]::IsPathRooted($rel)) {
-            $full = [IO.Path]::GetFullPath($rel)
-            if (!$full.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) { Write-Output "PRE-REPORT FAILED: -Paths entry is outside the repository: $p"; exit 1 }
-            $rel = $full.Substring($root.Length + 1) -replace '\\', '/'
-        }
-        if ($rel -match '(^|/)\.\.(/|$)' -or $rel -match '^\.git(/|$)') { Write-Output "PRE-REPORT FAILED: -Paths entry not allowed: $p"; exit 1 }
-        $listed += $rel.TrimEnd('/')
+        # The full path decides: ".", "Code/.." or a trailing dot cannot name the whole repository or slip past the list.
+        $full = [IO.Path]::GetFullPath([IO.Path]::Combine($root, $rel)).TrimEnd('\')
+        if (!$full.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) { Write-Output "PRE-REPORT FAILED: -Paths entry must be a file or folder inside the repository: $p"; exit 1 }
+        $rel = $full.Substring($root.Length + 1) -replace '\\', '/'
+        if ($rel -match '^(\.git|\.data_drn|\.drn-data)(/|$)') { Write-Output "PRE-REPORT FAILED: -Paths entry not allowed: $p"; exit 1 }
+        $listed += $rel
     }
     if (!$listed.Count) { Write-Output 'PRE-REPORT FAILED: -Paths lists no files (give the files you changed, relative to the repository root)'; exit 1 }
     if (Test-Path $head) { Remove-Item -Recurse -Force $head }
@@ -67,15 +87,15 @@ if ($PSBoundParameters.ContainsKey('Paths')) {
     Push-Location $root
     try {
         $commit = (git rev-parse --short HEAD).Trim()
-        git archive --format=tar -o $tar HEAD -- Code Tools ServerTests Localization Examples ProjectSettings Editor Docs ':(exclude)Docs/Team/evidence' ':(glob)Assets/**/*.scene' ':(glob)Assets/**/*.prefab' ':(glob)Assets/**/*.drnprop' .gitignore .editorconfig darkrp_next.sbproj
+        git archive --format=tar -o $tar HEAD -- Code Tools ServerTests Localization Examples ProjectSettings @(git ls-tree --name-only HEAD -- Editor) Docs ':(exclude)Docs/Team/evidence' ':(glob)Assets/**/*.scene' ':(glob)Assets/**/*.prefab' ':(glob)Assets/**/*.drnprop' .gitignore .editorconfig darkrp_next.sbproj
         if ($LASTEXITCODE) { Write-Output 'PRE-REPORT FAILED: git archive HEAD failed'; exit 1 }
         & "$env:SystemRoot\System32\tar.exe" -xf $tar -C $head
         if ($LASTEXITCODE) { Write-Output 'PRE-REPORT FAILED: could not unpack the HEAD export'; exit 1 }
-        # The Sandbox check hashes Sandbox's own assets too: add the upstream manifest's Assets files that HEAD tracks
+        # The Sandbox check hashes the fetched assets too: add the lock's Assets files that HEAD tracks
         # (about 40 MB), in chunks that keep each git command line short.
         $tracked = @{}
         git -c core.quotePath=false ls-tree -r --name-only HEAD -- Assets | ForEach-Object { $tracked[$_] = $true }
-        $sandboxAssets = @(Get-Content (Join-Path $root 'Tools/SandboxCore/upstream.manifest') |
+        $sandboxAssets = @(Get-Content (Join-Path $root 'Tools/Sandbox/sandbox.lock') |
             Where-Object { $_ -match '^[0-9a-f]{64}\s+(Assets/.+)$' -and $tracked[$Matches[1]] } | ForEach-Object { ($_ -split '\s+', 2)[1] })
         for ($i = 0; $i -lt $sandboxAssets.Count; $i += 200) {
             $chunk = $sandboxAssets[$i..([Math]::Min($i + 199, $sandboxAssets.Count - 1))]
@@ -84,6 +104,8 @@ if ($PSBoundParameters.ContainsKey('Paths')) {
             & "$env:SystemRoot\System32\tar.exe" -xf $tar -C $head
             if ($LASTEXITCODE) { Write-Output 'PRE-REPORT FAILED: could not unpack the Sandbox assets'; exit 1 }
         }
+        # Sandbox is never committed: this working tree's copy, checked against HEAD's lock.
+        & "$PSScriptRoot/Sandbox/Copy-Module.ps1" -Target $head -Commit HEAD
     } finally { Pop-Location }
     Remove-Item $tar
     foreach ($rel in $listed) {
@@ -99,23 +121,27 @@ if ($PSBoundParameters.ContainsKey('Paths')) {
             Write-Output "[paths] deleted $rel"
         } else { Write-Output "[paths] $rel is in neither HEAD nor the working tree; ignored" }
     }
-    # The Sandbox check asks git which files are ignored and untracked; a fresh repository there answers for the copy.
+    # Some suites ask git about ignored and untracked files; a fresh repository there answers for the copy.
     $null = git -C $head init -q
     Write-Output "== HEAD $commit plus $($listed.Count) listed path(s), in $head"
     $inner = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $head 'Tools\PreReport.ps1'), '-Role', $Role, '-OutputRoot', $OutputRoot, '-SboxDir', $SboxDir)
     if ($Tests) { $inner += '-Tests' }
     & powershell.exe @inner
-    exit $LASTEXITCODE
+    $code = $LASTEXITCODE
+    Remove-Item -LiteralPath $head -Recurse -Force
+    exit $code
 }
-if (!$OutputRoot) { $OutputRoot = Join-Path ([IO.Path]::GetTempPath()) "drn-$Role\prereport" }
+if (!$OutputRoot) { $OutputRoot = Join-Path (Get-DrnData build $Role) 'prereport' }
 Push-Location $root
 $saved = @{}
+$drnTemp = @{}
 $failures = @()
 try {
     foreach ($pair in @{ MSBUILDDISABLENODEREUSE = '1'; UseSharedCompilation = 'false'; DOTNET_CLI_USE_MSBUILD_SERVER = '0' }.GetEnumerator()) {
         $saved[$pair.Key] = [Environment]::GetEnvironmentVariable($pair.Key, 'Process')
         [Environment]::SetEnvironmentVariable($pair.Key, $pair.Value, 'Process')
     }
+    $drnTemp = Use-DrnTemp $Role
     # The .NET SDK may live only in the user profile.
     $dotnet = Join-Path $env:USERPROFILE '.dotnet/dotnet.exe'
     if (Test-Path $dotnet) { $saved['DOTNET_ROOT'] = $env:DOTNET_ROOT; $env:DOTNET_ROOT = Split-Path $dotnet }
@@ -170,9 +196,9 @@ try {
         # Microsoft's Razor SDK doesn't see @ref assignments, so it reports CS0649 for fields the editor's
         # Sandbox.Razor does assign. Expected only when the same .razor file binds that field with @ref.
         $expected = @($warnings | Where-Object {
-            # The field may be declared in the code-behind (X.razor.cs) and bound in X.razor.
-            if ($_ -notmatch '^(?<f>.+\.razor)(\.cs)?\(\d+,\d+\): warning CS0649: Field ''[\w.]+\.(?<n>\w+)''') { return $false }
-            $n = [regex]::Escape($Matches.n); $path = Join-Path 'Code' $Matches.f
+            # The field may be declared in a code-behind (X.razor.cs or any partial X.*.cs) and bound in X.razor.
+            if ($_ -notmatch '^(?<d>(.*[\\/])?)[^\\/(]+\.(razor|cs)\(\d+,\d+\): warning CS0649: Field ''(?<c>\w+)\.(?<n>\w+)''') { return $false }
+            $d = $Matches.d; $c = $Matches.c; $n = [regex]::Escape($Matches.n); $path = Join-Path 'Code' ($d + $c + '.razor')
             (Test-Path -LiteralPath $path) -and (Select-String -LiteralPath $path -Pattern "@ref\s*=\s*`"?@?$n`"?(\s|/|>|$)" -Quiet) })
         $warnings = @($warnings | Where-Object { $expected -notcontains $_ })
         # Inherited Sandbox code (Code/ outside Code/Roleplay) stays unedited: list its warnings apart, don't count them.
@@ -200,17 +226,13 @@ try {
         Write-Output "[$side] analyzer build $(if ($bad) { 'FAILED' } else { 'succeeded' }): $($errors.Count) errors, $($warnings.Count) warnings, $($expected.Count) expected (Razor SDK @ref), $($inherited.Count) inherited (log: $log)"
     }
 
-    # Sandbox stays unedited (CLAUDE.md). Required since Sandbox Core's whole-tree upstream restore: an edit to an
-    # inherited Sandbox file fails PreReport.
-    $sandboxRequired = $true
-    Write-Output '== Sandbox unedited (Tools/Update-Sandbox.ps1, Check mode)'
+    # Sandbox is fetched at a locked commit (Docs/Team/Sandbox-Move.md): a hand edit to a fetched file beyond our hooks,
+    # or a leftover Extender file, fails PreReport.
+    Write-Output '== Sandbox unedited (Tools/Sandbox/Check.ps1)'
     $log = Join-Path $OutputRoot 'sandbox-check.log'
-    $code = Invoke-Logged 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Update-Sandbox.ps1')) $log
-    $summary = Get-LogLines $log '^\[sandbox\] \d+ edited' | Select-Object -Last 1 | ForEach-Object { $_ -replace '^\[sandbox\] ', '' }
-    if (!$summary) { $summary = if ($code) { 'failed' } else { 'Sandbox files match upstream' } }
-    $mark = if (!$code) { 'passed' } elseif ($sandboxRequired) { 'FAILED' } else { 'not yet required (report only)' }
-    Write-Output "[sandbox] $mark`: $summary (log: $log)"
-    if ($code -and $sandboxRequired) { $failures += 'sandbox unedited' }
+    $code = Invoke-Logged 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Sandbox/Check.ps1')) $log
+    Get-LogLines $log '^\[sandbox\] ' | Select-Object -Last 20 | ForEach-Object { Write-Output $_ }
+    if ($code) { $failures += 'sandbox unedited' }
 
     # s&box drops SCSS arithmetic outside calc() without a word (Scoreboard, Theme 98b7423): fail on it instead.
     Write-Output '== SCSS arithmetic outside calc() (Tools/ScssArithmeticLint.ps1)'
@@ -219,13 +241,19 @@ try {
     Get-LogLines $log '^\[scss\] ' | Select-Object -First 40 | ForEach-Object { Write-Output $_ }
     if ($code) { $failures += 'scss arithmetic' }
 
-    # Hosting contract (Plan.md boundaries, ruling 81c65c9; owner Platform & Release): one guarded startup lobby
-    # through patch 0002, no player hosting, no migration. Replaces hosting.mjs, which needs node.
+    # Hosting contract (Plan.md boundaries, ruling 81c65c9; owner Platform & Release): one guarded startup lobby,
+    # no player hosting, no migration.
     Write-Output '== Hosting contract (Tools/Release/Test-HostingContract.ps1)'
     $log = Join-Path $OutputRoot 'hosting-contract.log'
     $code = Invoke-Logged 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Release/Test-HostingContract.ps1'), '-SelfTest') $log
     Get-LogLines $log '^\[hosting\] ' | ForEach-Object { Write-Output $_ }
     if ($code) { $failures += 'hosting contract' }
+
+    Write-Output '== Addon packaging (Tools/Release/Test-AddonPackaging.ps1)'
+    $log = Join-Path $OutputRoot 'addon-packaging.log'
+    $code = Invoke-Logged 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'Release/Test-AddonPackaging.ps1')) $log
+    Get-LogLines $log '^(\[|    )' | ForEach-Object { Write-Output $_ }
+    if ($code) { $failures += 'addon packaging' }
 
     if ($Tests) {
         Write-Output '== ServerTests suites'
@@ -241,9 +269,49 @@ try {
             }
             Write-Output "[$($suite.BaseName)] $(if ($code) { 'FAILED' } else { 'passed' }): $last"
         }
+
+        # Contract scripts that no csproj suite covers. Invoke-Contract.ps1 builds under the temp folder, so each run gets
+        # its own: two roles checking at once never share a build.
+        Write-Output '== Contract scripts (ServerTests/Contracts/CheckCivic, CheckCommerce)'
+        $contractTemp = (New-Item -ItemType Directory -Force (Join-Path $OutputRoot 'contracts-temp')).FullName
+        $oldTemp = $env:TEMP, $env:TMP
+        $env:TEMP = $env:TMP = $contractTemp
+        try {
+            foreach ($name in 'CheckCivic', 'CheckCommerce') {
+                $log = Join-Path $OutputRoot "test-$name.log"
+                $code = Invoke-Logged 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $root "ServerTests/Contracts/$name.ps1")) $log
+                $last = "$((Get-LogLines $log '^PASS ').Count) checks"
+                if ($code) {
+                    $failures += $name
+                    $thrown = Get-LogLines $log 'Exception: | error ' | Select-Object -First 1
+                    $last = "$thrown (log: $log)"
+                }
+                Write-Output "[$name] $(if ($code) { 'FAILED' } else { 'passed' }): $last"
+            }
+        } finally { $env:TEMP, $env:TMP = $oldTemp }
+
+        # The Node contract suites (H1-20). Node is not part of the .NET SDK: DRN_NODE names a node.exe, else the one on
+        # PATH. Without either they are reported as skipped, never as passed.
+        Write-Output '== Node contract suites (ServerTests/Contracts, Tools/Dispatch.test.mjs)'
+        $node = if ($env:DRN_NODE) { $env:DRN_NODE } else { (Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source }
+        if (!$node) {
+            Write-Output '[contracts] SKIPPED: node is not on PATH; set DRN_NODE to a node.exe to run them'
+        } elseif (!(Test-Path -LiteralPath $node -PathType Leaf)) {
+            $failures += 'contracts'
+            Write-Output "[contracts] FAILED: DRN_NODE is not a file: $node"
+        } else {
+            foreach ($run in @(@{ Name = 'contracts'; Args = @('ServerTests/Contracts/run.mjs') }, @{ Name = 'dispatch'; Args = @('--test', 'Tools/Dispatch.test.mjs') })) {
+                $log = Join-Path $OutputRoot "test-$($run.Name).log"
+                $code = Invoke-Logged $node $run.Args $log
+                $counts = @(Get-LogLines $log ' (tests|pass|fail|skipped) \d+$' | ForEach-Object { $_ -replace '^[^a-z]+', '' }) -join ', '
+                if ($code) { $failures += $run.Name; $counts = "$counts (log: $log)" }
+                Write-Output "[$($run.Name)] $(if ($code) { 'FAILED' } else { 'passed' }): $counts"
+            }
+        }
     }
 } finally {
     foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key], 'Process') }
+    Undo-DrnTemp $drnTemp
     Pop-Location
 }
 if ($failures.Count) { Write-Output "PRE-REPORT FAILED: $($failures -join ', ')"; exit 1 }

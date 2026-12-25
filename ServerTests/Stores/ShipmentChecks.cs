@@ -87,11 +87,11 @@ static class ShipmentChecks
 			"trade offer: only the asking player reads the answer; an unknown refusal reads Unavailable" );
 		var trade = Read( "GameManager.StoreTrade.Server.cs" );
 		var host = Body( trade, "private void StoreTradeOnHost( Connection caller, string buyerName, string productId, Guid request = default )" );
-		check( InOrder( host, "if ( request == Guid.Empty ) { Reply( caller, text ?? DrnStoreRules.Reason( why ) ); return; }",
+		check( InOrder( host, "if ( request == Guid.Empty ) { if ( note is null ) StoreSayReason( caller, why ); else StoreSay( caller, note ); return; }",
 				"using ( Rpc.FilterInclude( caller ) ) ReceiveStoreTradeResult( caller.Id, request, (byte)why, productId ?? \"\", buyer ?? \"\" );" )
 			&& host.Contains( "if ( matches.Count == 0 ) { Answer( DrnStoreRefusal.NoBuyer," ) && host.Contains( "if ( matches.Count > 1 ) { Answer( DrnStoreRefusal.NoBuyer," )
-			&& host.Contains( "Answer( DrnStoreRefusal.NoBuyer, \"Stand next to the player you're selling to.\", buyer.DisplayName );" )
-			&& !host.Contains( "Reply( caller, \"" ),
+			&& host.Contains( "Answer( DrnStoreRefusal.NoBuyer, new[] { \"standByBuyer\" }, buyer.DisplayName );" )
+			&& !host.Contains( "Reply(" ),
 			"trade offer: the console keeps its private reply; the screen gets a refusal code, privately; no buyer, several or too far is NoBuyer" );
 		check( Read( "DrnStoreSite.cs" ).Contains( "[Sync( SyncFlags.FromHost )] public int TradeDistance { get; set; } = 200;" )
 			&& Read( "DrnStoreSite.cs" ).Contains( "[Sync( SyncFlags.FromHost )] public int TradeSeconds { get; set; } = 60;" )

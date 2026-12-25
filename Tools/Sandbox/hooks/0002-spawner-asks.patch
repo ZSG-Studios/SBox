@@ -1,0 +1,14 @@
+What may be spawned: ISpawner.Create asks DrnSandboxHooks.RefusesSpawner before anything is loaded.
+
+diff --git a/Code/Spawner/ISpawner.Extensions.cs b/Code/Spawner/ISpawner.Extensions.cs
+index 39e45cd..7cc37d4 100644
+--- a/Code/Spawner/ISpawner.Extensions.cs
++++ b/Code/Spawner/ISpawner.Extensions.cs
+@@ -8,6 +8,7 @@ public static class ISpawnerExtensions
+ 		/// </summary>
+ 		public static ISpawner Create( string type, string path, string source = null, string metadata = null )
+ 		{
++			if ( DarkRPNext.DrnSandboxHooks.RefusesSpawner( type, path ) ) return null;
+ 			return type switch
+ 			{
+ 				"prop" => new PropSpawner( path ),

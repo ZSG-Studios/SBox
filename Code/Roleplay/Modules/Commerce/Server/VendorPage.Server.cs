@@ -45,7 +45,7 @@ internal sealed partial class ShopCatalog
 					|| products.Resolve( id ).Definition != product || price.Cost <= 0 || price.StockLimit <= 0 )
 					return VendorUnavailable;
 				if ( i >= first && i < first + size )
-					lines.Add( $"{product.DisplayName} ({id}) — ${price.Cost} each, limit {price.StockLimit}" );
+					lines.Add( $"{product.DisplayName} ({id}) — {DrnMoney.Text( price.Cost )} each, limit {price.StockLimit}" );
 			}
 			return VendorApprovalsReady && ReferenceEquals( snapshot, active ) && ReferenceEquals( settings, RpConfig.Current )
 				? string.Join( "\n", lines ) : VendorUnavailable;

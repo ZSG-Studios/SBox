@@ -1,3 +1,5 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
 // Layout only. DrnPage, DrnCard, DrnListRow, DrnButton and the drn-* helpers bring spacing and look.
 DrnBuildHelp
 {
@@ -9,4 +11,6 @@ DrnBuildHelp
 	min-height: 0;
 
 	&.retired { display: none; }
+	// Bigger targets: every row is at least a primary button plus a line.
+	.drn-row { min-height: calc( $drn-button + $drn-space-md ); }
 }

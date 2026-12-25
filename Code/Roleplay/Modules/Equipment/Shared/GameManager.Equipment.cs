@@ -22,6 +22,16 @@ public sealed partial class GameManager
 	/// equipment revision (-1 unavailable), slots in presentation order, stored tracked units and status.
 	/// </summary>
 	public static event Action<Guid, long, IReadOnlyList<DrnEquipmentSlotView>, IReadOnlyList<DrnTrackedUnitView>, string> EquipmentReply;
+
+	private Connection armorRecipient;
+	private Guid armorRecipientId;
+	private long armorRevision = -1;
+	private string armorTier;
+
+	/// <summary>Owner's latest equipment tier, Unarmored for a confirmed empty slot, or null if unknown.</summary>
+	public static string LocalArmorTier =>
+		Current is { } manager && ReferenceEquals( manager.armorRecipient, Connection.Local )
+		&& manager.HasLocalRecipient( manager.armorRecipientId ) ? manager.armorTier : null;
 #endif
 
 	/// <summary>
@@ -103,6 +113,18 @@ public sealed partial class GameManager
 			unitViews = Array.Empty<DrnTrackedUnitView>();
 			revision = -1;
 			status = "Equipment reply unreadable";
+		}
+		if ( !ReferenceEquals( armorRecipient, Connection.Local ) || armorRecipientId != recipient )
+		{
+			armorRecipient = Connection.Local;
+			armorRecipientId = recipient;
+			armorRevision = -1;
+		}
+		if ( revision < 0 ) armorTier = null;
+		else if ( revision >= armorRevision )
+		{
+			armorRevision = revision;
+			armorTier = DrnInventoryWire.ArmorTier( slotViews );
 		}
 		EquipmentReply?.Invoke( request, revision, slotViews, unitViews, status ?? "" );
 #endif

@@ -20,6 +20,54 @@ internal static class EquipmentChecks
 		Wire( check );
 		Contracts( check, source( "GameManager.Equipment.Server" ), source( "GameManager.Equipment" ) );
 		RetiredSlotContracts( check, source( "GameManager.Equipment.Server" ), source( "DrnItems.Server" ) );
+		WearRecovery( check, source( "GameManager.Equipment.Server" ), source( "DrnEquipmentSystem.Server" ) );
+		DropContracts( check, source( "GameManager.ItemDrops.Server" ) );
+	}
+
+	// D-13: dropping and picking up are host decisions, and each drop is credited at most once.
+	static void DropContracts( Action<bool, string> check, string host )
+	{
+		host = host.ReplaceLineEndings( "\n" );
+		string Body( string signature )
+		{
+			var at = host.IndexOf( signature, StringComparison.Ordinal );
+			return at < 0 ? "" : host[at..host.IndexOf( "\n\t}", at, StringComparison.Ordinal )];
+		}
+		bool InOrder( string text, params string[] steps )
+		{
+			var from = 0;
+			foreach ( var step in steps )
+			{
+				var at = text.IndexOf( step, from, StringComparison.Ordinal );
+				if ( at < 0 ) return false;
+				from = at + step.Length;
+			}
+			return true;
+		}
+		check( InOrder( Body( "private void HandleItemPickup(" ), "BeginItemDropRequest( caller", "pawn.WorldPosition.Distance( drop.WorldPosition ) <= ItemPickupReach",
+				"drop.Taken = true;", "ItemReceipt( \"pickup\", 0, dropId )", "catch ( Exception )", "drop.GameObject.Destroy();", "if ( sequence <= 0 )", "drop.Taken = false;" ),
+			"pickup: actor, reach, claim, then one credit keyed by the drop for anyone; an uncertain write removes the drop" );
+		check( InOrder( Body( "private void HandleItemDrop(" ), "BeginItemDropRequest( caller", "DropRefusal( caller", "DropPoint( pawn )", "DrnItemDrop.Create(",
+				"ItemReceipt( \"drop\", before.Account, request, i )", "removed++;", "SaveAndPublish( drop" ),
+			"drop: validated, then only the units the journal debited are shown" );
+		var refusal = Body( "private DrnItemDropRefusal DropRefusal(" );
+		check( refusal.Contains( "heldUnits - EquippedUnits( caller, product ) < quantity" ) && refusal.Contains( "!settings.CanDiscardProduct( product )" )
+			&& refusal.Contains( "ProtectedDiscards?.Contains( product )" ) && refusal.Contains( "mine >= ItemDropsPerPlayer || all >= ItemDropsServer" ),
+			"drop refusals: equipped units, server-blocked and locked items, and the per-player and server caps" );
+	}
+
+	// U2-24: a loss storage never accepted must not be dropped, or the armor comes back better after a restart.
+	static void WearRecovery( Action<bool, string> check, string host, string system )
+	{
+		host = host.ReplaceLineEndings( "\n" );
+		check( host.Contains( "if ( TryStoreWear( account, pending.Floor ) ) disconnectedWear.Remove( account );\n\t\telse wearRetries.AddLast( node );" )
+			&& !host.Contains( "AttemptsLeft" ), "a waiting loss is retried until storage takes it" );
+		var shutdown = host[host.IndexOf( "internal void SaveWearOnShutdown()", StringComparison.Ordinal )..];
+		shutdown = shutdown[..shutdown.IndexOf( "\n\t}", StringComparison.Ordinal )];
+		check( shutdown.Contains( "SampleWear( session, session.EquipmentPawn, true );" ) && shutdown.Contains( "session.WearFloor is { Count: > 0 } floor" )
+			&& shutdown.Contains( "foreach ( var (account, pending) in disconnectedWear )" ) && !shutdown.Contains( "CommitEquipment" )
+			&& system.Contains( "served?.SaveWearOnShutdown();" ),
+			"when the scene goes away, live and waiting losses get a last lower-only write" );
 	}
 
 	// User decision 180aac3: Primary, Secondary and Melee are gone. A profile saved before it still loads, and the

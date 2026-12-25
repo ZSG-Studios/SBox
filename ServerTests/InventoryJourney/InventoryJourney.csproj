@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U5-27 (LocalRun "Inventory manager"): filter to a stack, assign it on bar 1, move it to bar 2, clear, and the owned
+       quantity never changes. The client mirror (DrnLoadout), the host's layout handler, the layout, stock and page
+       filter are the game's own code; the Inventory page's click and key members are copied unchanged. The drawn page,
+       real clicks and the grid's category filter (InventorySlots and Client suites) are not covered.
+       Run: dotnet run \-\-project ServerTests/InventoryJourney/InventoryJourney.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632;CS0067;CS0649;CS0414</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+    <Loadouts>$(Rp)/Modules/Loadouts</Loadouts>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Sandbox" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Client/Interface/HUD/DrnNotifyQueue.cs" />
+    <Compile Include="$(Rp)/Extensions/AddonMetadata.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Shared/DrnItemDefinition.cs;$(Rp)/Modules/Equipment/Shared/DrnInventoryWire.cs" />
+    <Compile Include="$(Loadouts)/Shared/DrnLayout.cs;$(Loadouts)/Shared/DrnShortcutStock.cs;$(Loadouts)/Shared/DrnBagPage.cs;$(Loadouts)/Shared/GameManager.Loadouts.cs" />
+    <Compile Include="$(Loadouts)/Server/GameManager.Loadouts.Server.cs;$(Loadouts)/Client/DrnLoadout.cs;$(Rp)/Client/Interface/Hotbar/DrnHotbarPickups.cs" />
+  </ItemGroup>
+  <Target Name="CopyPage" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Page>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/Loadouts/DrnInventoryPage.razor.cs'))</Page>
+      <Sync>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)private void SyncHotbarEditor\(\).*?\r?\n\t\}').Value)</Sync>
+      <Edit>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)private bool EditHotbar\( bool left.*?\r?\n\t\}').Value)</Edit>
+      <Pending>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)private void MarkPending\( string op.*?\r?\n\t\}').Value)</Pending>
+      <Pick>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)private void Select\( Cell cell \).*?\r?\n\t\}').Value)</Pick>
+      <KeyOf>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)private static string KeyOf\( Cell cell \).*?\r?\n\t\}%3B').Value)</KeyOf>
+      <Shortcut>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)private static string ShortcutKey\( DrnInventoryRow row \).*?\r?\n\t\}').Value)</Shortcut>
+      <SendLayout>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)private void SendLayout\( string op.*?\r?\n\t\}').Value)</SendLayout>
+      <Failed>$([System.Text.RegularExpressions.Regex]::Match($(Page), 'private static void HotbarFailed\( DrnNotifyKind kind, string text \) =>[^\r\n]*').Value)</Failed>
+    </PropertyGroup>
+    <Error Condition="'$(Sync)' == '' Or '$(Edit)' == '' Or '$(Pending)' == '' Or '$(Pick)' == '' Or '$(KeyOf)' == '' Or '$(Shortcut)' == '' Or '$(SendLayout)' == '' Or '$(Failed)' == ''" Text="Review the hotbar members of DrnInventoryPage.razor.cs." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Page.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$([MSBuild]::Escape('using System%3b using System.Linq%3b namespace DarkRPNext.Client%3b internal sealed partial class Page {'))%0A$([MSBuild]::Escape($(Sync)))%0A$([MSBuild]::Escape($(Edit)))%0A$([MSBuild]::Escape($(Pending)))%0A$([MSBuild]::Escape($(Pick)))%0A$([MSBuild]::Escape($(KeyOf)))%0A$([MSBuild]::Escape($(Shortcut)))%0A$([MSBuild]::Escape($(SendLayout)))%0A$([MSBuild]::Escape($(Failed)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Page.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

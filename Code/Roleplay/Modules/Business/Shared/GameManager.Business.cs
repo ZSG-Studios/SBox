@@ -264,6 +264,7 @@ public sealed partial class GameManager
 	private void RequestBusinessAct( byte action, string business, long player, string role, int a, int b, int c, bool flag, string text, Guid request )
 	{
 #if SERVER
+		using var screen = ScreenReplies();
 		BusinessActOnHost( Rpc.Caller, action, business, player, role, a, b, c, flag, text, request );
 #else
 		DevBusinessAct( Rpc.Caller, action, business, player, role, a, b, c, flag, text, request );

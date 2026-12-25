@@ -6,6 +6,8 @@ public sealed partial class GameManager
 	{
 		cityAppointments?.Dispose();
 		cityAppointments = null;
+		dutyJobChanges?.Dispose();
+		dutyJobChanges = null;
 	}
 
 	/// <summary>

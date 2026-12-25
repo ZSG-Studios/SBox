@@ -76,6 +76,7 @@ public sealed partial class GameManager
 		}
 		if ( marketMismatch ) return null;
 		if ( !marketVerified && !VerifyPropertyCheckpoint( journal, tip ) ) return null;
+		ConvertUnitTitles( journal );
 		if ( !marketRepaired && !RepairPropertyMarket( journal, now ) ) return null;
 		return journal;
 	}
@@ -117,6 +118,29 @@ public sealed partial class GameManager
 		{
 			marketVerified = false;
 			Log.Warning( $"Property checkpoint write failed; purchases stay off until it succeeds. {error.Message}" );
+		}
+	}
+
+	// Once per server start: owners of a unit that is now part of a whole building are paid back.
+	private bool unitTitlesConverted;
+
+	private void ConvertUnitTitles( PropertyJournal journal )
+	{
+		// Without the debit history a paid price would read as unknown: wait for it.
+		if ( unitTitlesConverted || profiles.AllPropertyDebits() is not { } debits ) return;
+		unitTitlesConverted = true;
+		var units = DowntownBuildings.Retired.Select( unit => new PropertyKey( DowntownOpenings.MapId, unit.Id ) ).ToArray();
+		try
+		{
+			// One full read: a title missing from it was never paid for, not merely unreadable just now.
+			foreach ( var row in PropertyConversion.Run( journal, units, ( who, id ) => debits.Where( d => d.Before.Account == who && d.TransactionId == id ).Select( d => (int?)d.Price ).FirstOrDefault(),
+				(account, amount, receipt) => profiles.CreditOnce( account, amount, receipt, out _ ) ) )
+				Log.Info( $"Property {row.Group} is now part of a whole building: ${row.Paid:N0} returned to {row.Owner}, {row.LostGrants} shared keys ended." );
+		}
+		catch ( Exception error )
+		{
+			unitTitlesConverted = false;
+			Log.Warning( $"Property conversion failed and retries. {error.Message}" );
 		}
 	}
 
@@ -271,9 +295,12 @@ public sealed partial class GameManager
 		return PropertyMarketReason.None;
 	}
 
+	partial void LogPropertyPurchase( Connection caller, bool completed, PropertyMarketReason reason, string group );
+	partial void LogPropertyRelease( Connection caller, bool completed, int refund, PropertyMarketReason reason, string group );
 	private void CompletePropertyPurchase( Connection caller, Guid code )
 	{
 		if ( !PropertyMarketCaller( caller, code, out var session ) ) return;
+		var group = session.PropertyOffer?.Terms.GroupId;
 		var completed = false;
 		PropertyMarketReason reason;
 		try { reason = BuyProperty( caller, session, code, out completed ); }
@@ -285,6 +312,7 @@ public sealed partial class GameManager
 			reason = PropertyMarketReason.Pending;
 		}
 		finally { PaceProperty( session ); }
+		LogPropertyPurchase( caller, completed, reason, group );
 		using ( Rpc.FilterInclude( caller ) ) ReceivePropertyPurchase( caller.Id, code, completed, (int)reason );
 	}
 
@@ -395,6 +423,7 @@ public sealed partial class GameManager
 	private void CompletePropertyRelease( Connection caller, Guid code )
 	{
 		if ( !PropertyMarketCaller( caller, code, out var session ) ) return;
+		var group = session.ReleaseOffer?.Title.Key.GroupId;
 		var completed = false;
 		var refund = 0;
 		PropertyMarketReason reason;
@@ -406,6 +435,7 @@ public sealed partial class GameManager
 			reason = PropertyMarketReason.Pending;
 		}
 		finally { PaceProperty( session ); }
+		LogPropertyRelease( caller, completed, refund, reason, group );
 		using ( Rpc.FilterInclude( caller ) ) ReceivePropertyReleaseResult( caller.Id, code, completed, refund, (int)reason );
 	}
 
@@ -425,6 +455,8 @@ public sealed partial class GameManager
 			|| lookup?.Lookup( target, out var observed ) is not PropertyLookupStatus.Found
 			|| !ReferenceEquals( observed.Title, offer.Title ) ) return PropertyMarketReason.Stale;
 		if ( observed.Title.Owner != (long)caller.SteamId ) return PropertyMarketReason.NotOwner;
+		// A building with tenants is not released until their leases end.
+		if ( BuildingLet( observed.Door.Group.GroupId ) ) return PropertyMarketReason.Tenanted;
 
 		startingProperty = true;
 		try

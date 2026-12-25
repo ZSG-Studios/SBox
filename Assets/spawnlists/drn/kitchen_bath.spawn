@@ -1,0 +1,275 @@
+{
+  "Title": "Kitchen and Bathroom",
+  "Description": "Counters, cookware and bathroom fittings",
+  "Icon": "countertops",
+  "RequiredMount": null,
+  "Parent": null,
+  "Order": 2,
+  "HideInSidebar": true,
+  "Items": [
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Kitchen",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/kitchen/kitchen_work_counter_03/kitchen_work_counter_03.vmdl",
+      "Title": "Kitchen Work Counter 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/kitchen/kitchen_work_counter_04/kitchen_work_counter_04.vmdl",
+      "Title": "Kitchen Work Counter 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/kitchen/cooking_pots_pans/pot_a.vmdl",
+      "Title": "Pot A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/kitchen/cooking_pots_pans/pot_b.vmdl",
+      "Title": "Pot B",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/kitchen/cooking_pots_pans/pan_a.vmdl",
+      "Title": "Pan A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/kitchen/cooking_pots_pans/skillet_a.vmdl",
+      "Title": "Skillet A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/kitchen/cooking_pots_pans/skillet_b.vmdl",
+      "Title": "Small Skillet",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/kitchen/beer_keg/beer_keg_a2.vmdl",
+      "Title": "Tall Beer Keg",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/kitchen/beer_keg/beer_cask.vmdl",
+      "Title": "Beer Cask",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/kitchen/beer_keg/beer_keg_a1.vmdl",
+      "Title": "Beer Keg A1",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Bathroom",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/bathtub/bathtub_01.vmdl",
+      "Title": "Bathtub 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/bathtub/bathtub_02.vmdl",
+      "Title": "Bathtub 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/toilet/toilet_01.vmdl",
+      "Title": "Toilet 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/toilet/toilet_02.vmdl",
+      "Title": "Toilet 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/sink/sink_01.vmdl",
+      "Title": "Sink 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/sink/sink_02.vmdl",
+      "Title": "Sink 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/sink/sink_03.vmdl",
+      "Title": "Sink 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/bathroomprops/towel_rail/towel_rail.vmdl",
+      "Title": "Towel Rail",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/bathroomprops/hand_dryer/hand_dryer.vmdl",
+      "Title": "Hand Dryer",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/bathroomprops/soap_dispenser/soap_dispenser.vmdl",
+      "Title": "Soap Dispenser",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/radiator/radiator.vmdl",
+      "Title": "Radiator",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/toilet_a/toilet_a.vmdl",
+      "Title": "Toilet 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/sink/sink_pedestal.vmdl",
+      "Title": "Sink Pedestal",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/bathroomprops/bathroom_scales/bathroom_scales.vmdl",
+      "Title": "Bathroom Scales",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Cooking and washing",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/bathroomsink01.vmdl",
+      "Title": "Wash Basin",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/oldoven.vmdl",
+      "Title": "Old Oven",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/bathroomprops/toilet_brush/toilet_brush_01.vmdl",
+      "Title": "Toilet Brush 01",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/bathroom/bathroomprops/toilet_brush/toilet_brush_02.vmdl",
+      "Title": "Toilet Brush 02",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Drinks",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/beertankard01.vmdl",
+      "Title": "Beertankard",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/coffeemug01.vmdl",
+      "Title": "Coffeemug",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/sodacan01.vmdl",
+      "Title": "Sodacan",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/wineglass01.vmdl",
+      "Title": "Wine Glass",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/wineglass02.vmdl",
+      "Title": "Tall Wine Glass",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/kitchen/cola_can/cola_can.vmdl",
+      "Title": "Cola Can",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/kitchen/packaged_food/can_long.vmdl",
+      "Title": "Can Long",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Food",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/chippacket01.vmdl",
+      "Title": "Chippacket",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/hotdog01.vmdl",
+      "Title": "Hotdog",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/icecreamcone01.vmdl",
+      "Title": "Icecreamcone",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/watermelon/watermelon.vmdl",
+      "Title": "Watermelon",
+      "Icon": null
+    }
+  ]
+}

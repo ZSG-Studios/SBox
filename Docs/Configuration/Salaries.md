@@ -2,7 +2,7 @@
 
 **No salaries are configured by default.** Ready players can enter `rp_salary` for a private preview of their current job’s gross amount, tax, net and interval. Characters, Jobs and Economy must be enabled. The preview shows the [tax rate](SalaryTax.md) calculation without changing balances. Delivery rewards remain separate.
 
-**Automatic payroll is disconnected.** The host validates and stores `PayAutomatically`, but the game loop does not call the payroll routine. Offline tests invoke it directly. Even with `true`, the current server schedules no credits. Reserve the [opt-in example](salaries.opt-in.json) for isolated tests. Omit the flag or set it to `false` to keep previews only if a future build connects payroll.
+**Automatic payroll is opt-in.** With `PayAutomatically` set to `true`, a dedicated server pays each ready player into their bank once per interval for the job they hold. It is off by default: omit the flag or set it to `false` to keep previews only. Try the [opt-in example](salaries.opt-in.json) on a test server first.
 
 ## Prepare the file
 

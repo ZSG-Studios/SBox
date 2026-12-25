@@ -64,6 +64,16 @@ public partial class DrnMenuShell
 			"the current home visit exposes the localized theme editor independently of navigation" );
 		// Inspect declared constraints only. The linked panel doubles do not perform native text layout.
 		var styles = File.ReadAllText( Path.Combine( AppContext.BaseDirectory, "DrnMenuShell.razor.scss" ) );
+		// Sizes are compared as values, so a literal may move into one of this sheet's own top-level variables (U1-26).
+		var variables = new List<(string Name, string Value)>();
+		string Resolve( string scss )
+		{
+			foreach ( var (name, value) in variables )
+				scss = System.Text.RegularExpressions.Regex.Replace( scss, System.Text.RegularExpressions.Regex.Escape( name ) + @"(?![\w-])", _ => value );
+			return scss;
+		}
+		foreach ( System.Text.RegularExpressions.Match declared in System.Text.RegularExpressions.Regex.Matches( styles, @"(?m)^(\$[\w-]+)[ \t]*:[ \t]*([^;{}\r\n]+);" ) )
+			variables.Add( (declared.Groups[1].Value, Resolve( declared.Groups[2].Value.Trim() )) );
 		string Rule( string selector, string source = null )
 		{
 			var pattern = @"(?m)^\s*" + System.Text.RegularExpressions.Regex.Escape( selector ) + @"\s*\{([^{}]*)";
@@ -71,7 +81,7 @@ public partial class DrnMenuShell
 		}
 		bool Fits( string rules, string property, int viewport )
 		{
-			var match = System.Text.RegularExpressions.Regex.Match( rules,
+			var match = System.Text.RegularExpressions.Regex.Match( Resolve( rules ),
 				@"(?:^|;)\s*" + property + @"\s*:\s*([0-9.]+)(%|px)\s*;" );
 			if ( !match.Success || !double.TryParse( match.Groups[1].Value, System.Globalization.NumberStyles.AllowDecimalPoint,
 				System.Globalization.CultureInfo.InvariantCulture, out var value ) ) return false;
@@ -116,12 +126,12 @@ public partial class DrnMenuShell
 		var liveCard = liveStart >= 0 && liveEnd > liveStart ? hudSource[liveStart..liveEnd] : string.Empty;
 		check( liveCard.Contains( "if ( !TryLocalPawn( out var player, out var local ) || player.Health == 0 ) return null;" )
 			// HUD 2ecd722: on duty for a business the job line is the duty title ("Role · Business"), else the city job.
-			&& liveCard.Contains( "var duty = ReadDuty();" ) && liveCard.Contains( "local.DisplayName.Trim(), duty ?? GameManager.LocalJobTitle, (int)player.Health" )
+			&& liveCard.Contains( "var duty = ReadDuty();" ) && liveCard.Contains( "local.DisplayName.Trim(), duty ?? (DrnDevSession.Active ? DevJobName : null) ?? GameManager.LocalJobTitle ?? PublicTitle( local ), (int)player.Health" )
 			&& liveCard.Contains( "OnDuty: duty != null" )
 			&& hudSource.Contains( "player.Scene == Scene && player.Health >= 0 && player.MaxHealth > 0 && ReferenceEquals( player.Network.Owner, local )" )
 			&& hudSource.Contains( "downed = TryLocalPawn( out var pawn, out var owner ) && pawn.Health == 0 ? DeathCard( pawn, owner ) : null;" )
 			&& hudSource.Contains( "shown = ReadLocal();" )
-			&& hudSource.Contains( "HashCode.Combine( shown, downed, HudScale, DrnTheme.Revision, mountRevision, CurrentViewport() )" )
+			&& hudSource.Contains( "HashCode.Combine( shown, downed, DrnThemeSheet.MenuScale, DrnTheme.Revision, mountRevision, CurrentViewport() )" )
 			&& System.Text.RegularExpressions.Regex.IsMatch( hudSource,
 				@"OnDisabled\(\)\s*\{\s*downed = null;\s*shown = null;\s*rendered = null;\s*mountRevision\+\+;\s*base.OnDisabled\(\);" ),
 			"the HUD refreshes the local title and retires live, downed and rendered snapshots on disable" );
@@ -149,7 +159,7 @@ public partial class DrnMenuShell
 		check( hudMarkup.Contains( "@{ var shown = CurrentCard(); }" ) && hudMarkup.Contains( "@{ RecordTree( shown ); }" )
 			&& File.ReadAllText( Path.Combine( AppContext.BaseDirectory, "DrnPlayerHud.Meters.cs" ) ).Contains( "if ( data.Downed ) yield break;" ) /* aa71b4d: armour is a meter */
 			&& hudSource.Contains( "if ( pawn.Health == 0 ) return DeathCard( pawn, local );" )
-			&& hudSource.Contains( "local.DisplayName.Trim(), null, 0, (int)pawn.MaxHealth, 0, 0, default, compact, true );" )
+			&& hudSource.Contains( "local.DisplayName.Trim(), null, 0, (int)pawn.MaxHealth, 0, 0, default, true );" )
 			&& hudSource.Contains( "if ( value != (shown ?? downed) ) mountRevision++;" )
 			&& hudSource.Contains( "rendered = value;" )
 			&& hudSource.Contains( "SuppressStock( ref hidden, shown ?? downed );" )
@@ -157,30 +167,35 @@ public partial class DrnMenuShell
 			&& hudSource.Contains( "!Eligible( out var player, out var local ) ) return;" ),
 			"downed cards omit title, armour and pay and require the rendered local pawn before suppressing stock vitals" );
 		check( hudMarkup.Contains( "@if ( shown is { } data )" ) && hudMarkup.Contains( "@key=@data.Pawn" )
-			&& hudMarkup.Contains( """<Label class="identity" Tokenize=@false Text=@data.Name />""" )
+			&& !hudMarkup.Contains( "Text=@data.Name" ) /* user 2026-12-23: the card carries no player name */
 			&& System.Text.RegularExpressions.Regex.IsMatch( hudMarkup,
-				"""@if \( !string.IsNullOrWhiteSpace\( data.JobTitle \) \)\s*\{\s*@if \( data.OnDuty \)\s*\{\s*(?:@\*[^*]*\*@\s*)?<IconPanel class="economy-icon" Text="work" [^>]*/>\s*\}\s*<Label class="job-title" Tokenize=@false Text=@data.JobTitle />\s*\}\s*else\s*\{\s*<div class="divider" """ ),
-			"an unavailable HUD title yields the divider on the current pawn card; on duty the title carries the work mark (HUD 2ecd722)" );
+				"""@if \( !string.IsNullOrWhiteSpace\( data.JobTitle \) \)\s*\{\s*<Label class="job-title" Tokenize=@false Text=@JobName\( data\.JobTitle \) """ ),
+			"an unavailable HUD title draws no job name on the current pawn card; a title is literal text in the tab" );
+		check( !hudMarkup.Contains( "meter-value" ) && System.Text.RegularExpressions.Regex.Matches( hudMarkup, "<DrnHudBar " ).Count == 2
+			&& System.Text.RegularExpressions.Regex.Matches( hudMarkup, "<DrnHudMeter " ).Count == 1,
+			"the HUD bars carry no numbers, are divided into steps, and draw their badge icons as shapes" );
 		var hudReadAt = liveCard.IndexOf( "ReadEconomy( ref pay );", StringComparison.Ordinal );
-		var hudOptionsAt = liveCard.IndexOf( "ApplyOptions( ref pay, ref compact );", StringComparison.Ordinal );
+		var hudOptionsAt = liveCard.IndexOf( "ApplyOptions( ref pay );", StringComparison.Ordinal );
 		var hudSnapshotAt = liveCard.IndexOf( "return new Readout( player, local, GameManager.Current, local.Id, local.SteamId.Value,", StringComparison.Ordinal );
 		check( hudReadAt >= 0 && hudOptionsAt > hudReadAt && hudSnapshotAt > hudOptionsAt
-			&& liveCard.IndexOf( "(int)player.MaxArmour, pay, compact, OnDuty: duty != null );", StringComparison.Ordinal ) > hudSnapshotAt
+			&& liveCard.IndexOf( "(int)player.MaxArmour, pay, OnDuty: duty != null );", StringComparison.Ordinal ) > hudSnapshotAt
 			&& hudSource.Contains( "public string Balance => Wallet is long amount" )
-			&& hudSource.Contains( """French ? $"Solde {amount} $" : DrnFormat.Money( amount )""".TrimEnd() )
+			&& hudSource.Contains( """French ? $"Solde {DrnMoney.Number( amount )} $" : SixSlots( amount )""".TrimEnd() )
 			&& hudSource.Contains( "public string Rate => Gross is long amount && Seconds is int seconds && seconds > 0" )
-			&& hudSource.Contains( """French ? $"{amount} $ brut / {seconds} s" : $"{DrnFormat.MoneyChange( amount )} every {DrnFormat.Duration( seconds )}" """.TrimEnd() )
-			&& DrnFormat.Money( 2500 ) == "$2,500" && DrnFormat.MoneyChange( 150 ) == "+$150" && DrnFormat.Duration( 300 ) == "5 min"
-			&& hudMarkup.Contains( """<root class="@(shown?.Compact == true ? "compact" : "")">""" )
+			&& hudSource.Contains( """French ? $"{DrnMoney.Number( amount )} $ brut / {seconds} s" : SixSlots( amount )""".TrimEnd() )
+			&& DrnFormat.Money( 2500 ) == "$2.5K" && DrnFormat.MoneyChange( 150 ) == "+$150" && DrnFormat.Duration( 300 ) == "5 min"
 			&& hudMarkup.Contains( "var pay = CurrentPay( data );" )
 			&& hudMarkup.Contains( "@if ( pay.Balance is { } balance )" )
-			&& hudMarkup.Contains( """<Label class="economy" Tokenize=@false Text=@balance />""" )
-			// 59ed97a (U3-43) brings the salary back as its own line under the job line, shown only when Rate has a value
+			&& hudMarkup.Contains( """<Label class="economy" Tokenize=@false Text=@balance style=@box />""" )
+			// The salary sits in the card's bottom row, between cash and bank, shown only when Rate has a value
 			// (ApplyOptions clears Gross and Seconds for Settings · HUD "Show salary" off, so Rate is null then).
 			&& System.Text.RegularExpressions.Regex.IsMatch( hudMarkup,
-				"""@if \( pay\.Rate is \{ \} rate \)\s*\{\s*(?:@\*[^*]*\*@\s*)?<div class="salary">\s*<IconPanel class="economy-icon" Text="schedule" [^>]*/>\s*<Label class="economy" Tokenize=@false Text=@rate """ )
-			&& hudMarkup.IndexOf( "<div class=\"salary\">", StringComparison.Ordinal ) > hudMarkup.IndexOf( "<Label class=\"job-title\"", StringComparison.Ordinal ),
-			"HUD binds the current pawn's optional wallet and salary independently as literal text, the salary on its own line under the job" );
+				"""@if \( pay\.Rate != null \)\s*\{[\s\S]*?<div class="ring"[^>]*>""" )
+			&& !hudMarkup.Contains( "Text=@rate" ) /* user 2026-12-24: the pay shows as the ring alone */
+			&& hudMarkup.IndexOf( "<div class=\"side cash\"", StringComparison.Ordinal ) is var cashAt && cashAt >= 0
+			&& cashAt < hudMarkup.IndexOf( "<Label class=\"job-title\"", StringComparison.Ordinal )
+			&& hudMarkup.IndexOf( "<div class=\"side bank\"", StringComparison.Ordinal ) > hudMarkup.IndexOf( "<Label class=\"job-title\"", StringComparison.Ordinal ),
+			"HUD binds the current pawn's optional wallet and salary independently as literal text, cash and bank either side of the job" );
 		check( homePage.Contains( "if ( info.Cash.HasValue ) list.Add(" ) && homePage.Contains( "if ( info.Bank.HasValue ) list.Add(" )
 			&& homePage.Contains( "info.Interval is { } seconds ? $\"Salary · every {DrnFormat.Duration( seconds )}\" : \"Salary\"" )
 			&& homePage.Contains( "HashCode.Combine( info.Cash, info.Bank, info.Gross, info.Interval )" ),
@@ -211,46 +226,23 @@ public partial class DrnMenuShell
 		var nestedBlock = System.Text.RegularExpressions.Regex.Match( styles,
 			@"(?m)^(?<indent>[ \t]+)\.guide-frame\.home-frame[ \t]*\{(?<body>[\s\S]*?)^\k<indent>\}" );
 		var actionLabels = System.Text.RegularExpressions.Regex.Match( nestedBlock.Groups["body"].Value,
-			@"\.home-nav > button, \.home-close, \.home-actions > button, \.action-grid > button, \.home-staff > button\s*\{[^{}]*label\s*\{(?<rules>[^{}]*)\}" );
+			@"\.home-nav > button, \.home-close\s*\{[^{}]*label\s*\{(?<rules>[^{}]*)\}" );
 		var homeLabels = actionLabels.Groups["rules"].Value;
 		check( nestedBlock.Success && styles.IndexOf( "DrnMenuShell {", StringComparison.Ordinal ) >= 0
 			&& styles.IndexOf( "DrnMenuShell {", StringComparison.Ordinal ) < nestedBlock.Index
-			&& styles.IndexOf( scopedFrame + " {", StringComparison.Ordinal ) >= nestedBlock.Index + nestedBlock.Length
-			&& Fits( homeFrame, "width", 1280 ) && Fits( homeFrame, "max-height", 720 ),
-			"nested DrnMenuShell frame retains its base bounds before the scoped override" );
-
-		static decimal FrameSize( string rules, string property, string unit )
-		{
-			var declarations = rules.Split( ';' ).Select( part => part.Trim() )
-				.Where( part => part.StartsWith( property + ":", StringComparison.Ordinal ) ).ToArray();
-			if ( declarations.Length != 1 ) return -1m;
-			var raw = declarations[0][(property.Length + 1)..].Trim();
-			return raw.EndsWith( unit, StringComparison.Ordinal ) && decimal.TryParse( raw[..^unit.Length],
-				System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture,
-				out var amount ) ? amount : -1m;
-		}
-		var widthPercent = FrameSize( homeOverlay, "width", "%" );
-		var widthCap = FrameSize( homeOverlay, "max-width", "px" );
-		var heightPercent = FrameSize( homeOverlay, "height", "%" );
-		var heightLimit = FrameSize( homeOverlay, "max-height", "px" );
-		check( FrameSize( homeFrame, "width", "%" ) == 94m && FrameSize( homeFrame, "max-width", "px" ) == 1160m,
-			"the nested Home frame applies the viewport percentage before its pixel cap" );
-		check( widthPercent == 94m && widthCap == 1160m && heightPercent == 90m && heightLimit == 760m,
-			"the scoped Home frame retains responsive width and height with both pixel caps" );
-		foreach ( var (vw, vh, expectedWidth, expectedHeight) in new[] { (1280, 720, 1160m, 648m), (720, 540, 676.8m, 486m) } )
-		{
-			var effectiveWidth = System.Math.Min( widthCap, vw * widthPercent / 100m );
-			var effectiveHeight = System.Math.Min( vh * heightPercent / 100m, heightLimit );
-			check( effectiveWidth == expectedWidth && effectiveHeight == expectedHeight
-				&& effectiveWidth <= vw && effectiveHeight <= vh, $"declared home frame bounds at {vw}x{vh}" );
-		}
+			&& styles.IndexOf( scopedFrame + " {", StringComparison.Ordinal ) >= nestedBlock.Index + nestedBlock.Length,
+			"nested DrnMenuShell frame comes before the scoped override" );
+		// User, 2026-12-23, three reports: the menu fills the screen. No percentage rim and no pixel cap on the frame.
+		foreach ( var frame in new[] { homeFrame, homeOverlay } )
+			check( new[] { "width", "max-width", "height", "max-height" }.All( property =>
+				Resolve( frame ).Split( ';' ).Select( part => part.Trim() ).Where( part => part.StartsWith( property + ":", StringComparison.Ordinal ) )
+					.ToArray() is [var only] && only == property + ": 100%" ), "the Home frame fills the screen" );
 		check( homeLabels.Contains( "white-space: normal" ) && homeLabels.Contains( "pointer-events: none" )
 			&& homeFrame.Contains( "flex-direction: row" ) && Rule( ".home-nav" ).Contains( "overflow-y: scroll" )
-			&& Rule( ".home-staff" ).Contains( "overflow-y: scroll" ) && Rule( ".home-sections" ).Contains( "min-height: 0" )
 			&& Rule( "label" ).Contains( "word-break: break-word" )
-			&& System.Text.RegularExpressions.Regex.IsMatch( styles,
-				@"\.home-nav > button, \.home-close, \.action-grid > button, \.home-staff > button, \.guide\.home-actions > \.colors-toggle\s*\{(?:[^{}]|\{[^{}]*\})*?&:focus\s*\{[^}]*border-color:\s*currentColor;[^}]*box-shadow:\s*0 0 0 2px currentColor inset;" ),
-			"localized rail and action labels wrap without intercepting clicks and both scrolling areas retain keyboard focus styles" );
+			&& System.Text.RegularExpressions.Regex.IsMatch( Resolve( styles ),
+				@"\.home-nav > button, \.home-close\s*\{(?:[^{}]|\{[^{}]*\})*?&:focus\s*\{[^}]*border-color:\s*currentColor;[^}]*box-shadow:\s*0 0 0 2px currentColor inset;" ),
+			"localized rail and action labels wrap without intercepting clicks and the scrolling rail keeps keyboard focus styles" );
 		// Retired e2f965e: the old topic header (Home, title, close and topic browser) left DrnMenuShell.razor with the topic bodies.
 		string[] names = ["Jobs","Courier","Sharing","Inventory","Shop","Property","Voting","Reports","Payments"];
 		foreach ( var language in new[] { "en", "fr", "fallback" } )

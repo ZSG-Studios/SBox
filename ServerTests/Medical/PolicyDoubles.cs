@@ -8,11 +8,9 @@ namespace Sandbox
 		public static MemoryData Data { get; } = new();
 	}
 
-	public sealed class MemoryData
+	public sealed class MemoryData : DrnStandins.TextFiles
 	{
-		public readonly Dictionary<string, string> Files = new();
 		public bool FailRead;
-		public bool FileExists( string path ) => Files.ContainsKey( path );
-		public string ReadAllText( string path ) => FailRead ? throw new IOException( "read failed" ) : Files[path];
+		public override string ReadAllText( string path ) => FailRead ? throw new IOException( "read failed" ) : Files[path];
 	}
 }

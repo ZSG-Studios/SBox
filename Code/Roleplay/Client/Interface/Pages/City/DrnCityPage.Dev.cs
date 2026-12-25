@@ -4,7 +4,7 @@ using Sandbox;
 #if !SERVER
 namespace DarkRPNext.Client;
 
-/// <summary>Editor dev session helpers for screen checks (Docs/Team/screenchecks/ui-city.md). Inactive outside the dev
+/// <summary>Editor dev session helpers for screen checks. Inactive outside the dev
 /// session: they only open the page on a tab and hold the page's own replies so loading and error can be seen.</summary>
 public partial class DrnCityPage
 {

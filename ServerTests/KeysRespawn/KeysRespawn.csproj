@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- R-63: Keys is its own prefab and Re-equip Last gives it back. Sandbox's PlayerLoadout.cs and DarkRP Next's
+       DrnLoadoutGuard.cs are compiled as they are; the Keys grant is copied unchanged out of DowntownKeys.cs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../../Code/Player/PlayerLoadout.cs" />
+    <Compile Include="$(Rp)/Core/Shared/DrnLoadoutGuard.cs" />
+  </ItemGroup>
+  <Target Name="KeysCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <CopyFile>$(IntermediateOutputPath)Keys.g.cs</CopyFile>
+      <Source>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Downtown/DowntownKeys.cs'))</Source>
+      <Path>$([System.Text.RegularExpressions.Regex]::Match($(Source), 'private const string KeysPrefab[^\r\n]*').Value)</Path>
+      <Grant>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t\tprivate async Task GiveKeysAfterLoadout\(.*?\r?\n\t\t\}').Value)</Grant>
+    </PropertyGroup>
+    <Error Condition="'$(Path)' == '' Or '$(Grant)' == ''" Text="A Keys member was not found" />
+    <WriteLinesToFile File="$(CopyFile)" Overwrite="true" Lines="using System.Linq%3B;using System.Threading.Tasks%3B;public sealed partial class KeysGiver {;$([MSBuild]::Escape($(Path)));$([MSBuild]::Escape($(Grant)));}" />
+    <ItemGroup>
+      <Compile Include="$(CopyFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

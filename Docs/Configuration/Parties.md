@@ -24,7 +24,7 @@ tools, props, doors and vehicles. Party members can get a chosen permission set 
 | `InviteSeconds` | `60` | 10–600 | How long an invite stays open. |
 | `MaxOpenInvites` | `6` | 1–32 | Open invites one party may have at once. |
 | `MembersGetPermissions` | `true` | true/false | Members give each other the party's permission set (the leader picks it). Each member can opt out on the Party page. |
-| `DefaultPartyPermissions` | `["Physgun","Tool","Use"]` | list | The set a new party starts with. Names: `Physgun`, `Tool`, `Use`, `Doors`, `Vehicles`. |
+| `DefaultPartyPermissions` | `["Physgun","Tool","Use"]` | list | The set a new party starts with. Names: `Physgun`, `Tool`, `Use`, `Doors`, `Vehicles`, `Delete`, `Duplicate`. |
 | `FriendlyFire` | `true` | true/false | `false`: members of one party can't damage each other with weapons. Self-damage, props and vehicles are unaffected. |
 | `MaxGrantRows` | `32` | 0–128 | Players one account may list in its permission list. 0 allows only party and friends grants. |
 | `MaxFriends` | `64` | 0–256 | Players one account may keep on its friends list. |
@@ -39,6 +39,8 @@ tools, props, doors and vehicles. Party members can get a chosen permission set 
 | `Use` | Using the owner's props. |
 | `Doors` | Opening, locking and unlocking doors of property the owner holds, like a co-owner. |
 | `Vehicles` | Entering and driving the owner's vehicles. |
+| `Delete` | Removing the owner's props. |
+| `Duplicate` | Copying the owner's props with the duplicator. |
 
 Each system applies its permission once its owner wires it; see the table in [Parties.md](../Parties.md).
 

@@ -5,7 +5,6 @@ using System.Text.Json;
 using Sandbox;
 using Sandbox.UI;
 using DarkRPNext;
-using Keys = Sandbox.Input.Keyboard;
 
 namespace Sandbox
 {
@@ -77,20 +76,25 @@ namespace AlderFixture
             ResourceLibrary.AlderLanguage = language;
             string[] french = [language.Tokens["heading"]["fr"], language.Tokens["message"]["fr"]];
             string[] english = [alder.Heading, alder.Message];
-            string[] clubCard = [bell.Heading, bell.Message, "Release F7 to close"];
+            string[] clubCard = [bell.Heading, bell.Message, "Run rp_notice_card again to close"];
             var firstBell = new BellFixture.BellSquareReader(scene);
             var firstAlder = new AlderYardReader(scene);
             var oldBell = firstBell.Tick;
             var oldAlder = firstAlder.Tick;
+            bool freshBell = false, freshAlder = false;
             void Frame(string label, string[] expected, params Action[] callbacks)
             {
                 scene.Camera.Lines.Clear();
+                if (freshBell) NoticeInput.Open("card");
+                else if (freshAlder) NoticeInput.Open("alder");
+                NoticeboardPresentation.AdvanceFrame();
                 foreach (var callback in callbacks) callback();
                 if (!scene.Camera.Lines.SequenceEqual(expected)) throw new Exception("Bell/Alder " + label);
             }
-            Keys.Held = Keys.FreshBell = Keys.Alder = Keys.FreshAlder = true;
-            Frame("F7 priority", clubCard, oldAlder, oldBell);
-            Keys.FreshBell = false;
+            NoticeInput.Open("alder");
+            freshBell = freshAlder = true;
+            Frame("Bell priority", clubCard, oldAlder, oldBell);
+            freshBell = freshAlder = false;
             var reads = 0;
             CityExamples.ResourceLibrary.BeforeLookup = path =>
             {
@@ -99,21 +103,22 @@ namespace AlderFixture
             Frame("interrupted Bell recheck", [], oldBell);
             CityExamples.ResourceLibrary.BeforeLookup = null;
             Frame("Bell held after fault", [], oldBell);
-            Keys.FreshBell = true;
+            freshBell = true;
             Frame("Bell fresh retry", clubCard, oldBell);
             firstBell.Dispose();
-            Frame("removed F7 callback", [], oldBell);
-            Keys.Held = Keys.FreshBell = false;
+            Frame("removed Bell callback", [], oldBell);
+            freshBell = false;
+            freshAlder = true;
             Frame("Alder survives", french, oldBell, oldAlder);
-            Keys.FreshAlder = false;
+            freshAlder = false;
             var mounted = ResourceLibrary.Mounted;
             ResourceLibrary.Mounted = ResourceLibrary.Interrupted(alder);
             Frame("interrupted Alder after match", [], oldAlder);
             ResourceLibrary.Mounted = mounted;
             Frame("Alder held after fault", [], oldAlder);
-            Keys.FreshAlder = true;
+            freshAlder = true;
             Frame("Alder fresh retry", french, oldAlder);
-            Keys.FreshAlder = false;
+            freshAlder = false;
             CityExamples.ResourceLibrary.BeforeLookup = path =>
             {
                 if (path == "alderyard/prints.lang") throw new InvalidOperationException("language lookup");
@@ -163,17 +168,17 @@ namespace AlderFixture
             Frame("missing board", [], oldAlder);
             ResourceLibrary.AlderBoard = alder;
             using var restoredBell = new BellFixture.BellSquareReader(scene);
-            Keys.Held = Keys.FreshBell = true;
+            freshBell = true;
             Frame("one remounted Bell", clubCard, oldBell, restoredBell.Tick, oldAlder);
             firstAlder.Dispose();
-            Keys.FreshBell = false;
+            freshBell = false;
             Frame("Bell survives", clubCard, oldAlder, restoredBell.Tick);
-            Keys.Held = Keys.FreshBell = false;
-            Keys.FreshAlder = true;
-            Frame("removed F10 callback", [], oldAlder);
+            freshBell = false;
+            freshAlder = true;
+            Frame("removed Alder callback", [], oldAlder);
             using var restoredAlder = new AlderYardReader(scene);
             Frame("one remounted Alder", french, oldAlder, restoredAlder.Tick, restoredBell.Tick);
-            Keys.Alder = Keys.FreshAlder = false;
+            NoticeboardPresentation.CloseAll();
             ResourceLibrary.Mounted = ResourceLibrary.BellBoard = ResourceLibrary.AlderBoard = ResourceLibrary.AlderLanguage = null;
             Language.SelectedCode = "en";
             Language.Phrases.Clear();
@@ -190,11 +195,12 @@ namespace AlderFixture
             var reader = new AlderYardReader(scene);
             var draw = reader.Tick;
             var lines = scene.Camera.Lines;
-            Keys.Alder = true;
+            NoticeboardPresentation.CloseAll();
             void Frame(string label, bool shown = false, bool fresh = false)
             {
                 lines.Clear();
-                Keys.FreshAlder = fresh;
+                if (fresh) NoticeInput.Open("alder");
+                NoticeboardPresentation.AdvanceFrame();
                 draw();
                 if (shown ? !lines.SequenceEqual(new[] { board.Heading, board.Message }) : lines.Count != 0)
                     throw new Exception("Alder " + label);
@@ -217,11 +223,11 @@ namespace AlderFixture
             InputFocus.Current = null;
             Frame("held after chat");
             Frame("fresh after chat",true,true);
-            Keys.Replies = true;
-            Frame("F6 wins",fresh:true);
-            Keys.Replies = false;
-            Frame("held after F6");
-            Frame("fresh after F6",true,true);
+            NoticeInput.Replies = true;
+            Frame("private replies wins",fresh:true);
+            NoticeInput.Replies = false;
+            Frame("held after private replies");
+            Frame("fresh after private replies",true,true);
             IEnumerable<NoticeboardResource> DuringScan(Action change)
             {
                 yield return board;
@@ -241,7 +247,7 @@ namespace AlderFixture
             draw = replacement.Tick;
             Frame("replacement held");
             Frame("replacement fresh",true,true);
-            Keys.Alder = Keys.FreshAlder = false;
+            NoticeboardPresentation.CloseAll();
             ResourceLibrary.AlderBoard = null;
         }
     }

@@ -4,7 +4,7 @@
         _class = "RootNode"
         children = [
             { _class = "MaterialGroupList" children = [
-                { _class = "DefaultMaterialGroup" remaps = [] use_global_default = true global_default_material = "models/drn/props/props.vmat" },
+                { _class = "DefaultMaterialGroup" remaps = [] use_global_default = true global_default_material = "models/drn/comms/post_box.vmat" },
             ] },
             { _class = "RenderMeshList" children = [
                 { _class = "RenderMeshFile" name = "mailbox" filename = "models/drn/comms/mailbox.obj"
@@ -13,8 +13,9 @@
                   parent_bone = "" import_filter = { exclude_by_default = false exception_list = [] } },
             ] },
             { _class = "PhysicsShapeList" children = [
-                { _class = "PhysicsShapeBox" parent_bone = "" surface_prop = "metal" collision_tags = "solid" origin = [ 0, 0, 8 ] angles = [ 0, 0, 0 ] dimensions = [ 20, 22, 16 ] },
-                { _class = "PhysicsShapeBox" parent_bone = "" surface_prop = "metal" collision_tags = "solid" origin = [ 1.5, 0, 63 ] angles = [ 0, 0, 0 ] dimensions = [ 23, 22, 94 ] },
+                { _class = "PhysicsShapeBox" parent_bone = "" surface_prop = "metal" collision_tags = "solid" origin = [ 0, 0, 2 ] angles = [ 0, 0, 0 ] dimensions = [ 19.4, 21.4, 4 ] },
+                { _class = "PhysicsShapeBox" parent_bone = "" surface_prop = "metal" collision_tags = "solid" origin = [ 0, 0, 25.5 ] angles = [ 0, 0, 0 ] dimensions = [ 18.5, 20.5, 43 ] },
+                { _class = "PhysicsShapeBox" parent_bone = "" surface_prop = "metal" collision_tags = "solid" origin = [ 0, 0, 50 ] angles = [ 0, 0, 0 ] dimensions = [ 20, 22.4, 6 ] },
             ] },
         ]
         model_archetype = "" primary_associated_entity = "" anim_graph_name = "" base_model_name = ""

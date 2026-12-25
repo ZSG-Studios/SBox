@@ -37,7 +37,16 @@ internal static partial class DrnBuildRules
 
 	// A pasted object must be plain serialized content. A prefab instance can bring components and
 	// patches the serialized inspection never saw, so refuse it however the link was made.
-	internal static bool DeniesObject( GameObject go ) => go.IsPrefabInstance || !string.IsNullOrEmpty( go.PrefabInstanceSource );
+	internal static bool DeniesObject( GameObject go )
+	{
+		if ( !go.IsPrefabInstance && string.IsNullOrEmpty( go.PrefabInstanceSource ) ) return false;
+		var known = false;
+		KnownPrefab( go, ref known );
+		return !known;
+	}
+
+	// The turret, placed from Q (DrnBuildRules.Turret.Server.cs). A partial, so the isolated ServerTests/BuildAccess suite compiles without it.
+	static partial void KnownPrefab( GameObject go, ref bool known );
 
 	internal static DrnBuildRefusal Code( BuildingModels.Refusal reason ) => reason switch
 	{

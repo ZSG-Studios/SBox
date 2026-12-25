@@ -1,6 +1,6 @@
 # Local server + client run: player UI and building checks
 
-**Coordinator only.** Use the private one-PC setup in the [runbook](Runbook.md#one-pc-indexed-local-clients-qa-131): one dedicated host on this PC and indexed local clients. Use disposable data for each process. Never use the user's game, saves or `.drn-data`. No publishing.
+Run once per release. Use the private one-PC setup in the [runbook](Runbook.md#one-pc-indexed-local-clients-qa-131): one dedicated host on this PC and indexed local clients. Use disposable data for each process. Never use the user's game, saves or `.drn-data`. No publishing.
 
 These checks cover what the editor can't show. The DarkRP HUD, the hotbar layout, inventory replies and every building policy need a dedicated host (`SERVER`) and a joined non-host client. The offline suites already cover the logic; this run checks that it works on screen and over the network.
 
@@ -73,7 +73,7 @@ These checks cover what the editor can't show. The DarkRP HUD, the hotbar layout
 
 | ID | Action | Expected |
 | --- | --- | --- |
-| build-1 | A opens Q. | The spawn catalogue opens. Unapproved tools are hidden. Building guide and Physics pages open in the city menu. |
+| build-1 | A opens Q. | Sandbox's spawn menu opens, filtered (patch 0005): unapproved tools are hidden. Building guide and Physics pages open in the city menu. |
 | build-2 | A spawns an ordinary prop, a builder shape and a chair entity. | Each works and A owns it. |
 | build-3 | A holds C over an own prop and over B's prop. | The inspector opens. The Access line says yours / shared / city / view only correctly. B's prop shows no editing actions for A. |
 | build-4 | A shares one prop with B (axis locks), then revokes. | B can use axis locks on that prop only, then on neither. |

@@ -12,7 +12,7 @@
     @if ( rows.Count > 0 )
     {
         var colors = DrnTheme.Current;
-        <div class="card" style=@($"background-color:{colors.Panel};color:{colors.Text};border-color:{colors.Success};")>
+        <div class="card @DrnHudCard.Mark" style=@($"background-color:{DrnPlayerHud.PanelBack( DrnHudColors.CardFor( colors, DrnThemeSheet.HighContrast ) )};color:{colors.Text};{DrnHudCard.Outline( colors )}border-left-color:{colors.Success};")>
             @foreach ( var row in rows )
             {
                 <div class="row" @key=@row>
@@ -75,5 +75,5 @@
     // Client-only (DrnVoiceCard.Voice.cs): fills from DrnCommsVoice, or the dev sample.
     partial void Read( ref bool self, List<string> others );
 
-    protected override int BuildHash() => HashCode.Combine( hash, DrnTheme.Revision, DrnThemeSheet.HighContrast );
+    protected override int BuildHash() => HashCode.Combine( hash, DrnTheme.Revision, DrnThemeSheet.HighContrast, DrnPlayerHud.BackgroundRevision );
 }

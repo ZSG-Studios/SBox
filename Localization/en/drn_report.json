@@ -612,6 +612,7 @@
     "drn.report.send": "Send private report",
     "drn.report.missing": "Enter both a SteamID64 and a reason.",
     "drn.report.returnReplies": "After closing, resume your filtered list before replies expire. Choose “Read replies” when shown.",
+    "drn.report.dismiss": "Close",
     "drn.report.close": "Close   ·   Esc",
     "drn.report.cancel": "Cancel   ·   Esc",
     "drn.report.received": "Report received. ID",

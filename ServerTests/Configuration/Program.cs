@@ -723,7 +723,9 @@ if ( mapReports != null )
 	foreach ( var name in new[] { "Fresh", "NoJobs" } )
 	{
 		var preview = mapReports[name].AsArray().ToDictionary( r => (string)r["Key"] );
-		Check( preview.Count == RpSettings.Rules.Count + switches.Count + 11
+		Check( preview.Count == RpSettings.Rules.Count + switches.Count + 13
+			&& (string)preview["ServerName"]["Effective"] == "" && (string)preview["ServerName"]["Origin"] == "Default"
+			&& (string)preview["Atms"]["Effective"] == "map default" && (string)preview["Atms"]["Origin"] == "Default"
 			&& (bool)preview["JobSelectionModulesEnabled"]["Effective"] == (name == "Fresh")
 			&& (string)preview["drn.citizen"]["Effective"] == "Mandatory"
 			&& (string)preview["drn.courier"]["Effective"] == "Enabled"
@@ -733,6 +735,8 @@ if ( mapReports != null )
 		foreach ( var pair in preview.Where( p => p.Value["Origin"].GetValue<string>() is "Default" or "Map" ) )
 		{
 			var key = pair.Key;
+			// Display fallbacks checked above have no corresponding generated default.
+			if ( key is "ServerName" or "Atms" ) continue;
 			var module = key.StartsWith( "Modules.", StringComparison.Ordinal );
 			(module ? effectiveSettings["Modules"].AsObject() : effectiveSettings).Add(
 				module ? key["Modules.".Length..] : key, OperatorValue( key, pair.Value["Effective"] ).DeepClone() );
@@ -798,6 +802,13 @@ foreach ( var example in exampleMaps )
 	foreach ( var row in reportRows )
 	{
 		var key = row["Key"].GetValue<string>();
+		if ( key == "ServerName" )
+		{
+			Check( (string)row["Default"] == "" && (string)row["Base"] == "" && (string)row["Effective"] == ""
+				&& (string)row["Origin"] == "Default" && !(bool)row["Changed"] && result.ServerName == null,
+				$"operator report {mapName} shows the unset server name" );
+			continue;
+		}
 		if ( key == "Atms" )
 		{
 			// Map files only, listed by count (Settings 0704a2a): never part of the operator layer rebuilt below.
@@ -818,7 +829,8 @@ foreach ( var example in exampleMaps )
 			$"operator report {mapName} origin and change for {key}" );
 		(module ? effective["Modules"].AsObject() : effective).Add( field, OperatorValue( key, row["Effective"] ).DeepClone() );
 	}
-	Check( reportRows.Count == RpSettings.Rules.Count + switches.Count + 6
+	Check( reportRows.Count == RpSettings.Rules.Count + switches.Count + 8
+		&& reportRows.Select( row => (string)row["Key"] ).Distinct( StringComparer.Ordinal ).Count() == reportRows.Count
 		&& result.ChangesTo( RpSettings.Parse( effective.ToJsonString() ) ).Count == 0,
 		$"operator report matches all runtime values for {mapName}" );
 }
@@ -2060,7 +2072,7 @@ ShopIntegration.Run( Check );
 	Check( JsonNode.DeepEquals( JsonNode.Parse( exampleJson ), new JsonObject {
 		["Enabled"] = NeedsPolicy.Defaults.Enabled, ["AllowV4FoodDebits"] = NeedsPolicy.Defaults.AllowV4FoodDebits,
 		["ShowFoodInfo"] = NeedsPolicy.Defaults.ShowFoodInfo, ["ShowFoodPicker"] = NeedsPolicy.Defaults.ShowFoodPicker, ["SecondsPerPoint"] = NeedsPolicy.Defaults.SecondsPerPoint } )
-		&& needsExample is { Enabled:true, AllowV4FoodDebits:false, ShowFoodPicker:true, ShowFoodInfo:true, SecondsPerPoint:60 }, "needs example documents on-by-default survival and picker preference" );
+		&& needsExample is { Enabled:true, AllowV4FoodDebits:false, ShowFoodPicker:true, ShowFoodInfo:true, SecondsPerPoint:120 }, "needs example documents on-by-default survival and picker preference" );
 	var needsSchema = JsonNode.Parse( File.ReadAllText( "Docs/Configuration/needs.schema.json" ) ).AsObject();
 	needsSchema.Remove( "title" );
 	var needsProperties = needsSchema["properties"].AsObject();
@@ -2069,7 +2081,7 @@ ShopIntegration.Run( Check );
 	const System.Reflection.BindingFlags needsMember = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
 	var needsKeys = typeof( NeedsPolicy ).GetProperties( needsMember ).Where( p => p.SetMethod is not null )
 		.Select( p => p.Name ).Order( StringComparer.Ordinal ).ToArray();
-	Check( needsKeys.Length == 29 && needsProperties.Select( p => p.Key ).Order( StringComparer.Ordinal ).SequenceEqual( needsKeys ),
+	Check( needsKeys.Length == 31 && needsProperties.Select( p => p.Key ).Order( StringComparer.Ordinal ).SequenceEqual( needsKeys ),
 		"needs schema lists exactly the parser's keys" );
 	foreach ( var (needsKey, needsNode) in needsProperties )
 	{
@@ -2120,12 +2132,12 @@ ShopIntegration.Run( Check );
 		""" ) ), "needs schema mirrors optional fields, parser types, bounds and defaults" );
 	var needsReads = data.Reads;
 	Check( NeedsConfig.Path == path && store.TryReload( out var needsMissing ) && needsMissing == null
-		&& store.Current == NeedsPolicy.Defaults && store.Current is { Enabled:true, SecondsPerPoint:60 }
+		&& store.Current == NeedsPolicy.Defaults && store.Current is { Enabled:true, SecondsPerPoint:120 }
 		&& data.Reads == needsReads, "needs absent file keeps on-by-default survival without a read" );
 	data.Files[path] = """{"SecondsPerPoint":1}""";
 	Check( store.TryReload( out _ ) && store.Current is { Enabled:true, SecondsPerPoint:1 }, "needs minimum interval" );
 	data.Files[path] = """{"Enabled":true}""";
-	Check( store.TryReload( out _ ) && store.Current is { Enabled:true, SecondsPerPoint:60 }, "needs omitted interval resets" );
+	Check( store.TryReload( out _ ) && store.Current is { Enabled:true, SecondsPerPoint:120 }, "needs omitted interval resets" );
 	data.Files[path] = """{"Enabled":true,"SecondsPerPoint":3600}""";
 	Check( store.TryReload( out var error ) && error == null && store.Current is { Enabled:true, SecondsPerPoint:3600 },
 		"needs maximum interval" );
@@ -2151,7 +2163,7 @@ ShopIntegration.Run( Check );
 	Check( !store.TryReload( out error ) && error?.Contains( path ) == true && store.Current == retained,
 		"needs disappearance after load requires explicit reset" );
 	data.Files[path] = "{}";
-	Check( store.TryReload( out error ) && error == null && store.Current is { Enabled:true, SecondsPerPoint:60 } && store.Current != retained
+	Check( store.TryReload( out error ) && error == null && store.Current is { Enabled:true, SecondsPerPoint:120 } && store.Current != retained
 		&& (data.Writes, data.Content, RpConfig.Current) == before, "needs explicit reset restores on-by-default survival without central settings or writes" );
 	data.Files.Remove( path );
 }
@@ -2159,7 +2171,7 @@ ShopIntegration.Run( Check );
 {
 	var needs = new NeedsController();
 	const string path = NeedsConfig.Path;
-	const string enabledJson = """{"Enabled":true}""";
+	const string enabledJson = """{"Enabled":true,"SecondsPerPoint":60}""";
 	const string disabledJson = """{"Enabled":false}""";
 	var initialWrites = data.Writes;
 	bool ReloadNeeds( string json )
@@ -2396,6 +2408,7 @@ ShopIntegration.Run( Check );
 }
 
 NeedsChecks.Run( Check );
+CharacterRosterChecks.Run( Check );
 if ( mapReports != null ) NeedsChecks.Compare( mapReports["Needs"].AsArray(), Check );
 SandboxUiChecks.Run( Check );
 PhysicsSafetyChecks.Run( Check );

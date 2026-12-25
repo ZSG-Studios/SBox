@@ -76,6 +76,7 @@ public sealed partial class DrnWhatsNew
 		return true;
 	}
 
+#if !SERVER
 	// Editor dev session only: show a sample notice whatever was seen, for Screen Check.
 	[ConCmd( "rp_dev_changes", Help = "Editor dev session: show the What's changed card with a sample notice" )]
 	private static void DevCommand()
@@ -89,6 +90,7 @@ public sealed partial class DrnWhatsNew
 		}, "help" );
 		TryShowPending();
 	}
+#endif
 
 	private protected override bool SessionValid() => !Game.IsOnMenu && Connection.Local != null && shown is not null;
 

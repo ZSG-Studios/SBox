@@ -311,6 +311,8 @@ public sealed partial class GameManager
 		GarageBindings.Get( Scene )?.AbandonGuestReview( this, caller, session, token, issued );
 	}
 
+	// Activity log (Docs/Logging.md): a vehicle share taken back or returned.
+	partial void LogVehiclePassEnd( Connection caller, string status );
 	private void HandleGarageGuest( Connection caller, string id, string account, bool revoke, Guid request,
 		bool statusOnly = false, bool revokeAll = false, bool returnAll = false, bool returnOne = false,
 		bool revokeDriver = false, bool timed = false, bool? guestLock = null, bool parkedOnly = false, Guid? reviewToken = null, bool activeOnly = false,
@@ -399,6 +401,7 @@ public sealed partial class GameManager
 		if ( (revokeDriver || exactRevoke) && status != "revoked" ) status = "blocked";
 		if ( (returnOne || returnAll) && status is not ("returned" or "none") ) return;
 		if ( revokeAll && status is not ("cleared" or "unchanged") ) return;
+		if ( status is "revoked" or "cleared" or "returned" ) LogVehiclePassEnd( caller, status );
 		if ( statusOnly && status is not ("locked" or "shared" or "unshared" or "unsupported_seat" or "owner_only") ) return;
 		if ( caller.Id == recipient && ReferenceEquals( GarageSession( caller ), session ) )
 			using ( Rpc.FilterInclude( caller ) )
@@ -413,6 +416,8 @@ namespace DarkRPNext
 
 	internal sealed partial class GarageBindings
 	{
+		// Activity log (Docs/Logging.md): a vehicle shared with another player.
+		static partial void LogVehiclePass( Connection owner, long guest, int minutes );
 		private sealed record GuestLock( Connection Owner, object Session );
 		private sealed record GuestPass( Connection Owner, object OwnerSession, Connection Guest, object GuestSession,
 			long Account, Guid ReturnReference, (double Start, double End)? Window )
@@ -1059,6 +1064,7 @@ namespace DarkRPNext
 			if ( history is null ) grantHistory[caller.Id] = history = new GrantHistory( caller, session );
 			if ( !history.Requests.Add( request ) ) return "blocked";
 			entry.Guest = next;
+			LogVehiclePass( caller, target, minutes );
 			// The grant is committed. A failed private delivery must not turn it into a retry.
 			try
 			{

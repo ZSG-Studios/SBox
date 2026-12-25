@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The menu key with a Build page open (U3-16). The start of DrnMenuShell.HandleShortcut is copied unchanged from its
+       source at build time and run against stand-ins: an open workspace takes every later frame, so M must be read first.
+       Run: dotnet run \-\-project ServerTests/MenuKey/MenuKey.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+  </ItemGroup>
+  <Target Name="CopyShortcut" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Shell>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Client/DrnMenuShell.razor.cs'))</Shell>
+      <Head>$([System.Text.RegularExpressions.Regex]::Match($(Shell), '(?s)private protected override bool HandleShortcut\(\)\s*\{(.*?)\t\tif \( reopenJobs is').Groups.get_Item(1).Value)</Head>
+    </PropertyGroup>
+    <Error Condition="'$(Head)' == ''" Text="HandleShortcut was not found in DrnMenuShell.razor.cs" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Head.g.cs" Overwrite="true" Lines="public partial class Probe {%0Apublic bool HandleShortcut() {%0A$([MSBuild]::Escape($(Head)))%0Areturn false%3B }%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Head.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

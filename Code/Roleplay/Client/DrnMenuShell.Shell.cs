@@ -7,7 +7,7 @@ using Sandbox.UI;
 namespace DarkRPNext.Client;
 
 // The M-menu shell: every rail destination renders inside the Home frame, next to the rail.
-// A destination mounts its Drn<Name>Page (CLAUDE.md, M-menu page contract) or a short placeholder.
+// A destination mounts its Drn<Name>Page or a short placeholder.
 // The old topic bodies are never shown for these destinations, in any language.
 public partial class DrnMenuShell
 {
@@ -61,14 +61,17 @@ public partial class DrnMenuShell
 	private static bool PartyRailShown => false;
 	private static bool MessagesRailShown => false;
 #else
+	// Hidden until the server has answered, so a page it switched off never flashes up as the menu opens.
+	private static bool RailSystemOn( string id ) => !GameManager.MenuSystemPending( id ) && !GameManager.MenuSystemOff( id );
+
 	// Party: for every player once the Parties role's DrnPartyPage is compiled in.
-	private static bool PartyRailShown => DrnMenuPageHost.Exists( "party" );
+	private static bool PartyRailShown => DrnMenuPageHost.Exists( "party" ) && RailSystemOn( "party" );
 	// Messages (mail, bulletin boards): for every player once Communication's DrnMessagesPage is compiled in.
 	private static bool MessagesRailShown => DrnMenuPageHost.Exists( "messages" );
 	// Services (taxi, garage, courier): for every player once the Services role's DrnServicesPage is compiled in.
-	private static bool ServicesRailShown => DrnMenuPageHost.Exists( "services" );
+	private static bool ServicesRailShown => DrnMenuPageHost.Exists( "services" ) && RailSystemOn( "services" );
 	private TopicVisit businessAsked;
-	private static bool BusinessRailShown => DrnMenuPageHost.Exists( "business" );
+	private static bool BusinessRailShown => DrnMenuPageHost.Exists( "business" ) && RailSystemOn( "business" );
 
 	private bool BusinessRail( TopicVisit source )
 	{
@@ -76,6 +79,7 @@ public partial class DrnMenuShell
 		{
 			businessAsked = source;
 			GameManager.RequestMyBusinesses();
+			GameManager.RequestMenuSystems();
 		}
 		return BusinessRailShown;
 	}
@@ -138,6 +142,8 @@ public partial class DrnMenuShell
 		if ( id == "party" && !PartyRailShown ) return;
 		if ( id == "messages" && !MessagesRailShown ) return;
 		if ( workspaceVisit != null ) return;
+		// A repeated route has no work unless it must retire a breadcrumb or leave Settings.
+		if ( homeTrail == null && (editingColors != null ? "settings" : ShellPage ?? "home") == id ) return;
 		if ( id == "settings" )
 		{
 			shell = null;
@@ -156,14 +162,16 @@ public partial class DrnMenuShell
 	private static string pageRequest;
 	private static int pageRequestFrames;
 
-	/// <summary>Opens the M menu from idle on a rail page (ShellIds). Never toggles a menu closed.</summary>
+	/// <summary>Opens the M menu from idle on a rail page (ShellIds) or "home". Never toggles a menu closed.</summary>
 	internal static bool TryOpenPage( string id )
 	{
 		id = PageId( id );
-		if ( !IsShellId( id ) ) return false;
+		if ( (id != "home" && !IsShellId( id )) ) return false;
 #if SERVER
 		return false;
 #else
+		// A system the server switched off has no page: no key, command or NPC opens the menu for it.
+		if ( GameManager.MenuSystemOff( id ) ) return false;
 		pageRequest = null;
 		if ( !OpenFromIdle<DrnMenuShell>( Toggle ) ) return false;
 		pageRequest = id;
@@ -177,10 +185,11 @@ public partial class DrnMenuShell
 	internal static bool ShowPage( string id )
 	{
 		id = PageId( id );
-		if ( !IsShellId( id ) ) return false;
+		if ( (id != "home" && !IsShellId( id )) ) return false;
 #if SERVER
 		return false;
 #else
+		if ( GameManager.MenuSystemOff( id ) ) return false;
 		if ( ActiveOverlay( Game.ActiveScene ) is DrnMenuShell open )
 		{
 			if ( open.workspaceVisit != null || !open.CanInteract() ) return false;
@@ -196,7 +205,7 @@ public partial class DrnMenuShell
 	private void SwitchToPage( string id )
 	{
 		id = PageId( id );
-		if ( !IsShellId( id ) || workspaceVisit != null ) return;
+		if ( (id != "home" && !IsShellId( id )) || workspaceVisit != null ) return;
 		pageRequest = id;
 		pageRequestFrames = 0;
 	}
@@ -209,17 +218,24 @@ public partial class DrnMenuShell
 			shell = null;
 			StateHasChanged();
 		}
+		// The server's answer can arrive after the page opened (a key before the first menu opening): back to Home.
+		if ( shell is { } switchedOff && GameManager.MenuSystemOff( switchedOff.Id ) )
+		{
+			shell = null;
+			StateHasChanged();
+		}
 		if ( pageRequest is { } want )
 		{
 			if ( ++pageRequestFrames > 90 ) pageRequest = null;
 			else if ( !atHome && visit != null && CanInteract() ) ShowHome();
-			else if ( atHome && visit != null && CanInteract() )
+			// Its key can come before the server's first answer: wait on Home for it.
+			else if ( atHome && visit != null && CanInteract() && !GameManager.MenuSystemPending( want ) )
 			{
 				pageRequest = null;
 				Navigate( visit, want );
 			}
 		}
-		if ( atHome || RailTopic( topic ) is not { } id || visit == null || !CanInteract() ) return;
+		if ( atHome || RailTopic( topic ) is not { } id || GameManager.MenuSystemOff( id ) || visit == null || !CanInteract() ) return;
 		ShowHome();
 		if ( visit == null ) return;
 		shell = (visit, id);
@@ -270,7 +286,7 @@ public partial class DrnMenuShell
 			"jobs" => new( "Jobs", "Choose a job and see its pay and rules.", "work",
 				[Act( "Open job list", "list", OpenJobs )] ),
 			"shop" => new( "Shop", "Buy items from city vendors.", "storefront", [] ),
-			"property" => new( "Property", "Doors and buildings you own or rent.", "home", [] ),
+			"property" => new( "Property", "Find properties for sale and manage the ones you own.", "home", [] ),
 			"garage" => new( "Garage", "Your saved vehicles.", "directions_car",
 				[Act( "Open garage", "garage", () => ShellPersonal( source, true ) )] ),
 			"city" => new( "City", "Notices, laws and votes.", "account_balance",

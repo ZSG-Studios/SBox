@@ -26,13 +26,15 @@ internal sealed class NeedsPolicy
 	internal int StarveDamage { get; private set; } = 1;
 	internal int StarveIntervalSeconds { get; private set; } = 5;
 	internal int StarveMinHealth { get; private set; } = 0;
-	internal int SprintDrainPerSecond { get; private set; } = 12;
-	internal int JumpCost { get; private set; } = 10;
+	internal int SprintDrainPerSecond { get; private set; } = 6;
+	internal int JumpCost { get; private set; } = 5;
 	internal int StaminaRegenPerSecond { get; private set; } = 15;
 	internal int StaminaRegenDelayMs { get; private set; } = 1000;
 	internal int StaminaRecoverAt { get; private set; } = 25;
 	internal int RespawnLevel { get; private set; } = NeedsDefaults.RespawnLevel;
 	internal int RememberMinutes { get; private set; } = 30;
+	internal int ExertionFoodPercent { get; private set; } = NeedsDefaults.ExertionFoodPercent;
+	internal int ExertionWaterPercent { get; private set; } = NeedsDefaults.ExertionWaterPercent;
 
 	internal bool FoodOn => Enabled && FoodEnabled;
 	internal bool WaterOn => Enabled && WaterEnabled;
@@ -48,7 +50,7 @@ internal sealed class NeedsPolicy
 
 	/// <summary>The stamina rules sent to the owner, so its prediction matches the host.</summary>
 	internal StaminaRules Stamina => new( StaminaOn, SprintDrainPerSecond, JumpCost, StaminaRegenPerSecond,
-		StaminaRegenDelayMs / 1000f, StaminaRecoverAt );
+		StaminaRegenDelayMs / 1000f, StaminaRecoverAt ) { ExertionFoodPercent = ExertionFoodPercent, ExertionWaterPercent = ExertionWaterPercent };
 	internal bool AllowV4FoodDebits { get; private set; } = false;
 	internal bool ShowFoodPicker { get; private set; } = true;
 	internal bool ShowFoodSuggestion { get; private set; } = false;
@@ -116,6 +118,8 @@ internal sealed class NeedsPolicy
 				case nameof( StaminaRecoverAt ): candidate.StaminaRecoverAt = PolicyValidation.Integer( field, 0, 100 ); break;
 				case nameof( RespawnLevel ): candidate.RespawnLevel = PolicyValidation.Integer( field, 0, 100 ); break;
 				case nameof( RememberMinutes ): candidate.RememberMinutes = PolicyValidation.Integer( field, 0, 1440 ); break;
+				case nameof( ExertionFoodPercent ): candidate.ExertionFoodPercent = PolicyValidation.Integer( field, 100, 500 ); break;
+				case nameof( ExertionWaterPercent ): candidate.ExertionWaterPercent = PolicyValidation.Integer( field, 100, 500 ); break;
 				default: throw new JsonException( "Unknown needs policy field." );
 			}
 		}
@@ -171,7 +175,7 @@ internal sealed class NeedsConfig
 			var json = data.ReadAllText( Path );
 			if ( json is null ) return false;
 
-			error = $"Invalid {Path}. See Docs/Configuration/NeedsPolicy.md for the survival keys (FoodEnabled, WaterEnabled, StaminaEnabled, WaterSecondsPerPoint, LowLevel, LowStaminaRegenPercent, LowMoveSpeedPercent and EmptyMoveSpeedPercent (25 to 100, Empty at most Low), Starve*, SprintDrainPerSecond, JumpCost, StaminaRegen*, StaminaRecoverAt, RespawnLevel, RememberMinutes). Use optional Enabled, AllowV4FoodDebits, ShowFoodPicker, ShowFoodSuggestion and ShowFoodInfo booleans, SecondsPerPoint (integer 1 to 3600) and LowFullnessHint (integer 1 to 99). ShowFoodSuggestion requires ShowFoodPicker. ShowFoodCapacity is boolean and requires ShowFoodInfo when true. AvoidFoodWaste is boolean and requires ShowFoodSuggestion when true. AllowLowFullnessReminder and ShowLowFullnessDistance are booleans and each requires LowFullnessHint when true.";
+			error = $"Invalid {Path}. See Docs/Configuration/NeedsPolicy.md for the survival keys (FoodEnabled, WaterEnabled, StaminaEnabled, WaterSecondsPerPoint, LowLevel, LowStaminaRegenPercent, LowMoveSpeedPercent and EmptyMoveSpeedPercent (25 to 100, Empty at most Low), Starve*, SprintDrainPerSecond, JumpCost, StaminaRegen*, StaminaRecoverAt, RespawnLevel, RememberMinutes, ExertionFoodPercent and ExertionWaterPercent (100 to 500)). Use optional Enabled, AllowV4FoodDebits, ShowFoodPicker, ShowFoodSuggestion and ShowFoodInfo booleans, SecondsPerPoint (integer 0 to 3600, 0 for no drain) and LowFullnessHint (integer 1 to 99). ShowFoodSuggestion requires ShowFoodPicker. ShowFoodCapacity is boolean and requires ShowFoodInfo when true. AvoidFoodWaste is boolean and requires ShowFoodSuggestion when true. AllowLowFullnessReminder and ShowLowFullnessDistance are booleans and each requires LowFullnessHint when true.";
 			Current = NeedsPolicy.Parse( json );
 			error = null;
 			return true;

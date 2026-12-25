@@ -67,6 +67,52 @@ internal static class PropertyDoorBinder
 /// </summary>
 internal static class DrnPropertyDoors
 {
+	internal static IReadOnlyList<DrnPropertySummary> Summaries( Scene scene )
+	{
+		if ( !Live( scene ) ) return Array.Empty<DrnPropertySummary>();
+#if !SERVER
+		if ( DrnDevSession.Active ) return DevPropertyDoors.Summaries( scene );
+#endif
+		var rows = new List<DrnPropertySummary>();
+		var keys = new HashSet<string>( StringComparer.Ordinal );
+		var roots = new HashSet<GameObject>();
+		foreach ( var marker in scene.GetAllComponents<PropertyDoorMarker>() )
+		{
+			if ( !marker.IsValid() || !marker.Active ) continue;
+			var target = marker.GameObject;
+			if ( !target.IsValid() || target.IsDestroyed || !target.Active || target.Scene != scene ) continue;
+			if ( !keys.Add( marker.DoorKey ) || !roots.Add( target ) ) return Array.Empty<DrnPropertySummary>();
+			if ( string.IsNullOrWhiteSpace( marker.DoorKey ) ) continue;
+			var native = target.Components.GetAll<PropertyDoorInteraction>().Take( 2 ).ToArray();
+			var status = target.Components.GetAll<DrnPropertyDoorStatus>().Take( 2 ).ToArray();
+			if ( native.Length + status.Length != 1 ) continue;
+			if ( native.Length == 1 && native[0].Active )
+			{
+				var source = native[0];
+				rows.Add( new( target, marker.DoorKey, "", source.Ownership, source.OwnerName, source.OwnerSteamId,
+					source.PropertyTitle, source.Price, source.Locked ) );
+			}
+			else if ( status.Length == 1 && status[0].Active )
+			{
+				var source = status[0];
+				rows.Add( new( target, marker.DoorKey, source.GroupId, source.Ownership, source.OwnerName,
+					source.OwnerSteamId, source.PropertyTitle, source.Price, source.Locked ) );
+			}
+		}
+		return rows;
+	}
+
+	internal static bool TryGetSummary( GameObject target, out DrnPropertySummary summary )
+	{
+		summary = null;
+		if ( !target.IsValid() || target.IsDestroyed || !target.Active ) return false;
+		summary = Summaries( target.Scene ).FirstOrDefault( row => row.GameObject == target );
+		return summary is not null;
+	}
+
+	internal static bool Live( Scene scene ) => scene.IsValid() && !scene.IsDestroyed && !scene.IsEditor &&
+		scene == Game.ActiveScene && !Game.IsOnMenu;
+
 	/// <summary>Rebind door markers now. Call after runtime doors install and after they are removed or rolled back.</summary>
 	internal static void RequestRefresh( Scene scene )
 	{
@@ -101,6 +147,7 @@ internal static class DrnPropertyDoors
 		// (custody cells) are refused before this runs.
 		if ( (!canUse || !canLock) && title.Title?.Owner is long owner && owner > 0 && owner != caller.SteamId.Value
 			&& DrnParties.Allows( owner, caller.SteamId.Value, DrnPartyPermission.Doors ) ) canUse = canLock = true;
+		GameManager.Current?.RoomDoorRights( caller, title.Door.Group.GroupId, title.Door.DoorKey, ref canUse, ref canLock );
 		return true;
 #else
 		return DrnDevSession.Active && DevPropertyDoors.TryGetRights( scene, caller, doorObject, out canUse, out canLock );
@@ -146,14 +193,71 @@ public static class DevPropertyDoors
 {
 	private static Scene boundScene;
 	private static string boundMap;
+	private static MapInstance boundInstance;
 	private static Dictionary<GameObject, PropertyMarkerBinding> doors = new();
 	private static readonly HashSet<string> owned = new( StringComparer.Ordinal );
+
+	// Mirror the shipped Downtown defaults only in the editor. Dedicated prices and titles are host publications.
+	internal static int Price( string groupId ) => groupId switch
+	{
+		"downtown.bldg_001" => 4000,
+		"downtown.bldg_013" or "downtown.bldg_033" or "downtown.bldg_054" => 6500,
+		"downtown.bldg_021" => 9000,
+		"downtown.bldg_p410" or "downtown.bldg_p373" => 12000,
+		_ => (groupId?.StartsWith( "downtown.trade_", StringComparison.Ordinal ) == true
+			|| groupId?.StartsWith( "downtown.block_", StringComparison.Ordinal ) == true) &&
+			DowntownBuildings.TryGet( groupId, out _ ) ? DowntownBuildings.TradePrice( groupId ) : 0
+	};
+
+	internal static IReadOnlyList<DrnPropertySummary> Summaries( Scene scene )
+	{
+		if ( !DrnDevSession.Active || !DrnPropertyDoors.Live( scene ) || Connection.Local is not { } local )
+			return Array.Empty<DrnPropertySummary>();
+		if ( !Current( scene ) ) Refresh( scene );
+		if ( !Current( scene ) ) return Array.Empty<DrnPropertySummary>();
+		var maps = scene.GetAllComponents<MapInstance>().Where( m => m.IsValid() && m.Active && m.IsLoaded ).Take( 2 ).ToArray();
+		if ( maps.Length != 1 || maps[0] != boundInstance || maps[0].MapName?.Trim().ToLowerInvariant() != boundMap )
+			return Array.Empty<DrnPropertySummary>();
+		var keys = new HashSet<string>( StringComparer.Ordinal );
+		var roots = new HashSet<GameObject>();
+		var rows = new List<DrnPropertySummary>();
+		foreach ( var marker in scene.GetAllComponents<PropertyDoorMarker>() )
+		{
+			if ( !marker.IsValid() || !marker.Active ) continue;
+			var target = marker.GameObject;
+			if ( !target.IsValid() || target.IsDestroyed || !target.Active || target.Scene != scene ) continue;
+			if ( !keys.Add( marker.DoorKey ) || !roots.Add( target ) ) return Array.Empty<DrnPropertySummary>();
+			if ( !doors.TryGetValue( target, out var entry ) || entry.Marker != marker ||
+				entry.Door.DoorKey != marker.DoorKey ) continue;
+			var group = entry.Door.Group;
+			var mine = owned.Contains( group.GroupId );
+			var price = boundMap == DowntownOpenings.MapId ? Price( group.GroupId ) : 0;
+			var leaves = target.Components.GetAll<DowntownDoor>().Take( 2 ).ToArray();
+			var native = target.Components.GetAll<PropertyDoorInteraction>().Take( 2 ).ToArray();
+			if ( leaves.Length + native.Length != 1 ) continue;
+			var locked = leaves.Length == 1 ? leaves[0].IsLocked : native[0].Locked;
+			rows.Add( new( target, marker.DoorKey, group.GroupId, mine ? PropertyDoorOwnership.Owned :
+				price > 0 ? PropertyDoorOwnership.ForSale : PropertyDoorOwnership.Unknown,
+				mine ? local.DisplayName : "", mine ? (long)local.SteamId : 0, group.Title, mine ? 0 : price, locked ) );
+		}
+		return rows.GroupBy( row => row.GroupId ).Where( group =>
+			group.Count() == doors[group.First().GameObject].Door.Group.DoorKeys.Count ).SelectMany( group => group ).ToArray();
+	}
+
+	internal static bool SetOwned( Scene scene, string groupId, bool value )
+	{
+		if ( string.IsNullOrEmpty( groupId ) || !Summaries( scene ).Any( row => row.GroupId == groupId &&
+			(value ? row.Ownership == PropertyDoorOwnership.ForSale && row.Price > 0 :
+				row.Ownership == PropertyDoorOwnership.Owned) ) ) return false;
+		return value ? owned.Add( groupId ) : owned.Remove( groupId );
+	}
 
 	internal static void Refresh( Scene scene )
 	{
 		doors = new();
-		boundScene = scene;
+		boundScene = null;
 		boundMap = null;
+		boundInstance = null;
 		var maps = scene.GetAllComponents<MapInstance>().Where( m => m.IsValid() && m.Active && m.IsLoaded ).Take( 2 ).ToArray();
 		var map = maps.Length == 1 ? maps[0].MapName?.Trim().ToLowerInvariant() : null;
 		if ( string.IsNullOrEmpty( map ) )
@@ -172,13 +276,16 @@ public static class DevPropertyDoors
 			Log.Warning( $"Dev property refresh rejected on {map}. {error}" );
 			return;
 		}
+		boundScene = scene;
 		boundMap = map;
+		boundInstance = maps[0];
 		doors = bound.ToDictionary( b => b.Marker.GameObject );
 		foreach ( var line in skipped ) Log.Info( $"Dev property refresh: skipped {line}." );
 		Log.Info( $"Dev property refresh: bound {doors.Count} doors on {map}." );
 	}
 
-	private static bool Current( Scene scene ) => DrnDevSession.Active && scene == boundScene && boundMap is not null;
+	private static bool Current( Scene scene ) => DrnDevSession.Active && scene == boundScene && boundMap is not null &&
+		boundInstance.IsValid() && boundInstance.Active && boundInstance.IsLoaded && boundInstance.Scene == scene;
 
 	internal static bool TryGetRights( Scene scene, Connection caller, GameObject door, out bool canUse, out bool canLock )
 	{
@@ -210,6 +317,27 @@ public static class DevPropertyDoors
 		}
 		if ( value is "1" or "on" or "true" ) owned.Add( groupId ); else owned.Remove( groupId );
 		Log.Info( $"Dev property {groupId}: {(owned.Contains( groupId ) ? "owned by the editor pawn" : "vacant")}." );
+	}
+
+	/// <summary>Drops a removed scene's bindings, so these statics never keep it in memory.</summary>
+	internal static void Forget( Scene scene )
+	{
+		if ( !ReferenceEquals( boundScene, scene ) ) return;
+		doors = new();
+		boundScene = null;
+		boundMap = null;
+		boundInstance = null;
+	}
+}
+
+internal sealed class DevPropertyDoorsCleanup : GameObjectSystem
+{
+	public DevPropertyDoorsCleanup( Scene scene ) : base( scene ) { }
+
+	public override void Dispose()
+	{
+		DevPropertyDoors.Forget( Scene );
+		base.Dispose();
 	}
 }
 #endif

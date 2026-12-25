@@ -7,7 +7,7 @@ using System.Linq;
 /// <summary>
 /// Editor dev session stand-in for processing (GameManager.Processing.cs): the same requests and replies against the throwaway
 /// dev profile, so the station screen can be seen in play mode. <c>rp_dev_station</c> puts a "workbench" station in front of
-/// the player; one is placed near the first spawn. Three test recipes: apple juice (10 s, affordable), a bread basket (more
+/// the player; nothing is placed until asked, so no stand-in box sits in the city. Three test recipes: apple juice (10 s, affordable), a bread basket (more
 /// bread than the dev inventory holds: MissingInputs) and a field kit (Medic only: WrongJob). Same rules as the host: one at a time, free units only,
 /// within reach to start, leaving the station or dying refunds, cancel refunds.
 /// </summary>
@@ -22,8 +22,6 @@ public sealed partial class GameManager
 		// Another job's recipe: WrongJob until rp_dev applies Medic.
 		new( "dev.field_kit", "workbench", [new( "goods.notebook", 1 ), new( "goods.bread", 1 )], "goods.medkit", 1, 5f, ["dev.medic"] ),
 	};
-
-	private bool devStationPlaced;
 
 	private sealed record DevProcess( Guid Request, DrnRecipe Recipe, GameObject Station, double Due );
 
@@ -74,14 +72,6 @@ public sealed partial class GameManager
 				reach ? running?.Recipe.Id ?? "" : "", reach && running is not null ? (float)Math.Max( 0, running.Due - Time.NowDouble ) : 0 );
 	}
 
-	// Once per play session: a workbench a few steps in front of the first spawned player.
-	private void DevPlaceStationOnce( Player pawn )
-	{
-		if ( devStationPlaced || !pawn.IsValid() ) return;
-		devStationPlaced = true;
-		DevStation();
-	}
-
 	partial void DevProcessStart( Connection caller, Guid request, string recipeId, Guid stationId )
 	{
 		if ( DevSessionFor( caller ) is not { } dev || request == Guid.Empty ) return;
@@ -119,7 +109,6 @@ public sealed partial class GameManager
 	/// <summary>Per frame from <see cref="DevSessionTick"/>: finish when due, refund when the player wanders off or dies.</summary>
 	private void DevProcessTick( DevProfile dev )
 	{
-		DevPlaceStationOnce( Player.FindLocalPlayer() );
 		if ( devProcess is not { } job ) return;
 		var pawn = Player.FindLocalPlayer();
 		if ( !pawn.IsValid() || pawn.Health <= 0 || !job.Station.IsValid()

@@ -7,7 +7,7 @@
 <root>
 	@if ( Header != null )
 	{
-		<div class="drn-scroll-header">@Header</div>
+		<DrnNamedSlot class="drn-scroll-header" Fragment=@Header Revision=@Builds />
 	}
 	<div class="drn-scroll-frame">
 		<div class="drn-scroll-body" @ref="body">
@@ -52,6 +52,5 @@
 		thumb.Style.Top = Length.Percent( position * (1f - fraction) * 100f );
 	}
 
-	protected override int BuildHash() => HashCode.Combine( Revision, Refresh, Header, ChildContent, Flush );
-	protected override bool HasNamedSlots => Header != null;
+	protected override int BuildHash() => HashCode.Combine( Revision, Header, ChildContent, Flush );
 }

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U2-26: which hotbar slot the mouse wheel picks. WheelTarget is copied unchanged out of
+       DrnHudMount.Weapons.cs at build time. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+  </ItemGroup>
+  <Target Name="WheelCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <WheelFile>$(IntermediateOutputPath)Wheel.g.cs</WheelFile>
+      <Wheel>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(Rp)/Client/Interface/HUD/DrnHudMount.Weapons.cs')), '(?s)    internal static int WheelTarget\(.*?\r?\n    \}').Value)</Wheel>
+    </PropertyGroup>
+    <Error Condition="'$(Wheel)' == ''" Text="WheelTarget not found" />
+    <WriteLinesToFile File="$(WheelFile)" Overwrite="true" Lines="using System%3B;public static partial class Wheel {;$([MSBuild]::Escape($(Wheel)));}" />
+    <ItemGroup>
+      <Compile Include="$(WheelFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

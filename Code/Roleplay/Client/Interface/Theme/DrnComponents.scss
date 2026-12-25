@@ -85,8 +85,12 @@
 	&.compact { min-height: $drn-button-compact; min-width: $drn-button-compact; padding: 0 $drn-space-sm; font-size: $drn-type-label; }
 	&.wide { flex-grow: 1; }
 	&.icon-only { padding: 0; }
-	&.disabled, &:disabled { cursor: default; pointer-events: none; }
+	&.disabled, &:disabled { cursor: default; pointer-events: none; opacity: $drn-disabled-opacity; }
 }
+
+// Icons and text in a button or tab: the engine floors a centred position, which left both a pixel high whenever the
+// row and the label differ by an odd number. Any px length becomes one whole pixel, which turns that floor into rounding.
+.drn-btn > iconpanel, .drn-btn > label, .drn-tab > iconpanel, .drn-tab > label { margin-top: $drn-round-up; }
 
 // Tabs and section navigation: horizontal strip that wraps, or a vertical sidebar.
 .drn-tabs {
@@ -158,7 +162,7 @@
 	.drn-row-mark { width: $drn-icon; flex-shrink: 0; font-size: $drn-icon; pointer-events: none; }
 	&.clickable { cursor: pointer; }
 	// Dense: long lists (roster). Compact height, smaller icon box; selection still only border + mark.
-	&.dense { min-height: $drn-button-compact; padding: 0 $drn-space-sm; }
+	&.dense { min-height: $drn-button-compact; padding: $drn-nudge $drn-space-sm; }
 	&.dense .drn-row-icon { width: $drn-chip; height: $drn-chip; }
 }
 // A heading row (column titles) that lines up with drn-row rows below it: same side padding and border width, no colour.
@@ -382,6 +386,8 @@
 	// One-line subtitle.
 	.drn-page-header .drn-caption { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.drn-page-toolbar { flex-direction: column; gap: $drn-inline-gap; }
+	// A search box the width of a wide page reads as a banner.
+	.drn-page-toolbar .drn-search { max-width: $drn-sheet-width; }
 	.drn-page-body {
 		flex-direction: column;
 		align-items: center;
@@ -398,6 +404,19 @@
 	.drn-page-content > * { flex-shrink: 0; }
 	.drn-page-state { flex-grow: 1; }
 }
+// In the full-screen menu the page has its own bottom padding, so the end space would double it.
+.shell-content .drn-page .drn-page-body .drn-page-end { height: 0; min-height: 0; }
+
+// Side-by-side cards on wide pages (DrnPage Columns, DrnGridLayout): everything spans the row unless paired.
+// One selector: a comma list is scored by its first match, so a leading .drn-columns lost to the page's column rule.
+.drn-page .drn-page-content.drn-columns {
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	gap: $drn-section-gap;
+	> * { width: 100%; flex-grow: 0; flex-shrink: 0; min-width: 0; }
+}
+.drn-page .drn-field, .drn-page .drn-search { max-width: $drn-sheet-width; }
 
 // Equal-column card grid. Columns keep their width on the last row, so cards line up.
 // Inside a DrnPage the cells get exact pixel widths, (inner - gaps) / n, from DrnGridLayout (calc(% - px)
@@ -417,6 +436,9 @@
 	&.cols-4 > * { flex-grow: 1; flex-basis: 20%; }
 }
 
+// A column of sections inside a grid cell, spaced like the page.
+.drn-column { flex-direction: column; gap: $drn-section-gap; width: 100%; min-width: 0; > * { flex-shrink: 0; } }
+
 // Stat row: equal-width stat cards on one line (2–4 of them).
 .drn-stat-row {
 	flex-direction: row;
@@ -432,8 +454,9 @@
 	gap: $drn-inline-gap;
 	.drn-stat-icon { font-size: $drn-icon-large; padding: 0; }
 	.drn-stat-text { flex-direction: column; flex-grow: 1; flex-shrink: 1; min-width: 0; gap: $drn-nudge; }
-	.drn-stat-value { font-size: $drn-type-title; font-weight: $drn-weight-heavy; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.drn-stat-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	// Both wrap: four cards at 1024x768, 130% are too narrow for "Clerk on duty" on one line (U1-27). The row stretches them evenly.
+	.drn-stat-value { font-size: $drn-type-title; font-weight: $drn-weight-heavy; white-space: normal; }
+	.drn-stat-label { white-space: normal; }
 }
 
 // Vertical list of rows, 5px apart.
@@ -460,7 +483,21 @@
 	min-width: 0;
 	flex-grow: 1;
 	.drn-empty-icon { width: $drn-empty-icon; height: $drn-empty-icon; border-radius: $drn-empty-radius; align-items: center; justify-content: center; font-size: $drn-icon-large; }
+	// The plate is the div; the glyph is its child, so balancing the glyph never moves the plate.
+	.drn-empty-icon > iconpanel { font-family: "Material Symbols Outlined"; font-size: $drn-icon-large; pointer-events: none; }
 	.drn-caption { max-width: $drn-caption-max; text-align: center; }
+}
+
+// Loading placeholder rows (DrnEmptyState).
+.drn-skeleton {
+	flex-direction: column;
+	gap: $drn-space-xs;
+	width: $drn-caption-max;
+	max-width: 100%;
+	flex-shrink: 0;
+	.drn-skeleton-line { width: 100%; height: $drn-space-md; border-radius: $drn-radius-xs; }
+	// Centred, like the caption under the bars.
+	.short { width: 60%; align-self: center; }
 }
 
 // Badges and progress.
@@ -503,7 +540,7 @@
 }
 // Reduced motion preference.
 .drn-reduced-motion {
-	.drn-btn, .drn-tab, .drn-row, .drn-item-box { transition: none; }
+	.drn-btn, .drn-tab, .drn-row, .drn-item-box, .drn-menu-item, .drn-select, .drn-toggle-track, .drn-toggle-knob { transition: none; }
 }
 
 // Detail slot: the card for the chosen thing, always present and never shorter than $drn-detail-min.
@@ -585,7 +622,7 @@
 	width: 100%;
 	min-width: 0;
 	flex-shrink: 0;
-	> Label, > .drn-actions-note { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+	> Label { flex-grow: 1; flex-shrink: 1; min-width: 0; }
 	> .drn-btn { flex-shrink: 0; }
 }
 // A line under a DrnSettingRow (conflict, refusal), starting where the control column starts.
@@ -757,6 +794,8 @@
 	min-height: $drn-button-compact;
 	flex-shrink: 0;
 	.drn-confirm-question { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+	// A long question wraps; the buttons keep their words whole.
+	> .drn-btn { flex-shrink: 0; }
 	> .drn-icon { flex-shrink: 0; }
 }
 // Confirmation dialog card.

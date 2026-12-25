@@ -1,0 +1,10 @@
+{
+  "VehicleId": "drn.taxi",
+  "DisplayName": "Taxi",
+  "Model": "models/drn/cars/taxi_drive.vmdl",
+  "Prefab": "prefabs/drn/vehicles/taxi.prefab",
+  "__references": [
+    "danduw.simplecars#106973"
+  ],
+  "__version": 0
+}

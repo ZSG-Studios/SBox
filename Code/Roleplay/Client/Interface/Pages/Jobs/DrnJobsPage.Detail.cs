@@ -175,8 +175,11 @@ public partial class DrnJobsPage
 		hash.Add( detailId );
 		hash.Add( detailState );
 		hash.Add( detail );
-		// Timers count down by the second while a detail with one is shown.
-		if ( detail is { CooldownSeconds: > 0 } or { RejoinSeconds: > 0 } ) hash.Add( (int)RealTime.NowDouble );
+		if ( detail is { } d && detailState != DetailLoad.Failed )
+		{
+			if ( d.Eligibility == DrnJobEligibility.Cooldown ) hash.Add( Left( d.CooldownSeconds ) );
+			else if ( d.Eligibility == DrnJobEligibility.RejoinWait ) hash.Add( Left( d.RejoinSeconds ) );
+		}
 	}
 
 	private void SubscribeDetail()

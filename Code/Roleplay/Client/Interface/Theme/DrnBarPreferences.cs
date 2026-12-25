@@ -18,7 +18,7 @@ internal sealed class DrnBarPreferences : IDisposable
         bool TryReplace(string key, Entry expected, string payload, Func<bool> owns);
     }
 
-    internal sealed record Support(Bar.Values Defaults, bool SelectionOnly = false, bool Compact = false,
+    internal sealed record Support(Bar.Values Defaults, bool SelectionOnly = false,
         bool Numbers = false, bool Indicator = false, bool Small = false, bool Large = false);
 
     private readonly IStore store;
@@ -46,8 +46,7 @@ internal sealed class DrnBarPreferences : IDisposable
     }
 
     private bool Supported(Bar.Values value) => value != null && support.Defaults != null &&
-        (value.Mode == "Always" || (support.SelectionOnly && value.Mode == "On selection") ||
-         (support.Compact && value.Mode == "Compact")) &&
+        (value.Mode == "Always" || (support.SelectionOnly && value.Mode == "On selection")) &&
         (value.Percent == 100 || (support.Small && value.Percent == 80) ||
          (support.Large && value.Percent == 150)) &&
         (support.Numbers || value.Numbers == support.Defaults.Numbers) &&
@@ -56,7 +55,7 @@ internal sealed class DrnBarPreferences : IDisposable
     // Five ASCII characters. Only approved display axes can enter this record.
     private static string Encode(Bar.Values value)
     {
-        var mode = value.Mode switch { "Always" => 'A', "On selection" => 'S', "Compact" => 'C',
+        var mode = value.Mode switch { "Always" => 'A', "On selection" => 'S',
             _ => throw new ArgumentOutOfRangeException(nameof(value)) };
         var size = value.Percent switch { 80 => 'S', 100 => 'M', 150 => 'L',
             _ => throw new ArgumentOutOfRangeException(nameof(value)) };
@@ -68,7 +67,7 @@ internal sealed class DrnBarPreferences : IDisposable
         if (text == null) return support.Defaults;
         if (text.Length != 5 || text[0] != '1' || text[2] is not ('0' or '1') ||
             text[3] is not ('0' or '1')) return null;
-        var mode = text[1] switch { 'A' => "Always", 'S' => "On selection", 'C' => "Compact", _ => null };
+        var mode = text[1] switch { 'A' => "Always", 'S' => "On selection", 'C' => "Always", _ => null }; // C: the removed Compact mode, dropped
         var size = text[4] switch { 'S' => 80, 'M' => 100, 'L' => 150, _ => 0 };
         var value = new Bar.Values(mode,text[2] == '1',text[3] == '1',size);
         return Supported(value) ? value : null;
@@ -105,7 +104,7 @@ internal sealed class DrnBarPreferences : IDisposable
             observed = row;
             var value = Decode(row.Payload);
             if (value == null) return null;
-            var modes = new[] { "Always", "On selection", "Compact" }
+            var modes = new[] { "Always", "On selection" }
                 .Where(mode => Supported(value with { Mode = mode })).ToArray();
             var scales = new[] { 80,100,150 }
                 .Where(percent => Supported(value with { Percent = percent })).ToArray();

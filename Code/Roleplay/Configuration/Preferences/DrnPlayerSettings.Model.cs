@@ -64,27 +64,32 @@ public static class DrnSettingsCatalog
 	{
 		Linked( "appearance.palette", DrnSettingGroup.Appearance, "Color preset", "default", DrnSettingStore.Palette,
 			"An unreadable or damaged palette falls back to the default colors without overwriting the saved one.", "default", "gray", "dawn", "custom" ),
-		Owned( "appearance.scale", DrnSettingGroup.Appearance, "Interface scale", "100",
-			"Menus use 100%.", DrnSettingReload.NextOpen, "90", "100", "115", "130" ),
+		// The one size option (user, 2026-12-24): every screen and HUD piece reads it through DrnThemeSheet.MenuScale.
+		Owned( "appearance.scale", DrnSettingGroup.Appearance, "Interface size", "100",
+			"Sizes every menu and the HUD.", DrnSettingReload.Live, "80", "85", "90", "95", "100", "105", "110", "115", "120", "125", "130" ),
 		Owned( "appearance.reducedMotion", DrnSettingGroup.Appearance, "Reduce motion", "off",
 			"Off: menus and the HUD keep their normal transitions." ),
 		Owned( "appearance.highContrast", DrnSettingGroup.Appearance, "High contrast", "off",
 			"Off: the selected color preset is used as is." ),
 		Owned( "appearance.compact", DrnSettingGroup.Appearance, "Compact layout", "off",
 			"Off: menus use the normal spacing." ),
+		// Menu looks (user, 2026-12-23): the Q and M menus, saved per player like the rest.
+		Owned( "appearance.menuOpacity", DrnSettingGroup.Appearance, "Menu opacity", "100",
+			"Default 100%: the normal menu background.", DrnSettingReload.Live, "75", "85", "100" ),
+		Owned( "appearance.corners", DrnSettingGroup.Appearance, "Menu corners", "normal",
+			"Default Normal: the usual corners.", DrnSettingReload.Live, "square", "normal", "round" ),
 
-		Owned( "hud.scale", DrnSettingGroup.Hud, "HUD scale", "100", "The HUD uses 100%.", DrnSettingReload.Live, "80", "100", "120" ),
-		Linked( "hud.portrait", DrnSettingGroup.Hud, "Show portrait", "on", DrnSettingStore.HudChoices,
-			"Hidden portrait leaves name, job and health visible." ),
+		Owned( "hud.background", DrnSettingGroup.Hud, "HUD background", "85", "Default 85%: the HUD's panel is slightly see-through.",
+			DrnSettingReload.Live, "70", "75", "80", "85", "90", "95", "100" ),
+		Linked( "hud.portrait", DrnSettingGroup.Hud, "Show job icon", "on", DrnSettingStore.HudChoices,
+			"Hidden job icon leaves the job name and health visible." ),
 		Linked( "hud.wallet", DrnSettingGroup.Hud, "Show wallet", "on", DrnSettingStore.HudChoices,
 			"If the saved choice cannot be read, wallet and salary stay hidden rather than revealed." ),
 		Linked( "hud.salary", DrnSettingGroup.Hud, "Show salary", "on", DrnSettingStore.HudChoices,
 			"If the saved choice cannot be read, wallet and salary stay hidden rather than revealed." ),
-		Linked( "hud.compact", DrnSettingGroup.Hud, "Compact player status", "off", DrnSettingStore.HudChoices,
-			"Off: the full status panel is shown." ),
 		Owned( "hud.objectives", DrnSettingGroup.Hud, "Objective indicators", "on",
 			"Off hides optional objective markers only. Job-critical and combat feedback stay visible." ),
-		// Crosshair (user decision 2026-12-18). HUD draws it; read through DrnCrosshairPreference.
+		// Crosshair (design decision 2026-12-18). HUD draws it; read through DrnCrosshairPreference.
 		Owned( "crosshair.style", DrnSettingGroup.Hud, "Crosshair", "dot",
 			"The DarkRP Next dot is drawn.", DrnSettingReload.Live, "dot", "weapon", "none" ),
 		Owned( "crosshair.color", DrnSettingGroup.Hud, "Crosshair color", "white",
@@ -96,9 +101,7 @@ public static class DrnSettingsCatalog
 			"The crosshair is fully opaque.", DrnSettingReload.Live, "25", "50", "75", "100" ),
 
 		Linked( "hotbar.display", DrnSettingGroup.Hotbar, "Hotbar visibility", "always", DrnSettingStore.HotbarDisplay,
-			"Choices the current HUD cannot show are not offered.", "always", "selection", "compact" ),
-		Linked( "hotbar.size", DrnSettingGroup.Hotbar, "Hotbar size", "100", DrnSettingStore.HotbarDisplay,
-			"Sizes the current HUD cannot show are not offered.", "80", "100", "150" ),
+			"Choices the current HUD cannot show are not offered.", "always", "selection" ),
 		Linked( "hotbar.numbers", DrnSettingGroup.Hotbar, "Shortcut numbers", "on", DrnSettingStore.HotbarDisplay,
 			"Shown when the HUD cannot hide them." ),
 		Linked( "hotbar.indicator", DrnSettingGroup.Hotbar, "Active bar indicator", "on", DrnSettingStore.HotbarDisplay,
@@ -153,6 +156,14 @@ public sealed class DrnSettingsState
 	internal static bool SafeText( string text ) => !string.IsNullOrEmpty( text ) && text.Length <= 64 &&
 		text.All( c => c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '.' or '+' or '-' or '_' );
 
+	// Size settings that no longer exist: read past and dropped, so the next save removes them.
+	private static readonly string[] retired = { "hud.scale", "appearance.qWidth", "appearance.qSidebar" };
+
+	// A saved percentage as the nearest offered Interface size, or null for 100% and for text that is no number.
+	private static string Size( string text ) =>
+		int.TryParse( text, NumberStyles.None, CultureInfo.InvariantCulture, out var percent ) &&
+		Math.Clamp( (percent + 2) / 5 * 5, 80, 130 ) is var size && size != 100 ? size.ToString( CultureInfo.InvariantCulture ) : null;
+
 	/// <summary>Format: 1|&lt;revision&gt;|id=value;id=value. Null input is a missing record.</summary>
 	public static bool TryParse( string raw, out DrnSettingsState state )
 	{
@@ -164,6 +175,7 @@ public sealed class DrnSettingsState
 			!long.TryParse( parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var revision ) || revision < 1 ) return false;
 		var known = new Dictionary<string, string>( StringComparer.Ordinal );
 		var extra = new Dictionary<string, string>( StringComparer.Ordinal );
+		string interfaceSize = null, hudSize = null;
 		if ( parts[2].Length > 0 )
 		{
 			foreach ( var pair in parts[2].Split( ';' ) )
@@ -173,12 +185,19 @@ public sealed class DrnSettingsState
 				var id = pair.Substring( 0, split );
 				var value = pair.Substring( split + 1 );
 				if ( !SafeText( id ) || !SafeText( value ) || known.ContainsKey( id ) || extra.ContainsKey( id ) ) return false;
+				if ( id == "hud.scale" ) hudSize = value;
+				if ( id == "appearance.scale" ) interfaceSize = value;
+				if ( retired.Contains( id ) ) continue;
 				var definition = DrnSettingsCatalog.Find( id );
 				if ( definition == null ) extra[id] = value;
 				// An invalid value for a known setting falls back to its default; the rest of the record stays usable.
 				else if ( definition.Editable && definition.Accepts( value ) && value != definition.Default ) known[id] = value;
 			}
 		}
+		// An Interface size outside the range is brought into it. A changed HUD size becomes the Interface size only
+		// while that one is still at its default.
+		if ( !known.ContainsKey( "appearance.scale" ) && (Size( interfaceSize ) ?? Size( hudSize )) is { } carried )
+			known["appearance.scale"] = carried;
 		state = new DrnSettingsState( revision, known, extra );
 		return true;
 	}

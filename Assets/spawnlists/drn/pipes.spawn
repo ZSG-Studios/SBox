@@ -1,0 +1,329 @@
+{
+  "Title": "Pipes and Gutters",
+  "Description": "Modular pipes, valves and gutters",
+  "Icon": "plumbing",
+  "RequiredMount": null,
+  "Parent": null,
+  "Order": 8,
+  "HideInSidebar": true,
+  "Items": [
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Large pipes",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_l.vmdl",
+      "Title": "Pipe Large",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_l_90long.vmdl",
+      "Title": "Pipe Large 90 Long",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_l_90mid.vmdl",
+      "Title": "Pipe Large 90 Mid",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_l_base.vmdl",
+      "Title": "Pipe Large Base",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_l_disk.vmdl",
+      "Title": "Pipe Large Disk",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_l_fastener.vmdl",
+      "Title": "Pipe Large Fastener",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_l_half.vmdl",
+      "Title": "Pipe Large Half",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_l_strap.vmdl",
+      "Title": "Pipe Large Strap",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_l_t.vmdl",
+      "Title": "Pipe Large T",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Medium pipes",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_m.vmdl",
+      "Title": "Pipe Medium",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_m_90.vmdl",
+      "Title": "Pipe Medium 90",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_m_base.vmdl",
+      "Title": "Pipe Medium Base",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_m_disk.vmdl",
+      "Title": "Pipe Medium Disk",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_m_fastener.vmdl",
+      "Title": "Pipe Medium Fastener",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_m_half.vmdl",
+      "Title": "Pipe Medium Half",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_m_plug.vmdl",
+      "Title": "Pipe Medium Plug",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_m_t.vmdl",
+      "Title": "Pipe Medium T",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Small pipes and valves",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_s.vmdl",
+      "Title": "Pipe Small",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_s_half.vmdl",
+      "Title": "Pipe Small Half",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_s_t.vmdl",
+      "Title": "Pipe Small T",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_s_valve.vmdl",
+      "Title": "Pipe Small Valve",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_thin.vmdl",
+      "Title": "Pipe Thin",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_thin_half.vmdl",
+      "Title": "Pipe Thin Half",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_valve_lever.vmdl",
+      "Title": "Pipe Valve Lever",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/modular_pipe_kit/m_pipe_valve_t.vmdl",
+      "Title": "Pipe Valve T",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Roof gutters",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_roof_bracket_a.vmdl",
+      "Title": "Gutter Roof Bracket A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_roof_end_a.vmdl",
+      "Title": "Gutter Roof End A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_roof_end_b.vmdl",
+      "Title": "Gutter Roof End B",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_roof_end_mirror_b.vmdl",
+      "Title": "Gutter Roof End Mirror B",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_roof_junction_a.vmdl",
+      "Title": "Gutter Roof Junction A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_roof_pipe_a.vmdl",
+      "Title": "Gutter Roof Pipe A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_roof_pipe_b.vmdl",
+      "Title": "Gutter Roof Pipe B",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_roof_pipe_corner_a.vmdl",
+      "Title": "Gutter Roof Pipe Corner A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_roof_pipe_corner_in_b.vmdl",
+      "Title": "Gutter Roof Pipe Corner In B",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_roof_pipe_corner_out_b.vmdl",
+      "Title": "Gutter Roof Pipe Corner Out B",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_roof_t_a.vmdl",
+      "Title": "Gutter Roof T A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_roof_t_b.vmdl",
+      "Title": "Gutter Roof T B",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Wall pipes",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_wall_pipe_45_a.vmdl",
+      "Title": "Gutter Wall Pipe 45 A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_wall_pipe_45_b.vmdl",
+      "Title": "Gutter Wall Pipe 45 B",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_wall_pipe_90_a.vmdl",
+      "Title": "Gutter Wall Pipe 90 A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_wall_pipe_90_b.vmdl",
+      "Title": "Gutter Wall Pipe 90 B",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_wall_pipe_a.vmdl",
+      "Title": "Gutter Wall Pipe A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_wall_pipe_b.vmdl",
+      "Title": "Gutter Wall Pipe B",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_wall_pipe_bracket_a.vmdl",
+      "Title": "Gutter Wall Pipe Bracket A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_wall_pipe_bracket_b.vmdl",
+      "Title": "Gutter Wall Pipe Bracket B",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_wall_pipe_junction_b.vmdl",
+      "Title": "Gutter Wall Pipe Junction B",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_wall_pipe_y_a.vmdl",
+      "Title": "Gutter Wall Pipe Y A",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/gutters/gutter_wall_pipe_y_b.vmdl",
+      "Title": "Gutter Wall Pipe Y B",
+      "Icon": null
+    }
+  ]
+}

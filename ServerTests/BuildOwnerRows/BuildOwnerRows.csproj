@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-15, the parts no other suite runs: the object card's owner and access lines, the
+       rule for what is never copied, and what happens to a spawn that can't be paid for. The card members and
+       the audit statements are copied unchanged from their sources at build time.
+       Permitted objects, quotas, the price itself, sharing and cleanup are run by Safeguard, Protection, BuildAccess,
+       ClauseGaps and Cleanup. Nothing here draws or uses the network. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Card>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/Spawn/DrnObjectCard.razor.cs'))</Card>
+      <CardOwner>$([System.Text.RegularExpressions.Regex]::Match($(Card), '(?s)\tinternal static string Owner\( GameObject target \).*?\r?\n\t\}').Value)</CardOwner>
+      <CardAccess>$([System.Text.RegularExpressions.Regex]::Match($(Card), '(?s)\tinternal static string Access\( GameObject target, int offered \).*?\r?\n\t\}').Value)</CardAccess>
+      <Kept>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/BuildAccess/Server/DrnSafeguardBridge.Server.cs')), 'public static bool Kept\( GameObject target \)[^%3B]*%3B').Value)</Kept>
+      <Spawn>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/BuildAccess/Server/DrnSpawnAudit.Server.cs'))</Spawn>
+      <Placed>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/BuildAccess/Server/DrnPlacementAudit.Server.cs'))</Placed>
+      <Hooks>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/BuildAccess/Server/DrnBuildHooks.Server.cs'))</Hooks>
+      <SpawnPay>$([System.Text.RegularExpressions.Regex]::Match($(Spawn), '(?s)\t\tvar reason = Admit\(.*?BuildingModels\.Report\( e\.Player, told \)%3B').Value)</SpawnPay>
+      <PlacedPay>$([System.Text.RegularExpressions.Regex]::Match($(Placed), '(?s)if \( BuildingTools\.Charge is not \{ \} charge.*?foreach \( var root in roots \) root\.Destroy\(\)%3B\s*return%3B').Value)</PlacedPay>
+      <Wired>$([System.Text.RegularExpressions.Regex]::Match($(Hooks), 'BuildingTools\.Charge = DrnPropCost\.Charge%3B').Value)</Wired>
+    </PropertyGroup>
+    <Error Condition="'$(CardOwner)' == '' or '$(CardAccess)' == '' or '$(SpawnPay)' == '' or '$(PlacedPay)' == '' or '$(Wired)' == '' or '$(Kept)' == ''" Text="A member or statement was not found in its source file" />
+    <ItemGroup>
+      <Generated Include="using Sandbox%3B using DarkRPNext%3B" />
+      <Generated Include="public static partial class Copies { public static System.Func&lt;GameObject, bool&gt; Stored%3B$([MSBuild]::Escape($(Kept))) }" />
+      <Generated Include="public static partial class Card {$([MSBuild]::Escape($(CardOwner)))%0A$([MSBuild]::Escape($(CardAccess)))}" />
+      <Generated Include="public static partial class Paid {%0Apublic static void Spawned( SpawnEvent e, List&lt;GameObject&gt; roots ) { object Scene = null, protection = null%3B%0A$([MSBuild]::Escape($(SpawnPay)))%0A}%0Apublic static void Placed( SpawnEvent e, List&lt;GameObject&gt; roots, List&lt;GameObject&gt; anchors ) {%0A$([MSBuild]::Escape($(PlacedPay)))%0A} }" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Copied.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(Generated)" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Copied.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

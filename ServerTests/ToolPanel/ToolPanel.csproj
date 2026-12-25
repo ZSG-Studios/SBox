@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Q menu's DarkRP Next tool panel: the slider arithmetic, that every setting type of the allowed tools has a
+       control, and that Sandbox's tool list and settings pane are not reused.
+       Run: dotnet run \-\-project ServerTests/ToolPanel/ToolPanel.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs;../../Code/Roleplay/Client/Interface/Spawn/DrnToolValues.cs" />
+  </ItemGroup>
+</Project>

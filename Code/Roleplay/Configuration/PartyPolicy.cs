@@ -46,7 +46,7 @@ internal sealed class PartyPolicy
 			var text = item.ValueKind == JsonValueKind.String ? item.GetString() : null;
 			if ( text is null || text is "None" or "All" || !Enum.TryParse<DrnPartyPermission>( text, false, out var p )
 				|| !Enum.IsDefined( typeof( DrnPartyPermission ), p ) )
-				throw new JsonException( $"{name}: unknown permission {text}. Use Physgun, Tool, Use, Doors or Vehicles." );
+				throw new JsonException( $"{name}: unknown permission {text}. Use Physgun, Tool, Use, Doors, Vehicles, Delete or Duplicate." );
 			result |= p;
 		}
 		return result;

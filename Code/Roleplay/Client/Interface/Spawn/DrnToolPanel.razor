@@ -1,0 +1,96 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using DarkRPNext
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* The Q menu's Tools page: the tools this city allows on the left, the chosen tool's presets and settings on the right.
+   It takes the place of Sandbox's tool list and settings pane. Choosing a tool only asks; the host checks it. *@
+<root class="drn-surface">
+    <div class="side drn-surface">
+        <DrnSearch Placeholder="Search tools" Value=@query Changed=@((string q) => { query = q ?? ""; StateHasChanged(); }) />
+        <DrnScrollArea class="pane" Flush=@true><ChildContent>
+            @{ var list = Tools(); }
+            @foreach ( var group in list.GroupBy( t => t.Group ) )
+            {
+                <Label @key=@($"g:{group.Key}") class="drn-caption drn-accent-text group" Tokenize=@false Text=@group.Key />
+                @foreach ( var item in group )
+                {
+                    var tool = item;
+                    <DrnListRow @key=@tool.Mode Dense=@true Icon=@tool.Icon Title=@tool.Title Tooltip=@tool.Detail Selectable=@true
+                        Selected=@(Current?.GetType().Name == tool.Mode) Pressed=@(() => { Choose( tool.Mode ); }) />
+                }
+            }
+            @if ( list.Count == 0 )
+            {
+                <Label class="drn-caption drn-muted" Tokenize=@false Text=@Nothing() />
+            }
+        </ChildContent></DrnScrollArea>
+    </div>
+
+    <div class="main drn-surface">
+        @if ( Current is { } mode )
+        {
+            var type = DrnSpawnTools.Find( mode.GetType().Name );
+            <Label class="drn-heading" Tokenize=@false Text=@DrnSpawnTools.Title( type ) />
+            @if ( DrnSpawnTools.Description( type ) is { } detail )
+            {
+                <Label class="drn-caption drn-muted" Tokenize=@false Text=@detail />
+            }
+            <DrnScrollArea @key=@mode class="pane" Flush=@true><ChildContent>
+                @if ( HasSettings( mode ) )
+                {
+                    <DrnToolPresets Mode=@mode />
+                    <DrnToolSheet Mode=@mode />
+                }
+                else
+                {
+                    <Label class="drn-caption drn-muted" Tokenize=@false Text="This tool has no settings." />
+                }
+            </ChildContent></DrnScrollArea>
+        }
+        else
+        {
+            <DrnEmptyState Icon="build" Title="No tool chosen" Detail="Choose a tool to see its settings." />
+        }
+    </div>
+</root>
+
+@code {
+    private sealed record Tool( string Mode, string Title, string Group, string Icon, string Detail );
+
+    private string query = "";
+
+    // Only an approved tool has a settings page: anything else in the hand shows as none.
+    private static ToolMode Current => DrnSpawnTools.Current is { } mode && DrnSpawnTools.Approved( mode.GetType().Name ) ? mode : null;
+
+    private static bool HasSettings( ToolMode mode ) =>
+        mode is ICustomSettingsSheet || Game.TypeLibrary.GetSerializedObject( mode ).Any( UISheet.PropertiesAndButtons );
+
+    private List<Tool> Tools()
+    {
+        var q = query.Trim();
+        return Game.TypeLibrary.GetTypes<ToolMode>()
+            .Where( t => !t.IsAbstract && !t.HasAttribute<HiddenToolMode>() && DrnSpawnTools.Approved( t.TargetType.Name ) )
+            .Select( t => new Tool( t.TargetType.Name, DrnSpawnTools.Title( t ), LocalizedText.Resolve( t.Group ?? "" ),
+                string.IsNullOrEmpty( t.Icon ) ? "build" : t.Icon, DrnSpawnTools.Description( t ) ) )
+            .Where( t => q.Length == 0 || t.Title.Contains( q, StringComparison.CurrentCultureIgnoreCase ) )
+            .OrderBy( t => t.Group, StringComparer.CurrentCultureIgnoreCase )
+            .ThenBy( t => t.Title, StringComparer.CurrentCultureIgnoreCase )
+            .ToList();
+    }
+
+    private string Nothing() => DrnSpawnTools.NoBuilding ? DrnSpawnTools.Unavailable
+        : query.Trim().Length > 0 ? $"Nothing matches \u201c{query.Trim()}\u201d." : "No tools are available.";
+
+    private void Choose( string mode )
+    {
+        DrnSpawnTools.Select( mode );
+        StateHasChanged();
+    }
+
+    protected override int BuildHash() => HashCode.Combine( Current, query, DrnSpawnTools.PolicyRevision, Game.Language.SelectedCode );
+}

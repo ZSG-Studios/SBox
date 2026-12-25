@@ -173,6 +173,7 @@ public sealed partial class GameManager
 	private void RequestAtmPayment( Guid atm, string recipient, string amount, Guid request )
 	{
 #if SERVER
+		using var screen = ScreenReplies();
 		AtmPaymentOnHost( Rpc.Caller, atm, recipient, amount, request );
 #else
 		DevAtmPayment( Rpc.Caller, atm, recipient, amount, request );

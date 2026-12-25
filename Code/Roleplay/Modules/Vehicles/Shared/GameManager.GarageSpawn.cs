@@ -14,7 +14,9 @@ public sealed partial class GameManager
 		forward = forward.Normal;
 		var eye = pawn.EyeTransform.Position;
 		var ahead = scene.Trace.Ray( eye, eye + forward * GarageSpawnAhead ).IgnoreGameObjectHierarchy( pawn.GameObject ).Run();
-		var spot = ahead.Hit ? ahead.EndPosition - forward * 120f : ahead.EndPosition;
+		// A wall that close leaves no room: a car put short of it would come down on top of the player.
+		if ( ahead.Hit ) return null;
+		var spot = ahead.EndPosition;
 		var down = scene.Trace.Ray( spot + Vector3.Up * 64f, spot + Vector3.Down * 512f ).IgnoreGameObjectHierarchy( pawn.GameObject ).Run();
 		if ( !down.Hit || down.Normal.z < 0.8f ) return null;
 		return new Transform( down.EndPosition + Vector3.Up * 16f, Rotation.LookAt( forward ) );

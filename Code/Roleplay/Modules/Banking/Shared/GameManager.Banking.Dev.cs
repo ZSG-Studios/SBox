@@ -59,6 +59,7 @@ public sealed partial class GameManager
 		if ( refusal != DrnBankRefusal.None )
 		{
 			DevBankResult( dev, atm, DrnBankAction.Open, refusal );
+			DevReply( dev, DrnBanking.Reason( refusal ) );
 			return;
 		}
 		using ( Rpc.FilterInclude( Connection.Local ) )
@@ -285,10 +286,14 @@ public sealed partial class GameManager
 		var pawn = Player.FindLocalPlayer();
 		if ( !pawn.IsValid() ) return;
 		var target = DrnAtmSurvey.Downtown[site - 1];
+		// Mount can shift an anchor sideways to clear a doorway or a narrow pier.
+		var mounted = manager.devSiteAtms.ElementAtOrDefault( site - 1 );
+		var position = mounted.IsValid() && !mounted.IsDestroyed && mounted.Scene == manager.Scene
+			? mounted.WorldPosition : target.Position;
 		var outward = Rotation.FromYaw( target.Yaw ).Forward;
-		pawn.WorldPosition = target.Position + outward * 80f;
+		pawn.WorldPosition = position + outward * 80f;
 		if ( pawn.Controller.IsValid() ) pawn.Controller.EyeAngles = new Angles( 10, target.Yaw + 180f, 0 );
-		Log.Info( $"[drn.bank] dev: at ATM site {site} ({target.Label}), {target.Position}, yaw {target.Yaw}." );
+		Log.Info( $"[drn.bank] dev: at ATM site {site} ({target.Label}), {position}, yaw {target.Yaw}." );
 	}
 #endif
 }

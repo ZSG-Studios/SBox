@@ -78,7 +78,8 @@ public static class DrnMaterialPolicy
 			foreach ( var file in FileSystem.Mounted.FindFile( "materials", "*.vmat_c", true ) )
 			{
 				var relative = file.Replace( '\\', '/' ).TrimStart( '/' );
-				if ( Skipped( relative ) ) continue;
+				// The map's ceiling fixture skins are not surfaces, and their pictures are empty.
+				if ( Skipped( relative ) || relative.StartsWith( "props/ceiling_fixture", StringComparison.OrdinalIgnoreCase ) ) continue;
 				paths.Add( "materials/" + relative[..^2] );
 			}
 		}

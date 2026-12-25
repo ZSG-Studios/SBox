@@ -21,7 +21,10 @@ public static partial class Rp
 			if ( lookup is null || lookup.Lookup( door, out var observation ) != PropertyLookupStatus.Found )
 				return false;
 
-			return lookup.Check( actor, door, observation, action ) is PropertyDecision.Owner or PropertyDecision.CoOwner;
+			var allowed = lookup.Check( actor, door, observation, action ) is PropertyDecision.Owner or PropertyDecision.CoOwner;
+			bool use = allowed, secure = allowed;
+			GameManager.Current?.RoomDoorRights( actor, observation.Door.Group.GroupId, observation.Door.DoorKey, ref use, ref secure );
+			return action == PropertyAction.Lock ? secure : use;
 		}
 
 		[ConCmd( "rp_property_recover", ConVarFlags.Server | ConVarFlags.Admin, Help = "Retry reading property title history after a storage failure." )]

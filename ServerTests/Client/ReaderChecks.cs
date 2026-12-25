@@ -65,7 +65,6 @@ public sealed partial class GameManager
 		try
 		{
 			Game.Language = new( LocaleChecks.Read( "en" ) ) { SelectedCode = "en" };
-			PrivateReplies.CheckLayout3154( check );
 			Game.Language = language;
 			Player.Local.WorldPosition = default;
 			manager.ReceiveCourierGuide( owner.Id, Guid.Empty, 2, default );

@@ -2,15 +2,17 @@
 
 How to build the game assembly and run the offline test suites under `ServerTests/`. Nothing here starts the game or the editor.
 
-## Required before any role reports "0 errors": Tools/PreReport.ps1
+**Target engine (2026-12-21):** the local Facepunch master build. Set `FACEPUNCH_ENGINE` to its `game` folder in the process before building; `Tools/PreReport.ps1`, `Tools/EditorCompile` and `Tools/AnalyzerBuild` read it. Where this page says Steam, that is only the fallback when the variable is unset. A user-level `FACEPUNCH_ENGINE` that points at Steam overrides the fallback, so set it per process.
 
-Every role runs this from the repository root before reporting a clean build, and quotes the final line. `-Role` is required: your role name in lower case (`client`, `theme`, `hud`, `scoreboard`, `server`, `settings`, `addons`, `protection`, `qa`, `assets`, `shaders`, `warnings`):
+## The compile behind "0 errors": Tools/PreReport.ps1
+
+Run it once per batch of fixes, not per fix or per role, from the repository root. `-Role` is required: your role name in lower case (`client`, `theme`, `hud`, `scoreboard`, `server`, `settings`, `addons`, `protection`, `qa`, `assets`, `shaders`, `warnings`):
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File Tools/PreReport.ps1 -Role <yourrole>
 ```
 
-It works in Windows PowerShell 5.1 and PowerShell 7. It finds the .NET SDK in `%USERPROFILE%\.dotnet` when it isn't on `PATH`, and sets the guarded build environment itself. It reads the engine from the Steam s&box install and never changes it. It doesn't start the editor or the game, so it doesn't need the editor lock. All output goes to `%TEMP%\drn-<role>\prereport`, or to `-OutputRoot`, so roles running it at the same time never share a build folder. It writes nothing into the repository: no `obj`, `bin` or project file in `Code/`. Without a valid `-Role` it stops at once with `PRE-REPORT FAILED`. Add `-Tests` to also run every `ServerTests` suite. It runs two checks, client and server, and ends with `PRE-REPORT PASSED` (exit 0) or `PRE-REPORT FAILED: <steps>` (exit 1):
+It works in Windows PowerShell 5.1 and PowerShell 7. It finds the .NET SDK in `%USERPROFILE%\.dotnet` when it isn't on `PATH`, and sets the guarded build environment itself. It reads the engine from the Steam s&box install and never changes it. It doesn't start the editor or the game, so it doesn't need the editor lock. All output goes under `.data_drn/`, or to `-OutputRoot`, so roles running it at the same time never share a build folder. It writes nothing into the repository: no `obj`, `bin` or project file in `Code/`. Without a valid `-Role` it stops at once with `PRE-REPORT FAILED`. For a change run only the changed module's suite; `-Tests` (every suite) is for the release. It runs two checks, client and server, and ends with `PRE-REPORT PASSED` (exit 0) or `PRE-REPORT FAILED: <steps>` (exit 1):
 
 1. **Editor compile** (`Tools/EditorCompile`). This is the editor's own pipeline, so it's the check that matches the editor. It replaces Theme's standalone Razor check: every `.razor` file goes through Steam's `Sandbox.Razor`, the same `RazorProcessor` Theme's check used, and the summary line reports how many. Then the engine compiles the output together with the C#, runs `Sandbox.Generator` and the whitelist, and applies its diagnostic settings.
 2. **Analyzer build** (`Tools/AnalyzerBuild`). This is MSBuild with Microsoft's Razor SDK and Steam's `Sandbox.Generator.dll` and `Sandbox.CodeUpgrader.dll` as analyzers. That's how an IDE builds the project, and how the client and server variants for `Tools/Check.ps1` are built. The tracked template replaces the editor-generated `Code/darkrp_next.csproj`, which goes stale after engine updates. It is built where it is, in `Tools/AnalyzerBuild`, and links the same sources from `Code/` (`DrnCode`) that the generated project picks up. It sets `ProjectDir` to `Code/`, because `Sandbox.Generator` names Razor components that have no `@namespace` after their folder under the project folder. The XML documentation and the generated sources are the same as from a project file inside `Code/`.
@@ -22,7 +24,7 @@ The console shows every error and every warning in full, one line each, followed
 ### Editor compile on its own
 
 ```powershell
-dotnet run --project Tools/EditorCompile --artifacts-path $env:TEMP\drn-editor-compile -- --side both
+dotnet run --project Tools/EditorCompile --artifacts-path .data_drn\build\qa\editor-compile -- --side both
 ```
 
 It compiles `Code/` with the target engine's own compiler (`Sandbox.Compiling` in the Steam s&box `bin/managed`), set up the way the editor sets up a game project. That covers Razor through `Sandbox.Razor`, the `Sandbox.Generator` code generator, code access (whitelist) checks and the engine's diagnostic settings. `--side client` builds without `SERVER`, `--side server` adds `SERVER` as the dedicated server does, and `--side both` runs both. It prints every error with its file and line, then one summary line per side. It exits 1 if any side has errors. Add `--warnings` to list warnings too.
@@ -50,17 +52,23 @@ Copy the main checkout's `Code/darkrp_next.csproj` into the worktree's `Code/`. 
 Set the guarded build environment first: `MSBUILDDISABLENODEREUSE=1`, `UseSharedCompilation=false`, `DOTNET_CLI_USE_MSBUILD_SERVER=0`. Check.ps1 sets these itself and takes a machine-wide mutex, so only one copy runs at a time.
 
 ```powershell
-pwsh -NoProfile -File Tools/Check.ps1 -OutputRoot $env:TEMP\drn-checks
+pwsh -NoProfile -File Tools/Check.ps1
 ```
 
 Default mode builds the client and server variants of the game assembly with MSBuild. That build does not reproduce the editor's Razor and generator output, so run the editor compile above as well. It then checks which server and client symbols each variant exposes and runs every suite under `ServerTests/*/*.csproj`. `-Full` adds the PowerShell sub-checks, acceptance gaps and the Node contract tests, and verifies that no input changed during the run.
+
+### Where the output goes
+
+Every suite builds into `.data_drn/test/` (`ServerTests/Directory.Build.props`) and writes its temporary files to `.data_drn/tmp/` (`ServerTests/DataFolder.cs`). Check scripts dot-source `ServerTests/DataFolder.ps1`. `Tools/Test-All.ps1` runs every suite and script this way. `bin` and `obj` folders left beside suites from before are ignored.
 
 ### One suite at a time
 
 Run from the **repository root**. Configuration reads `Docs/Configuration/*.json` relative to the working directory and fails anywhere else.
 
 ```powershell
-dotnet run --project ServerTests/Gameplay/Gameplay.csproj --artifacts-path $env:TEMP\drn-tests\Gameplay
+# Temporary files go to .data_drn\tmp; without this line the .NET build still writes some to %TEMP%.
+. .\ServerTests\DataFolder.ps1
+dotnet run --project ServerTests/Gameplay/Gameplay.csproj
 ```
 
 | Suite | Covers |

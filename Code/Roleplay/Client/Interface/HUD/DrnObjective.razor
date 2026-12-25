@@ -4,7 +4,7 @@
 @namespace DarkRPNext.Client
 @inherits Panel
 
-@* The local player's current objective (Server 5291ce5, GameManager.Objective.cs), top left on the HUD edge margin:
+@* The local player's current objective (GameManager.Objective.cs), top left on the HUD edge margin:
    a flag, "Objective", and the line (at most 140 chars). Hidden while the text is empty. The host pushes every change;
    the card reads once per GameManager (join, reconnect), retrying only while unanswered. Under it, Activities' chips
    (DrnObjective.Activities.cs): Away, the running event and an open prize draw. *@
@@ -12,7 +12,7 @@
     @{ var colors = DrnTheme.Current; }
     @if ( Showing )
     {
-        <div class="card" style=@($"background-color:{colors.Panel};color:{colors.Text};border-color:{colors.Accent};")>
+        <div class="card @DrnHudCard.Mark" style=@($"background-color:{DrnPlayerHud.PanelBack( DrnHudColors.CardFor( colors, DrnThemeSheet.HighContrast ) )};color:{colors.Text};{DrnHudCard.Outline( colors )}border-left-color:{colors.Accent};")>
             <IconPanel class="glyph" Text="flag" style=@($"color:{colors.Accent};") />
             <div class="copy">
                 <Label class="heading" Tokenize=@false Text="Objective" style=@($"color:{colors.Muted};") />
@@ -23,7 +23,7 @@
     @foreach ( var chip in chips )
     {
         var tint = chip.Tone switch { 1 => colors.Accent, 2 => colors.Warning, 3 => colors.Success, _ => colors.Muted };
-        <div class="chip" @key=@chip.Icon style=@($"background-color:{colors.Panel};color:{colors.Text};border-color:{tint};")>
+        <div class="chip @DrnHudCard.Mark" @key=@chip.Icon style=@($"background-color:{DrnPlayerHud.PanelBack( DrnHudColors.CardFor( colors, DrnThemeSheet.HighContrast ) )};color:{colors.Text};{DrnHudCard.Outline( colors )}border-left-color:{colors.Accent};")>
             <div class="chip-line">
                 <IconPanel class="chip-glyph" Text=@chip.Icon style=@($"color:{tint};") />
                 <Label class="chip-text" Tokenize=@false Text=@chip.Text />
@@ -70,7 +70,7 @@
 
     internal void Answered() => answered = true;
 
-    private bool Showing => !string.IsNullOrWhiteSpace( text ) && GamePreferences.DrawHud;
+    private bool Showing => !string.IsNullOrWhiteSpace( text ) && GamePreferences.DrawHud && DrnPlayerSettings.Effective( "hud.objectives" ) != "off";
 
     public override void Tick()
     {
@@ -91,5 +91,5 @@
     }
 
     protected override int BuildHash() =>
-        HashCode.Combine( text, ChipsHash(), GamePreferences.DrawHud, DrnTheme.Revision, DrnThemeSheet.HighContrast );
+        HashCode.Combine( text, ChipsHash(), Showing, DrnTheme.Revision, DrnThemeSheet.HighContrast, DrnPlayerHud.BackgroundRevision );
 }

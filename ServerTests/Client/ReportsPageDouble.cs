@@ -4,6 +4,9 @@ namespace DarkRPNext.Client;
 // doesn't compile; ReportPanel only hands it new drafts (OpenForm) and offers it host replies first (TakeReply).
 public partial class DrnReportsPage
 {
+	// The real page opens the M menu on Reports for a waiting reply card.
+	internal static int RepliesShown;
+	internal static bool ShowReply() { RepliesShown++; return true; }
 	internal static int FormOpens;
 	internal static bool FormTakesReplies;
 	internal static readonly System.Collections.Generic.List<string> RepliesOffered = new();

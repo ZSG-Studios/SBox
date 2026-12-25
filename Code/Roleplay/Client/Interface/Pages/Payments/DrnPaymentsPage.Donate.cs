@@ -14,6 +14,10 @@ public partial class DrnPaymentsPage
 	private sealed record DonateTarget( string Id, string Name, string Detail );
 
 	private bool showDonate;
+
+	// Only this tab pairs cards; the others are one column, so they can run to the bottom of the menu.
+	partial void TickColumns() => SetClass( "pay-single", !showDonate );
+
 	private string donateTarget = "city";
 	private readonly List<DonateTarget> donateKnown = new();
 	private Guid donateOpeningsRequest;

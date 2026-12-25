@@ -49,7 +49,7 @@ public partial class DrnPropertyPage
 		ClearWrites();
 		access = Array.Empty<DrnPropertyAccess>();
 		accessLoad = AccessLoad.NotRead;
-		shareFor = accessNoteFor = accessNote = null;
+		shareFor = accessNoteFor = null;
 		sharePlayer = 0;
 		confirmRemove = null;
 		AccessChanged();
@@ -59,8 +59,8 @@ public partial class DrnPropertyPage
 	private long sharePlayer;
 	private string shareRights = ShareUse;
 	private (string Property, long Account)? confirmRemove;
-	private string accessNoteFor, accessNote;
-	private bool accessNoteFailed;
+	/// <summary>The property of the last change, for its row's waiting button.</summary>
+	private string accessNoteFor;
 
 	private void AccessChanged()
 	{
@@ -139,7 +139,7 @@ public partial class DrnPropertyPage
 		if ( changeToken != Guid.Empty && sinceChange > AccessTimeout )
 		{
 			ClearWrites();
-			SetAccessNote( accessNoteFor, "No answer. Check the refreshed list before trying again.", true );
+			AccessResult( DrnNotifyKind.Error, "No answer. Check the refreshed list before trying again." );
 			ReadAccess( true );
 		}
 		if ( nextRightAt is { } ready && RealTime.NowDouble >= ready )
@@ -167,7 +167,6 @@ public partial class DrnPropertyPage
 	{
 		if ( !AccessBound || ChangeBusy || accessReview == Guid.Empty || rights.Count == 0 ) return;
 		accessNoteFor = property;
-		accessNote = null;
 		retriedAccess = false;
 		var first = new AccessWrite( accessAudience, accessReview, property, account, rights[0], allow );
 		// Capture before the call, which can reply synchronously in the editor.
@@ -200,7 +199,7 @@ public partial class DrnPropertyPage
 		}
 		ClearWrites();
 		readAccessAt = RealTime.NowDouble + AccessPace;
-		SetAccessNote( property, done ? "Access updated." : ChangeText( result ), !done );
+		AccessResult( done ? DrnNotifyKind.Success : DrnNotifyKind.Warning, done ? "Access updated." : ChangeText( result ) );
 	}
 
 	private static string ChangeText( DrnPropertyAccessResult result ) => result switch
@@ -214,17 +213,11 @@ public partial class DrnPropertyPage
 		_ => "Property access isn't available right now.",
 	};
 
-	private void SetAccessNote( string property, string text, bool failed )
+	private void AccessResult( DrnNotifyKind kind, string text )
 	{
-		accessNoteFor = property;
-		accessNote = text;
-		accessNoteFailed = failed;
+		DrnNotify.Show( kind, text, key: "property-access" );
 		AccessChanged();
 	}
-
-	private string AccessNote( string property ) => accessNoteFor == property ? accessNote : null;
-
-	private string AccessNoteClass() => accessNoteFailed ? "drn-caption drn-danger-text" : "drn-caption drn-muted";
 
 	// ---- remove ----
 
@@ -332,7 +325,7 @@ public partial class DrnPropertyPage
 		var wanted = rights.Where( r => holder is not { } h || (r == DrnAccessRight.Use ? !h.Use : !h.Lock) ).ToList();
 		if ( wanted.Count == 0 )
 		{
-			SetAccessNote( property.Property, "They already have that access.", false );
+			AccessResult( DrnNotifyKind.Info, "They already have that access." );
 			return;
 		}
 		ChangeAccess( property.Property, sharePlayer, wanted, true );
@@ -362,7 +355,7 @@ public partial class DrnPropertyPage
 		DrnPropertyAccessStatus.Disabled => "Access lists are off on this server",
 		DrnPropertyAccessStatus.Unavailable => "Property access isn't available",
 		DrnPropertyAccessStatus.Busy => "Too many requests",
-		_ => "Access couldn't load",
+		_ => "Access didn't load",
 	};
 
 	private string AccessErrorDetail() => accessStatus switch

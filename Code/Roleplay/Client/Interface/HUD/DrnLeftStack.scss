@@ -11,4 +11,8 @@ DrnLeftStack {
     gap: $drn-hud-pad;
     overflow: hidden;
     pointer-events: none;
+    // DrnLeftStack.cs: hidden under the C menu, whose object card uses this corner.
+    &.covered { opacity: 0; }
+    // DrnChatBox.Room.cs: the open chat has no room below the column.
+    &.chatting { opacity: 0; }
 }

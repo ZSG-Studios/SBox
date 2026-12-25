@@ -2,7 +2,7 @@
   <!-- H1-09 pre-upgrade backup (Ops & Performance): runs DataFormatGuard's startup step on a real data folder through the
        load harness's FileSystem.Data stand-in. Uses the prototype in this folder until Server v2 moves it into
        Code/Roleplay; then pass -p:Guard=<tree>/Code/Roleplay/<its path> to run the production copy.
-       Build output never goes into the repository: pass artifacts under %TEMP%/drn-ops (Test-UpgradeBackup.ps1 does). -->
+       Build output never goes into the repository: pass artifacts under .data_drn/build/ops (Test-UpgradeBackup.ps1 does). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <DefineConstants>$(DefineConstants);SERVER</DefineConstants>

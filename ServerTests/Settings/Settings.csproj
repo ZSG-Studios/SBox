@@ -11,6 +11,6 @@
   <ItemGroup>
     <Compile Include="../GuardedRunner.cs" />
     <None Include="../../ProjectSettings/Input.config" Link="sources/Input.config" CopyToOutputDirectory="PreserveNewest" />
-    <Compile Include="$(Rp)/Configuration/Preferences/DrnControls.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.Model.cs" />
+    <Compile Include="$(Rp)/Configuration/Preferences/DrnControls.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.cs;$(Rp)/Configuration/Preferences/DrnControls.cs;$(Rp)/Configuration/Preferences/DrnEngineKeys.cs" />
   </ItemGroup>
 </Project>

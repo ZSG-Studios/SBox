@@ -30,6 +30,8 @@
     { "Name": "Payment (append) at 256 transfers", "Transfers": 256, "Operation": "append", "MaxMs": 4 },
     { "Name": "Cold restart open at 1,024 transfers", "Transfers": 1024, "Operation": "restart", "MaxMs": 1000 }
   ],
+  "LoadOperations": [ "pay", "purchase", "pickup", "delivery", "reconnect", "withdraw", "givecash", "salary", "layout-save", "equipment-save" ],
+  "LoadBuildingOperations": [ "spawn", "paste", "move", "undo", "leave", "rejoin", "sweep" ],
   "Load": [
     { "Name": "64 players: DarkRP Next work per working tick p99 (ms)", "Path": "tickMs.p99", "Max": 10 },
     { "Name": "64 players: worst tick (ms)", "Path": "tickMs.max", "Max": 20 },

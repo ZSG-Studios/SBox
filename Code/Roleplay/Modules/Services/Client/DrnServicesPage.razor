@@ -19,7 +19,7 @@
 		<ChildContent>
 			<div class="drn-grid cols-2">
 				@* ---------------------------------------------------------------- taxi *@
-				<DrnCard Title="Taxi" Subtitle=@NoticeFor( Card.Taxi, "A driver picks you up where you stand" )>
+				<DrnCard Title="Taxi" Subtitle="A driver picks you up where you stand">
 					<ChildContent>
 						<div class="drn-list">
 							@if ( State.MyCall is { } call )
@@ -28,11 +28,11 @@
 									<ChildContent>
 										@if ( call.Stage == DrnTaxiStage.Riding )
 										{
-											<DrnButton Text="End fare" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => Send( Card.Taxi, "fare-end", GameManager.RequestFareEnd )) />
+											<DrnButton Text="End fare" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => Send( "fare-end", GameManager.RequestFareEnd )) />
 										}
 										else
 										{
-											<DrnButton Text="Cancel" Compact=@true Disabled=@Busy Pressed=@(() => Send( Card.Taxi, "taxi-cancel", GameManager.RequestTaxiCancel )) />
+											<DrnButton Text="Cancel" Compact=@true Disabled=@Busy Pressed=@(() => Send( "taxi-cancel", GameManager.RequestTaxiCancel )) />
 										}
 									</ChildContent>
 								</DrnListRow>
@@ -42,7 +42,7 @@
 								<DrnListRow Icon="hail" Title="Call a taxi" Detail=@TaxiOffer>
 									<ChildContent>
 										<DrnButton Text=@(pendingKey == "taxi-call" ? "Calling…" : "Call") Compact=@true Variant=@DrnButton.Kind.Primary
-											Disabled=@Busy Pressed=@(() => Send( Card.Taxi, "taxi-call", r => GameManager.RequestTaxiCall( "", r ) )) />
+											Disabled=@Busy Pressed=@(() => Send( "taxi-call", r => GameManager.RequestTaxiCall( "", r ) )) />
 									</ChildContent>
 								</DrnListRow>
 							}
@@ -52,12 +52,12 @@
 									<ChildContent>
 										@if ( fare.Stage == DrnTaxiStage.Riding )
 										{
-											<DrnButton Text="End fare" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => Send( Card.Taxi, "fare-end", GameManager.RequestFareEnd )) />
+											<DrnButton Text="End fare" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => Send( "fare-end", GameManager.RequestFareEnd )) />
 										}
 										else
 										{
-											<DrnButton Text="Start fare" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => Send( Card.Taxi, "fare-start", GameManager.RequestFareStart )) />
-											<DrnButton Text="Drop" Compact=@true Disabled=@Busy Pressed=@(() => Send( Card.Taxi, "taxi-cancel", GameManager.RequestTaxiCancel )) />
+											<DrnButton Text="Start fare" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => Send( "fare-start", GameManager.RequestFareStart )) />
+											<DrnButton Text="Drop" Compact=@true Disabled=@Busy Pressed=@(() => Send( "taxi-cancel", GameManager.RequestTaxiCancel )) />
 										}
 									</ChildContent>
 								</DrnListRow>
@@ -69,7 +69,7 @@
 									var row = open;
 									<DrnListRow Icon="person" Title=@Name( row.CustomerName ) Detail=@OpenCallDetail( row )>
 										<ChildContent>
-											<DrnButton Text="Accept" Compact=@true Disabled=@Busy Pressed=@(() => Send( Card.Taxi, $"taxi-accept:{row.Id}", r => GameManager.RequestTaxiAccept( row.Id, r ) )) />
+											<DrnButton Text="Accept" Compact=@true Disabled=@Busy Pressed=@(() => Send( $"taxi-accept:{row.Id}", r => GameManager.RequestTaxiAccept( row.Id, r ) )) />
 										</ChildContent>
 									</DrnListRow>
 								}
@@ -83,14 +83,14 @@
 				</DrnCard>
 
 				@* ---------------------------------------------------------------- garage *@
-				<DrnCard Title="Garage" Subtitle=@NoticeFor( Card.Garage, "Bring your vehicle to a garage" )>
+				<DrnCard Title="Garage" Subtitle="Bring your vehicle to a garage">
 					<ChildContent>
 						<div class="drn-list">
 							@if ( State.MyRepair is { } mine )
 							{
 								<DrnListRow Icon=@WorkIcon( mine.Work ) Title=@RepairTitle( mine ) Detail=@RepairDetail( mine )>
 									<ChildContent>
-										<DrnButton Text="Cancel" Compact=@true Disabled=@Busy Pressed=@(() => Send( Card.Garage, "repair-cancel", GameManager.RequestRepairCancel )) />
+										<DrnButton Text="Cancel" Compact=@true Disabled=@Busy Pressed=@(() => Send( "repair-cancel", GameManager.RequestRepairCancel )) />
 									</ChildContent>
 								</DrnListRow>
 							}
@@ -98,12 +98,12 @@
 							{
 								<DrnListRow Icon="build" Title="Repair" Detail=@GarageDetail( "repair" )>
 									<ChildContent>
-										<DrnButton Text="Ask" Compact=@true Disabled=@Busy Pressed=@(() => Send( Card.Garage, "repair", r => GameManager.RequestRepair( "", "repair", r ) )) />
+										<DrnButton Text="Ask" Compact=@true Disabled=@Busy Pressed=@(() => Send( "repair", r => GameManager.RequestRepair( "", "repair", r ) )) />
 									</ChildContent>
 								</DrnListRow>
 								<DrnListRow Icon="local_gas_station" Title="Refuel" Detail=@GarageDetail( "refuel" )>
 									<ChildContent>
-										<DrnButton Text="Ask" Compact=@true Disabled=@Busy Pressed=@(() => Send( Card.Garage, "refuel", r => GameManager.RequestRepair( "", "refuel", r ) )) />
+										<DrnButton Text="Ask" Compact=@true Disabled=@Busy Pressed=@(() => Send( "refuel", r => GameManager.RequestRepair( "", "refuel", r ) )) />
 									</ChildContent>
 								</DrnListRow>
 							}
@@ -111,8 +111,8 @@
 							{
 								<DrnListRow Icon=@WorkIcon( job.Work ) Title=@($"{WorkName( job.Work )} for {Name( job.CustomerName )}") Detail=@WorkingDetail( job )>
 									<ChildContent>
-										<DrnButton Text="Do the work" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => Send( Card.Garage, "repair-do", GameManager.RequestRepairDo )) />
-										<DrnButton Text="Drop" Compact=@true Disabled=@Busy Pressed=@(() => Send( Card.Garage, "repair-cancel", GameManager.RequestRepairCancel )) />
+										<DrnButton Text="Do the work" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => Send( "repair-do", GameManager.RequestRepairDo )) />
+										<DrnButton Text="Drop" Compact=@true Disabled=@Busy Pressed=@(() => Send( "repair-cancel", GameManager.RequestRepairCancel )) />
 									</ChildContent>
 								</DrnListRow>
 							}
@@ -123,7 +123,7 @@
 									var row = open;
 									<DrnListRow Icon=@WorkIcon( row.Work ) Title=@($"{WorkName( row.Work )} for {Name( row.CustomerName )}") Detail=@OpenRepairDetail( row )>
 										<ChildContent>
-											<DrnButton Text="Accept" Compact=@true Disabled=@Busy Pressed=@(() => Send( Card.Garage, $"repair-accept:{row.Id}", r => GameManager.RequestRepairAccept( row.Id, r ) )) />
+											<DrnButton Text="Accept" Compact=@true Disabled=@Busy Pressed=@(() => Send( $"repair-accept:{row.Id}", r => GameManager.RequestRepairAccept( row.Id, r ) )) />
 										</ChildContent>
 									</DrnListRow>
 								}
@@ -137,15 +137,15 @@
 				</DrnCard>
 
 				@* ---------------------------------------------------------------- courier *@
-				<DrnCard Title="Courier" Subtitle=@NoticeFor( Card.Courier, CourierSubtitle )>
+				<DrnCard Title="Courier" Subtitle=@CourierSubtitle>
 					<ChildContent>
 						<div class="drn-list">
 							@if ( State.Parcel is { } parcel )
 							{
 								<DrnListRow Icon="inventory_2" Title=@($"Parcel for {Name( parcel.Recipient )}") Detail=@ParcelDetail( parcel )>
 									<ChildContent>
-										<DrnButton Text="Hand over" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => Send( Card.Courier, "courier-deliver", GameManager.RequestCourierHandOver )) />
-										<DrnButton Text="Hand back" Compact=@true Disabled=@Busy Pressed=@(() => Send( Card.Courier, "courier-cancel", GameManager.RequestCourierCancel )) />
+										<DrnButton Text="Hand over" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => Send( "courier-deliver", GameManager.RequestCourierHandOver )) />
+										<DrnButton Text="Hand back" Compact=@true Disabled=@Busy Pressed=@(() => Send( "courier-cancel", GameManager.RequestCourierCancel )) />
 									</ChildContent>
 								</DrnListRow>
 							}
@@ -153,7 +153,7 @@
 							{
 								<DrnListRow Icon="local_shipping" Title="Take a delivery" Detail=@CourierOffer>
 									<ChildContent>
-										<DrnButton Text="Take" Compact=@true Disabled=@(Busy || !OnDuty( DrnServiceKind.Courier )) Pressed=@(() => Send( Card.Courier, "courier-take", r => GameManager.RequestCourierTake( "", r ) )) />
+										<DrnButton Text="Take" Compact=@true Disabled=@(Busy || !OnDuty( DrnServiceKind.Courier )) Pressed=@(() => Send( "courier-take", r => GameManager.RequestCourierTake( "", r ) )) />
 									</ChildContent>
 								</DrnListRow>
 							}

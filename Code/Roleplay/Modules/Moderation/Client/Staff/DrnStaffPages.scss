@@ -10,15 +10,16 @@
 	.reviews-row { align-items: center; gap: $drn-inline-gap; }
 	// On/off buttons keep one width whatever their label, so rows line up.
 
-	// The list and the chosen case share the row equally; both start at the top.
+	// The list and the chosen case share the row equally, at the same height.
 	.queue {
 		flex-direction: row;
 		gap: $drn-section-gap;
-		align-items: flex-start;
+		align-items: stretch;
 		min-width: 0;
 	}
 	.queue-list { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; gap: $drn-inline-gap; }
 	.queue-case { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+	.queue-list .drn-tabs.chips .drn-tab { padding: 0 $drn-space-xs; }
 
 	.case { gap: $drn-inline-gap; min-height: $drn-detail-tall; }
 	.people { gap: $drn-inline-gap; }
@@ -30,13 +31,14 @@
 
 // Player actions: the list and the chosen player share the row equally.
 .drn-staff-page {
-	.players { flex-direction: row; gap: $drn-section-gap; align-items: flex-start; min-width: 0; }
+	.players { flex-direction: row; gap: $drn-section-gap; align-items: stretch; min-width: 0; }
 	.players-list { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; gap: $drn-inline-gap; }
 	.players-detail { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
 	// About eight rows, then the list scrolls inside its card.
 	.rows { max-height: calc( $drn-button * 8 ); overflow-y: scroll; }
 	.detail { gap: $drn-inline-gap; min-height: $drn-detail-tall; }
-	.staff > .drn-btn { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+	// Warn, mute, kick and ban: two a row, so no label is squeezed in the half-width card.
+	.staff > .drn-btn { flex-grow: 1; flex-shrink: 1; flex-basis: 40%; min-width: 0; }
 }
 
 // Private updates: message box full width, one status line with Send.

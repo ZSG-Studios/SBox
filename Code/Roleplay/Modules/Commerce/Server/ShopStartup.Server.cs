@@ -131,8 +131,8 @@ internal sealed partial class ShopStartup : GameObjectSystem<ShopStartup>, IScen
 					? (french ? "Aucun vendeur répertorié pour ce produit." : "No sellers listed for this product.")
 					: (french ? "Aucun vendeur sur cette page." : "No sellers on that page.") );
 			rows.Insert( 0, french
-				? $"{productId} — {price.Cost} $ l’unité, limite par compte : {price.StockLimit}"
-				: $"{productId} — ${price.Cost} each, limit per account: {price.StockLimit}" );
+				? $"{productId} — {DrnMoney.Number( price.Cost )} $ l’unité, limite par compte : {price.StockLimit}"
+				: $"{productId} — {DrnMoney.Text( price.Cost )} each, limit per account: {price.StockLimit}" );
 		}
 		if ( picker )
 		{
@@ -150,8 +150,8 @@ internal sealed partial class ShopStartup : GameObjectSystem<ShopStartup>, IScen
 		var listed = seller.ProductIds.Contains( id, StringComparer.Ordinal );
 		var status = listed ? (french ? "Répertorié" : "Listed") : (french ? "Non répertorié" : "Not listed");
 		return french
-			? $"{id} — {status} | Prix unitaire au catalogue : {price.Cost} $"
-			: $"{id} — {status} | Catalog unit price: ${price.Cost}";
+			? $"{id} — {status} | Prix unitaire au catalogue : {DrnMoney.Number( price.Cost )} $"
+			: $"{id} — {status} | Catalog unit price: {DrnMoney.Text( price.Cost )}";
 	}
 
 	private bool CurrentSellerListing( ProductCatalog products, string id, out ShopPrice price )
@@ -269,8 +269,8 @@ internal sealed partial class ShopStartup : GameObjectSystem<ShopStartup>, IScen
 	{
 		var name = item.DisplayName;
 		if ( labels?.Get( item.Id, french ) is string label && label != name ) name += $" — {label}";
-		return french ? $"{name} ({item.Id}) — {price.Cost} $ l’unité, limite {price.StockLimit}"
-			: $"{name} ({item.Id}) — ${price.Cost} each, limit {price.StockLimit}";
+		return french ? $"{name} ({item.Id}) — {DrnMoney.Number( price.Cost )} $ l’unité, limite {price.StockLimit}"
+			: $"{name} ({item.Id}) — {DrnMoney.Text( price.Cost )} each, limit {price.StockLimit}";
 	}
 
 	private string FilteredPage( int maximum, string term, int page, bool french, InventoryLabelsConfig labels,
@@ -324,7 +324,7 @@ internal sealed partial class ShopStartup : GameObjectSystem<ShopStartup>, IScen
 		var lines = new List<string>();
 		foreach ( var item in products.Take( size ) )
 			if ( catalog.TryGet( item.Id, out _, out var price ) )
-				lines.Add( $"{item.DisplayName} ({item.Id}) — ${price.Cost} each, limit {price.StockLimit}" );
+				lines.Add( $"{item.DisplayName} ({item.Id}) — {DrnMoney.Text( price.Cost )} each, limit {price.StockLimit}" );
 		if ( products.Length > size ) lines.Add( $"Next page: rp_shop {page + 1}" );
 		return string.Join( "\n", lines );
 	}

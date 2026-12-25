@@ -32,6 +32,7 @@ public sealed class DowntownKeys : BaseSandboxWeapon
 #endif
 	}
 }
+#endif
 
 namespace DarkRPNext
 {
@@ -40,6 +41,11 @@ namespace DarkRPNext
 		void Global.IPlayerEvents.OnPlayerSpawned( Player player )
 		{
 			if ( CurrentMap() is { } map ) _ = GiveKeysAfterLoadout( player, map );
+		}
+
+		partial void GiveKeysToSpawned( MapInstance map )
+		{
+			foreach ( var player in Scene.GetAllComponents<Player>().ToList() ) _ = GiveKeysAfterLoadout( player, map );
 		}
 
 		private const string KeysPrefab = "darkrp/property/downtown/keys.prefab";
@@ -60,7 +66,7 @@ namespace DarkRPNext
 			var root = GameObject.Clone( KeysPrefab, new CloneConfig { StartEnabled = false } );
 			if ( !root.IsValid() ) return;
 			root.Flags |= GameObjectFlags.NotSaved;
-			if ( root.GetComponent<DowntownKeys>() is not { } keys )
+			if ( root.GetComponent<DowntownKeys>( true ) is not { } keys ) // the clone is still disabled here
 			{
 				root.Destroy();
 				return;
@@ -76,4 +82,3 @@ namespace DarkRPNext
 		}
 	}
 }
-#endif

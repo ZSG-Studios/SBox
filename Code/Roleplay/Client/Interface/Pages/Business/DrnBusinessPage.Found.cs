@@ -17,6 +17,10 @@ public partial class DrnBusinessPage
 	private bool founding;
 	private string foundType;
 	private string foundName = "";
+	private string foundFor = "";
+	private double foundRetryAt;
+
+	private static string OwnedKey => string.Join( ",", Mine.Select( b => b.Owner ? b.Id + "*" : b.Id ) );
 
 	/// <summary>The founding card shows when the player asked for it, or has no business to show instead.</summary>
 	private bool ShowFounding => founding || (Mine.Count == 0 && CanOfferFounding);
@@ -42,6 +46,8 @@ public partial class DrnBusinessPage
 	{
 		Subscribe();
 		foundRequest = Guid.NewGuid();
+		foundFor = OwnedKey;
+		foundRetryAt = 0;
 #if !SERVER
 		GameManager.RequestBusinessFoundOptions( foundRequest );
 #endif
@@ -50,7 +56,6 @@ public partial class DrnBusinessPage
 	private void OpenFounding()
 	{
 		founding = true;
-		status = null;
 		// The building comes from the door the player looks at now.
 		LoadFoundOptions();
 	}

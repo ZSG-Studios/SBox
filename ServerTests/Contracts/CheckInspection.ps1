@@ -1,8 +1,12 @@
+. (Join-Path $PSScriptRoot '..\DataFolder.ps1')
+try {
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Invoke-Contract.ps1"
 $root = Join-Path $PSScriptRoot '../..'
 $rp = "$root/Code/Roleplay"
 $sources = @(
+    "$PSScriptRoot/../../Code/Roleplay/Core/Shared/DrnMoney.cs"
+    "$PSScriptRoot/../../Code/Roleplay/Core/Server/GameManager.ReplyHints.Server.cs"
     "$PSScriptRoot/HostData.cs"
     "$PSScriptRoot/Delivery/Doubles.cs"
     "$PSScriptRoot/Commerce/Engine.cs"
@@ -19,6 +23,7 @@ $sources = @(
     "$rp/Modules/Property/Shared/PropertyDoorInteraction.cs"
     "$rp/Modules/Property/Shared/PropertyDoorInteraction.Status.cs"
     "$rp/Core/Shared/DrnPropertyDoors.cs"
+    "$rp/Core/Shared/DrnPropertyDoorStatus.cs"
     "$PSScriptRoot/Inspection/ExternalDoorRights.cs"
     "$rp/Api/Property.Server.cs"
     "$PSScriptRoot/Inspection/RecoveryLocks.cs"
@@ -168,21 +173,29 @@ try {
 
     # Authoring requires PS 7.4, while the Inspection runner can stay in Windows PowerShell.
     $packScript = Join-Path $PSScriptRoot 'Inspection/CheckGroupPack.ps1'
+    # Without PowerShell 7.4 only the generated property-group checks are skipped, and the run says so.
+    $packShell = Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $encodedPack = $null
     if ($PSVersionTable.PSVersion -ge [version]'7.4') {
         $encodedPack = @(& $packScript -Root $root)
-    } else {
-        $packShell = Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (!$packShell) { throw 'Property-group generation requires PowerShell 7.4 or newer (pwsh).' }
+    } elseif ($packShell) {
         $encodedPack = @(& $packShell.Source -NoProfile -NonInteractive -File $packScript -Root $root)
         if ($LASTEXITCODE -ne 0) { throw "Property-group generation failed (pwsh exit $LASTEXITCODE)." }
     }
-    if ($encodedPack.Count -ne 1) { throw 'Expected one generated property-group payload.' }
-    $packJson = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encodedPack[0]))
-    $pack = ConvertFrom-Json -InputObject $packJson
-    foreach ($field in 'Local','Foreign','Before','Reports') {
-        if ($pack.$field -isnot [string] -or [string]::IsNullOrWhiteSpace($pack.$field)) {
-            throw "Missing generated property-group field $field."
+    $groupChecks = ''
+    if ($null -ne $encodedPack) {
+        if ($encodedPack.Count -ne 1) { throw 'Expected one generated property-group payload.' }
+        $packJson = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encodedPack[0]))
+        $pack = ConvertFrom-Json -InputObject $packJson
+        foreach ($field in 'Local','Foreign','Before','Reports') {
+            if ($pack.$field -isnot [string] -or [string]::IsNullOrWhiteSpace($pack.$field)) {
+                throw "Missing generated property-group field $field."
+            }
         }
+        $groupChecks = "GameManager.CheckGeneratedGroups( $(ConvertTo-CSharpLiteral $pack.Local), $(ConvertTo-CSharpLiteral $pack.Foreign),`n" +
+            "    $(ConvertTo-CSharpLiteral $pack.Before), $(ConvertTo-CSharpLiteral $pack.Reports) );"
+    } else {
+        Write-Host 'SKIPPED: generated property-group checks need PowerShell 7.4 or newer (pwsh), which is not installed.'
     }
     # Windows PowerShell 5.1 (ruling R-52): compiled as a net11.0 project, not Add-Type.
     Invoke-DrnContract -Name Inspection -Sources ($sources + $generated + $direct) -Defines SERVER, HOST_DATA, INSPECTION -Main @"
@@ -195,9 +208,9 @@ GameManager.CheckBoards( $(Get-Literal "$root/Examples/Addons/Quayside/Assets/qu
 GameManager.CheckReconciliation();
 GameManager.CheckRecovery();
 GameManager.CheckFunds();
-GameManager.CheckGeneratedGroups( $(ConvertTo-CSharpLiteral $pack.Local), $(ConvertTo-CSharpLiteral $pack.Foreign),
-    $(ConvertTo-CSharpLiteral $pack.Before), $(ConvertTo-CSharpLiteral $pack.Reports) );
+$groupChecks
 "@
 } finally { [IO.File]::Delete($generated); [IO.File]::Delete($direct) }
-# The Downtown contract runs on its own (dotnet run --project ServerTests/Contracts/Inspection/Downtown.csproj); it is
+# The Downtown checks are their own suite (dotnet run --project ServerTests/Downtown/Downtown.csproj); it is
 # kept out of this run until Downtown's survey is re-pinned (Docs/QA/OfflineChecks.md).
+} finally { Restore-DrnTemp $drnTempOld }

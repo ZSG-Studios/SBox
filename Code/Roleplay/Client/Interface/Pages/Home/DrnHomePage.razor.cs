@@ -159,12 +159,11 @@ public partial class DrnHomePage
 }
 
 // Call EMS (Medical a0d174a): calls EMS for the nearest downed player within range who hasn't called yet.
-// The host picks the patient and answers on MedicalResultReply; the row shows that answer.
+// The host picks the patient and answers on MedicalResultReply; a notification shows that answer.
 public partial class DrnHomePage
 {
 	private const double EmsReplySeconds = 6;
 
-	private string emsStatus = "";
 #if !SERVER
 	private bool emsBusy;
 	private Guid emsRequest;
@@ -197,7 +196,6 @@ public partial class DrnHomePage
 		emsRequest = Guid.NewGuid();
 		emsDeadline = RealTime.NowDouble + EmsReplySeconds;
 		emsBusy = true;
-		emsStatus = "Calling EMS…";
 		GameManager.RequestEmsCall( emsRequest );
 		StateHasChanged();
 #endif
@@ -209,7 +207,8 @@ public partial class DrnHomePage
 		if ( !this.IsValid() || IsDeleting || request != emsRequest ) return;
 		emsRequest = Guid.Empty;
 		emsBusy = false;
-		emsStatus = !string.IsNullOrWhiteSpace( text ) ? text : DrnMedicalText.Reason( refusal );
+		DrnNotify.Show( refusal == DrnMedicalRefusal.None ? DrnNotifyKind.Success : DrnNotifyKind.Warning,
+			!string.IsNullOrWhiteSpace( text ) ? text : DrnMedicalText.Reason( refusal ), key: "ems-call" );
 		StateHasChanged();
 	}
 #endif
@@ -220,7 +219,7 @@ public partial class DrnHomePage
 		if ( !emsBusy || RealTime.NowDouble < emsDeadline ) return;
 		emsRequest = Guid.Empty;
 		emsBusy = false;
-		emsStatus = "No reply from the server.";
+		DrnNotify.Show( DrnNotifyKind.Error, "The server didn't answer.", key: "ems-call" );
 		StateHasChanged();
 #endif
 	}
@@ -236,7 +235,7 @@ public partial class DrnHomePage
 	}
 }
 
-// Current objective (Server 5291ce5): set by modules on the host; the event also fires on every change.
+// Current objective: set by modules on the host; the event also fires on every change.
 public partial class DrnHomePage
 {
 #if !SERVER
@@ -295,8 +294,8 @@ public partial class DrnHomePage
 		_ => DrnPage.Status.Ready,
 	};
 
-	private static string StateTitle => PageState == DrnPage.Status.Error ? "Home couldn't load" : null;
-	private static string StateDetail => PageState == DrnPage.Status.Error ? "No reply from the server." : null;
+	private static string StateTitle => PageState == DrnPage.Status.Error ? "Home didn't load" : null;
+	private static string StateDetail => PageState == DrnPage.Status.Error ? "The server didn't answer." : null;
 
 	// Read everything Home asks the host for, unless the dev session forces a state.
 	private void Reload()

@@ -17,15 +17,11 @@
 		<ChildContent>
 			<div class="drn-stack">
 				<DrnField Prefix="$" Numeric=@true MaxLength=@(8) Placeholder="Whole dollars" Value=@amount Hint=@SourceHint
-					Changed=@((string text) => { amount = text; result = null; }) />
-				<DrnTabs Chips=@true Items=@PresetTabs Selected=@amount Changed=@((string id) => { amount = id; result = null; }) />
+					Changed=@((string text) => { amount = text; }) />
+				<DrnTabs Chips=@true Items=@PresetTabs Selected=@amount Changed=@((string id) => { amount = id; }) />
 				@if ( CashOn )
 				{
 					<DrnTabs Chips=@true Items=@SourceTabs Selected=@(from.ToString()) Changed=@ChooseSource />
-				}
-				@if ( !string.IsNullOrEmpty( result ) )
-				{
-					<Label class=@(resultGood ? "drn-caption drn-success-text" : "drn-caption drn-warning-text") Tokenize=@false Text=@result />
 				}
 				<DrnButton Text=@ButtonText Icon="volunteer_activism" Variant=@DrnButton.Kind.Primary Wide=@true Disabled=@(!CanDonate)
 					Pressed=@Donate />

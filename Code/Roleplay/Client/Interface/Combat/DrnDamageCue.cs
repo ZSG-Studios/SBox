@@ -56,7 +56,7 @@ public sealed partial class DrnDamageCue : Panel
         var viewer = Connection.Local;
         if ( !world.IsValid() || world.IsDestroyed || world.IsEditor || viewer is not { IsActive: true } ||
             viewer.Id == Guid.Empty || !CityOverlay.HasLiveRecipient( GameManager.Current, viewer.Id ) ||
-            CityOverlay.ActiveOverlay( world ) != null || CityOverlay.ReportOpen( world ) ||
+            CityOverlay.ActiveOverlay( world ) != null ||
             world.Get<DrnScoreboard>().IsValid() ||
             world.GetAllComponents<PrivateReplies>().Any( r => r.CoversEditor ) ||
             world.GetAllComponents<PlayerObserver>().Any( o => o.IsValid() && o.Active &&

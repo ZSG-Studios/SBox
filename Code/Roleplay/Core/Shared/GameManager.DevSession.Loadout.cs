@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 /// <summary>
-/// Editor or listen host (no SERVER code): the starting weapons rule for <see cref="DrnLoadoutGuard"/> (user decision
+/// Editor or listen host (no SERVER code): the starting weapons rule for <see cref="DrnLoadoutGuard"/> (design decision
 /// 2026-12-18): physics gun and tool gun only, plus weapons the dev-session profile owns while the dev session runs. The
 /// guard replaces Sandbox's player.prefab items (pistol, crowbar, camera) and cleans every spawn, forced or not.
 /// </summary>

@@ -122,6 +122,7 @@ public sealed partial class GameManager
 		Current == this && ProfileReady( actor ) && actor.IsActive && ReferenceEquals( Connection.Find( actor.Id ), actor )
 		&& Connection.All.Contains( actor ) && ReferenceEquals( sessions[actor.Id], admission );
 
+	partial void LogJobRefused( Connection actor, string jobId, string reason );
 	private void HandleAddonJob( Connection actor, string id, bool applicationOnly = false, bool french = false )
 	{
 		if ( !Application.IsDedicatedServer || !Networking.IsHost || admitting || !ProfileReady( actor )
@@ -148,6 +149,7 @@ public sealed partial class GameManager
 		try
 		{
 			var result = ApplyJob( actor, session, id, french );
+			if ( result is not null && session.ActiveCustomJob != id ) LogJobRefused( actor, id, result );
 			if ( result is not null && CurrentApplicant( actor, session ) ) Reply( actor, result );
 		}
 		finally { admitting = false; }

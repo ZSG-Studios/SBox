@@ -24,6 +24,8 @@ public enum PropertyMarketReason
 	NotOwner,
 	/// <summary>Purchase only: the caller already owns the most properties allowed.</summary>
 	Limit,
+	/// <summary>Release only: someone rents a room in the building.</summary>
+	Tenanted,
 }
 
 // Property purchase and release for the M-menu Property page and door prompts. The player aims at the door.

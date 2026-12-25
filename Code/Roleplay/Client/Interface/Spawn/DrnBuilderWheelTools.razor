@@ -57,6 +57,9 @@
     private List<Entry> tools = new();
     private int hovered = -1;
 
+    // The wheel is up: the HUD's Use prompt stays out of its way (DrnUsePrompt.ViewerReady).
+    internal static bool Showing { get; private set; }
+
     public Panel Wheel { get; set; }
 
     private Entry Shown => hovered >= 0 && hovered < tools.Count ? tools[hovered] : tools.FirstOrDefault( t => DrnSpawnTools.IsCurrent( t.Mode ) );
@@ -79,7 +82,12 @@
         var current = gun.GetCurrentMode();
         if ( current is null ? DrnSpawnTools.NoBuilding :
              !current.IsValid() || !current.Active || !string.IsNullOrEmpty( current.MenuAction ) ) return false;
+        if ( CityOverlay.ActiveOverlay( player.Scene ) != null ) return false;
         if ( SpawnMenuHost.IsOpen || Inventory.IsOpen || Input.Down( "Score" ) || !Hud.IsVisible( HudElement.ToolMenu ) ) return false;
+        // Chat, typed text, a reply reader and input a screen already took come before building (UI-Plan, Input priority).
+        if ( capture && (Game.IsMainMenuVisible || Input.Suppressed || Input.EscapePressed || Input.Pressed( "Chat" ) ||
+             InputFocus.Current != null || InputFocus.Next != null ||
+             player.Scene.GetAllComponents<PrivateReplies>().Any( reader => reader.HandlesInput )) ) return false;
 
         if ( !capture )
             return ReferenceEquals( opener, local ) && ReferenceEquals( pawn, player ) &&
@@ -115,6 +123,7 @@
             else Point();
         }
         SetClass( "open", open );
+        Showing = open;
         // Only while open does the picker take the mouse (frees the cursor, stops the view turning).
         Style.PointerEvents = open ? PointerEvents.All : PointerEvents.None;
     }
@@ -139,6 +148,7 @@
             if ( index >= 0 ) { Choose( tools[index] ); return; }
         }
         open = false;
+        Showing = false;
         devOpen = false;
         opener = null;
         pawn = null;
@@ -148,13 +158,19 @@
         StateHasChanged();
     }
 
+    public override void OnDeleted()
+    {
+        Showing = false;
+        base.OnDeleted();
+    }
+
     private void Choose( Entry tool )
     {
         // Mouse-up and click may arrive before the next Tick or after a different wheel opened.
         if ( !open || IsDeleting || !tools.Any( entry => ReferenceEquals( entry, tool ) ) ) return;
         var allowed = StillOpen() && !Input.EscapePressed && tool.Approved;
         Close( false );
-        if ( allowed && DrnSpawnTools.Select( tool.Mode ) ) Sound.Play( "sounds/ui/ui.undo.sound" );
+        if ( allowed && DrnSpawnTools.Select( tool.Mode ) ) Sound.Play( "sounds/kenney/ui/ui.button.press.sound" );
     }
 
     /// <summary>Hovered slot from the cursor's direction out of the wheel's middle.</summary>
@@ -177,7 +193,7 @@
         hovered = PointedIndex();
         if ( hovered != previous )
         {
-            if ( hovered >= 0 ) Sound.Play( "sounds/ui/ui.hover.sound" );
+            if ( hovered >= 0 ) Sound.Play( "sounds/kenney/ui/ui.button.over.sound" );
             StateHasChanged();
         }
     }

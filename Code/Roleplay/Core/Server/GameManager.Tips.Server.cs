@@ -30,6 +30,6 @@ public sealed partial class GameManager
 			RealTime.NowDouble, RpConfig.Current );
 		message = quote is null
 			? "Cannot quote this tip. Check your balance and amount."
-			: $"Tip ${quote.Amount} to Steam ID {quote.To.Account}? No money has moved. Confirm within {PaymentQuotes.Lifetime} seconds with rp_pay_confirm {quote.Code:N}";
+			: $"Tip {DrnMoney.Exact( quote.Amount )} to Steam ID {quote.To.Account}? No money has moved. Confirm within {PaymentQuotes.Lifetime} seconds with rp_pay_confirm {quote.Code:N}";
 	}
 }

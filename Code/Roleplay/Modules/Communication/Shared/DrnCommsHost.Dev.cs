@@ -12,6 +12,12 @@ public sealed partial class DrnCommsHost
 	private static bool devParty = true;
 	internal const long DevMate = 1000000000000021, DevNeighbour = 1000000000000022;
 
+	private static void DevCommsAction( byte action, long player, int value, string text, string subject, string body, Guid target, Guid request )
+	{
+		if ( !DrnDevSession.Active ) return;
+		HandleAction( action, player, value, text, subject, body, target, request );
+	}
+
 	static partial void BackendStart( DrnCommsHost host )
 	{
 		if ( DrnDevSession.Active ) Log.Info( "[drn.comms] dev session: mail in memory only. rp_dev_comms help" );

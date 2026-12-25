@@ -45,6 +45,14 @@ internal sealed class SalarySchedule
 		return continuing;
 	}
 
+	/// <summary>The armed payday, for the HUD's pay timer. False while no salary is running.</summary>
+	internal bool TryReadClock( out double due, out int interval )
+	{
+		due = deadline;
+		interval = salaries?.IntervalSeconds ?? 0;
+		return deadline > 0 && interval > 0;
+	}
+
 	private bool Reset()
 	{
 		// Preserve the high-water mark across interruptions, including clock rollback.

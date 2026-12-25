@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U3-48: tool instructions (DrnToolGuide's whole @code) and notices (DrnNotices' read of the stock stack), copied
+       unchanged at build time onto stand-ins. Building refusals are RefusalRows'. Nothing here draws.
+       Mutant check: -p:Rp=<a changed copy of Code/Roleplay> must fail. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS0169;CS0414;CS8632</NoWarn>
+    <Rp Condition="'$(Rp)' == ''">../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Client/Interface/HUD/DrnNotifyQueue.cs" />
+  </ItemGroup>
+  <Target Name="HudCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Guide>$([System.IO.File]::ReadAllText('$(Rp)/Client/Interface/Spawn/DrnToolGuide.razor'))</Guide>
+      <Notes>$([System.IO.File]::ReadAllText('$(Rp)/Client/Interface/HUD/DrnNotices.razor'))</Notes>
+      <GuideCode>$([System.Text.RegularExpressions.Regex]::Match($(Guide), '(?s)@code \{\r?\n.*\r?\n\}').Value)</GuideCode>
+      <NotesCode>$([System.Text.RegularExpressions.Regex]::Match($(Notes), '(?s)private IReadOnlyList&lt;DrnNotifyCard&gt; rows.*?(?=\r?\n    protected override int BuildHash)').Value)</NotesCode>
+    </PropertyGroup>
+    <Error Condition="'$(GuideCode)' == '' Or '$(NotesCode)' == ''" Text="A copied member was not found" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Guide.g.cs" Overwrite="true" Lines="namespace DarkRPNext.Client%3B%0Apublic partial class DrnToolGuide : Panel {$([MSBuild]::Escape($(GuideCode.Substring(7))))" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Notes.g.cs" Overwrite="true" Lines="using System%3B%0Ausing System.Collections.Generic%3B%0Ausing Sandbox.UI%3B%0Anamespace DarkRPNext.Client%3B%0Apublic partial class DrnNotices : Panel {%0A$([MSBuild]::Escape($(NotesCode)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Guide.g.cs;$(IntermediateOutputPath)Notes.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

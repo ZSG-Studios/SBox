@@ -5,12 +5,12 @@ Layer0
 
 	F_SPECULAR 1
 	g_flModelTintAmount "1.000"
-	g_vColorTint "[1.000000 1.000000 1.000000 0.000000]"
-	TextureColor "[0.090000 0.066000 0.045000 0.000000]"
+	g_vColorTint "[.25 .24 .22 0.000000]"
+	TextureColor "materials/drn/door/oak_color.png"
 	g_bFogEnabled "1"
 	TextureMetalness "[0.010000 0.010000 0.010000 0.000000]"
-	TextureNormal "[0.500000 0.500000 1.000000 0.000000]"
-	TextureRoughness "[0.860000 0.860000 0.860000 0.000000]"
+	TextureNormal "materials/drn/door/oak_normal.png"
+	TextureRoughness "materials/drn/door/oak_rough.png"
 	TextureAmbientOcclusion "[1.000000 1.000000 1.000000 0.000000]"
 
 	SystemAttributes

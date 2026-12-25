@@ -167,12 +167,12 @@ internal static class BankRules
 	internal static MoneyActivityKind BusinessKind( int kind, int cashDelta, int bankDelta )
 	{
 		var net = (long)cashDelta + bankDelta;
-		if ( net > 0 ) return MoneyActivityKind.Credit;
+		if ( net > 0 ) return kind == 16 ? MoneyActivityKind.PaymentReceived : MoneyActivityKind.Credit;
 		if ( net == 0 ) return MoneyActivityKind.Other;
 		return kind switch
 		{
 			1 or 2 or 3 => MoneyActivityKind.Purchase,       // Sale, Service, NpcSale
-			7 or 8 or 11 or 13 or 15 => MoneyActivityKind.BusinessPayment, // Deposit, Registration, Fine, Fee, Donation
+			7 or 8 or 11 or 13 or 15 or 16 => MoneyActivityKind.BusinessPayment, // Deposit, Registration, Fine, Fee, Donation
 			_ => MoneyActivityKind.Other
 		};
 	}

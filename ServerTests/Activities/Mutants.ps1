@@ -1,6 +1,8 @@
 # Activities suite: each mutant breaks one rule in a copy of Modules/Activities, and the suite must fail on it.
 # Windows PowerShell 5.1. Usage: powershell -File ServerTests/Activities/Mutants.ps1 [-Out <folder>]
-param([string]$Out = (Join-Path $env:TEMP 'drn-activities/mutants'))
+param([string]$Out = (Join-Path $PSScriptRoot '..\..\.data_drn\test\mutants'))
+. (Join-Path $PSScriptRoot '..\DataFolder.ps1')
+try {
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $module = Join-Path $root 'Code/Roleplay/Modules/Activities'
@@ -59,3 +61,4 @@ foreach ($m in $mutants) {
 }
 if ($survived.Count) { throw "$($survived.Count) mutant(s) survived: $($survived -join '; ')" }
 Write-Output "All $($mutants.Count) mutants killed."
+} finally { Restore-DrnTemp $drnTempOld }

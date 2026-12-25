@@ -51,8 +51,6 @@ public partial class DrnAppearanceCard
 	}
 
 	private View State { get; set; } = View.Loading;
-	// A refusal from the last Apply, kept until the player picks again.
-	private string refusal { get; set; }
 	// The current job's uniform tint (0 when the job has none) and the job it was read for.
 	private int uniform { get; set; }
 	private string job { get; set; } = "";
@@ -80,6 +78,9 @@ public partial class DrnAppearanceCard
 	private Player viewerPawn;
 	private long viewerAccount;
 	private object paletteToken;
+	/// <summary>Lets go of what belongs to a removed scene (DrnSceneCleanup).</summary>
+	internal static void ForgetScene() => session = null;
+
 	private static CityOverlay.Audience session;
 	private static long sessionAccount;
 
@@ -94,7 +95,7 @@ public partial class DrnAppearanceCard
 		viewerPawn = null;
 		jobRevision = visit = applyVisit = null;
 		job = status = "";
-		refusal = refusalReason = null;
+		refusalReason = null;
 		wantedTint = null;
 		choice = -1;
 		uniform = 0;
@@ -218,7 +219,8 @@ public partial class DrnAppearanceCard
 		if ( Favourite( !second ) == choice ) DrnPlayerSettings.SetAppearanceFavorite( second ? 1 : 2, 0 );
 		var saved = DrnPlayerSettings.SetAppearanceFavorite( slot, choice );
 		if ( saved ) MirrorFavourites();
-		status = saved ? $"Saved {TintName( choice )} as favourite {slot}." : "Couldn't save the favourite right now.";
+		DrnNotify.Show( saved ? DrnNotifyKind.Success : DrnNotifyKind.Error,
+			saved ? $"Saved {TintName( choice )} as favourite {slot}." : "Couldn't save the favourite right now.", key: "appearance" );
 		StateHasChanged();
 #endif
 	}
@@ -263,7 +265,7 @@ public partial class DrnAppearanceCard
 		switch ( DrnDevPageState.For( "character" ) )
 		{
 			case DrnDevPageState.Forced.Loading: State = View.Loading; StateHasChanged(); return;
-			case DrnDevPageState.Forced.Error: State = View.Error; status = "No reply from the server."; StateHasChanged(); return;
+			case DrnDevPageState.Forced.Error: State = View.Error; status = "The server didn't answer."; StateHasChanged(); return;
 		}
 		var pawn = Player.FindLocalPlayer();
 		if ( !pawn.IsValid() || !pawn.PlayerData.IsValid() || Connection.Local is not { } local ||
@@ -362,7 +364,7 @@ public partial class DrnAppearanceCard
 			{
 				choice = Worn;
 				wantedTint = null;
-				refusal = refusalReason = null;
+				refusalReason = null;
 				status = "";
 			}
 			uniform = 0;
@@ -409,8 +411,7 @@ public partial class DrnAppearanceCard
 		wantedTint = null;
 		if ( choice < 0 || !Permitted( choice ) ) choice = worn;
 		State = View.Ready;
-		status = refusal ?? "";
-		if ( wait > 0 ) status = $"You can change colour again in {Math.Ceiling( wait / 1000.0 )} s.";
+		status = wait > 0 ? $"You can change colour again in {Math.Ceiling( wait / 1000.0 )} s." : "";
 		StateHasChanged();
 	}
 #endif
@@ -439,14 +440,13 @@ public partial class DrnAppearanceCard
 		applyIsUndo = undo;
 		applyDeadline = RealTime.NowDouble + ReplySeconds;
 		status = "";
-		refusal = null;
 		pawn.RequestReviewedAppearance( preset, applyWorn, false, request );
 		StateHasChanged();
 #endif
 	}
 
 #if !SERVER
-	// Sent just before the refused ReviewedAppearanceResult for the same request (Server 74ed911).
+	// Sent just before the refused ReviewedAppearanceResult for the same request.
 	private void ReceiveRefusal( Guid request, DrnAppearanceRefusal code, int waitMs )
 	{
 		if ( !CurrentVisit( applyVisit ) || request == Guid.Empty || request != applyRequest ) return;
@@ -479,11 +479,11 @@ public partial class DrnAppearanceCard
 			undoTintStored = applyIsUndo ? -1 : applyWorn;
 			undoAfterStored = applyIsUndo ? -1 : choice;
 		}
-		refusal = accepted ? null : refusalReason ?? "The server refused this colour. Try again in a moment.";
+		DrnNotify.Show( accepted ? DrnNotifyKind.Success : DrnNotifyKind.Warning,
+			accepted ? $"Now wearing {TintName( choice )}." : refusalReason ?? "The server refused this colour. Try again in a moment.", key: "appearance" );
 		refusalReason = null;
 		// The worn tint and wait changed either way; read the palette again.
 		Read();
-		status = refusal ?? (accepted ? $"Now wearing {TintName( choice )}." : "");
 		StateHasChanged();
 	}
 #endif
@@ -497,7 +497,7 @@ public partial class DrnAppearanceCard
 		{
 			CancelPalette();
 			if ( allowed.Count == 0 ) State = View.Error;
-			status = "No reply from the server.";
+			status = "The server didn't answer.";
 			StateHasChanged();
 		}
 		else if ( paletteRequest != null && paletteRetryCurrent is { } current && now >= paletteRetryAt )
@@ -512,7 +512,7 @@ public partial class DrnAppearanceCard
 		if ( applyRequest != Guid.Empty && now >= applyDeadline )
 		{
 			applyRequest = Guid.Empty;
-			status = "No reply from the server.";
+			DrnNotify.Show( DrnNotifyKind.Error, "The server didn't answer.", key: "appearance" );
 			StateHasChanged();
 		}
 		// A dev page-state force changed: read again so Retry and the lifted force are seen working.

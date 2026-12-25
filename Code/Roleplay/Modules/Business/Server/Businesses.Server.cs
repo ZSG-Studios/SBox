@@ -69,6 +69,10 @@ namespace DarkRPNext
 		/// Check it before charging a buyer for something Business must then credit.</summary>
 		internal static bool LedgerReady => Available && Host.HasBusinessLedger;
 
+		/// <summary>True while a payment by this receipt was answered Unavailable because its write threw: it may have
+		/// committed. Call the same payment again with the same receipt until this is false; it can't pay twice.</summary>
+		internal static bool Unsettled( Guid receipt ) => Host?.HasUncertainPost( receipt ) == true;
+
 		/// <summary>True once records are loaded and businesses are on.</summary>
 		internal static bool Available => Host?.LoadedBusinessBook is not null && Host.BusinessSettings.Enabled;
 
@@ -102,8 +106,11 @@ namespace DarkRPNext
 		internal static DrnBusinessRefusal SetOwner( string id, long owner, string ownerName )
 		{
 			if ( Host is not { } m || m.LoadedBusinessBook is not { } book ) return DrnBusinessRefusal.Unavailable;
-			foreach ( var account in book.OnDutyIn( id ).ToArray() ) RaiseDuty( id, account, false );
-			return book.SetOwner( id, owner, ownerName, m.BusinessSettings, GameManager.BusinessNow );
+			var outgoing = book.Get( id ) is { } before && before.Owner != owner ? book.OnDutyIn( id ).ToArray() : Array.Empty<long>();
+			var result = book.SetOwner( id, owner, ownerName, m.BusinessSettings, GameManager.BusinessNow );
+			if ( result == DrnBusinessRefusal.None )
+				foreach ( var account in outgoing ) RaiseDuty( id, account, false );
+			return result;
 		}
 
 		/// <summary>A read-only snapshot for other modules, or null.</summary>
@@ -296,6 +303,8 @@ public sealed partial class GameManager
 		if ( amount is <= 0 or > DrnBusinessRules.MaxAmount ) return DrnBusinessRefusal.InvalidAmount;
 		if ( book.Get( id ) is not { } record ) return DrnBusinessRefusal.NoBusiness;
 		if ( !record.Open ) return DrnBusinessRefusal.Closed;
+		// A department charges nobody: fines go to the treasury, and the budget funds it (B-26).
+		if ( book.IsDepartment( record ) ) return DrnBusinessRefusal.CityOwned;
 		var cut = 0;
 		long seller = 0;
 		if ( performer is not null )
@@ -348,6 +357,7 @@ public sealed partial class GameManager
 		if ( amount is <= 0 or > DrnBusinessRules.MaxAmount || receipt == Guid.Empty ) return DrnBusinessRefusal.InvalidAmount;
 		var record = id is null ? null : book.Get( id );
 		if ( id is not null && record is null ) return DrnBusinessRefusal.NoBusiness;
+		if ( RetryUncertain( receipt ) is { } retried and DrnBusinessRefusal.None ) return retried;
 		var account = record is null || record.CityOwned ? BusinessAccounts.Treasury : record.Account;
 		var unix = BusinessNow;
 		var entry = new BusinessEntry( receipt, BusinessEntryKind.NpcSale, new[]
@@ -365,6 +375,9 @@ public sealed partial class GameManager
 		if ( !businessConfig.Current.Enabled ) return DrnBusinessRefusal.Disabled;
 		if ( receipt == Guid.Empty || amount is <= 0 or > DrnBusinessRules.MaxAmount ) return DrnBusinessRefusal.InvalidAmount;
 		if ( book.Get( id ) is not { } record ) return DrnBusinessRefusal.NoBusiness;
+		// Resend a post that threw exactly as it was. Refused then proves it never landed (a landed one is Repeated): its
+		// seller's session closed with the throw, so the sale is credited afresh below, without their cut if they are gone.
+		if ( RetryUncertain( receipt ) is { } retried and (DrnBusinessRefusal.None or DrnBusinessRefusal.Unavailable) ) return retried;
 		// The buyer has already paid (the caller checked CanSell first). A seller who has since gone off duty, left or
 		// disconnected must not turn a retry into lost money: the sale is still credited, only without their cut.
 		var account = seller is not null && ProfileReady( seller ) ? seller.SteamId.Value : 0;
@@ -392,6 +405,7 @@ public sealed partial class GameManager
 	internal DrnBusinessRefusal BusinessWholesale( string id, Connection actor, int amount, Guid receipt )
 	{
 		if ( LoadedBusinessBook is not { } book ) return DrnBusinessRefusal.Unavailable;
+		if ( RetryUncertain( receipt ) is { } retried ) return retried;
 		if ( actor is null || !ProfileReady( actor ) || receipt == Guid.Empty ) return DrnBusinessRefusal.NotOnline;
 		var refusal = book.Check( id, actor.SteamId.Value, CityHead, DrnBusinessPermission.Stock, out var record, out _ );
 		if ( refusal != DrnBusinessRefusal.None ) return refusal;

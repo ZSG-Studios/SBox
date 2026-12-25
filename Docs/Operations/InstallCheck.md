@@ -31,7 +31,7 @@ Offline copies of the server's own load rules, so a damaged file shows up before
 
 | Data | Checked |
 |---|---|
-| `drn_layouts`, `drn_equipment`, `drn_item_favorites` | Account folder names; each slot's header, SHA-256 digest and revision parity; the two slots are consecutive revisions, and a lone slot is revision 1 |
+| `drn_layouts`, `drn_equipment`, `drn_item_favorites`, `drn_item_returns`, `drn_addon_limits` | Account folder names; each slot's header, SHA-256 digest and revision parity; the two slots are consecutive revisions, and a lone slot is revision 1 |
 | `drn_transfers` | Files `0.json` … `N.json` with no gap, valid JSON, a positive `Version` (1–4 known; a newer one is a warning, since an older server refuses it), `Index` matching the file name |
 | `drn_profiles/<account>` | Row names, valid JSON. A missing sequence that isn't a transfer leg this check recognises is a **warning**: the server decides on load |
 | `drn_property/titles`, `intents`, `funds` | Zero-padded names from 1 with no gap, valid JSON; `checkpoint` names and JSON |

@@ -58,7 +58,13 @@ internal static partial class DrnInventoryBrowser
 	private static Guid pending;
 #if !SERVER
 	private static CityOverlay.Audience audience;
-	private static Player pawn;
+	// Weak: a page or HUD tile can bind while its scene is going, and must not keep that scene.
+	private static System.WeakReference<Player> pawnRef;
+	private static Player pawn
+	{
+		get => pawnRef is { } held && held.TryGetTarget( out var value ) ? value : null;
+		set => pawnRef = value is null ? null : new( value );
+	}
 	private static long account;
 	private static double deadline, nextRequest;
 	private static bool subscribed, reloadPending;
@@ -125,7 +131,7 @@ internal static partial class DrnInventoryBrowser
 		if ( Busy && RealTime.NowDouble >= deadline )
 		{
 			pending = Guid.Empty;
-			Status = "No reply from the server · Reload";
+			Status = "The server didn't answer · Reload";
 			Generation++;
 		}
 		if ( reloadPending && !Busy && RealTime.NowDouble >= nextRequest ) Reload();

@@ -29,7 +29,7 @@ One grant list per granting account: rows `(Target, Flags)` where target is
 - `party` (whoever is in my party right now), or
 - `friends` (my own friends list, saved in the same file; the page offers online Steam friends to add, but the list is the granter's own choice, so the server never needs to trust a client's friend claims).
 
-Flags (`DrnPartyPermission`, `[Flags]`): `Physgun = 1, Tool = 2, Use = 4, Doors = 8, Vehicles = 16`. Max `MaxGrantRows` rows, max `MaxFriends` friends.
+Flags (`DrnPartyPermission`, `[Flags]`): `Physgun = 1, Tool = 2, Use = 4, Doors = 8, Vehicles = 16, Delete = 32, Duplicate = 64`. A grant saved earlier keeps its own bits, so nobody gains Delete or Duplicate until the owner ticks them. Max `MaxGrantRows` rows, max `MaxFriends` friends.
 Party members automatically get the **party set** (chosen by the leader, default from config `DefaultPartyPermissions`) from every other member unless that member turns `ShareWithParty` off in their own grant file.
 
 **One store:** Parties stores account-level grants; Protection keeps its short, per-object shares (different thing: timed, one object, two actions). Protection does not get a second account store. Protection asks Parties through one read-only seam:
@@ -64,13 +64,14 @@ Every request carries ids and small integers only; the host resolves the actor f
 Dev session (`GameManager.Parties.Dev.cs`, `#if !SERVER`, inert outside `DrnDevSession.Active`): an in-memory party with the local player and two test members (one offline), an open invite toggle, and the grant list; `rp_dev_party <leader|invite|member|full> <0|1>`.
 
 ## UI
-`Client/Interface/Pages/Party/DrnPartyPage.razor` (rail id `party`): header "Party"; body is either "Create a party" + open invites, or the member list (online dot, leader mark, Kick/Promote for the leader, Leave), an Invite picker of online players, and the permissions grid (rows: Party, Friends, each player grant; columns: Physgun, Tool, Use, Doors, Vehicles; check marks, selection never resizes). Long explanations go in Help.
+`Client/Interface/Pages/Party/DrnPartyPage.razor` (rail id `party`): header "Party"; body is either "Create a party" + open invites, or the member list (online dot, leader mark, Kick/Promote for the leader, Leave), an Invite picker of online players, and the permissions grid (rows: Party, Friends, each player grant; columns: Physgun, Tool, Use, Doors, Vehicles, Delete, Duplicate; check marks, selection never resizes). Long explanations go in Help.
 
 ## Asks to other roles
 - Protection v2: done, ecf9cec (`SetGrantRule` seam; Parties registers the rule at host start).
 - Server v2: Property doors (`Doors`) and a party chat hook (`/p`), using `DrnParties.MembersOf`.
 - Settings v2: Vehicles (`Vehicles`), optional rebindable party key (open the Party page), config doc index row.
 - HUD v2: party member list card (names, online, health if public) and a party mark on look-at; no floating markers.
+- The party state also carries each online member's carried cash (`DrnPartyMember.Cash`, never the bank), to that party only; gone on leave or kick.
 - Scoreboard v3: party tag on members of my party.
 - Client UI v2: rail entry `party` → `DrnPartyPage`.
 - QA v2: tests for persistence round trip, grant restore on join, size cap and refusals (pure classes: `PartyBook`, `PartyGrants`, `PartyPolicy.Parse`).

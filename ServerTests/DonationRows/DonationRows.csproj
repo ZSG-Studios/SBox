@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-23, the host side of a posted donation: the real Donations file and BankRules.Donate on small stand-ins.
+       Run: dotnet run \-\-project ServerTests/DonationRows/DonationRows.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Banking/Shared/DrnBanking.cs" />
+    <Compile Include="$(Rp)/Modules/Business/Server/GameManager.Donations.Server.cs" />
+  </ItemGroup>
+  <!-- BankRules is large and engine-bound; the three members a donation uses are copied from it at build time. -->
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Rules>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Banking/Server/BankRules.Server.cs'))</Rules>
+      <On>$([System.Text.RegularExpressions.Regex]::Match($(Rules), '(?s)internal static bool Enabled\( RpSettings settings \).*?;').Value)</On>
+      <Parse>$([System.Text.RegularExpressions.Regex]::Match($(Rules), '(?s)\tinternal static bool ParseAmount\(.*?\r?\n\t\}').Value)</Parse>
+      <Give>$([System.Text.RegularExpressions.Regex]::Match($(Rules), '(?s)\tinternal static DrnBankRefusal Donate\(.*?\r?\n\t\}').Value)</Give>
+    </PropertyGroup>
+    <Error Condition="'$(On)' == '' or '$(Parse)' == '' or '$(Give)' == ''" Text="A copied member was not found in BankRules.Server.cs" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="namespace DarkRPNext%3B%0Ainternal static class BankRules {%0A$([MSBuild]::Escape($(On)))%0A$([MSBuild]::Escape($(Parse)))%0A$([MSBuild]::Escape($(Give)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

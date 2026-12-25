@@ -1,0 +1,16 @@
+// DarkRP Next post office street furniture: both mailboxes (build_post.py).
+Layer0
+{
+	shader "shaders/standard.shader"
+	F_SPECULAR 1
+	F_METALNESS_TEXTURE 1
+	TextureColor "models/drn/comms/post_box_color.png"
+	TextureNormal "models/drn/comms/post_box_normal.png"
+	TextureRoughness "models/drn/comms/post_box_roughness.png"
+	TextureMetalness "models/drn/comms/post_box_metalness.png"
+	TextureAmbientOcclusion "models/drn/comms/post_box_ao.png"
+	g_flRoughnessScaleFactor "1"
+	g_flModelTintAmount "1"
+	g_vColorTint "[1 1 1 0]"
+	SystemAttributes { PhysicsSurfaceProperties "metal" }
+}

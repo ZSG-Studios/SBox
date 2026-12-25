@@ -38,16 +38,12 @@
 					@if ( renaming )
 					{
 						<DrnField Label="Character name" Placeholder="First and last name" Value=@draft MaxLength=@(32)
-							Changed=@((string text) => { draft = text; nameStatus = ""; }) Error=@NameError() Hint=@nameStatus />
+							Changed=@((string text) => { draft = text; }) Error=@NameError() Hint=@(nameBusy ? "Checking the name…" : "") />
 						<div class="drn-actions">
 							<Label />
-							<DrnButton Text="Cancel" Icon="close" Variant=@DrnButton.Kind.Ghost Pressed=@(() => { renaming = false; nameStatus = ""; }) />
+							<DrnButton Text="Cancel" Icon="close" Variant=@DrnButton.Kind.Ghost Pressed=@(() => { renaming = false; }) />
 							<DrnButton Text="Save name" Icon="check" Variant=@DrnButton.Kind.Primary Disabled=@(!CanSaveName) Pressed=@(() => { SaveName(); }) />
 						</div>
-					}
-					else if ( !string.IsNullOrEmpty( nameStatus ) )
-					{
-						<Label class="drn-caption" Tokenize=@false Text=@nameStatus />
 					}
 				</ChildContent>
 			</DrnCard>
@@ -61,7 +57,6 @@
 	private string characterName = "";
 	private bool renaming;
 	private string draft = "";
-	private string nameStatus = "";
 	private bool started;
 
 	public DrnCharacterPage()
@@ -97,7 +92,6 @@
 	private void StartRename()
 	{
 		draft = characterName ?? "";
-		nameStatus = "";
 		renaming = true;
 	}
 
@@ -109,6 +103,6 @@
 	protected override int BuildHash()
 	{
 		var info = Snapshot();
-		return HashCode.Combine( info, characterName, renaming, draft, nameStatus, nameBusy );
+		return HashCode.Combine( info, characterName, renaming, draft, nameBusy );
 	}
 }

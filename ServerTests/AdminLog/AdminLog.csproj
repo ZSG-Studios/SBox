@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Admin activity log (Docs/Logging.md; L-01 to L-06): the entry types, the file store (rotation, retention, search,
+       paging, private messages, torn lines), the queue (clipping, flood limit), the damage tally and the owner's policy,
+       compiled as they are on Doubles.cs. The event listeners, the hooks, the host search request and the Logs tab need
+       the engine and are read as source for the contract checks. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Logging/Shared/DrnLog.Types.cs;$(Rp)/Modules/Logging/Server/DrnLogStore.Server.cs;$(Rp)/Modules/Logging/Server/DrnLogPolicy.Server.cs" />
+    <None Include="$(Rp)/**/*.cs" Exclude="$(Rp)/**/obj/**" Link="sources/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

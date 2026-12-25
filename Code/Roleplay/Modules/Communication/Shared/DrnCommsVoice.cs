@@ -35,8 +35,11 @@ public static class DrnCommsVoice
 		return null;
 	}
 
+	/// <summary>Set by the staff camera while spectating: voice is heard as the watched player hears it.</summary>
+	internal static Vector3? ListenFrom { get; set; }
+
 	private static Vector3? ListenerPosition() =>
-		PositionOf( Connection.Local ) ?? (Game.ActiveScene?.Camera is { } camera && camera.IsValid() ? camera.WorldPosition : null);
+		ListenFrom ?? PositionOf( Connection.Local ) ?? (Game.ActiveScene?.Camera is { } camera && camera.IsValid() ? camera.WorldPosition : null);
 
 	/// <summary>Listener side: may the local player hear <paramref name="speaker"/>? Always true with range 0.</summary>
 	public static bool Hears( Connection speaker )
@@ -48,14 +51,15 @@ public static class DrnCommsVoice
 
 	/// <summary>
 	/// Speaker side: connections the local player's voice must not be sent to. Empty with range 0. With a range, a player
-	/// without a live body (dead, spectating) is heard by nobody, the same rule <see cref="Hears"/> applies on the listener side.
+	/// without a live body (dead) is heard by nobody, the same rule <see cref="Hears"/> applies on the listener side.
 	/// </summary>
 	public static IEnumerable<Connection> OutOfRange()
 	{
 		if ( Range <= 0 ) return Array.Empty<Connection>();
 		var from = PositionOf( Connection.Local );
 		return Connection.All.Where( c => c is not null && !ReferenceEquals( c, Connection.Local )
-			&& (from is not { } f || PositionOf( c ) is not { } p || p.Distance( f ) > Range + Slack) ).ToArray();
+			// Staff who may spectate get a living speaker's voice at any range; their own client decides what they hear.
+			&& (from is not { } f || (!DrnStaffAdmin.IsVoiceListener( c.Id ) && (PositionOf( c ) is not { } p || p.Distance( f ) > Range + Slack))) ).ToArray();
 	}
 
 	private static Voice VoiceOf( Connection connection )

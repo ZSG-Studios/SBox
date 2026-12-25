@@ -21,6 +21,8 @@ static class ProcessingChecks
 		p = disk.TryCreditItem( p, "food.flour", 5, R( 1 ), R( 101 ) );
 		p = disk.TryCreditItem( p, "food.water", 2, R( 2 ), R( 102 ) );
 		check( p.Inventory["food.flour"] == 5 && p.Processes.Count == 0, "setup" );
+		var reread = Restart( disk );
+		check( reread.HoldsReceipt( reread.Load( 7 ), R( 1 ) ) && !reread.HoldsReceipt( reread.Load( 7 ), R( 999 ) ), "a saved receipt is known after a restart, an unused one is not" );
 		
 		// Start: both inputs leave in one row; process opens.
 		var proc = R( 500 );

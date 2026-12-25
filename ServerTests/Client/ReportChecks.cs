@@ -97,8 +97,6 @@ public sealed partial class GameManager
 		WithdrawalCalls.Add((id,french,request));
 	internal void DeliverWithdrawal(Guid recipient,Guid request,bool accepted) =>
 		ReceiveReportWithdrawalResult(recipient,request,accepted);
-	// A private report reply from outside GameManager (TransientReplyChecks covers the reply chip with it).
-	internal void DeliverReportReply(Guid recipient,string text) => ReceiveReportReply(recipient,text);
 	internal void DeliverOwnStatus(Guid recipient,Guid id,bool available) =>
 		ReceiveReportReply(recipient,"Private receipt",ownId:id,canWithdraw:available);
 	internal static void CheckReportPanel( Action<bool,string> check )
@@ -109,28 +107,33 @@ public sealed partial class GameManager
 		Connection.All = [local];
 		const string reason = "private example";
 		var before = Log.Messages.Count;
-		void Deliver() => manager.ReceiveReportReply( local.Id, reason );
-		void Tick() => ((Component.ISceneStage)scene.Report).Start();
+		ReportPanel view = null;
+		void Deliver() { manager.ReceiveReportReply( local.Id, reason ); view = ReportPanel.Shown ?? view; }
+		void Tick() => view?.Tick();
 		manager.ReceiveReportReply( Guid.NewGuid(), reason );
-		check( scene.Report == null, "report for different recipient ignored" );
+		check( ReportPanel.Shown == null, "report for different recipient ignored" );
 		Deliver();
-		var view = scene.Report;
-		view.RenderTree();
-		var card = view.Panel.Descendants.Single();
+		view = ReportPanel.Shown;
+		var card = view.Descendants.Single();
 		check( card.ReportParts().OfType<Label>().Single( label => label.Selectable ).Text == reason,
 			"private report displayed to recipient" );
-		RealTime.NowDouble += 30;
+		view.IsVisible = false;
+		RealTime.NowDouble += 300;
 		Tick();
-		check( scene.Report == null && view.Panel.Descendants.Length == 0, "private report cleared at expiry" );
+		check( ReportPanel.Shown == view, "an unread reply waits, however long" );
+		view.IsVisible = true;
+		Tick();
+		RealTime.NowDouble += 29;
+		Tick();
+		check( ReportPanel.Shown == view, "a reply stays readable after it is first shown" );
+		RealTime.NowDouble += 1;
+		Tick();
+		check( ReportPanel.Shown == null && view.Descendants.Length == 0, "private report cleared at expiry" );
 		Deliver();
 		Application.IsFocused = false;
 		Tick();
 		Application.IsFocused = true;
-		check( scene.Report == null, "private reply dismissed on focus loss" );
-		Deliver();
-		Input.EscapePressed = true;
-		Tick();
-		check( scene.Report == null && !Input.EscapePressed, "Escape dismisses private reply" );
+		check( ReportPanel.Shown == null, "private reply dismissed on focus loss" );
 		{
 			var sameCase = Guid.NewGuid().ToString("N");
 			var firstAsk = Guid.NewGuid();
@@ -148,23 +151,23 @@ public sealed partial class GameManager
 				manager.ReceiveReportDetailsFeedback(Guid.NewGuid(),nextAsk,"Report access denied.");
 				manager.ReceiveReportDetailsResult(Guid.NewGuid(),nextAsk,false);
 				manager.ReceiveReportDetailsFeedback(local.Id,firstAsk,"Report access denied.");
-				check(scene.Report == null && decisions.Count == 0,"wrong audience and superseded denial cannot consume the current request");
+				check(ReportPanel.Shown == null && decisions.Count == 0,"wrong audience and superseded denial cannot consume the current request");
 				manager.ReceiveReportDetailsFeedback(local.Id,nextAsk,"Clarification requested.");
-				var confirmation = scene.Report;
+				var confirmation = ReportPanel.Shown;
 				manager.ReceiveReportDetailsFeedback(local.Id,nextAsk,"Report access denied.");
 				manager.ReceiveReportDetailsResult(local.Id,nextAsk,true);
 				manager.ReceiveReportDetailsResult(local.Id,firstAsk,false);
 				manager.ReceiveReportDetailsFeedback(local.Id,firstAsk,"Report access denied.");
-				check(confirmation != null && scene.Report == confirmation && decisions.SequenceEqual([(nextAsk,true)]),
+				check(confirmation != null && ReportPanel.Shown == confirmation && decisions.SequenceEqual([(nextAsk,true)]),
 					"reverse same-case delivery preserves only the latest confirmation and decision");
 				manager.ReceiveReportReply(local.Id,"Clarification request unavailable.");
-				var plainReply = scene.Report;
+				var plainReply = ReportPanel.Shown;
 				manager.ReceiveReportDetailsFeedback(local.Id,nextAsk,"Report access denied.");
 				manager.ReceiveReportDetailsFeedback(local.Id,firstAsk,"Clarification requested.");
 				manager.ReceiveReportDetailsResult(local.Id,nextAsk,false);
-				check(plainReply != null && plainReply != confirmation && scene.Report == plainReply && decisions.Count == 1,
+				check(plainReply != null && plainReply != confirmation && ReportPanel.Shown == plainReply && decisions.Count == 1,
 					"plain command response survives stale and duplicate reviewed replies");
-				plainReply.ForceDestroy();
+				plainReply.Delete( true );
 				var retiredAsk = Guid.NewGuid();
 				RequestReportDetails(sameCase,false,retiredAsk);
 				var replacement = new Connection(local.SteamId.Value) { Id = local.Id };
@@ -174,7 +177,7 @@ public sealed partial class GameManager
 					Connection.All = [replacement];
 					manager.ReceiveReportDetailsFeedback(local.Id,retiredAsk,"Report access denied.");
 					manager.ReceiveReportDetailsResult(local.Id,retiredAsk,false);
-					check(scene.Report == null && decisions.Count == 1,
+					check(ReportPanel.Shown == null && decisions.Count == 1,
 						"an identical account and ID cannot inherit another connection's pending feedback");
 					var freshAsk = Guid.NewGuid();
 					RequestReportDetails(sameCase,false,freshAsk);
@@ -198,16 +201,17 @@ public sealed partial class GameManager
 		Connection.All = [Connection.Local];
 		Tick();
 		Deliver();
-		check( scene.Report == null, "reconnect clears panel and rejects delayed reply" );
+		check( ReportPanel.Shown == null, "reconnect clears panel and rejects delayed reply" );
 		manager.ReceiveReportReply( Connection.Local.Id, reason );
-		check( scene.Report != null, "active reconnect receives a fresh report" );
+		view = ReportPanel.Shown;
+		check( view != null, "active reconnect receives a fresh report" );
 		Connection.All = [];
 		Tick();
-		check( scene.Report == null, "departed local loses private report" );
+		check( ReportPanel.Shown == null, "departed local loses private report" );
 		Connection.All = [Connection.Local];
 		Current = new();
 		manager.ReceiveReportReply( Connection.Local.Id, reason );
-		check( scene.Report == null && Log.Messages.Count == before, "retired manager cannot render or log reply" );
+		check( ReportPanel.Shown == null && Log.Messages.Count == before, "retired manager cannot render or log reply" );
 
 		// b2f3168: the report form moved to the Reports rail page (DrnReportsPage.Form.cs). ReportPanel now only shows host
 		// replies and report details. The ReportPanel draft-form checks that stood here (fields, limits, player picker,
@@ -217,18 +221,18 @@ public sealed partial class GameManager
 		var formOpens = DrnReportsPage.FormOpens;
 		var requestsBeforeForm = Requests.Count;
 		ReportPanel.Open( Current, null, (_,_) => sent++ );
-		check( DrnReportsPage.FormOpens == formOpens + 1 && scene.Report == null && sent == 0 && Requests.Count == requestsBeforeForm,
-			"a new report opens the Reports page form once, draws no ReportPanel window and sends nothing" );
+		check( DrnReportsPage.FormOpens == formOpens + 1 && ReportPanel.Shown == null && sent == 0 && Requests.Count == requestsBeforeForm,
+			"a new report opens the Reports page form once, shows no reply card and sends nothing" );
 		DrnReportsPage.RepliesOffered.Clear();
 		DrnReportsPage.FormTakesReplies = true;
 		Current.ReceiveReportReply( Connection.Local.Id, "Report received. ID " + Guid.NewGuid().ToString( "N" ) );
-		check( DrnReportsPage.RepliesOffered.Count == 1 && scene.Report == null,
-			"a reply the open form takes is shown there, not in a ReportPanel window" );
+		check( DrnReportsPage.RepliesOffered.Count == 1 && ReportPanel.Shown == null,
+			"a reply the open form takes is shown there, not on a reply card" );
 		DrnReportsPage.FormTakesReplies = false;
 		Current.ReceiveReportReply( Connection.Local.Id, reason );
-		check( DrnReportsPage.RepliesOffered.Count == 2 && scene.Report != null,
-			"a reply the form doesn't take still opens the ReportPanel reply" );
-		scene.Report.ForceDestroy();
+		check( DrnReportsPage.RepliesOffered.Count == 2 && ReportPanel.Shown != null,
+			"a reply the form doesn't take still shows the reply card" );
+		ReportPanel.Shown.Delete( true );
 		DrnReportsPage.RepliesOffered.Clear();
 
 		// 8490303..951a710: open staff pages take their own replies through DrnStaffReplies (real file) before any overlay.
@@ -237,18 +241,18 @@ public sealed partial class GameManager
 		var older = DrnStaffReplies.Listen( (id, text) => { staffSeen.Add( (id, text, "older") ); return true; } );
 		var newer = DrnStaffReplies.Listen( (id, text) => { staffSeen.Add( (id, text, "newer") ); return id == staffCase; } );
 		ReportPanel.Open( Current, "Report claimed.", null, staffCase );
-		check( scene.Report == null && staffSeen.Count == 1 && staffSeen[0] == (staffCase, "Report claimed.", "newer"),
-			"the newest open staff page takes its own reply first and no ReportPanel window opens" );
+		check( ReportPanel.Shown == null && staffSeen.Count == 1 && staffSeen[0] == (staffCase, "Report claimed.", "newer"),
+			"the newest open staff page takes its own reply first and no reply card shows" );
 		staffSeen.Clear();
 		ReportPanel.Open( Current, "Report claimed.", null, Guid.NewGuid() );
-		check( scene.Report == null && staffSeen.Select( s => s.Page ).SequenceEqual( ["newer", "older"] ),
+		check( ReportPanel.Shown == null && staffSeen.Select( s => s.Page ).SequenceEqual( ["newer", "older"] ),
 			"a reply the newest page declines is offered to the next open page" );
 		older.Dispose();
 		staffSeen.Clear();
 		ReportPanel.Open( Current, "Report claimed.", null, Guid.NewGuid() );
-		check( scene.Report != null && staffSeen.Select( s => s.Page ).SequenceEqual( ["newer"] ),
-			"a closed staff page is no longer offered replies, and an untaken reply opens the ReportPanel window" );
-		scene.Report.ForceDestroy();
+		check( ReportPanel.Shown != null && staffSeen.Select( s => s.Page ).SequenceEqual( ["newer"] ),
+			"a closed staff page is no longer offered replies, and an untaken reply shows the reply card" );
+		ReportPanel.Shown.Delete( true );
 		staffSeen.Clear();
 		check( !DrnStaffReplies.Take( staffCase, "  " ) && staffSeen.Count == 0, "blank replies are never offered to staff pages" );
 		newer.Dispose();
@@ -268,8 +272,8 @@ public sealed partial class GameManager
 			("Reason: Report claimed.", null) } )
 		{
 			Current.ReceiveReportReply( Connection.Local.Id, message );
-			scene.Report.RenderTree();
-			var status = scene.Report.Panel.Descendants.Single().ReportParts().OfType<Label>().Single( l => l.Selectable );
+			
+			var status = ReportPanel.Shown.Descendants.Single().ReportParts().OfType<Label>().Single( l => l.Selectable );
 			check( !status.Tokenize && status.Text == (key == null ? message : fr["drn.report.staff." + key]),
 				"only exact untyped staff replies localize in French" );
 		}
@@ -296,8 +300,8 @@ public sealed partial class GameManager
 			foreach ( var candidate in new[] { hostStatus, "Reason: " + hostStatus, hostStatus + " Additional text" } )
 			{
 				Current.ReceiveReportReply( Connection.Local.Id, candidate );
-				scene.Report.RenderTree();
-				var renderedStatus = scene.Report.Panel.Descendants.Single().ReportParts().OfType<Label>().Single( l => l.Selectable );
+				
+				var renderedStatus = ReportPanel.Shown.Descendants.Single().ReportParts().OfType<Label>().Single( l => l.Selectable );
 				var expectedStatus = candidate == hostStatus ? (useFrench ? displayFrench : displayEnglish) : candidate;
 				check( !renderedStatus.Tokenize && renderedStatus.Text == expectedStatus,
 					"only complete status messages receive localized guidance " + Game.Language.SelectedCode + " " + candidate );
@@ -306,14 +310,14 @@ public sealed partial class GameManager
 		var code = Guid.NewGuid().ToString( "N" );
 		var beforeHeadings = ProgressReads.Count;
 		Current.ReceiveReportReply( Connection.Local.Id, "Report claimed." );
-		var assignmentReceipt = scene.Report;
-		assignmentReceipt.RenderTree();
-		var assignmentText = assignmentReceipt.Panel.Descendants.Single().ReportParts().OfType<Label>().Single( l => l.Selectable );
+		var assignmentReceipt = ReportPanel.Shown;
+		
+		var assignmentText = assignmentReceipt.Descendants.Single().ReportParts().OfType<Label>().Single( l => l.Selectable );
 		Current.RetireQueue( Guid.NewGuid() );
-		check( scene.Report == assignmentReceipt && !string.IsNullOrEmpty( assignmentText.Text ),
+		check( ReportPanel.Shown == assignmentReceipt && !string.IsNullOrEmpty( assignmentText.Text ),
 			"another recipient's permission change cannot dismiss this staff receipt" );
 		Current.RetireQueue( Connection.Local.Id );
-		check( scene.Report == null && assignmentText.Text == "" && ProgressReads.Count == beforeHeadings && sent == 0,
+		check( ReportPanel.Shown == null && assignmentText.Text == "" && ProgressReads.Count == beforeHeadings && sent == 0,
 			"loss of staff access clears the assignment receipt without another read or send" );
 		Game.Language = languageBefore;
 	}

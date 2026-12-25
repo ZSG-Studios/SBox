@@ -5,7 +5,7 @@
     Works in Windows PowerShell 5.1 and PowerShell 7.
 
 .DESCRIPTION
-    Tools/Release/ClientArtifact compiles Code/ with the Steam engine's own compiler (read-only use of bin/managed):
+    Tools/Release/ClientArtifact compiles Code/ with the local master engine's own compiler (read-only use of bin/managed):
     no SERVER define, editor/unittest ignored, StripDisabledTextTrivia on (as Editor.ProjectPublisher sets it).
     It writes darkrp_next.client.dll and darkrp_next.client.cll to the output folder, then checks:
       - every *.Server.cs entry in the archive is an empty stub (the engine wraps it in #if SERVER and strips it);
@@ -26,16 +26,21 @@
 #>
 param(
     [string]$OutputRoot,
-    [string]$SboxDir = 'C:/Program Files (x86)/Steam/steamapps/common/sbox',
+    # Default: the local master build (ReleaseRules.ps1). A Steam engine is refused.
+    [string]$SboxDir,
     [switch]$Mutant,
     [switch]$SelfTest,
     # Code folder to check (default the repo's Code). Pass a staged HEAD copy to keep other roles' unsaved edits out.
     [string]$Code
 )
 $ErrorActionPreference = 'Stop'
-if (!$OutputRoot) { $OutputRoot = Join-Path ([IO.Path]::GetTempPath()) 'drn-platform\client-artifact' }
+. (Join-Path $PSScriptRoot 'ReleaseRules.ps1')
+$SboxDir = Resolve-ReleaseEngine $SboxDir
+. (Join-Path (Split-Path $PSScriptRoot) 'DataRoot.ps1')
+if (!$OutputRoot) { $OutputRoot = Get-DrnData build 'platform\client-artifact' }
 $root = Split-Path (Split-Path $PSScriptRoot)
 $saved = @{}
+$drnTemp = Use-DrnTemp platform
 $failed = $false
 Push-Location $root
 try {
@@ -45,7 +50,6 @@ try {
     }
     $dotnet = Join-Path $env:USERPROFILE '.dotnet/dotnet.exe'
     if (Test-Path $dotnet) { $saved['DOTNET_ROOT'] = $env:DOTNET_ROOT; $env:DOTNET_ROOT = Split-Path $dotnet } else { $dotnet = 'dotnet' }
-    if (!(Test-Path (Join-Path $SboxDir 'bin/managed/Sandbox.Compiling.dll'))) { throw "s&box engine not found at $SboxDir" }
     $null = New-Item -ItemType Directory -Force $OutputRoot
     $codeArgs = @()
     if ($Code) {
@@ -104,6 +108,7 @@ try {
 finally {
     foreach ($pair in $saved.GetEnumerator()) { [Environment]::SetEnvironmentVariable($pair.Key, $pair.Value, 'Process') }
     Pop-Location
+    Undo-DrnTemp $drnTemp
 }
 if ($failed) { Write-Output "CLIENT ARTIFACT CHECK FAILED (outputs: $OutputRoot)"; exit 1 }
 Write-Output "CLIENT ARTIFACT CHECK PASSED (outputs: $OutputRoot)"

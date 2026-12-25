@@ -5,7 +5,7 @@ namespace DarkRPNext;
 
 /// <summary>
 /// One service post on a map: the garage's mechanic, the courier depot's dispatcher, a recipient's door, or a taxi
-/// office (a duty site only, no NPC), or a parked service van (scenery). Business is the service business it belongs to; Title is the NPC's name;
+/// office (a duty site only, no NPC), or a company car's parking bay (van). Business is the service business it belongs to; Title is the NPC's name;
 /// Address is the recipient's street address shown in the courier's menu.
 /// </summary>
 public sealed record ServicePostSpec( string Id, DrnServicePostKind Kind, string Business, string Title, string Address,
@@ -154,8 +154,8 @@ public static class ServicePosts
 	/// thieves.rpdowntown3t, from Downtown's R1 survey (Docs/Downtown/Sites.md, ad3b2a95): parcel recipients just outside the
 	/// surveyed street doors (doors open inward; each stands 90 out and 80 to one side, facing the street), so a courier's
 	/// drop is a real person at a real door. R1 found no courier depot or repair yard, so the dispatcher and the mechanic
-	/// stand by the garage attendant at the spawn corner (-1450, 900, 0) until Downtown's R9 picks their spots. No van or
-	/// taxi office yet (no car lot or stand found). Every standing spot here is "check" in Sites.md terms.
+	/// stand by the garage attendant at the spawn corner (-1450, 900, 0) until Downtown's R9 picks their spots. Both van spots
+	/// are Downtown's, measured offline and off the road: the mechanics' van on the paved square north of the corner, the courier's in the alley below it. The taxi office and its two bays are on the west edge of the central square, also measured offline. Every standing spot here is "check" in Sites.md terms.
 	/// </summary>
 	public static IReadOnlyList<ServicePostSpec> BuiltIn( string map ) => map switch
 	{
@@ -163,6 +163,12 @@ public static class ServicePosts
 		[
 			Built( "downtown.svc_dispatcher", DrnServicePostKind.Dispatcher, "Dispatcher", "Spawn corner, by the garage", -1330, 900, 0, 90 ),
 			Built( "downtown.svc_mechanic", DrnServicePostKind.Mechanic, "Mechanic", "Spawn corner garage", -1570, 900, 0, 90 ),
+			Built( "downtown.svc_van", DrnServicePostKind.Van, "Service van", "North of the spawn corner", -728, 2016, 0, 0 ),
+			// R-73: the courier company's own van at its depot, by the dispatcher.
+			Built( "downtown.svc_courier_van", DrnServicePostKind.Van, "Courier truck", "Courier depot, alley north of the spawn corner", -1032, 1808, 0, 90 ) with { Business = "drn.courier" },
+			Built( "downtown.svc_taxi_office", Office, "Taxi office", "Central square, west side", -180, 120, 0, 180 ),
+			Built( "downtown.svc_taxi_1", DrnServicePostKind.Van, "Taxi", "Central square, west side", -190, -130, 0, 180 ) with { Business = "drn.taxi" },
+			Built( "downtown.svc_taxi_2", DrnServicePostKind.Van, "Taxi", "Central square, west side", -190, 20, 0, 180 ) with { Business = "drn.taxi" },
 			Built( "downtown.to_bank", DrnServicePostKind.Recipient, "Ms. Varga", "Bank entrance", 248, -1174, 0, 90 ),
 			Built( "downtown.to_hardware", DrnServicePostKind.Recipient, "Mr. Doyle", "Parker Building Materials", -2112, 526, 0, 90 ),
 			Built( "downtown.to_corner", DrnServicePostKind.Recipient, "Mrs. Ahmed", "Corner shop", -1064, 534, 0, 90 ),

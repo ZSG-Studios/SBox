@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Worn armor shown to everyone: the packed value, the five vests and their asset files, and
+       GameManager.WornArmor.Server.cs over the host's own load, spawn, death and leave methods, copied unchanged out of
+       GameManager.Equipment.Server.cs at build time. What it looks like: Docs/Team/editor-runs/armor.sh.
+       Run: dotnet run \-\-project ServerTests/WornArmor/WornArmor.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632;CS0649;CS0414</NoWarn>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../MemoryFiles.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Shared/DrnWornArmor.cs;$(Rp)/Modules/Equipment/Server/DrnItems.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Server/DrnBuiltInArmor.Server.cs;$(Rp)/Modules/Equipment/Server/GameManager.WornArmor.Server.cs" />
+    <Compile Include="$(Rp)/Extensions/AddonMetadata.cs;$(Rp)/Core/Server/DrnRevisionStore.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Shared/DrnItemDefinition.cs;$(Rp)/Modules/Equipment/Shared/DrnInventoryWire.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Server/DrnEquipmentState.Server.cs;$(Rp)/Modules/Equipment/Server/DrnEquipmentStore.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyHost" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Source>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Equipment/Server/GameManager.Equipment.Server.cs'))</Source>
+      <CurrentEquipmentSession>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tprivate bool CurrentEquipmentSession\(.*?;\r?\n').Value)</CurrentEquipmentSession>
+      <LoadEquipment>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private |internal |partial )(static )?[\w&lt;&gt;\.]+ LoadEquipment\(.*?\r?\n\t\}').Value)</LoadEquipment>
+      <CommitEquipment>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private |internal |partial )(static )?[\w&lt;&gt;\.]+ CommitEquipment\(.*?\r?\n\t\}').Value)</CommitEquipment>
+      <RememberWear>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private |internal |partial )(static )?[\w&lt;&gt;\.]+ RememberWear\(.*?\r?\n\t\}').Value)</RememberWear>
+      <SampleWear>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private |internal |partial )(static )?[\w&lt;&gt;\.]+ SampleWear\(.*?\r?\n\t\}').Value)</SampleWear>
+      <ApplyArmor>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private |internal |partial )(static )?[\w&lt;&gt;\.]+ ApplyArmor\(.*?\r?\n\t\}').Value)</ApplyArmor>
+      <AttachPawn>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private |internal |partial )(static )?[\w&lt;&gt;\.]+ AttachPawn\(.*?\r?\n\t\}').Value)</AttachPawn>
+      <EquipmentDied>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private |internal |partial )(static )?[\w&lt;&gt;\.]+ EquipmentDied\(.*?\r?\n\t\}').Value)</EquipmentDied>
+      <LeaveEquipment>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private |internal |partial )(static )?[\w&lt;&gt;\.]+ LeaveEquipment\(.*?\r?\n\t\}').Value)</LeaveEquipment>
+      <SaveWearOnShutdown>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private |internal |partial )(static )?[\w&lt;&gt;\.]+ SaveWearOnShutdown\(.*?\r?\n\t\}').Value)</SaveWearOnShutdown>
+      <TryStoreWear>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private |internal |partial )(static )?[\w&lt;&gt;\.]+ TryStoreWear\(.*?\r?\n\t\}').Value)</TryStoreWear>
+      <MergeWear>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private |internal |partial )(static )?[\w&lt;&gt;\.]+ MergeWear\(.*?\r?\n\t\}').Value)</MergeWear>
+      <RetainWear>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private |internal |partial )(static )?[\w&lt;&gt;\.]+ RetainWear\(.*?\r?\n\t\}').Value)</RetainWear>
+      <FullCondition>$([System.Text.RegularExpressions.Regex]::Match($(Source), '\tprivate static int FullCondition\(.*?;\r?\n').Value)</FullCondition>
+    </PropertyGroup>
+    <Error Condition="'$(CurrentEquipmentSession)' == ''" Text="CurrentEquipmentSession was not found in the host source." />
+    <Error Condition="'$(LoadEquipment)' == ''" Text="LoadEquipment was not found in the host source." />
+    <Error Condition="'$(CommitEquipment)' == ''" Text="CommitEquipment was not found in the host source." />
+    <Error Condition="'$(RememberWear)' == ''" Text="RememberWear was not found in the host source." />
+    <Error Condition="'$(SampleWear)' == ''" Text="SampleWear was not found in the host source." />
+    <Error Condition="'$(ApplyArmor)' == ''" Text="ApplyArmor was not found in the host source." />
+    <Error Condition="'$(AttachPawn)' == ''" Text="AttachPawn was not found in the host source." />
+    <Error Condition="'$(EquipmentDied)' == ''" Text="EquipmentDied was not found in the host source." />
+    <Error Condition="'$(LeaveEquipment)' == ''" Text="LeaveEquipment was not found in the host source." />
+    <Error Condition="'$(SaveWearOnShutdown)' == ''" Text="SaveWearOnShutdown was not found in the host source." />
+    <Error Condition="'$(TryStoreWear)' == ''" Text="TryStoreWear was not found in the host source." />
+    <Error Condition="'$(MergeWear)' == ''" Text="MergeWear was not found in the host source." />
+    <Error Condition="'$(RetainWear)' == ''" Text="RetainWear was not found in the host source." />
+    <Error Condition="'$(FullCondition)' == ''" Text="FullCondition was not found in the host source." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Host.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$([MSBuild]::Escape('using DarkRPNext%3b public sealed partial class GameManager {'))%0A$([MSBuild]::Escape($(CurrentEquipmentSession)))%0A$([MSBuild]::Escape($(LoadEquipment)))%0A$([MSBuild]::Escape($(CommitEquipment)))%0A$([MSBuild]::Escape($(RememberWear)))%0A$([MSBuild]::Escape($(SampleWear)))%0A$([MSBuild]::Escape($(ApplyArmor)))%0A$([MSBuild]::Escape($(AttachPawn)))%0A$([MSBuild]::Escape($(EquipmentDied)))%0A$([MSBuild]::Escape($(LeaveEquipment)))%0A$([MSBuild]::Escape($(SaveWearOnShutdown)))%0A$([MSBuild]::Escape($(TryStoreWear)))%0A$([MSBuild]::Escape($(MergeWear)))%0A$([MSBuild]::Escape($(RetainWear)))%0A$([MSBuild]::Escape($(FullCondition)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Host.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -7,13 +7,16 @@ namespace DarkRPNext.Client;
 internal sealed class DrnHudChoices
 {
 	[Flags]
-	internal enum Option { Reset = 0, HideWallet = 1, HideSalary = 2, Compact = 4, HidePortrait = 8 }
+	internal enum Option { Reset = 0, HideWallet = 1, HideSalary = 2, HidePortrait = 8 }
 
 	internal Option Value { get; private init; }
 	internal bool Has( Option flag ) => (Value & flag) != 0;
 
 #if !SERVER
 	private static DrnHudChoices current;
+
+	/// <summary>Lets go of what belongs to a removed scene (DrnSceneCleanup).</summary>
+	internal static void ForgetScene() => current = null;
 	private readonly Connection recipient;
 	private readonly GameManager manager;
 	private readonly Guid id;
@@ -49,11 +52,11 @@ internal sealed class DrnHudChoices
 			{
 				var stored = Game.Cookies.Get( next.Key, "0" );
 				if ( stored is { Length: 1 } && stored[0] >= '0' && stored[0] <= '7' )
-					next = new DrnHudChoices( local, (Option)(stored[0] - '0') );
+					next = new DrnHudChoices( local, (Option)((stored[0] - '0') & 3) ); // 4 was the removed compact choice
 				// Keep legacy digits strict. A bare 8 or 9 was never a valid setting.
 				else if ( stored is { Length: 4 } && stored.StartsWith( "p1:", StringComparison.Ordinal ) &&
 					stored[3] >= '0' && stored[3] <= '7' )
-					next = new DrnHudChoices( local, Option.HidePortrait | (Option)(stored[3] - '0') );
+					next = new DrnHudChoices( local, Option.HidePortrait | (Option)((stored[3] - '0') & 3) );
 			}
 			catch ( Exception ) { Log.Warning( "DarkRP Next HUD preferences unavailable." ); }
 			return current = next;
@@ -66,7 +69,7 @@ internal sealed class DrnHudChoices
 	private Draft preview;
 
 	private static bool ValidChoice( Option choice ) => choice is
-		Option.Reset or Option.HideWallet or Option.HideSalary or Option.Compact or Option.HidePortrait;
+		Option.Reset or Option.HideWallet or Option.HideSalary or Option.HidePortrait;
 
 	private static Option Toggle( Option value, Option choice ) =>
 		choice == Option.Reset ? Option.Reset : value ^ choice;
@@ -169,7 +172,7 @@ internal sealed class DrnHudChoices
 #if !SERVER
 public sealed partial class DrnPlayerHud
 {
-	static partial void ApplyOptions( ref Economy pay, ref bool compact )
+	static partial void ApplyOptions( ref Economy pay )
 	{
 		var choices = DrnHudChoices.Current;
 		if ( choices == null )
@@ -179,7 +182,6 @@ public sealed partial class DrnPlayerHud
 		}
 
 		var display = choices.Display;
-		compact = (display & DrnHudChoices.Option.Compact) != 0;
 		if ( (display & DrnHudChoices.Option.HideWallet) != 0 )
 			pay = pay with { Wallet = null, Bank = null };
 		if ( (display & DrnHudChoices.Option.HideSalary) != 0 )

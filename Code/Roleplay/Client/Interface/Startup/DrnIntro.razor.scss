@@ -1,12 +1,12 @@
 @import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
 
 // Introduction hero sizes (the card over the city art). Everything else comes from DrnTokens.
-$intro-card: 560px;          // card width
-$intro-text: 15px;           // lead and row text, between label and body
-$intro-hero: 30px;           // title and the badge glyph
-$intro-badge: 52px;          // round badge behind the card glyph
-$intro-key-width: 88px;      // key chip, wide enough for "Alt+1" or a move-key row
-$intro-key: 32px;            // key chip height
+$intro-card: 720px;          // card width
+$intro-text: 18px;           // lead and row text, between label and body
+$intro-hero: 40px;           // title and the badge glyph
+$intro-badge: 68px;          // round badge behind the card glyph
+$intro-key-width: 112px;     // key chip, wide enough for "Alt+1" or a move-key row
+$intro-key: 38px;            // key chip height
 $intro-key-pad: 8px;         // key chip and row side padding
 $intro-key-radius: 5px;
 $intro-dot-gap: $drn-space-xs;         // between page dots
@@ -15,6 +15,8 @@ $intro-button-pad: 14px;     // footer button side padding
 $intro-compact-key: 28px;    // compact layout: key chip height
 $intro-compact-key-width: 72px;
 $intro-compact-button: 40px; // compact layout: footer button height
+$intro-row: 56px;            // full size: row height
+$intro-foot: 54px;           // full size: footer button height
 
 .drn-intro {
     position: absolute;
@@ -31,12 +33,13 @@ $intro-compact-button: 40px; // compact layout: footer button height
     }
 
     .card {
+        position: relative;   // same reason: stays above the absolute scrim
         width: $intro-card;
         max-width: 94%;
         max-height: 94%;
         flex-direction: column;
-        padding: $drn-space-md;
-        gap: $drn-space-sm;
+        padding: $drn-space-lg;
+        gap: $drn-space-md;
         border-radius: $drn-radius-md;
         border: $drn-hairline solid $drn-ui-raised;
         box-shadow: $drn-shadow-dialog;
@@ -47,18 +50,17 @@ $intro-compact-button: 40px; // compact layout: footer button height
         align-items: center;
         gap: $drn-space-sm;
         .brand { font-size: $drn-type-caption; font-weight: $drn-weight-heavy; letter-spacing: $drn-nudge; }
-        .count { flex-grow: 1; font-size: $drn-type-caption; opacity: 0.6; }
+        .count { flex-grow: 1; font-size: $drn-type-caption; }
     }
     .skip {
         height: $drn-button-compact;
-        padding: 0 $drn-space-sm;
+        padding: 0 0 0 $drn-space-sm;   // plain text: its right edge is the card content edge
         border-radius: $drn-radius-sm;
         align-items: center;
         font-size: $intro-text;
         font-weight: $drn-weight-medium;
         cursor: pointer;
-        opacity: 0.75;
-        &:hover, &:focus { opacity: 1; background-color: $drn-ui-raised-hover; }
+        &:hover, &:focus { text-decoration: underline; }
     }
 
     .body {
@@ -78,12 +80,12 @@ $intro-compact-button: 40px; // compact layout: footer button height
         iconpanel { font-size: $intro-hero; }
     }
     .title { font-size: $intro-hero; font-weight: $drn-weight-heavy; flex-shrink: 0; }
-    .lead { font-size: $drn-type-body; opacity: 0.8; white-space: normal; flex-shrink: 0; }
+    .lead { font-size: $intro-text; white-space: normal; flex-shrink: 0; }
     .rows { flex-direction: column; gap: $drn-space-xs; flex-shrink: 0; }
     .row {
         align-items: center;
         gap: $drn-space-sm;
-        min-height: $drn-button;
+        min-height: $intro-row;
         padding: $drn-space-xs $drn-space-sm;
         border-radius: $drn-radius-sm;
     }
@@ -94,8 +96,8 @@ $intro-compact-button: 40px; // compact layout: footer button height
         padding: 0 $intro-key-pad;
         border-radius: $intro-key-radius;
         align-items: center;
-        justify-content: center;
-        font-size: $drn-type-label;
+        text-align: center;   // a label centres its own text sideways through text-align only
+        font-size: $drn-type-body;
         font-weight: $drn-weight-bold;
         white-space: nowrap;
     }
@@ -112,12 +114,12 @@ $intro-compact-button: 40px; // compact layout: footer button height
         flex-shrink: 0;
         gap: $drn-space-sm;
         button {
-            height: $drn-button;
+            height: $intro-foot;
             padding: 0 $intro-button-pad;
             border-radius: $drn-radius-md;
             align-items: center;
             gap: $drn-space-xs;
-            font-size: $drn-type-body;
+            font-size: $intro-text;
             font-weight: $drn-weight-bold;
             cursor: pointer;
             border: $drn-row-border solid transparent;
@@ -125,7 +127,7 @@ $intro-compact-button: 40px; // compact layout: footer button height
             &:focus { border-color: $drn-ui-text; }
             &:hover { opacity: 0.9; }
         }
-        .back.disabled { opacity: 0.35; cursor: default; }
+        .back.disabled, .back.disabled:hover { opacity: 1; cursor: default; }
         .next { flex-grow: 1; justify-content: center; }
     }
 
@@ -134,11 +136,12 @@ $intro-compact-button: 40px; // compact layout: footer button height
     &.short {
         .card { padding: $drn-space-sm; gap: $drn-space-xs; }
         .badge { display: none; }
+        .skip { font-size: $drn-type-body; }
         .title { font-size: $drn-type-title; }
         .lead { font-size: $drn-type-label; }
         .row { min-height: $drn-button-compact; padding: $drn-inset-tight $intro-key-pad; }
         .key { height: $intro-compact-key; min-width: $intro-compact-key-width; font-size: $drn-type-caption; }
         .what { font-size: $drn-type-label; }
-        .foot button { height: $intro-compact-button; }
+        .foot button { height: $intro-compact-button; font-size: $drn-type-body; }
     }
 }

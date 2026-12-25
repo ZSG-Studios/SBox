@@ -51,7 +51,7 @@ internal sealed partial class RosterShortcut : GameObjectSystem
 	public RosterShortcut( Scene scene ) : base( scene )
 	{
 		if ( Application.IsDedicatedServer || !scene.IsValid() || scene.IsEditor ) return;
-		// Before GuideShortcut (0) and the HUD, so a spent Score/Esc edge never reaches them.
+		// Before DrnMenuKeys (0) and the HUD, so a spent Score/Esc edge never reaches them.
 		Listen( Stage.StartUpdate, -1, Update, "DarkRP player roster" );
 	}
 
@@ -82,7 +82,7 @@ internal sealed partial class RosterShortcut : GameObjectSystem
 		if ( SpawnMenuHost.IsOpen || Input.Down( "SpawnMenu" ) || Input.Down( "ToolMenu" ) || Input.Down( "InspectMenu" ) )
 			return "build menu";
 		if ( Inventory.IsOpen ) return "inventory";
-		if ( CityOverlay.ActiveOverlay( scene ) != null || CityOverlay.ReportOpen( scene ) ) return "city overlay";
+		if ( CityOverlay.ActiveOverlay( scene ) != null ) return "city overlay";
 		foreach ( var replies in scene.GetAllComponents<PrivateReplies>() )
 			if ( replies.HandlesInput || replies.CoversEditor ) return "replies";
 		return null;
@@ -158,8 +158,6 @@ internal sealed partial class RosterShortcut : GameObjectSystem
 		};
 		var panel = screen.AddComponent<ScreenPanel>();
 		panel.ZIndex = 250;
-		// Interface scale (Settings · Appearance) applies when the roster opens, like the M menu.
-		panel.Scale *= DrnThemeSheet.MenuScale;
 		board = screen.AddComponent<DrnScoreboard>();
 		board.CloseRequested = Close;
 		board.Present( pinned );
@@ -178,14 +176,15 @@ internal sealed partial class RosterShortcut : GameObjectSystem
 	// First join only: once shown, never again on this machine.
 	private const string HintSeenKey = "drn.ui.roster.hintSeen";
 	private RealTimeSince quiet;
-	private NoticePanel hint;
+	private bool hint;
+	private const string HintKey = "roster-hint";
 
 	private void HideHintUnderMenu()
 	{
 		if ( !DrnPlayerHud.MenuCovers( Scene ) && Blocker( Scene ) == null ) return;
 		quiet = 0;
-		if ( hint.IsValid() ) hint.Dismiss();
-		hint = null;
+		if ( hint ) DarkRPNext.Client.DrnNotify.Dismiss( HintKey );
+		hint = false;
 	}
 
 	private void Announce()
@@ -205,8 +204,8 @@ internal sealed partial class RosterShortcut : GameObjectSystem
 		var origin = Input.GetButtonOrigin( "Score" )?.Trim();
 		if ( !french && !string.IsNullOrEmpty( origin ) && !origin.Equals( "None", System.StringComparison.OrdinalIgnoreCase ) )
 			caption = $"Players · Hold {origin}";
-		hint = Notices.AddNotice( "groups", caption, HintSeconds );
-		announced = hint != null;
+		hint = DarkRPNext.Client.DrnNotify.Show( DarkRPNext.Client.DrnNotifyKind.Info, caption, key: HintKey, icon: "groups", seconds: HintSeconds, chatter: true );
+		announced = hint;
 		if ( announced ) Game.Cookies.Set( HintSeenKey, true );
 	}
 

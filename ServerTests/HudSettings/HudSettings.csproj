@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U1-30: a HUD or Hotbar setting changed the way the Settings screen changes it reaches the HUD code that draws.
+       Real settings records, HUD display choices, hotbar display store/provider and DrnHudMount.BarOptions.cs; members of
+       DrnSettings.razor and DrnPlayerHud copied unchanged. Razor markup and styles are not rendered.
+       Run: dotnet run \-\-project ServerTests/HudSettings/HudSettings.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632;CS0067;CS0649;CS0169</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+    <Ui>$(Rp)/Client/Interface</Ui>
+    <Prefs>$(Rp)/Configuration/Preferences</Prefs>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Prefs)/DrnControls.Model.cs;$(Prefs)/DrnPlayerSettings.Model.cs;$(Prefs)/DrnPlayerSettings.cs;$(Prefs)/DrnControls.cs" />
+    <Compile Include="$(Ui)/Settings/DrnKeyCapture.cs" />
+    <Compile Include="$(Ui)/HUD/DrnHudChoices.cs" />
+    <Compile Include="$(Ui)/HUD/DrnHudMount.BarOptions.cs" />
+    <Compile Include="$(Ui)/Theme/DrnBarPreferences.cs" />
+    <Compile Include="$(Ui)/Theme/DrnBarDisplayStore.cs" />
+    <Compile Include="$(Ui)/Theme/DrnFormat.cs" />
+    <Compile Include="$(Rp)/Modules/Loadouts/Shared/DrnLayout.cs" />
+    <Compile Include="$(Ui)/HUD/DrnNotifyQueue.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Screen>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/Settings/DrnSettings.razor'))</Screen>
+      <Begin>$([System.Text.RegularExpressions.Regex]::Match($(Screen), '(?s)// Begin once a local player exists.*?hudDraft = DrnHudChoices\.Current\?\.Begin\( Live \)%3B').Value)</Begin>
+      <Rows>$([System.Text.RegularExpressions.Regex]::Match($(Screen), '(?s)// HUD rows are stored as display flags.*?(?=// The Crosshair section)').Value)</Rows>
+      <Set>$([System.Text.RegularExpressions.Regex]::Match($(Screen), '(?s)private void SetValue\(.*?(?=// Up to this many choices)').Value)</Set>
+      <Actions>$([System.Text.RegularExpressions.Regex]::Match($(Screen), '(?s)private void ResetGroup\(\).*?default:\s*Report\( "Saved".*?break%3B\s*\}\s*\}').Value)</Actions>
+      <Card>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/HUD/DrnPlayerHud.razor.cs'))</Card>
+      <Economy>$([System.Text.RegularExpressions.Regex]::Match($(Card), '(?s)private readonly record struct Economy\(.*?(?=\tprivate Panel Card )').Value)</Economy>
+      <Portrait>$([System.Text.RegularExpressions.Regex]::Match($(Card), '(?s)private static bool PortraitHidden\(\).*?#endif\s*\}').Value)</Portrait>
+      <Face>$([System.Text.RegularExpressions.Regex]::Match($(Card), '(?s)#if SERVER\s+private const int CardWidth.*?(?=private static string Fill\()').Value)</Face>
+      <Style>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/HUD/DrnPlayerHud.Style.cs'))</Style>
+      <Scale>$([System.Text.RegularExpressions.Regex]::Match($(Style), '(?s)internal static bool MenuCovers\( Scene scene \).*?(?=protected override void OnTreeBuilt)').Value)</Scale>
+      <Bar>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/Theme/DrnBarOptions.razor'))</Bar>
+      <Records>$([System.Text.RegularExpressions.Regex]::Match($(Bar), '(?s)public sealed record Values\(.*?bool CanChangeIndicator\)%3B').Value)</Records>
+      <Comms>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/HUD/DrnHudMount.Comms.cs'))</Comms>
+      <Line>$([System.Text.RegularExpressions.Regex]::Match($(Comms), '(?s)private static void ShowChannelLine\(.*?\r?\n    \}').Value)</Line>
+      <Host>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Activities/Shared/DrnActivitiesHost.cs'))</Host>
+      <News>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)private static void ReceiveAnnouncement\(.*?\r?\n\t\}').Value)</News>
+      <Objective>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/HUD/DrnObjective.razor'))</Objective>
+      <Showing>$([System.Text.RegularExpressions.Regex]::Match($(Objective), 'private bool Showing =>[^\r\n]*').Value)</Showing>
+      <Replies>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/PrivateReplies.razor'))</Replies>
+      <Tell>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)private static void ShowNotice\(.*?\r?\n\t\}').Value)</Tell>
+      <Send>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/HUD/DrnNotify.cs'))</Send>
+      <Show>$([System.Text.RegularExpressions.Regex]::Match($(Send), '(?s)public static bool Show\(.*?\r?\n\t\}').Value)</Show>
+      <Code>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/PrivateReplies.razor.cs'))</Code>
+      <Toast>$([System.Text.RegularExpressions.Regex]::Match($(Code), '(?s)private static void Announce\( Entry reply \).*?\r?\n\t\}').Value)</Toast>
+    </PropertyGroup>
+    <Error Condition="'$(Begin)' == '' Or '$(Rows)' == '' Or '$(Set)' == '' Or '$(Actions)' == ''" Text="Review the members copied from DrnSettings.razor." />
+    <Error Condition="'$(Economy)' == '' Or '$(Portrait)' == '' Or '$(Face)' == '' Or '$(Scale)' == '' Or '$(Records)' == ''" Text="Review the members copied from the HUD and hotbar options." />
+    <Error Condition="'$(Line)' == '' Or '$(News)' == '' Or '$(Showing)' == '' Or '$(Toast)' == '' Or '$(Tell)' == '' Or '$(Show)' == ''" Text="Review the objective and notification members." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Alerts.g.cs" Overwrite="true" Lines="$([MSBuild]::Escape('using Sandbox%3b namespace DarkRPNext.Client%3b internal static partial class Alerts {'))%0A$([MSBuild]::Escape($(Line.Replace('private static', 'internal static'))))%0A$([MSBuild]::Escape($(News.Replace('private static', 'internal static'))))%0A$([MSBuild]::Escape($(Showing.Replace('private bool', 'internal static bool'))))%0A$([MSBuild]::Escape($(Tell)))%0A$([MSBuild]::Escape($(Toast.Replace('private static', 'internal static').Replace('Entry reply', 'ReplyEntry reply'))))%0A}%0Ainternal static partial class DrnNotify {%0A$([MSBuild]::Escape($(Show)))%0A}" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Screen.g.cs" Overwrite="true" Lines="$([MSBuild]::Escape('using System%3b using System.Linq%3b using DarkRPNext.Client%3b internal sealed partial class SettingsScreen { private void BeginDrafts() {'))%0A$([MSBuild]::Escape($(Begin)))%0A}%0A$([MSBuild]::Escape($(Rows)))%0A$([MSBuild]::Escape($(Set)))%0A$([MSBuild]::Escape($(Actions)))%0A}" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Hud.g.cs" Overwrite="true" Lines="$([MSBuild]::Escape('using System%3b using Sandbox%3b using Sandbox.UI%3b namespace DarkRPNext.Client%3b public sealed partial class DrnPlayerHud {'))%0A$([MSBuild]::Escape($(Economy)))%0A$([MSBuild]::Escape($(Portrait)))%0A$([MSBuild]::Escape($(Face)))%0A$([MSBuild]::Escape($(Scale)))%0A}" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Records.g.cs" Overwrite="true" Lines="$([MSBuild]::Escape('using System.Collections.Generic%3b namespace DarkRPNext.Client%3b public sealed partial class DrnBarOptions {'))%0A$([MSBuild]::Escape($(Records)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Screen.g.cs;$(IntermediateOutputPath)Hud.g.cs;$(IntermediateOutputPath)Records.g.cs;$(IntermediateOutputPath)Alerts.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

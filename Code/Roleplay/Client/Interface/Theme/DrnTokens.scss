@@ -29,11 +29,11 @@ $drn-card-pad: $drn-space-md;      // inside a card
 $drn-inline-gap: $drn-space-sm;    // controls in a row, card content blocks
 $drn-list-gap: $drn-space-xs;      // rows in a list, tiles in a grid
 
-// Page widths: content is centred in the shell at one of these.
-$drn-page-max: 1040px;    // standard page
-$drn-page-narrow: $drn-page-max; // retired: every page shares one column (Coordinator audit, 2026-12-18)
+// Page widths: every page fills the menu at every aspect ratio, 4:3 to 32:9, with no bands beside it.
+$drn-page-max: 100%;      // standard page (user, 2026-12-24); wide menus get more or wider columns
 
 // Controls and slots.
+$drn-disabled-opacity: 0.45;   // a button that can't be pressed now
 $drn-button: 45px;          // primary button
 $drn-button-compact: 36px;  // compact button
 $drn-tile-size: 64px;       // sizing unit for widths (columns, search boxes, wheel slots)
@@ -42,7 +42,7 @@ $drn-item-box: 92px;          // item tile box (inventory, equipment, shop); 2px
 $drn-item-plate: 88px;        // tinted plate fills the inside of the box (no ring between plate and border)
 $drn-item-glyph: 58px;        // icon, about two thirds of the inside
 $drn-item-image: 74px;        // picture (item art), about 84% of the inside, aspect kept (contain)
-$drn-item-box-compact: 54px;  // hotbar editor cell (= $drn-hotbar-size)
+$drn-item-box-compact: 54px;  // hotbar editor cell
 $drn-item-plate-compact: 50px; // fills the inside
 $drn-item-glyph-compact: 34px;
 $drn-item-image-compact: 42px; // about 84% of the inside
@@ -66,16 +66,28 @@ $drn-chip: 30px;                // filter chip height (DrnTabs Chips)
 $drn-scrollbar: 4px;            // DrnScrollArea thumb width
 $drn-setting-label: 240px;      // DrnSettingRow label column
 $drn-setting-control: 420px;    // DrnSettingRow control column, at most
+$drn-controls-fit: 560px;       // narrowest column of Settings · Controls: a narrower one drops the keys under the label
+$drn-setting-height: 64px;      // every row of a Settings tab: the tallest control (select) plus padding
 $drn-side-width: 320px;        // .drn-split side column (player card, chosen notice); = 5 tile units
 $drn-key-width: 128px;         // .drn-key: one width for "M", "Alt+1" or "Press a key", so capturing never resizes
 $drn-dot: 10px;                // .drn-dot status dot (online, staffed, on duty)
 $drn-swatch: 24px;             // .drn-swatch colour sample
+$drn-check: 30px;              // Party permission marks
 $drn-row-border: 2px;          // drn-row, drn-btn, drn-tab border width (DrnThemeSheet draws it); .drn-row-inset mirrors it
 $drn-stripe: 3px;              // coloured accent edge or stripe (kill feed, HUD cards, tab mark)
 $drn-list-short: 192px;        // .drn-list.short: a few rows, then it scrolls (player pickers); = 3 tile units
 $drn-sheet-width: 704px;       // .drn-sheet (ATM, small world-use screens); = 11 tile units
 $drn-sheet-wide: 896px;        // .drn-sheet.wide (store); = 14 tile units
 $drn-sheet-height: 768px;      // .drn-sheet max height; = 12 tile units
+// The store sheet and its large item tiles.
+$drn-store-width: 1280px;
+$drn-store-height: 900px;
+$drn-store-box: 150px;
+$drn-store-plate: 146px;
+$drn-store-glyph: 92px;
+$drn-store-image: 122px;
+$drn-store-panel: 340px;
+$drn-store-price: 36px;
 $drn-toggle-width: 44px;       // DrnToggle track
 $drn-toggle-height: 24px;
 $drn-toggle-knob: 18px;        // knob, 1px inside the track's 2px border
@@ -87,6 +99,7 @@ $drn-textarea-short: 72px;     // DrnTextArea box heights: about 3, 6 and 10 lin
 $drn-textarea: 144px;
 $drn-textarea-tall: 240px;
 // Fine measurements (small marks, insets and hairlines inside components). Use these, never raw px.
+$drn-round-up: 0.25px;        // one screen pixel at any scale (the engine rounds every px length up): makes centring round, not floor
 $drn-hairline: 1px;           // dividers; knob inset inside a 2px border
 $drn-nudge: 2px;              // gap between stacked text lines; small insets
 $drn-inset-tight: 3px;        // corner marks and padding on Mini tiles
@@ -108,7 +121,7 @@ $drn-progress-radius: 3px;    // = half of $drn-progress
 $drn-toggle-travel: 5px;      // knob offset from the track end when on (border + inset)
 $drn-tab-mark-inset: 8px;     // vertical tab mark inset from the tab top and bottom
 $drn-preset-card: 134px;      // DrnPreferences: colour preset card, two per row in the settings column
-$drn-paint: 34px;             // DrnPreferences: colour paint swatch and its icon buttons
+$drn-paint: 44px;             // DrnPreferences: colour paint swatch and its icon buttons
 $drn-hex-field: 102px;        // DrnPreferences: hex text entry (7 characters plus padding)
 $drn-hex-field-small: 90px;   // DrnPreferences compact hex entry
 $drn-max-uncapped: 100000px;  // "no limit" for max-height (s&box rejects max-height: none)
@@ -121,7 +134,6 @@ $drn-workspace-brand-compact: 63px;
 $drn-workspace-brand-max: 104px;
 $drn-workspace-title-compact: 69px;
 $drn-slot-size: 72px;       // equipment slot
-$drn-hotbar-size: 54px;     // hotbar slot
 $drn-radius-sm: 6px;
 $drn-radius-md: 8px;
 $drn-transition: 0.12s;     // 100–160ms
@@ -131,13 +143,13 @@ $drn-hud-radius: $drn-radius-md;     // every HUD card
 $drn-hud-pad: $drn-space-sm;         // inside a HUD card
 $drn-hud-gap: $drn-space-xs;         // between lines and chips in a HUD card
 $drn-hud-edge: $drn-space-lg;        // 24, HUD card distance from the screen edge, and between cards
-$drn-hud-hero: 28px;                 // the one headline figure per card, e.g. ammo in the clip
-$drn-hud-value: 20px;                // big numbers: health, ammo, wallet
-$drn-hud-icon: 16px;                 // icon glyphs in HUD cards
+$drn-hud-hero: 34px;                 // the one headline figure per card, e.g. ammo in the clip
+$drn-hud-value: 26px;                // big numbers: health, ammo, wallet
+$drn-hud-icon: 18px;                 // icon glyphs in HUD cards
 $drn-hud-meter: 4px;                 // thin HUD meter bars (stamina, reload); radius = half
-$drn-hud-text: $drn-type-label;      // names and main lines
-$drn-hud-caption: $drn-type-caption; // secondary lines, units, key hints
-$drn-hud-small: 11px;                // slot numbers and quantities on hotbar tiles only
+$drn-hud-text: $drn-type-body;      // names and main lines
+$drn-hud-caption: $drn-type-label; // secondary lines, units, key hints
+$drn-hud-small: 12px;                // slot numbers and quantities on hotbar tiles only
 
 // Default palette fallbacks.
 $drn-ui-background: #161415;
@@ -150,8 +162,6 @@ $drn-ui-warning: #FFCA68;
 $drn-ui-danger: #FF8585;
 $drn-ui-raised-hover: #514548;
 // Match Default.AccentHover and Default.AccentPressed with black ink.
-$drn-ui-accent-hover: #FFA347;
-$drn-ui-accent-pressed: #FFAD5B;
 // Background shades for screens drawn before the palette sheet binds (startup, intro, joining): scrims and
 // left-to-right fades over art. Literal rgba (not rgba($var, a)), so they parse without SCSS colour functions.
 $drn-ui-scrim: rgba(10, 9, 10, 0.55);           // dims the world behind a dialog
@@ -168,6 +178,20 @@ $drn-ui-font: $drn-font;
 $drn-ui-small: $drn-type-label;
 $drn-ui-body: $drn-type-body;
 $drn-ui-weight: $drn-weight-medium;
-$drn-ui-gap: $drn-space-xs;
-$drn-ui-inset: $drn-space-sm;
 $drn-ui-radius: $drn-radius-md;
+// Hotbar options (DrnBarOptions). The C# height estimates there assume these widths.
+$drn-bar-actions: 248px;      // the two-button action group in the heading row
+$drn-bar-action: 96px;        // one labelled action button
+$drn-bar-icon-button: 40px;   // action button height, and the width of an icon-only one
+$drn-bar-label: 135px;        // field label column
+$drn-bar-chip: 78px;          // choice chip
+$drn-bar-chip-wide: 118px;    // display-mode chip
+// Settings · Controls binding rows.
+$drn-controls-column: 280px;  // binding, Off and reset buttons
+$drn-controls-key: 148px;     // the binding button, fits "Press a key"
+$drn-inventory-side: 240px; // Inventory: the equipment and details column
+
+// Shop tiles (user, 2026-12-23: use the full menu).
+$drn-shop-box: 128px;
+$drn-shop-plate: 124px;
+$drn-shop-image: 108px;

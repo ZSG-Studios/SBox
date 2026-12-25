@@ -22,6 +22,7 @@ public sealed partial class GameManager
 		internal DevQuote PurchaseQuote;
 		internal DevPaymentQuote PaymentQuote;
 		internal long InventoryRevision = 1, EquipmentRevision = 1, LayoutRevision;
+		internal readonly HashSet<string> ProtectedItems = new( StringComparer.Ordinal );
 		internal DrnLayout Layout;
 		internal Guid LastLayoutRequest;
 		internal Guid PushedPawn;
@@ -29,6 +30,7 @@ public sealed partial class GameManager
 	}
 
 	// Test catalogue. Real product IDs so presentation names and icons resolve as they would on a server.
+	[SkipHotload]
 	private static readonly DrnItemDefinition[] devItems =
 	{
 		new() { Id = "goods.apple", Category = DrnItemCategories.Consumables, Actions = DrnItemActions.Use | DrnItemActions.Hotbar | DrnItemActions.Discard },
@@ -37,10 +39,10 @@ public sealed partial class GameManager
 		new() { Id = "goods.bread", Category = DrnItemCategories.Consumables, Actions = DrnItemActions.Use | DrnItemActions.Hotbar | DrnItemActions.Discard },
 		new() { Id = "goods.notebook", Category = DrnItemCategories.Misc, Actions = DrnItemActions.Discard | DrnItemActions.Protect },
 		new() { Id = "goods.medkit", Category = DrnItemCategories.Misc, Actions = DrnItemActions.Discard | DrnItemActions.Protect },
-		new() { Id = "dev.vest", Category = DrnItemCategories.Armor, Actions = DrnItemActions.Equip | DrnItemActions.Hotbar | DrnItemActions.Discard, Slot = DrnEquipmentSlotDefinition.Armor, ArmorPoints = 50 },
+		new() { Id = "dev.vest", Category = DrnItemCategories.Armor, Actions = DrnItemActions.Equip | DrnItemActions.Hotbar | DrnItemActions.Discard, Slot = DrnEquipmentSlotDefinition.Armor, ArmorPoints = 50, ArmorTier = "HG1" },
 		new() { Id = "dev.mask", Category = DrnItemCategories.Gear, Actions = DrnItemActions.Equip | DrnItemActions.Hotbar | DrnItemActions.Discard, Slot = "special",
 			Resistances = new Dictionary<string, int> { ["explosion"] = 40 } },
-		// Job gear (PauseReports ruling): fills the Job equipment slot so it can be seen in the editor.
+		// Job gear (project rule): fills the Job equipment slot so it can be seen in the editor.
 		new() { Id = "dev.badge", Category = DrnItemCategories.Gear, Actions = DrnItemActions.Equip | DrnItemActions.Hotbar | DrnItemActions.Discard,
 			Slot = DrnEquipmentSlotDefinition.Job },
 		// Bought weapons are carried, never equipped (no weapon slots): the editor player picks each one up once
@@ -77,7 +79,7 @@ public sealed partial class GameManager
 		&& (DevItem( id )?.Category == DrnItemCategories.Consumables || DrnConsumables.TryGet( id, out _ ));
 	private bool DevGear( DevProfile dev, string id ) => DevOwned( dev, id ) > 0 && DevItem( id ) is { Slot.Length: > 0 };
 
-	/// <summary>Per frame: send the job title and wallet once for each new local pawn.</summary>
+	/// <summary>Per frame: send the job title, wallet and bank balances once for each new local pawn.</summary>
 	internal void DevSessionTick()
 	{
 		if ( DevSessionFor( Connection.Local ) is not { } dev ) return;
@@ -86,8 +88,9 @@ public sealed partial class GameManager
 		var account = Connection.Local.SteamId.Value;
 		if ( !pawn.IsValid() || pawn.GameObject.Id == dev.PushedPawn || account <= 0 ) return;
 		dev.PushedPawn = pawn.GameObject.Id;
-		DevPushJob( dev, pawn );
+		DevBankPush( dev );
 		DevApplyArmor( dev, pawn );
+		DevSendEquipment( dev, Guid.Empty, "" );
 	}
 
 	/// <summary>Sends the job title, wallet and public job for the current dev job, as a host does after spawn or a job change.</summary>
@@ -269,7 +272,8 @@ public sealed partial class GameManager
 			return new DrnInventoryRow( pair.Key, pair.Value, equipped,
 				devProducts.FirstOrDefault( p => p.Id == pair.Key )?.English ?? "", item?.Category ?? DrnItemCategories.Misc,
 				item?.Actions ?? (DrnItemActions.Discard | DrnItemActions.Protect), item?.Slot ?? "",
-				(DevFood( dev, pair.Key ) ? DrnItemFlags.Usable : DrnItemFlags.None) | (DevFavorites.Contains( pair.Key ) ? DrnItemFlags.Favorite : DrnItemFlags.None), 0, "", DrnItemEffects.Encode( item ), item?.WeaponPrefab ?? "" );
+				(DevFood( dev, pair.Key ) ? DrnItemFlags.Usable : DrnItemFlags.None) | (DevFavorites.Contains( pair.Key ) ? DrnItemFlags.Favorite : DrnItemFlags.None) |
+					(dev.ProtectedItems.Contains( pair.Key ) ? DrnItemFlags.Protected : DrnItemFlags.None), 0, "", DrnItemEffects.Encode( item ), item?.WeaponPrefab ?? "" );
 		}
 		var all = dev.Inventory.Where( x => x.Value > 0 ).Select( Row ).ToArray();
 		var term = query?.Trim() ?? "";

@@ -13,7 +13,7 @@
 			}
 			else if ( Empty )
 			{
-				<IconPanel class="drn-item-glyph" Text=@(EmptyIcon ?? "add") />
+				<IconPanel class="drn-item-glyph" @ref="glyph" style=@(DrnIconCentre.Balance( EmptyIcon ?? "add", nudge )) Text=@(EmptyIcon ?? "add") />
 			}
 			else if ( Texture != null )
 			{
@@ -25,7 +25,7 @@
 			}
 			else
 			{
-				<IconPanel class="drn-item-glyph" Text=@(string.IsNullOrEmpty( Icon ) ? "category" : Icon) />
+				<IconPanel class="drn-item-glyph" @ref="glyph" style=@(DrnIconCentre.Balance( string.IsNullOrEmpty( Icon ) ? "category" : Icon, nudge )) Text=@(string.IsNullOrEmpty( Icon ) ? "category" : Icon) />
 			}
 		</div>
 		@if ( !Empty && Amount > 1 )
@@ -74,6 +74,8 @@
 	/// <summary>Loaded icon texture, such as a weapon's DisplayIcon. Wins over Image and Icon.</summary>
 	[Parameter] public Sandbox.Texture Texture { get; set; }
 	private Panel textureBox = null;
+	private Panel glyph = null;
+	private Vector2 nudge; // the half pixel layout dropped (DrnIconCentre.Dropped)
 	/// <summary>Material Symbols glyph, drawn in the category tint.</summary>
 	[Parameter] public string Icon { get; set; }
 	[Parameter] public Category Tint { get; set; }
@@ -136,12 +138,14 @@
 		SetClass( "ghost", Ghost );
 		SetClass( "drop-valid", DropState == Drop.Valid );
 		SetClass( "drop-invalid", DropState == Drop.Invalid );
-		foreach ( var category in Categories )
-			SetClass( "tint-" + DrnItemTints.Key( category ), !Empty && category == Tint );
+		for ( var i = 0; i < Categories.Length; i++ )
+			SetClass( TintClasses[i], !Empty && Categories[i] == Tint );
 		AcceptsFocus = !Disabled && Pressed != null;
+		nudge = DrnIconCentre.Dropped( glyph );
 	}
 
 	private static readonly Category[] Categories = Enum.GetValues<Category>();
+	private static readonly string[] TintClasses = Array.ConvertAll( Categories, category => "tint-" + DrnItemTints.Key( category ) );
 
 	protected override void OnAfterTreeRender( bool firstTime )
 	{
@@ -167,5 +171,5 @@
 		_ => "drn-item-caption drn-muted",
 	};
 
-	protected override int BuildHash() => HashCode.Combine( HashCode.Combine( Texture, Image, Icon, Name ), Amount, Marker, Caption, CaptionTone, Empty, EmptyIcon, HashCode.Combine( Mark, Selected, EmptyText, TrueColour ) );
+	protected override int BuildHash() => HashCode.Combine( HashCode.Combine( Texture, Image, Icon, Name ), Amount, Marker, Caption, CaptionTone, Empty, EmptyIcon, HashCode.Combine( Mark, Selected, EmptyText, TrueColour, nudge ) );
 }

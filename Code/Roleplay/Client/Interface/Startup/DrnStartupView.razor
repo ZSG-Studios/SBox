@@ -37,32 +37,34 @@
             <label class="brand-title">DarkRP Next</label>
         }
         <div class="content" @key=@epoch>
-            <div class="eyebrow" style="color: @DrnTheme.Default.Accent;"><div class="rule" style="background-color: @DrnTheme.Default.Accent;"></div><label>MULTIPLAYER ROLEPLAY</label></div>
+            <div class="eyebrow" style="color: @DrnTheme.OnDark( palette.Accent );"><div class="rule" style="background-color: @DrnTheme.OnDark( palette.Accent );"></div><label>MULTIPLAYER ROLEPLAY</label></div>
             @if ( guide )
             {
                 <label class="title">Getting started</label>
-                <button class="primary" style=@primaryStyle @ref="goBack" @onclick=@(() => Select( epoch, GuideBack ))>
-                    <div class="action-ring" style=@primaryRing></div>
-                    <IconPanel Text="arrow_back" /><label>Back</label>
-                </button>
                 <div class="steps">
                     @foreach ( var (key, text) in GuideRows )
                     {
                         <div class="step">
-                            <label class="key" style=@($"color: {DrnTheme.Default.Accent};")>@key</label>
+                            <label class="key" style=@($"color: {DrnTheme.OnDark( palette.Accent )};")>@key</label>
                             <label class="what">@text</label>
                         </div>
                     }
+                </div>
+                <div class="actions">
+                    <button class="primary" style=@primaryStyle @ref="goBack" @onclick=@(() => Select( epoch, GuideBack ))>
+                        <div class="action-ring" style=@primaryRing></div>
+                        <IconPanel Text="arrow_back" /><label>Back</label>
+                    </button>
                 </div>
             }
             else
             {
                 <label class="title">Welcome to</label>
-                <label class="title accent" style="color: @DrnTheme.Default.Accent;">Downtown</label>
+                <label class="title accent" style="color: @DrnTheme.OnDark( palette.Accent );">Downtown</label>
                 @if ( !string.IsNullOrWhiteSpace( notice ) )
                 {
-                    <div class="notice" style=@($"border-color: {DrnTheme.Default.Warning};")>
-                        <IconPanel Text="wifi_off" style=@($"color: {DrnTheme.Default.Warning};") />
+                    <div class="notice" style=@($"border-color: {DrnTheme.OnDark( palette.Warning )};")>
+                        <IconPanel Text="wifi_off" style=@($"color: {DrnTheme.OnDark( palette.Warning )};") />
                         <label>@notice</label>
                     </div>
                 }
@@ -131,12 +133,14 @@
 
     /// <summary>Optional startup actions. Each one is offered only when its owner supplies it.</summary>
     public sealed record Actions( Action Servers, Action Back, Action Settings = null, Action Controls = null,
-        string Notice = null );
+        string Notice = null, Func<bool> CanInteract = null );
 
     private DrnTheme.Palette palette = DrnTheme.Default;
     private bool hasWordmark;
     private Panel host;
     private Func<bool> owns;
+    private Func<bool> canInteract;
+    private bool Interactive => canInteract?.Invoke() ?? true;
     private Action servers, leave, settings, controls;
     private string notice;
     private Panel browse, help, goBack, prefs, keys;
@@ -170,7 +174,7 @@
             palette = previewPalette ?? DrnTheme.ReadMenuPalette(),
             hasWordmark = artwork != null && artwork.IsValid() && !artwork.IsError && artwork.Width > 0 && artwork.Height > 0,
             host = parent, owns = ownsMenu, servers = actions.Servers, leave = actions.Back,
-            settings = actions.Settings, controls = actions.Controls,
+            settings = actions.Settings, controls = actions.Controls, canInteract = actions.CanInteract,
             notice = actions.Notice, Origin = origin, focusOnce = true, Parent = parent
         };
     }
@@ -197,7 +201,10 @@
         base.Tick();
         if ( Retired ) return;
         if ( !Current ) { Retire(); return; }
-        if ( !Free || InputFocus.Next != null || InputFocus.Current != null || !DrnFocus.Has )
+        // The dock blocks input but the menu remains visible underneath.
+        var interactive = Interactive;
+        if ( !interactive ) ReleaseFocus();
+        else if ( !Free || InputFocus.Next != null || InputFocus.Current != null || !DrnFocus.Has )
             focusOnce = false;
         var bounds = Parent.Box.RectInner;
         var scale = ScaleFromScreen;
@@ -210,7 +217,7 @@
             shortView = shortHeight;
             StateHasChanged();
         }
-        if ( !focusOnce ) return;
+        if ( !interactive || !focusOnce ) return;
 
         Panel target;
         if ( guide ) target = goBack;
@@ -227,7 +234,7 @@
     private void Select( int epoch, int index )
     {
         var target = Target( index );
-        if ( !Current || revision != epoch || !DrnFocus.Has || !Free || !Inside( target ) ||
+        if ( !Current || !Interactive || revision != epoch || !DrnFocus.Has || !Free || !Inside( target ) ||
             (InputFocus.Next != null && InputFocus.Next != InputFocus.Current && InputFocus.Next != target) ) return;
         if ( index == Help || index == GuideBack )
         {
@@ -249,7 +256,7 @@
 
     public override void OnButtonTyped( ButtonEvent e )
     {
-        var ownsKey = Current && DrnFocus.Has && Free && Inside( InputFocus.Current ) &&
+        var ownsKey = Current && Interactive && DrnFocus.Has && Free && Inside( InputFocus.Current ) &&
             (InputFocus.Next == null || InputFocus.Next == InputFocus.Current);
         if ( ownsKey && !guide && (e.Button == "up" || e.Button == "down") )
         {
@@ -288,6 +295,7 @@
         revision++;
         host = null;
         owns = null;
+        canInteract = null;
         servers = leave = settings = controls = null;
         Style.Display = DisplayMode.None;
         ReleaseFocus();

@@ -1,0 +1,17 @@
+// Weathered cast iron for the Downtown street covers (build-street.py).
+Layer0
+{
+    shader "shaders/standard.shader"
+    F_SPECULAR 1
+    F_METALNESS_TEXTURE 1
+    TextureMetalness "models/drn/street/street_iron_metal.png"
+    TextureColor "models/drn/street/street_iron_color.png"
+    TextureNormal "models/drn/street/street_iron_normal.png"
+    TextureRoughness "models/drn/street/street_iron_rough.png"
+    TextureAmbientOcclusion "models/drn/street/street_iron_ao.png"
+    g_flRoughnessScaleFactor "1"
+    g_flModelTintAmount "1"
+    g_vColorTint "[1 1 1 1]"
+    g_bFogEnabled "1"
+    SystemAttributes { PhysicsSurfaceProperties "metal" }
+}

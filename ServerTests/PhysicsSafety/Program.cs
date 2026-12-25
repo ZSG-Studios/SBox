@@ -116,7 +116,12 @@ static class OptIn
 		check( clerk is not null && PrefabTagged( root, clerk ), $"Stores' default clerk prefab {clerk} carries drn_fixture" );
 
 		var medical = Sources.Body( src.Read( "Code/Roleplay/Modules/Medical/Shared/GameManager.Medical.Flow.cs" ), "private GameObject MedicalSpawnNpc(" );
-		check( medical.Contains( "go.Tags.Add( DrnBusinessNpc.FixtureTag );" ), "Medical's NPC spawn adds DrnBusinessNpc.FixtureTag" );
+		var posts = src.Read( "Code/Roleplay/Modules/Npcs/Shared/GameManager.Npcs.cs" );
+		check( posts.Contains( "private const string BusinessNpcFixtureTag = DrnBusinessNpc.FixtureTag;" ),
+			"the NPC placement alias uses DrnBusinessNpc.FixtureTag" );
+		check( Sources.InOrder( medical, "var go = GameObject.Clone( prefab,", "StartEnabled = false", "if ( !go.IsValid() ) return null;",
+			"go.Tags.Add( BusinessNpcFixtureTag );", "go.Flags |= GameObjectFlags.NotSaved;", "SetBusinessNpcFacing( go, yaw );", "return go;" ),
+			"Medical tags the valid disabled NPC before setting its flags and facing and returning it" );
 
 		var services = src.Read( "Code/Roleplay/Modules/Services/Server/GameManager.Services.Server.cs" );
 		var npcPrefab = Sources.Body( services, "private static string NpcPrefab(" );
@@ -124,11 +129,9 @@ static class OptIn
 		check( paths.Count >= 3 && paths.All( p => PrefabTagged( root, p ) ), "every Services NPC prefab carries drn_fixture: " + string.Join( ", ", paths.Where( p => !PrefabTagged( root, p ) ) ) );
 		check( Sources.Body( services, "private GameObject SpawnServiceNpc(" ).Contains( "GameObject.Clone( prefab," ), "Services spawns its NPCs from NpcPrefab's prefab (so the prefab's tag comes along)" );
 
-		// Services 6cd5107: the static fallback van is scenery (a fixture); the drivable van is a vehicle, never a fixture
-		// (moving cars pass through fixtures), so it only refuses the physgun.
-		var van = Sources.Body( services, "private GameObject SpawnServiceVan(" );
-		check( Sources.InOrder( van, "collider.Static = true;", "go.Tags.Add( DrnWorldPickups.FixtureTag );", "go.Tags.Add( \"physgun_disabled\" );" )
-			&& Regex.Matches( van, @"Tags\.Add\(\s*(?:DrnWorldPickups\.FixtureTag|""drn_fixture"")\s*\)" ).Count == 1,
-			"the static fallback service van is a fixture; the drivable van is not, and refuses the physgun instead" );
+		// A parked job car is a vehicle, never a fixture (moving cars pass through fixtures), so it only refuses the physgun.
+		var car = Sources.Body( src.Read( "Code/Roleplay/Modules/Vehicles/Shared/GameManager.JobCars.cs" ), "private static GameObject SpawnJobCar(" );
+		check( Sources.InOrder( car, "go.Tags.Add( \"physgun_disabled\" );", "c.GameObject.Tags.Add( \"physgun_disabled\" );", "go.NetworkSpawn();" )
+			&& !car.Contains( "FixtureTag" ) && !car.Contains( "drn_fixture" ), "job cars are not fixtures and refuse the physgun" );
 	}
 }

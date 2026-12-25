@@ -42,7 +42,7 @@ public partial class DrnMenuShell
 		var contrast = DrnThemeSheet.HighContrast;
 		if ( paletteCurrent != null && paletteBuilt == DrnTheme.Revision && paletteContrast == contrast ) return paletteCurrent;
 		var palette = DrnTheme.Current;
-		var key = "drn-cityhelp-" + string.Join( "", palette.Values ).Replace( "#", "" ) + (contrast ? "-hc" : "");
+		var key = "drn-menu-shell-" + string.Join( "", palette.Values ).Replace( "#", "" ) + (contrast ? "-hc" : "");
 		paletteCurrent = StyleSheet.FromInline( TopicCss( palette, contrast ), key: key );
 		paletteBuilt = DrnTheme.Revision;
 		paletteContrast = contrast;
@@ -106,9 +106,11 @@ public partial class DrnMenuShell
 			}
 
 			DrnMenuShell .guide-frame.home-frame .staff-info { background-color: {{p.Background}}; }
-			DrnMenuShell .guide-frame.home-frame .home-nav > button.primary,
-			DrnMenuShell .guide-frame.home-frame .home-nav > button.primary:hover,
-			DrnMenuShell .guide-frame.home-frame .home-nav > button.primary:focus { background-color: {{p.Accent}}; color: {{p.AccentInk}}; }
+			/* s&box scores a selector list by its first selector, so the strongest one leads: the active rail entry
+			   must outrank the shell's transparent button, hover and focus rules. */
+			DrnMenuShell .guide-frame.home-frame .home-nav > button.primary.drn-btn:focus,
+			DrnMenuShell .guide-frame.home-frame .home-nav > button.primary.drn-btn:hover,
+			DrnMenuShell .guide-frame.home-frame .home-nav > button.primary.drn-btn { background-color: {{p.Accent}}; color: {{p.AccentInk}}; }
 			DrnMenuShell .guide-frame.home-frame .home-heading .home-brand { background-color: {{p.Background}}; box-shadow: 0 0 0 1px {{p.Accent}} inset; }
 			DrnMenuShell .body .clarification-flow .note-review { border-left: 3px solid {{p.Accent}}; }
 			DrnMenuShell .body .ride-lookup .ride-target { border-left: 3px solid {{p.Accent}}; }

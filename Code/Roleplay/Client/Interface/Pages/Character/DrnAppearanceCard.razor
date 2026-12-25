@@ -14,12 +14,33 @@
 		<div class="drn-split-side">
 			<DrnCard Title="Preview">
 				<ChildContent>
-					<DrnCharacterPreview Tint=@Shown />
+					@if ( previewReady )
+					{
+						<DrnCharacterPreview Tint=@Shown />
+					}
+					else
+					{
+						<div class="drn-character-preview"></div>
+					}
 					<Label class="drn-caption" Tokenize=@false Text=@PreviewCaption() />
 				</ChildContent>
 			</DrnCard>
 		</div>
 		<div class="drn-split-main">
+			@* First in the column: below the colour cards it fell under the fold at 16:9 and 4:3. *@
+			<div class="drn-actions">
+				<DrnButton Text="Undo" Icon="undo" Variant=@DrnButton.Kind.Ghost Disabled=@(!CanUndo) Pressed=@(() => { if ( CurrentVisit( shownVisit ) ) Undo(); }) />
+				<DrnButton Text="Reset" Icon="format_color_reset" Variant=@DrnButton.Kind.Ghost
+					Disabled=@(State != View.Ready || choice == Appearance.Original || Busy || Locked) Pressed=@(() => { if ( CurrentVisit( shownVisit ) ) Choose( Appearance.Original ); }) />
+				<DrnButton Text="Cancel" Icon="close" Variant=@DrnButton.Kind.Ghost
+					Disabled=@(choice == Worn || Busy) Pressed=@(() => { if ( CurrentVisit( shownVisit ) ) CancelPick(); }) />
+				<DrnButton Text="Apply" Icon="check" Variant=@DrnButton.Kind.Primary
+					Disabled=@(!CanApply) Pressed=@(() => { if ( CurrentVisit( shownVisit ) && choice == shownChoice ) Apply(); }) />
+			</div>
+			@if ( State != View.Error && !string.IsNullOrWhiteSpace( status ) )
+			{
+				<Label class="drn-caption" Tokenize=@false Text=@status />
+			}
 			<DrnCard Title="Clothing colour">
 				<ChildContent>
 					@if ( State == View.Loading )
@@ -128,19 +149,6 @@
 				</ChildContent>
 			</DrnCard>
 
-			@if ( State != View.Error && !string.IsNullOrWhiteSpace( status ) )
-			{
-				<Label class="drn-caption" Tokenize=@false Text=@status />
-			}
-			<div class="drn-actions">
-				<DrnButton Text="Undo" Icon="undo" Variant=@DrnButton.Kind.Ghost Disabled=@(!CanUndo) Pressed=@(() => { if ( CurrentVisit( shownVisit ) ) Undo(); }) />
-				<DrnButton Text="Reset" Icon="format_color_reset" Variant=@DrnButton.Kind.Ghost
-					Disabled=@(State != View.Ready || choice == Appearance.Original || Busy || Locked) Pressed=@(() => { if ( CurrentVisit( shownVisit ) ) Choose( Appearance.Original ); }) />
-				<DrnButton Text="Cancel" Icon="close" Variant=@DrnButton.Kind.Ghost
-					Disabled=@(choice == Worn || Busy) Pressed=@(() => { if ( CurrentVisit( shownVisit ) ) CancelPick(); }) />
-				<DrnButton Text="Apply" Icon="check" Variant=@DrnButton.Kind.Primary
-					Disabled=@(!CanApply) Pressed=@(() => { if ( CurrentVisit( shownVisit ) && choice == shownChoice ) Apply(); }) />
-			</div>
 		</div>
 	</div>
 </root>
@@ -152,6 +160,11 @@
 	private int choice = -1;
 	private string status = "";
 	private bool started;
+	// A scene panel builds a whole scene with every game system in it, so it waits until the page itself is up.
+	// The empty box holds its space.
+	private const int PreviewDelayTicks = 2;
+	private int ticks;
+	private bool previewReady;
 
 	public DrnAppearanceCard()
 	{
@@ -168,6 +181,7 @@
 			TakePrefill();
 			Read();
 		}
+		if ( !previewReady && ++ticks > PreviewDelayTicks ) previewReady = true;
 		Expire();
 	}
 
@@ -192,7 +206,6 @@
 	{
 		if ( Busy || !Appearance.Valid( id ) || !Allowed( id ) ) return;
 		choice = id;
-		refusal = null;
 		status = "";
 		StateHasChanged();
 	}
@@ -210,7 +223,6 @@
 	private void CancelPick()
 	{
 		choice = Worn;
-		refusal = null;
 		status = "";
 		StateHasChanged();
 	}
@@ -234,5 +246,5 @@
 	}
 
 	protected override int BuildHash() =>
-		HashCode.Combine( State, allowed, choice, Worn, status, Busy, HashCode.Combine( uniform, job, undoTint, FavouriteRevision, Locked, visit ) );
+		HashCode.Combine( State, allowed, choice, Worn, status, Busy, HashCode.Combine( uniform, job, undoTint, FavouriteRevision, Locked, visit, previewReady ) );
 }

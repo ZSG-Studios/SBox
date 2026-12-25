@@ -6,7 +6,7 @@ using Sandbox;
 
 namespace DarkRPNext.Client;
 
-// Editor dev session only: force a hotbar cell's state on the Inventory page for screen checks (Coordinator ruling,
+// Editor dev session only: force a hotbar cell's state on the Inventory page for screen checks (project rule,
 // "Forcing loading and error states in the dev session"). Does nothing unless DrnDevSession.Active, which is always false
 // on a server and outside the editor. The host never sees it: it changes only how the cell is drawn.
 public partial class DrnInventoryPage

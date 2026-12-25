@@ -1,9 +1,15 @@
 param([switch] $EngineCompile)
+. (Join-Path $PSScriptRoot '..\DataFolder.ps1')
+try {
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Invoke-Contract.ps1"
 $rp = Join-Path $PSScriptRoot '../../Code/Roleplay'
 $sources = @(
+    "$PSScriptRoot/../../Code/Roleplay/Core/Shared/DrnMoney.cs"
+    "$PSScriptRoot/../../Code/Roleplay/Core/Server/GameManager.ReplyHints.Server.cs"
     "$PSScriptRoot/Delivery/Doubles.cs"
+    "$PSScriptRoot/Delivery/DeliveryResources.cs"
+    "$PSScriptRoot/Civic/EngineTime.cs"
     "$PSScriptRoot/HostData.cs"
     "$PSScriptRoot/Delivery/Checks.cs"
     "$PSScriptRoot/Delivery/PairedCourier.cs"
@@ -12,6 +18,9 @@ $sources = @(
     "$PSScriptRoot/../Gameplay/TestJournal.cs"
     "$rp/Core/Server/Accounts/ProfileJournal.Server.cs"
     "$rp/Core/Server/Accounts/ProfileJournal.Cash.Server.cs"
+    "$rp/Core/Server/Accounts/ProfileJournal.Receipts.Server.cs"
+    "$rp/Core/Server/Accounts/ProfileJournal.Processing.Server.cs"
+    "$rp/Core/Server/Accounts/ProfileJournal.Rolling.Server.cs"
     "$rp/Core/Server/Accounts/ProfileJournal.Items.Server.cs"
     "$rp/Core/Server/Accounts/TransferJournal.Server.cs"
     "$rp/Core/Server/Accounts/Purchase.Server.cs"
@@ -27,6 +36,7 @@ $sources = @(
     "$rp/Modules/Jobs/Server/GameManager.CourierChallenge.Server.cs"
     "$rp/Configuration/PolicyValidation.Server.cs"
     "$rp/Api/CourierChallenges.Server.cs"
+    "$rp/Configuration/AddonSettingsResource.cs"
     "$rp/Extensions/AddonMetadata.cs"
     "$rp/Extensions/PostCommitEvents.cs"
     "$rp/Modules/Jobs/Server/Delivery.Server.cs"
@@ -88,3 +98,4 @@ GameManager.CheckCourierChallenge();
 }
 
 
+} finally { Restore-DrnTemp $drnTempOld }

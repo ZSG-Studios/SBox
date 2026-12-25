@@ -1,11 +1,12 @@
 @import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
 @import "/Roleplay/Client/Interface/Theme/DrnLayout.scss";
 
+// The left cards mirrored: stripe, weapon name and labels against the right edge, the figures at the left end.
 DrnAmmo {
 	position: absolute;
 	right: $drn-hud-edge;
-	bottom: $drn-hud-ammo-rest; // C# twin: DrnHudMount.AmmoRest; the mount lifts it above the hotbar when they would meet
-	width: $drn-hud-ammo-column; // C# twin: DrnHudMount.AmmoColumn (190 + 8 gutter)
+	// Bottom comes from the mount (DrnHudMount.PlaceSides): the HUD's bottom line, or above the HUD where there is no room.
+	width: $drn-hud-ammo-column; // C# twin: DrnHudMount.AmmoColumn
 	max-width: 45%;
 	pointer-events: none;
 	font-family: $drn-font;
@@ -14,12 +15,16 @@ DrnAmmo {
 	.ammo-card {
 		width: 100%;
 		flex-direction: column;
-		border-left: $drn-stripe solid transparent;
+		border: $drn-hairline solid transparent; // with no width here the engine draws the stripe's colour round the far corners
+		border-right: $drn-stripe solid transparent;
+		&.outlined { border: $drn-row-border solid transparent; border-right: $drn-stripe solid transparent; } // high contrast
 		border-radius: $drn-hud-radius;
-		padding: $drn-hud-gap $drn-hud-pad;
+		padding: $drn-hud-gap $drn-hud-pad; // three lines and this make the drawing's 92 high
 		pointer-events: none;
 	}
 	.readout {
+		width: 100%;
+		flex-direction: row-reverse;
 		align-items: center;
 		justify-content: space-between;
 		gap: $drn-layout-gap;
@@ -27,8 +32,8 @@ DrnAmmo {
 		pointer-events: none;
 	}
 	label { pointer-events: none; flex-shrink: 0; white-space: nowrap; }
-	.weapon { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+	.weapon { width: 100%; white-space: normal; word-break: break-word; text-align: right; font-weight: 700; }
 	.primary { font-size: $drn-hud-hero; font-weight: 800; }
 	.count, .warning { font-weight: 700; }
-	.warning { margin-top: $drn-inset-tight; }
+	.warning { width: 100%; margin-top: $drn-inset-tight; white-space: normal; text-align: right; }
 }

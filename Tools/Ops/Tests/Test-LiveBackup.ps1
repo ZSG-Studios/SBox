@@ -3,7 +3,7 @@
     Tests Backup-DrnData.ps1 -Live against a server that is writing: the economy load harness running at -Pace.
 
 .DESCRIPTION
-    Everything is under a new %TEMP%\drn-ops\livebackup-<utc>\ folder. While the harness writes (64 players by
+    Everything is under .data_drn\runs\ops\livebackup\; its copies are deleted after a pass. While the harness writes (64 players by
     default), the test takes -Backups live backups, and as a control the same number of plain copies taken with no
     consistency check. Every backup and copy is then cold-opened by the harness's --verify mode (all accounts must
     open, which replays every profile and the transfer journal) and checked by Test-DrnData.
@@ -28,10 +28,9 @@ if (Test-Path $dotnet) { $env:DOTNET_ROOT = Split-Path $dotnet } else { $dotnet 
 $env:MSBUILDDISABLENODEREUSE = '1'; $env:UseSharedCompilation = 'false'; $env:DOTNET_CLI_USE_MSBUILD_SERVER = '0'
 
 $stamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')
-$work = Join-Path $env:TEMP "drn-ops\livebackup-$stamp"
-$null = New-Item -ItemType Directory -Force -Path $work
+$work = Get-DrnOutput 'runs' 'livebackup' -Clean
 $data = Join-Path $work 'data'
-$build = Join-Path $env:TEMP 'drn-ops\load-build-livebackup'
+$build = Get-DrnOutput 'build' 'livebackup'
 & $dotnet build (Join-Path $repo 'Tools\Ops\Load\Economy\Load.Economy.csproj') -c Release -nologo -v q --artifacts-path $build | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'harness build failed' }
 $dll = (Get-ChildItem (Join-Path $build 'bin') -Recurse -Filter Load.Economy.dll | Select-Object -First 1).FullName
@@ -99,4 +98,5 @@ $null = $md.AppendLine('Limits: the writer is the offline load harness (producti
 [IO.File]::WriteAllText((Join-Path $work 'livebackup.md'), $md.ToString(), (New-Object Text.UTF8Encoding $false))
 $md.ToString()
 if ($Record) { Copy-Item (Join-Path $work 'livebackup.md') (Join-Path $repo "Docs\Team\evidence\ops\livebackup-$stamp.md"); Write-Output "recorded Docs/Team/evidence/ops/livebackup-$stamp.md" }
+if ($verdict -eq 'PASS') { Get-ChildItem -LiteralPath $work -Directory -Force | Remove-Item -Recurse -Force }
 exit $(if ($verdict -eq 'PASS') { 0 } else { 1 })

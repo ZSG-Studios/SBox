@@ -1,6 +1,6 @@
 # Salary tax policy
 
-The optional dedicated server file `darkrp/salary-tax.json` under `FileSystem.Data` contains one rate for calculating hypothetical salary breakdowns. It defaults to zero. The private [salary preview](Salaries.md) shows gross, tax, net and interval through `rp_salary`. The preview never changes a balance. The current game loop does not schedule salary payments, even when the salary policy stores `PayAutomatically` as `true`.
+The optional dedicated server file `darkrp/salary-tax.json` under `FileSystem.Data` contains one rate for calculating hypothetical salary breakdowns. It defaults to zero. The private [salary preview](Salaries.md) shows gross, tax, net and interval through `rp_salary`. The preview never changes a balance. Salaries are paid only when the salary policy sets `PayAutomatically` to `true`.
 
 Use the [12.5% example](salary-tax.example.json), [zero reset](salary-tax.empty.json) and [schema](salary-tax.schema.json). The only optional key is `RateBasisPoints`. Use a plain integer from 0 through 10,000. Each 100 basis points equals 1%. For 12.5%, enter `1250`. The maximum `10000` means 100%. Extra or repeated keys, quoted values, decimals and exponent notation fail validation.
 

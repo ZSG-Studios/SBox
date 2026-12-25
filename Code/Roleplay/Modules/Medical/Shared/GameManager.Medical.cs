@@ -195,7 +195,7 @@ public sealed partial class GameManager
 			var c = calls[i];
 			var where = me.IsValid() ? DrnMedicalRules.Directions( me.WorldPosition.x, me.WorldPosition.y, me.WorldPosition.z, c.X, c.Y, c.Z ) : "";
 			Log.Info( $"{i + 1}. {c.PatientName}: {where}, {DrnMedicalText.CallState( c.State )}"
-				+ (c.State == DrnEmsCallState.Accepted ? $" ({c.ResponderName})" : "") + $", ${c.Fee}" );
+				+ (c.State == DrnEmsCallState.Accepted ? $" ({c.ResponderName})" : "") + $", {DrnMoney.Text( c.Fee )}" );
 		}
 	}
 #endif
@@ -205,8 +205,12 @@ public sealed partial class GameManager
 	[Rpc.Host]
 	private void MedicalRequest( byte action, Guid subject, Guid request, long target, byte service )
 	{
+#if SERVER
 		if ( !Enum.IsDefined( typeof( DrnMedicalAction ), action ) ) return;
 		MedicalHandle( Rpc.Caller, (DrnMedicalAction)action, subject, request, target, service );
+#else
+		DevMedicalRequest( action, subject, request, target, service );
+#endif
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]

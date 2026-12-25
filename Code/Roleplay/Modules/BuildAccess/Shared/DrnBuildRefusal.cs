@@ -36,13 +36,19 @@ public enum DrnBuildRefusal
 	/// <summary>The player has reached this city's MaxProps (counted per account across reconnects).</summary>
 	PropLimit = 14,
 	/// <summary>The player has reached this city's MaxWireLinks, or wiring is off (MaxWireLinks 0).</summary>
-	WireLimit = 15
+	WireLimit = 15,
+	/// <summary>The operator keeps this tool from the player's current job (darkrp/building-tools.json).</summary>
+	ToolJob = 16,
+	/// <summary>Sign and Surface work only on things players built, never on the map, a door or city property.</summary>
+	PlayerBuildsOnly = 17,
+	/// <summary>This city doesn't let the player place turrets (darkrp/turrets.json).</summary>
+	TurretNotAllowed = 18
 }
 
 /// <summary>Delivery of <see cref="DrnBuildRefusal"/> to the refused player.</summary>
 public static partial class DrnBuildRefusals
 {
-	internal const DrnBuildRefusal Highest = DrnBuildRefusal.WireLimit;
+	internal const DrnBuildRefusal Highest = DrnBuildRefusal.TurretNotAllowed;
 
 	/// <summary>True for a reason this build knows how to show.</summary>
 	public static bool Known( DrnBuildRefusal reason ) => reason > DrnBuildRefusal.None && reason <= Highest;

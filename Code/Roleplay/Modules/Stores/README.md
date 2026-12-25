@@ -3,7 +3,7 @@
 Stores role. Plan: [Docs/Business-Plan.md](../../../../Docs/Business-Plan.md), section 2.
 
 ## What works now (step 1: city stores)
-- **Sites.** A store is a networked counter object (`DrnStoreSite` + `DrnStoreUse`) that the host spawns per site in `darkrp/stores/<map>.json`. With no file, a map uses its built-in list (`thieves.rpdowntown3t`: the Ammonation gun store, Parker Building Materials and the Corner Shop, from Downtown's survey; no car dealer yet). Staff (Admin) place and remove sites in game, and each change rewrites the file.
+- **Sites.** A store is a networked counter object (`DrnStoreSite` + `DrnStoreUse`) that the host spawns per site in `darkrp/stores/<map>.json`. With no file, a map uses its built-in list (`thieves.rpdowntown3t`: the Ammonation gun store, Parker Building Materials and the Corner Shop, plus Eastside Guns, North Market and an armour shop from Downtown's second survey, not yet walked in game, and a car dealer desk, Downtown Motors, with no lot: bought cars go to the garage). Staff (Admin) place and remove sites in game, and each change rewrites the file. The editor dev session places the same built-in counters and clerks (local, city run).
 - **Use.** Pressing Use on the counter, or on the clerk NPC once one is configured, asks the host to open the store. The host checks a live, ready buyer, eye range (`DrnStoreRules.UseDistance`, 160 units) to the counter, and a clear line of sight. Only the counter and its clerk may be in the way.
 - **Prices.**
   - Rows come from the shop's approved listing (`ShopStartup.TryGet`: the base price and holding limit). They are filtered by the kind's item categories (`DrnStoreRules.Categories`), or by the site's own `Products` list.
@@ -31,7 +31,7 @@ Stores role. Plan: [Docs/Business-Plan.md](../../../../Docs/Business-Plan.md), s
 - **Physics safety.** Counters, clerks and shelves carry `drn_fixture`, so they can't be damaged, picked up with the physgun or pushed.
 
 ## Car dealer (step 5)
-- **What it sells.** A `car` store sells the cars in the store file's `CarPrices` (model id → base price; default `drn.buggy` at 2500) that `OwnedVehicleModels` knows. A site's `Products` list narrows it further. The NPC sells at the markup; staffed dealers sell from their stock book (restock buys cars wholesale at the base price).
+- **What it sells.** A `car` store sells the cars in the store file's `CarPrices` (model id → base price; default the hatchbacks at 2500 and the pickups at 3200) that `OwnedVehicleModels` knows. A site's `Products` list narrows it further. The NPC sells at the markup; staffed dealers sell from their stock book (restock buys cars wholesale at the base price).
 - **Paying.** Cars aren't Shop items, so Business takes the money in one entry by the sale receipt (`IStoreDirectSale`: `PayNpcSale`, or `PaySale` with the seller's cut; the buyer pays cash first, then bank). Until Business implements it, car stores answer Unavailable and charge nothing.
 - **Delivery.** `GameManager.GrantVehicle` puts the car in the buyer's garage by the same receipt; they take it out from M → Garage. Garage room (10 cars) is checked before charging. A grant that fails for storage is retried every 10 s, up to 30 tries; anything that can't be delivered is logged with the receipt for a refund.
 - **Screen.** Car rows go through the same store API: `Limit` is the garage size and `Held` the cars owned.
@@ -63,7 +63,7 @@ Stores role. Plan: [Docs/Business-Plan.md](../../../../Docs/Business-Plan.md), s
   "Enabled": true,
   "GraceSeconds": 60,
   "StaffMaxMarkup": 100,
-  "CarPrices": { "drn.buggy": 2500 },
+  "CarPrices": { "drn.hatchback": 2500, "drn.pickup": 3200 },
   "GunPermit": false,
   "TradeSeconds": 60,
   "TradeDistance": 200,

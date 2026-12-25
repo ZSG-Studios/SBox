@@ -7,7 +7,7 @@ namespace DarkRPNext.Client;
 
 public partial class DrnMenuShell
 {
-    // GuideShortcut owns the admitted edge and suppression. This endpoint never toggles a menu.
+    // DrnMenuKeys owns the admitted edge and suppression. This endpoint never toggles a menu.
     internal static bool TryOpenInventoryShortcut()
     {
         var scene=Game.ActiveScene;

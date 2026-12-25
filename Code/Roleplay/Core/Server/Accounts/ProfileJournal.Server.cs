@@ -462,8 +462,18 @@ internal abstract partial class ProfileJournal : IProfileStore, ITransferStore, 
 
 	public bool TryAppend( Transfer pair ) => pair?.Valid == true && TryAppendLinked( LinkedIntent.From( pair ) );
 
-	// One pair or business entry. Every profile leg must follow its account's current position.
+	// Activity log (Docs/Logging.md); compiles away where not implemented.
+	partial void LogRow( Entry entry );
+	partial void LogLinked( LinkedIntent pair );
+
 	private bool TryAppendLinked( LinkedIntent pair )
+	{
+		var done = AppendLinked( pair );
+		if ( done ) LogLinked( pair );
+		return done;
+	}
+	// One pair or business entry. Every profile leg must follow its account's current position.
+	private bool AppendLinked( LinkedIntent pair )
 	{
 		if ( inUse || RosterBlocked || pair is null ) return false;
 		inUse = true;
@@ -1163,6 +1173,7 @@ internal abstract partial class ProfileJournal : IProfileStore, ITransferStore, 
 			checkWrite?.Invoke( entry.Receipt );
 			if ( Decode( sequence, json ) != entry ) throw new InvalidOperationException( "Profile write failed" );
 			Publish( index, entry, json );
+			LogRow( entry );
 		}
 		catch
 		{

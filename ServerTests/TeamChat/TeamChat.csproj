@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- R-62, /team: only online players with the sender's exact job get the line. The host's ScopedChatFilter and the
+       checks it calls are copied unchanged from the game's sources at build time; the engine is Program.cs stand-ins.
+       Party and business lines are ServerTests/PartyChat; whisper and yell ranges are ServerTests/OfflineRows.
+       Run: dotnet run \-\-project ServerTests/TeamChat/TeamChat.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Code>../../Code</Code>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Chat>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Code)/Roleplay/Modules/Communication/Server/GameManager.Chat.Server.cs'))</Chat>
+      <Game>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Code)/GameLoop/GameManager.cs'))</Game>
+      <Filter>$([System.Text.RegularExpressions.Regex]::Match($(Chat), '(?s)\tprivate Func&lt;Connection, bool&gt; ScopedChatFilter\(.*?\r?\n\t\}').Value)</Filter>
+      <Owner>$([System.Text.RegularExpressions.Regex]::Match($(Chat), '(?s)private bool CurrentChatOwner\(.*?%3B').Value)</Owner>
+      <Live>$([System.Text.RegularExpressions.Regex]::Match($(Chat), '(?s)private bool LiveChatPlayer\(.*?%3B').Value)</Live>
+      <Find>$([System.Text.RegularExpressions.Regex]::Match($(Game), '(?s)private Player FindLivePlayer\(.*?%3B').Value)</Find>
+      <Data>$([System.Text.RegularExpressions.Regex]::Match($(Game), '(?s)private bool IsCurrentPlayerData\(.*?%3B').Value)</Data>
+    </PropertyGroup>
+    <Error Condition="'$(Filter)' == '' or '$(Owner)' == '' or '$(Live)' == '' or '$(Find)' == '' or '$(Data)' == ''" Text="A copied member was not found" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="internal sealed partial class Host {%0A$([MSBuild]::Escape($(Filter)))%0A$([MSBuild]::Escape($(Owner)))%0A$([MSBuild]::Escape($(Live)))%0A$([MSBuild]::Escape($(Find)))%0A$([MSBuild]::Escape($(Data)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

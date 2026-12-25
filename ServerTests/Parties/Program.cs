@@ -158,6 +158,17 @@ return GuardedRunner.Run( () =>
 	failing.Load();
 	Check( failing.Create( A, "Alice", "Crew", pol, T ) == DrnPartyRefusal.Unavailable && failing.PartyOf( A ) is null, "a failed write changes nothing" );
 
+	// ------------------------------------------------------------------ D-58 friendly fire
+	var peace = PartyPolicy.Parse( "{\"FriendlyFire\":false}" );
+	var squad = new PartyBook( Store( new Dictionary<string, byte[]>() ) );
+	squad.Load();
+	Check( squad.Create( A, "Alice", "Squad", pol, T ) == DrnPartyRefusal.None && squad.Invite( A, "Alice", B, pol, T ) == DrnPartyRefusal.None
+		&& squad.Accept( B, "Bo", squad.PartyOf( A ).Id, pol, T ) == DrnPartyRefusal.None, "friendly fire: a two-member party" );
+	Check( !PartyBook.DamageAllowed( squad, peace, A, B ) && !PartyBook.DamageAllowed( squad, peace, B, A ), "friendly fire off: members cannot hurt each other" );
+	Check( PartyBook.DamageAllowed( squad, peace, A, E ) && PartyBook.DamageAllowed( squad, peace, A, A ), "friendly fire off: outsiders and yourself still take damage" );
+	Check( PartyBook.DamageAllowed( squad, pol, A, B ) && PartyBook.DamageAllowed( squad, PartyPolicy.Parse( "{\"FriendlyFire\":false,\"Enabled\":false}" ), A, B )
+		&& PartyBook.DamageAllowed( null, peace, A, B ), "friendly fire: on by default, and never blocked with parties off or unloaded" );
+
 	// ------------------------------------------------------------------ D-59 text and rules
 	foreach ( DrnPartyRefusal r in Enum.GetValues<DrnPartyRefusal>() )
 		Check( DrnPartyText.Reason( r ) is { Length: > 0 } text && text != "Refused." && text.Length <= 64, $"refusal {r} has a short English reason" );
@@ -169,6 +180,13 @@ return GuardedRunner.Run( () =>
 	var wire = DrnPartyState.Decode( state.Encode() );
 	Check( wire?.Party?.Members[0].Name == "a" && wire.Party.Permissions == DrnPartyPermission.Use, "the state snapshot round-trips" );
 	Check( DrnPartyState.Decode( "{nope" ) is null && DrnPartyState.Decode( new string( ' ', 300_000 ) ) is null, "a bad or oversized snapshot is refused" );
+
+	// Saved grants from before Delete and Duplicate (all five old bits) never include them.
+	var old = (DrnPartyPermission)31;
+	Check( (int)DrnPartyPermission.Delete == 32 && (int)DrnPartyPermission.Duplicate == 64 && (int)DrnPartyPermission.All == 127
+		&& (DrnPartyRules.Valid( old ) & (DrnPartyPermission.Delete | DrnPartyPermission.Duplicate)) == 0, "Delete and Duplicate are new bits; old rows gain neither" );
+	Check( PartyPolicy.Parse( "{\"DefaultPartyPermissions\":[\"Delete\",\"Duplicate\"]}" ).DefaultPartyPermissions
+		== (DrnPartyPermission.Delete | DrnPartyPermission.Duplicate), "policy accepts Delete and Duplicate" );
 
 	// ------------------------------------------------------------------ D-60 policy
 	var d = PartyPolicy.Parse( "{}" );
@@ -207,7 +225,7 @@ return GuardedRunner.Run( () =>
 		&& script.Contains( "DrnSafeguardBridge.GroupAllows( ledger.Owner( target ), caller, target )" ),
 		"Safeguard consults party Tool permission only for axis locks and collisions" );
 	Check( api.Contains( "if ( manager.PartyDamageAllowed( (long)source.SteamId, (long)hurt.SteamId ) ) return;" ) && api.Contains( "e.Cancelled = true;" )
-		&& host.Contains( "partyConfig.Current.FriendlyFire || !partyConfig.Current.Enabled" ), "friendly fire off cancels member-on-member damage" );
+		&& host.Contains( "PartyBook.DamageAllowed( partyBook, partyConfig.Current, attacker, victim );" ), "friendly fire off cancels member-on-member damage" );
 	Check( api.Contains( "m.PartySettings.Enabled ? m.LoadedPartyBook : null" ), "DrnParties answers nothing while parties are off" );
 
 
@@ -230,6 +248,34 @@ return GuardedRunner.Run( () =>
 		"doors: downtown doors lock and open through the same rights" );
 	Check( api.Contains( "internal static bool Allows( long owner, long actor, DrnPartyPermission permission ) =>\n\t\tBook is { } book && book.Allows( owner, actor, permission, Host.PartySettings.MembersGetPermissions );" ),
 		"doors: DrnParties.Allows asks the book with the server's members-get-permissions setting" );
+
+	// One press takes back every saved grant: rows, friends ticks and party sharing. The friends list stays.
+	{
+		var clearing = Book( new Dictionary<string, byte[]>() );
+		clearing.AddFriend( A, B, "Bob", pol );
+		clearing.SetGrant( A, C, "Cara", DrnPartyPermission.Doors, pol );
+		clearing.SetFriendsGrant( A, DrnPartyPermission.Physgun );
+		Check( clearing.ClearGrants( A ) == DrnPartyRefusal.None && clearing.GrantsOf( A ) is { ShareWithParty: false, FriendsPermissions: 0 } g
+			&& g.Rows.Length == 0 && g.Friends.Length == 1, "clear grants: rows, friends ticks and party sharing go, friends stay" );
+		var revision = clearing.GrantsOf( A ).Revision;
+		Check( clearing.ClearGrants( A ) == DrnPartyRefusal.None && clearing.GrantsOf( A ).Revision == revision, "clear grants: nothing to clear writes nothing" );
+	}
+
+	// A member's wallet goes to that party only: not to a stranger, not to anyone who left or was kicked.
+	{
+		var w = Book( new Dictionary<string, byte[]>() );
+		w.Create( A, "Alice", "Wallets", pol, T );
+		w.Invite( A, "Alice", B, pol, T );
+		w.Accept( B, "Bob", w.PartyOf( A ).Id, pol, T );
+		Func<long, int?> cash = account => account == A ? 500 : account == B ? 70 : 999;
+		var seen = PartyWallets.For( w, A, cash );
+		Check( seen.Count == 2 && seen[A] == 500 && seen[B] == 70, "wallets: a member sees the members' carried money" );
+		Check( PartyWallets.For( w, C, cash ).Count == 0, "wallets: a stranger sees none" );
+		Check( w.Kick( A, B ) == DrnPartyRefusal.None && PartyWallets.For( w, B, cash ).Count == 0
+			&& !PartyWallets.For( w, A, cash ).ContainsKey( B ), "wallets: a former member sees none and is no longer shown" );
+		Check( Source( "GameManager.Parties.Server.cs" ).Contains( "PartyWallets.For( book, account, PartyCarried )" ),
+			"wallets: the host fills each state from the viewer's own party" );
+	}
 
 	Console.WriteLine( $"Parties passed {passed} checks" );
 } );

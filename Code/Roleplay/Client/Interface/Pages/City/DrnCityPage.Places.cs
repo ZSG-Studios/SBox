@@ -289,7 +289,7 @@ public partial class DrnCityPage
 
 	private string PlacesStateTitle() => placesLoad switch
 	{
-		PlacesLoad.Error => "Places couldn't load",
+		PlacesLoad.Error => "Places didn't load",
 		PlacesLoad.Ready => "No places yet",
 		_ => "Loading places…",
 	};

@@ -15,10 +15,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../GuardedRunner.cs" />
-    <Compile Include="$(CommsBook);$(Rp)/Modules/Communication/Shared/DrnComms.cs" />
+    <Compile Include="$(CommsBook);$(Rp)/Modules/Communication/Shared/DrnComms.cs;$(Rp)/Modules/Downtown/DowntownCommsSites.cs;$(Rp)/Core/Server/DrnChatChannels.Server.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../../Docs/Configuration/Communication.md" Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="$(Rp)/Modules/Communication/Shared/DrnCommsHost.cs;$(Rp)/Modules/Communication/Server/DrnCommsHost.Server.cs;$(Rp)/Modules/Communication/Shared/DrnCommsVoice.cs;$(Rp)/Modules/Moderation/Shared/SandboxVoice.StaffMute.cs;$(Rp)/Modules/Moderation/Shared/DrnStaffAdmin.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Modules/Communication/Shared/DrnCommsHost.cs;$(Rp)/Modules/Communication/Server/DrnCommsHost.Server.cs;$(Rp)/Modules/Communication/Server/GameManager.Chat.Server.cs;$(Rp)/Modules/Communication/Shared/DrnCommsVoice.cs;$(Rp)/Modules/Communication/Shared/SandboxVoice.StaffMute.cs;$(Rp)/Modules/Moderation/Shared/DrnStaffAdmin.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

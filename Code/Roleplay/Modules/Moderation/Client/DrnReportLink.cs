@@ -71,8 +71,11 @@ internal static class DrnReportLink
 		}
 	}
 
-	/// <summary>The host's reply to a request it paced out (Server f8300e3, GameManager.ReportBusyReply; kept equal by text).</summary>
+	/// <summary>The host's reply to a request it paced out (GameManager.ReportBusyReply; kept equal by text).</summary>
 	internal const string BusyReply = "Busy. Wait a moment and send again.";
+
+	/// <summary>Lets go of what belongs to a removed scene (DrnSceneCleanup).</summary>
+	internal static void ForgetScene() => last = null;
 
 	private static Item last;
 	private static double lastSent;

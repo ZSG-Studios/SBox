@@ -38,6 +38,8 @@ namespace DarkRPNext
 
 public sealed partial class GameManager
 {
+	partial void MyRoomRights( Connection actor, string building, string door, ref bool canUse, ref bool canLock );
+
 	private void ShowMyPropertyRights( Connection actor )
 	{
 		if ( !ProfileReady( actor ) || !actor.IsActive ) return;
@@ -49,7 +51,10 @@ public sealed partial class GameManager
 		if ( lookup is not null && lookup.Lookup( target, out var observed ) == PropertyLookupStatus.Found
 			&& observed.Door.DoorKey == door.DoorKey && ReferenceEquals( observed.Door.Group, door.Group )
 			&& lookup.TryReadMyRights( actor, target, observed, out var use, out var canLock ) )
+		{
+			MyRoomRights( actor, door.Group.GroupId, door.DoorKey, ref use, ref canLock );
 			message = $"Your rights — Use: {(use ? "yes" : "no")} · Lock: {(canLock ? "yes" : "no")}";
+		}
 
 		if ( actor.IsActive && sessions.GetValueOrDefault( actor.Id ) == session )
 			Reply( actor, message );

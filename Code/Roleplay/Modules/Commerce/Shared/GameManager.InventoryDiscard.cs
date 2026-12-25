@@ -91,6 +91,8 @@ public sealed partial class GameManager
 #if SERVER
 		if ( request == Guid.Empty || expectedCount <= 0 || Current != this ) return;
 		HandleDiscardProtection( Rpc.Caller, id, enabled, french, expectedCount, expectedPersonal, request );
+#else
+		DevProtectStack( Rpc.Caller, request, id, expectedCount, expectedPersonal, enabled );
 #endif
 	}
 

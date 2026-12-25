@@ -8,6 +8,28 @@ public sealed partial class GameManager
 {
 	private readonly Dictionary<Guid, double> npcPostNextRequest = new();
 
+	// Outfit prefabs can carry the NPC on a disabled child. Configure it before enabling the fixture.
+	private const string BusinessNpcFixtureTag = DrnBusinessNpc.FixtureTag;
+
+	private static void SetBusinessNpcFacing( GameObject go, float yaw, bool silent = false )
+	{
+		if ( go.Components.Get<DrnBusinessNpc>( FindMode.EverythingInSelfAndDescendants ) is not { } npc ) return;
+		npc.Yaw = yaw;
+		if ( silent ) npc.Greeting = "";
+	}
+
+	private static void StopBusinessNpcGreeting( GameObject go )
+	{
+		if ( go.Components.Get<DrnBusinessNpc>( FindMode.EverythingInSelfAndDescendants ) is not { } npc ) return;
+		npc.GreetDistance = 0;
+		npc.Greeting = "";
+	}
+
+	private static void DisableBusinessNpc( GameObject go )
+	{
+		if ( go.Components.Get<DrnBusinessNpc>( FindMode.EverythingInSelfAndDescendants ) is { } npc ) npc.Enabled = false;
+	}
+
 #if !SERVER
 	/// <summary>The host accepted Use on an NPC post: its post id and kind, after the screen was asked to open.</summary>
 	internal static event Action<string, DrnNpcPostKind> NpcPostOpened;
@@ -25,7 +47,15 @@ public sealed partial class GameManager
 	[Rpc.Host]
 	private void RequestNpcPost( Guid post )
 	{
-		var caller = Rpc.Caller;
+#if SERVER
+		HandleNpcPost( Rpc.Caller, post );
+#else
+		DevNpcPost( Rpc.Caller, post );
+#endif
+	}
+
+	private void HandleNpcPost( Connection caller, Guid post )
+	{
 		if ( caller is null || !Networking.IsHost ) return;
 		var refusal = CheckNpcPost( caller, post, out var found );
 		if ( refusal == DrnNpcPostRefusal.Busy || !Connection.All.Contains( caller ) ) return;
@@ -47,19 +77,30 @@ public sealed partial class GameManager
 		post = DrnNpcPost.Find( Scene, key );
 		if ( post is null || post.Scene != Scene || string.IsNullOrEmpty( post.PostId ) ) { post = null; return DrnNpcPostRefusal.Gone; }
 
+		var npc = post;
 		var eye = pawn.EyeTransform.Position;
 		var npcFeet = post.WorldPosition;
 		if ( !DrnNpcPostRules.InReach( eye, npcFeet ) ) return DrnNpcPostRefusal.TooFar;
-		// Line of sight: nothing solid between the eye and the NPC's chest except the NPC itself.
-		var at = npcFeet + Vector3.Up * DrnNpcPostRules.ChestHeight;
-		var distance = eye.Distance( at );
-		var hit = Scene.Trace.Ray( eye, at ).IgnoreGameObjectHierarchy( pawn.GameObject ).Run();
-		if ( hit.Hit && hit.Distance < distance - 8f )
+		// Line of sight: nothing solid between the eye and the NPC's chest or face except the NPC itself. Several
+		// points across the body, so a thin window bar in line with the middle does not refuse a player who sees them.
+		var side = Vector3.Cross( (npcFeet - eye).WithZ( 0 ).Normal, Vector3.Up );
+		foreach ( var offset in DrnNpcPostRules.SightOffsets )
 		{
-			var go = hit.GameObject;
-			if ( !go.IsValid() || (go != post.GameObject && !go.IsAncestor( post.GameObject )) ) return DrnNpcPostRefusal.TooFar;
+			var across = side * offset;
+			if ( Sees( across, DrnNpcPostRules.ChestHeight ) || Sees( across, DrnNpcPostRules.FaceHeight ) )
+				return DrnNpcPostRefusal.None;
 		}
-		return DrnNpcPostRefusal.None;
+		return DrnNpcPostRefusal.TooFar;
+
+		bool Sees( Vector3 across, float height )
+		{
+			var at = npcFeet + across + Vector3.Up * height;
+			var distance = eye.Distance( at );
+			var hit = Scene.Trace.Ray( eye, at ).IgnoreGameObjectHierarchy( pawn.GameObject ).Run();
+			if ( !hit.Hit || hit.Distance >= distance - 8f ) return true;
+			var go = hit.GameObject;
+			return go.IsValid() && (go == npc.GameObject || go.IsAncestor( npc.GameObject ));
+		}
 	}
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]

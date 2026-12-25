@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U2-11: the discard confirmation box on the item details. The code-behind is compiled whole; the guards and button
+       handlers are copied unchanged out of DrnItemManage.razor at build time. Drawing is not tested. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="$(Rp)/Extensions/AddonMetadata.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Shared/DrnItemDefinition.cs;$(Rp)/Modules/Equipment/Shared/DrnInventoryWire.cs" />
+    <Compile Include="$(Rp)/Client/Interface/Loadouts/DrnItemManage.razor.cs" />
+    <None Include="$(Rp)/Client/Interface/Theme/DrnConfirmRow.razor" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="MarkupCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Markup>$([System.IO.File]::ReadAllText('$(Rp)/Client/Interface/Loadouts/DrnItemManage.razor'))</Markup>
+      <Discards>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Commerce/Shared/GameManager.InventoryDiscard.cs'))</Discards>
+      <Guard>$([System.Text.RegularExpressions.Regex]::Match($(Markup), '(?s)var row = Row;.*?CurrentRow\( row \);').Value)</Guard>
+      <Locked>$([System.Text.RegularExpressions.Regex]::Match($(Markup), 'var locked = [^;]*;').Value)</Locked>
+      <Personal>$([System.Text.RegularExpressions.Regex]::Match($(Markup), 'var personal = [^;]*;').Value)</Personal>
+      <Can>$([System.Text.RegularExpressions.Regex]::Match($(Markup), 'var canDiscard = [^;]*;').Value)</Can>
+      <Shown>$([System.Text.RegularExpressions.Regex]::Match($(Markup), '(?&lt;=@if \( )confirming &amp;&amp; canDiscard(?= \))').Value)</Shown>
+      <Box>$([System.Text.RegularExpressions.Regex]::Match($(Markup), '(?s)&lt;DrnConfirmRow .*?/&gt;').Value)</Box>
+      <Question>$([System.Text.RegularExpressions.Regex]::Match($(Box), 'Question=@\((.*?)\) ConfirmText=').Groups[1].Value)</Question>
+      <Yes>$([System.Text.RegularExpressions.Regex]::Match($(Box), 'Confirmed=@\((.*?)\) Cancelled=').Groups[1].Value)</Yes>
+      <No>$([System.Text.RegularExpressions.Regex]::Match($(Box), 'Cancelled=@\((.*?)\) /&gt;').Groups[1].Value)</No>
+      <Ask>$([System.Text.RegularExpressions.Regex]::Match($(Markup), '&lt;DrnButton Text="Discard" [^\r\n]*?Pressed=@\((.*)\) />').Groups[1].Value)</Ask>
+      <Less>$([System.Text.RegularExpressions.Regex]::Match($(Markup), '&lt;DrnButton Icon="remove" [^\r\n]*?Pressed=@\((.*)\) />').Groups[1].Value)</Less>
+      <More>$([System.Text.RegularExpressions.Regex]::Match($(Markup), '&lt;DrnButton Icon="add" [^\r\n]*?Pressed=@\((.*)\) />').Groups[1].Value)</More>
+      <Refusal>$([System.Text.RegularExpressions.Regex]::Match($(Discards), '(?s)public enum DrnDiscardRefusal\s*\{.*?\}').Value)</Refusal>
+    </PropertyGroup>
+    <Error Condition="'$(Guard)' == '' Or '$(Locked)' == '' Or '$(Personal)' == '' Or '$(Can)' == '' Or '$(Shown)' == '' Or '$(Question)' == '' Or '$(Yes)' == '' Or '$(No)' == '' Or '$(Ask)' == '' Or '$(Less)' == '' Or '$(More)' == '' Or '$(Refusal)' == ''" Text="Review the copied DrnItemManage markup" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Markup.g.cs" Overwrite="true" Lines="using System%3B;namespace DarkRPNext.Client%3B;public partial class DrnItemManage {;public View Render() {;$([MSBuild]::Escape($(Guard)));$([MSBuild]::Escape($(Locked)));$([MSBuild]::Escape($(Personal)));$([MSBuild]::Escape($(Can)));var open = $([MSBuild]::Escape($(Shown)))%3B;return new View( open, canDiscard, open ? $([MSBuild]::Escape($(Question))) : null, $([MSBuild]::Escape($(Ask)))%2C $([MSBuild]::Escape($(Yes)))%2C $([MSBuild]::Escape($(No)))%2C $([MSBuild]::Escape($(Less)))%2C $([MSBuild]::Escape($(More))) )%3B;};}" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Refusal.g.cs" Overwrite="true" Lines="namespace DarkRPNext%3B;$([MSBuild]::Escape($(Refusal)))" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Markup.g.cs;$(IntermediateOutputPath)Refusal.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

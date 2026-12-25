@@ -26,6 +26,37 @@ static class DisconnectChecks
 			return component;
 		}
 		var owner = Join( 701 );
+		var thief = Join( 700 );
+		var lent = new GameObject { Scene = scene };
+		lent.SetParent( scene );
+		system.TrackSpawn( lent, owner );
+		check( system.MayHandle( lent, owner ) && !system.MayHandle( lent, thief ), $"only the builder may pick up a build (enabled {BuildLedger.Enabled}, account {system.OwnerAccount( lent )}, open {lent.HasAccess( thief )})" );
+		Helpers.Grants.Add( (thief.Id, lent) );
+		check( system.MayHandle( lent, thief ), "a grant the tools honour also covers picking up" );
+		Helpers.Grants.Clear();
+		check( system.MayHandle( new GameObject { Scene = scene }, thief ) && system.MayHandle( lent, Connection.Host ),
+			"untracked objects and the host keep Sandbox's behaviour" );
+		Leave( owner );
+		check( lent.Item.Owner == Connection.Host && !lent.HasAccess( thief ) && !system.MayHandle( lent, thief ),
+			"a departed builder's objects are not up for grabs" );
+		owner = Join( 701 );
+		check( lent.Item.Owner == owner && system.MayHandle( lent, owner ) && !system.MayHandle( lent, thief ),
+			"the builder gets them back on return" );
+		var car = new GameObject { Scene = scene };
+		car.SetParent( scene );
+		car.Item = new Ownable { GameObject = car, Owner = owner };
+		check( system.MayHandle( car, owner ) && !system.MayHandle( car, thief ), "an owned object the ledger never saw is still its owner\x27s" );
+		BuildLedger.OwnedUnrecorded = actor => actor == car.Item.Owner ? [car.Item] : [];
+		Leave( owner );
+		check( car.Item.Owner == Connection.Host && !car.HasAccess( thief ) && !system.MayHandle( car, thief ), "it is held by the city while its owner is away" );
+		owner = Join( 701 );
+		check( car.Item.Owner == owner && system.MayHandle( car, owner ) && !system.MayHandle( car, thief ), "and handed back on return under a new connection" );
+		check( system.HeldForAnother( lent, 1 ) && !system.HeldForAnother( lent, 701 ) && !system.HeldForAnother( new GameObject { Scene = scene }, 1 ),
+			"a clean-up leaves what is held for another account" );
+		BuildLedger.OwnedUnrecorded = null;
+		car.Destroy();
+		Leave( thief );
+		lent.Destroy();
 		Rigidbody Build()
 		{
 			var go = new GameObject { Scene = scene };

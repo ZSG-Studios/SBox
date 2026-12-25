@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Detained players' weapons (R-46): the real loadout guard, custody hold and dedicated loadout rule, run on stand-ins. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Core/Shared/DrnLoadoutGuard.cs;$(Rp)/Core/Server/GameManager.CustodyHold.Server.cs;$(Rp)/Core/Server/GameManager.LoadoutRule.Server.cs;$(Rp)/Core/Server/DrnStartingLoadout.Server.cs" />
+  </ItemGroup>
+</Project>

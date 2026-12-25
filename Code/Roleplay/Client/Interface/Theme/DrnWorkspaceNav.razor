@@ -18,7 +18,11 @@
 		var caption = visit.Current == Area.City ? visit.Words.City : visit.Words.Build;
 		<div class="workspace" style=@Paint( colors.Panel, colors.Text )>
 			<div class="workspace-bar">
-				<label class="workspace-brand" style="color: @colors.Text; border-left-color: @colors.Accent;">DarkRP Next</label>
+				@* The mark is its own element: a label draws its text over its own left border. *@
+				<div class="workspace-brand">
+					<div class="workspace-mark" style="background-color: @colors.Accent;"></div>
+					<label style="color: @colors.Text;">DarkRP Next</label>
+				</div>
 				<div class="workspace-selected" style=@current>
 					<IconPanel Text=@(visit.Current == Area.City ? "location_city" : "build") style=@($"color: {colors.AccentInk};") />
 					<Label Text=@caption Tokenize=@false style=@($"color: {colors.AccentInk};") />

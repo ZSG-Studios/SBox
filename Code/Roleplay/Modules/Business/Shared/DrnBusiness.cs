@@ -330,7 +330,7 @@ public static class DrnBusinessText
 {
 	/// <summary>
 	/// The client's phrase lookup (Game.Language.GetPhrase), set by GameManager on clients; null on the host and in offline
-	/// suites, where the English text is used. Keys: drn.business.{reason,group,staffing,log,contract}.<camelCase name>.
+	/// suites, where the English text is used. Keys: drn.business.{reason,group,staffing,log,contract}.&lt;camelCase name&gt;.
 	/// </summary>
 	public static Func<string, string> Phrase { get; set; }
 

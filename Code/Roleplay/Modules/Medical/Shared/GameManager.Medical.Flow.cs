@@ -20,8 +20,6 @@ public sealed partial class GameManager
 	private readonly List<(GameObject Crew, double Until)> medicalCrews = new();
 	private readonly Dictionary<long, string> medicalPushed = new();
 	private IReadOnlyList<MedicalPost> medicalPostsSpawned;
-	private IReadOnlyList<MedicalBay> medicalBaysSpawned;
-	private readonly List<AmbulanceSlot> medicalAmbulances = new();
 	private double medicalNextTick, medicalNextHandover, medicalNextPush;
 	private long medicalNotice, medicalPushedRevision = -1;
 
@@ -114,6 +112,8 @@ public sealed partial class GameManager
 		while ( medicalAppliedOrder.Count > 4096 ) medicalApplied.Remove( medicalAppliedOrder.Dequeue() );
 	}
 
+	// Activity log (Docs/Logging.md); compiles away where not implemented.
+	partial void LogMedical( Connection caller, DrnMedicalAction action, DrnMedicalRefusal refusal, string detail );
 	private void MedicalReply( Connection to, Guid request, DrnMedicalAction action, DrnMedicalRefusal refusal, string detail = "" )
 	{
 		if ( to is null || request == Guid.Empty ) return;
@@ -124,11 +124,11 @@ public sealed partial class GameManager
 	private static void MedicalNotify( Connection to, string icon, string text )
 	{
 		if ( to is null || string.IsNullOrEmpty( text ) ) return;
-		try { Sandbox.UI.Notices.SendNotice( to, icon, Color.White, text, 7 ); }
+		try { DarkRPNext.Client.DrnNotify.Send( to, DarkRPNext.Client.DrnNotifyKind.Info, text, icon: icon, seconds: 7 ); }
 		catch ( Exception e ) { Log.Warning( $"[drn.medical] notice skipped: {e.Message}" ); }
 	}
 
-	private static string Money( int amount ) => "$" + amount.ToString( "N0", System.Globalization.CultureInfo.InvariantCulture );
+	private static string Money( int amount ) => DrnMoney.Text( amount );
 
 	private IEnumerable<Connection> MedicalResponders( IMedicalBackend backend ) =>
 		Connection.All.Where( c => c.IsActive && backend.Serving( c, backend.Tuning.EmsBusiness ) );
@@ -159,6 +159,7 @@ public sealed partial class GameManager
 		{
 			if ( medicalRequestAt.TryGetValue( caller.Id, out var at ) && now - at < tuning.RequestIntervalMs / 1000.0 && now >= at )
 			{
+				LogMedical( caller, action, DrnMedicalRefusal.Busy, "" );
 				MedicalReply( caller, request, action, DrnMedicalRefusal.Busy );
 				return;
 			}
@@ -190,6 +191,8 @@ public sealed partial class GameManager
 			Log.Warning( $"[drn.medical] {action} failed: {e.Message}" );
 			result = (DrnMedicalRefusal.Unavailable, "");
 		}
+		// The log hook is here, not in MedicalReply: a reply can go to someone other than whoever acted.
+		LogMedical( caller, action, result.Refusal, result.Detail );
 		MedicalReply( caller, request, action, result.Refusal, result.Detail );
 		MedicalPushAll( backend, force: false );
 	}
@@ -299,8 +302,7 @@ public sealed partial class GameManager
 			now, (long)now, tuning.OfferSeconds );
 		if ( offer is null ) return (DrnMedicalRefusal.NoPatient, "");
 		offer.Request = request;
-		MedicalNotify( patient, "medical_services",
-			$"{caller.DisplayName} offers {DrnMedicalText.Service( care ).ToLowerInvariant()} for {Money( fee )}." );
+		// No notice to the patient: the HUD's care offer card says who offers what, and for how much.
 		return (DrnMedicalRefusal.None, $"Offered {DrnMedicalText.Service( care ).ToLowerInvariant()} to {patientName} for {Money( fee )}.");
 	}
 
@@ -576,7 +578,8 @@ public sealed partial class GameManager
 		var backend = MedicalHost;
 		if ( backend is null || !backend.Tuning.Enabled )
 		{
-			if ( medicalDoctors.Count > 0 || medicalCrews.Count > 0 || medicalAmbulances.Count > 0 ) ClearMedicalNpcs();
+			if ( medicalDoctors.Count > 0 || medicalCrews.Count > 0 ) ClearMedicalNpcs();
+			SetJobCarBays( "medical", Array.Empty<DrnJobCarBay>() );
 			return;
 		}
 		var real = RealTime.NowDouble;
@@ -685,9 +688,9 @@ public sealed partial class GameManager
 			var go = GameObject.Clone( prefab, new CloneConfig { Transform = new Transform( position, Rotation.FromYaw( yaw ) ), StartEnabled = false } );
 			if ( !go.IsValid() ) return null;
 			go.Name = name;
-			go.Tags.Add( DrnBusinessNpc.FixtureTag );
+			go.Tags.Add( BusinessNpcFixtureTag );
 			go.Flags |= GameObjectFlags.NotSaved;
-			if ( go.Components.Get<DrnBusinessNpc>( FindMode.EverythingInSelfAndDescendants ) is { } npc ) npc.Yaw = yaw;
+			SetBusinessNpcFacing( go, yaw );
 			return go;
 		}
 		catch ( Exception e )
@@ -705,7 +708,7 @@ public sealed partial class GameManager
 		var go = MedicalSpawnNpc( backend.Tuning.ParamedicPrefab, at + offset, yaw, $"drn_ems_crew {body.Account}" );
 		if ( go is null ) return;
 		// The crew works at the body: it neither turns to passers-by nor greets them (DrnBusinessNpc).
-		if ( go.Components.Get<DrnBusinessNpc>( FindMode.EverythingInSelfAndDescendants ) is { } crew ) { crew.GreetDistance = 0; crew.Greeting = ""; }
+		StopBusinessNpcGreeting( go );
 		go.Enabled = true;
 		go.NetworkSpawn();
 		medicalCrews.Add( (go, RealTime.NowDouble + Math.Max( 1, backend.Tuning.CrewLingerSeconds )) );
@@ -733,84 +736,13 @@ public sealed partial class GameManager
 			go.NetworkSpawn();
 			doctor.Npc = go;
 		}
-		MedicalAmbulances( tuning );
+		// An ambulance at each EMS station bay, for paramedics on duty (Vehicles' job cars).
+		SetJobCarBays( "medical", tuning.Bays.Select( ( bay, i ) => new DrnJobCarBay( $"ambulance.{i}", tuning.EmsBusiness, tuning.AmbulancePrefab,
+			bay.Position, bay.Yaw, "drn_ambulance", EmsVehicleTag, tuning.AmbulanceReturnSeconds ) ).ToArray() );
 	}
 
 	/// <summary>Tag on the ambulances Medical parks at EMS station bays (their service vehicle; Business-Plan section 3).</summary>
 	internal const string EmsVehicleTag = "drn_ems_vehicle";
-
-	private sealed class AmbulanceSlot
-	{
-		internal MedicalBay Bay;
-		internal GameObject Car;
-		internal double AwaySince = double.NaN;
-		internal double RetryAt;
-	}
-
-	// An ambulance at each EMS station bay: the drivable prefab (Settings' drn.ambulance), or the static model when the
-	// prefab can't load. One left away from its bay with nobody in it for AmbulanceReturnSeconds goes back to the bay;
-	// a destroyed one comes back too.
-	private void MedicalAmbulances( MedicalTuning tuning )
-	{
-		if ( !ReferenceEquals( medicalBaysSpawned, tuning.Bays ) )
-		{
-			ClearMedicalAmbulances();
-			medicalBaysSpawned = tuning.Bays;
-			foreach ( var bay in tuning.Bays ) medicalAmbulances.Add( new AmbulanceSlot { Bay = bay } );
-		}
-		var now = RealTime.NowDouble;
-		foreach ( var slot in medicalAmbulances )
-		{
-			if ( slot.Car.IsValid() && !slot.Car.IsDestroyed )
-			{
-				var vehicle = slot.Car.Components.Get<FourWheelVehicle>( FindMode.EverythingInSelfAndDescendants );
-				var occupied = vehicle.IsValid() && vehicle.Seat.IsValid() && vehicle.Seat.GetOccupant().IsValid();
-				var away = slot.Car.WorldPosition.Distance( slot.Bay.Position ) > 200f;
-				if ( !away || occupied ) { slot.AwaySince = double.NaN; continue; }
-				if ( double.IsNaN( slot.AwaySince ) ) { slot.AwaySince = now; continue; }
-				if ( now - slot.AwaySince < Math.Max( 10, tuning.AmbulanceReturnSeconds ) ) continue;
-				slot.Car.Destroy();
-			}
-			if ( now < slot.RetryAt ) continue;
-			slot.Car = MedicalSpawnAmbulance( tuning, slot.Bay );
-			slot.AwaySince = double.NaN;
-			if ( slot.Car is null ) slot.RetryAt = now + 30;
-		}
-	}
-
-	private GameObject MedicalSpawnAmbulance( MedicalTuning tuning, MedicalBay bay )
-	{
-		var transform = new Transform( bay.Position, Rotation.FromYaw( bay.Yaw ) );
-		GameObject go = null;
-		try
-		{
-			if ( !string.IsNullOrEmpty( tuning.AmbulancePrefab ) && ResourceLibrary.Get<PrefabFile>( tuning.AmbulancePrefab ) is { } prefab )
-				go = GameObject.Clone( prefab, new CloneConfig { Transform = transform, StartEnabled = false } );
-		}
-		catch ( Exception e ) { Log.Warning( $"[drn.medical] ambulance prefab {tuning.AmbulancePrefab} not spawned: {e.Message}" ); }
-		if ( !go.IsValid() )
-		{
-			// Fallback: the parked model, static, with box collision.
-			var model = string.IsNullOrEmpty( tuning.AmbulanceModel ) ? null : Model.Load( tuning.AmbulanceModel );
-			if ( model is null || model.IsError ) { Log.Warning( $"[drn.medical] no ambulance prefab or model to park" ); return null; }
-			go = Scene.CreateObject( false );
-			go.WorldTransform = transform;
-			go.Components.Create<ModelRenderer>().Model = model;
-			go.Components.Create<ModelCollider>().Model = model;
-			// Tag this scenery as a fixture for the optional Safeguard adapter.
-			go.Tags.Add( DrnWorldPickups.FixtureTag );
-		}
-		go.Name = "drn_ambulance";
-		go.Flags |= GameObjectFlags.NotSaved;
-		go.Tags.Add( EmsVehicleTag );
-		// Nobody carries an ambulance off with the physgun (Sandbox's own tag, on the root and each collider). The drivable one
-		// is not a fixture: moving cars pass through fixtures.
-		go.Tags.Add( "physgun_disabled" );
-		foreach ( var c in go.Components.GetAll<Collider>( FindMode.EverythingInSelfAndDescendants ) ) c.GameObject.Tags.Add( "physgun_disabled" );
-		go.Enabled = true;
-		go.NetworkSpawn();
-		return go;
-	}
 
 	/// <summary>Is this vehicle an ambulance: one parked at a station bay, or a clone of the ambulance prefab (an owned drn.ambulance)?</summary>
 	private static bool IsAmbulance( FourWheelVehicle vehicle, string prefab )
@@ -821,16 +753,8 @@ public sealed partial class GameManager
 		return !string.IsNullOrEmpty( prefab ) && !string.IsNullOrEmpty( source ) && source.Equals( prefab, StringComparison.OrdinalIgnoreCase );
 	}
 
-	private void ClearMedicalAmbulances()
-	{
-		foreach ( var slot in medicalAmbulances ) if ( slot.Car.IsValid() ) slot.Car.Destroy();
-		medicalAmbulances.Clear();
-		medicalBaysSpawned = null;
-	}
-
 	private void ClearMedicalNpcs()
 	{
-		ClearMedicalAmbulances();
 		foreach ( var doctor in medicalDoctors ) if ( doctor.Npc.IsValid() ) doctor.Npc.Destroy();
 		medicalDoctors.Clear();
 		medicalPostsSpawned = null;

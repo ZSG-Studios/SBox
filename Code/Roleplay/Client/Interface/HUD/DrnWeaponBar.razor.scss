@@ -1,9 +1,9 @@
 @import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
 @import "/Roleplay/Client/Interface/Theme/DrnItem.scss";
-// The active hotbar uses 86px cells 4px apart at HUD scale 100 (86px on a 1080p screen), with the item art filling
-// ~95% of the inside, so items read at a glance (user, 2026-12-18: "hotbar still needs to be bigger").
-// DrnHudMount.BarOptions keeps the matching numbers (BarCell, BarGap, BarDots) for the lane and fit maths.
+// The one-piece HUD's hotbar (hud-slim.html): ten square 56 slots 5 apart, centred as one group, each laid out like Theme's item tile, and
+// the three hotbar marks under them. DrnHudMount.BarOptions keeps the matching numbers (BarCell, SlotHeight, BarGap).
 DrnWeaponBar {
+    position: absolute;
     font-family: $drn-font;
     font-size: $drn-hud-caption;
     font-weight: 700;
@@ -19,36 +19,27 @@ DrnWeaponBar {
     }
     // Keep hit targets and badges fixed when gameplay legends are hidden.
     .key-space { width: $drn-hud-bar-key; flex-shrink: 0; pointer-events: none; }
-    .bar-space, .bar-number {
-        width: $drn-hud-bar-column;
-        height: $drn-hud-cell;
+    .rail { position: relative; width: 100%; flex-shrink: 0; flex-direction: column; align-items: center; }
+    // Exact square slots: no growing, so none is ever stretched to the strip.
+    .slots { width: 100%; flex-shrink: 0; flex-direction: row; flex-wrap: nowrap; justify-content: center; }
+    .slots .slot { flex-grow: 0; flex-shrink: 0; }
+    .marks {
+        height: $drn-card-mark-h;
+        margin-top: $drn-card-mark-gap;
         flex-shrink: 0;
+        flex-direction: row;
         align-items: center;
-        justify-content: center;
-        border-radius: $drn-radius-sm;
-        pointer-events: none;
-    }
-    .rail { flex-shrink: 0; flex-wrap: nowrap; align-items: center; }
-    // Active hotbar markers stacked in the former bar-number column (same 20 x 86 footprint).
-    .bar-dots {
-        width: $drn-hud-bar-column;
-        height: $drn-hud-cell;
-        flex-shrink: 0;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: $drn-space-sm;
-        border-radius: $drn-radius-sm;
         pointer-events: none;
     }
     .bar-dot {
-        width: $drn-hud-bar-dot;
-        height: $drn-hud-bar-dot;
+        width: $drn-card-mark-hit-w;
+        height: $drn-card-mark-hit-h;
         flex-shrink: 0;
-        border-radius: $drn-radius-sm;
-        border: $drn-hairline solid transparent;
+        align-items: center;
+        justify-content: center;
         cursor: pointer;
     }
+    .bar-dot .mark { width: $drn-card-mark-w; height: $drn-card-mark-h; border-radius: $drn-radius-hair; pointer-events: none; }
     .vacancy {
         width: $drn-hud-vacancy-w;
         height: $drn-hud-vacancy-h;
@@ -61,52 +52,41 @@ DrnWeaponBar {
         width: $drn-hud-cell;
         min-width: $drn-hud-cell;
         max-width: $drn-hud-cell;
-        height: $drn-hud-cell;
+        height: $drn-card-slot;
         flex-shrink: 0;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        border-radius: $drn-hud-radius;
-        border: $drn-row-border solid transparent; // inside 86 - 2 x 2 = 82, the plate size below
+        border-radius: $drn-radius-md;
         overflow: hidden;
         cursor: pointer;
         &:hover { opacity: 0.95; }
     }
     .index, label, iconpanel { pointer-events: none; flex-shrink: 0; }
-    // A filled slot is Theme's DrnItemTile at the HUD size, filling the 82-unit inner cell: an 82px tinted plate filling it (no ring) with a
-    // 78px picture box (~95% of the inside, contain, centred, as Theme's tile f46cc64) or a 56px glyph. No outline, glow or shadow is added to the
-    // art. The slot keeps its own thin frame, so the tile's box is transparent and borderless here. The digit (top-left) and the
-    // amount (bottom-right) lie over the art's corners, small, so they take no space from it.
+    // A filled slot is Theme's DrnItemTile: its tinted plate fills the slot (no edge round it; only the selected slot is
+    // framed, over the plate), the art by contain at the tile's share of the box, the key number and the amount tucked
+    // into their corners clear of the art.
     .slot { position: relative; }
-    .slot.filled .index { position: absolute; top: $drn-nudge; left: $drn-inset-tight; width: $drn-hud-cell-index; z-index: 2; }
-    .slot.empty .index { justify-content: center; }
-    .slot .drn-item { width: $drn-hud-cell-box; gap: 0; pointer-events: none; }
+    // Over the plate, inside the slot: selection colours it and nothing resizes.
+    .slot .frame { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border: $drn-row-border solid transparent; border-radius: $drn-radius-md; z-index: 5; pointer-events: none; }
+    // Siblings draw by position plus z-index: on the current slot the tile is child 2, so 2 here ties with it and its art covers the check.
+    .slot .index { position: absolute; top: $drn-card-index-top; left: $drn-card-index-left; width: $drn-hud-cell-index; z-index: 10; }
+    .slot .drn-item { width: 100%; gap: 0; pointer-events: none; }
     .slot .drn-item .drn-item-box { width: $drn-hud-cell-box; height: $drn-hud-cell-box; border-width: 0; background-color: transparent; }
-    .slot .drn-item .drn-item-plate { width: $drn-hud-cell-box; height: $drn-hud-cell-box; border-radius: $drn-radius-sm; }
-    // Square picture box; Theme's tile draws the art by contain, so each render keeps its own aspect (long side 78).
+    .slot .drn-item .drn-item-plate { width: $drn-hud-cell-plate; height: $drn-hud-cell-plate; border-radius: $drn-radius-md; }
+    // Square picture box; Theme's tile draws the art by contain, so each render keeps its own aspect (long side 45).
     .slot .drn-item .drn-item-image { width: $drn-hud-cell-art; height: $drn-hud-cell-art; }
     .slot .drn-item .drn-item-box .drn-item-plate .drn-item-glyph { font-size: $drn-hud-cell-glyph; }
-    .index { width: $drn-hud-cell-index; font-size: $drn-hud-caption; height: $drn-hud-line-small; justify-content: space-between; align-items: center; }
+    .index { width: $drn-hud-cell-index; font-size: $drn-item-corner; height: $drn-mark; justify-content: space-between; align-items: center; }
     iconpanel { font-size: $drn-hud-icon; }
-    .index label { width: $drn-hud-bar-key; white-space: nowrap; }
-    .index label.position { font-size: $drn-hud-caption; text-align: center; opacity: 0.6; }
-    .swap label.hold-key {
-        width: $drn-hud-bar-key;
-        height: $drn-icon;
-        line-height: $drn-hud-line;
-        font-size: $drn-hud-small;
-        text-align: center;
-        border: $drn-hairline solid transparent;
-        border-radius: $drn-radius-sm;
-        pointer-events: none;
-    }
-    .swap label.hold-key { width: $drn-hud-cell-art; font-size: $drn-hud-small; }
+    .index label { width: $drn-mark; white-space: nowrap; }
+    .index label.position { font-size: $drn-item-corner; font-weight: $drn-weight-bold; line-height: $drn-mark; text-align: center; }
+    // Above the piece's right end while the hotbars are managed (H), over nothing of it.
+    .swap { position: absolute; right: 0; bottom: $drn-card-swap-lift; }
     .index label.unavailable { width: $drn-hud-bar-key; height: $drn-hud-line-small; line-height: $drn-hud-line-small; text-align: center; border-radius: $drn-radius-sm; font-size: $drn-hud-caption; }
-    // Over the item art the digit is stronger, so it reads on the plate in every palette.
-    .slot.filled .index label.position { opacity: 0.85; }
-    .index iconpanel { width: $drn-hud-index-icon; font-size: $drn-hud-index-icon; }
+    .index iconpanel { width: $drn-mark; font-size: $drn-item-corner; font-variation-settings: "FILL" 1; }
     .cursor { position: absolute; bottom: 0; width: $drn-hud-bar-cursor; height: $drn-stripe; border-radius: $drn-radius-hair; pointer-events: none; }
     // The amount, bottom-right of the cell over the tile.
-    label.drn-item-amount { @include drn-item-amount( $drn-inset-tight ); height: $drn-hud-amount; min-width: $drn-hud-amount; justify-content: center; }
+    label.drn-item-amount { @include drn-item-amount( $drn-card-amount-inset ); line-height: $drn-mark; padding: 0 $drn-space-xs; min-width: $drn-mark; justify-content: center; }
     .name, .swap label { font-size: $drn-hud-small; max-width: $drn-hud-cell-name; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 }

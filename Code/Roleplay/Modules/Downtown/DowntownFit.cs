@@ -40,6 +40,9 @@ internal static class DowntownFit
 	}
 	internal static IReadOnlyList<Pair> ApprovedPairs => DowntownDoubleFrameCandidates.ApprovedPairs;
 
+	// The historical frame at this location predates the secure pair018. Never reuse its keys.
+	internal static readonly Pair PublicPair = new( "downtown.pair032", new Vector3( 1820f, -180f, 224f ), 0f );
+
 	// Reconfirm both jambs before accepting secondary survey points. A single
 	// hinge sample can otherwise describe either side of a solid partition.
 	internal static readonly Pair[] MeasuredPairs =
@@ -138,6 +141,17 @@ internal static class DowntownFit
 			pairs.Add( pair );
 		}
 		rows.AddRange( DowntownSlides.Rows );
+
+		// The overlay checks passage, closed clearance and swing before spawning these rows.
+		foreach ( var row in DowntownOpenings.PublicSingles )
+			if ( Framed( row.Center, row.Rotation, (row.Size.y + 3) / 2 ) ) rows.Add( row );
+		if ( Framed( PublicPair.FloorMidpoint + Vector3.Up * (PublicPair.Height / 2),
+			Rotation.FromYaw( PublicPair.Yaw ), PublicPair.Width / 2 ) )
+		{
+			rows.Add( PublicPair.Leaf( true ) );
+			rows.Add( PublicPair.Leaf( false ) );
+			pairs.Add( PublicPair );
+		}
 		return rows;
 	}
 

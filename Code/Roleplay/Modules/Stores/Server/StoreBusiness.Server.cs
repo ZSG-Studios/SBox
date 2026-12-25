@@ -24,6 +24,10 @@ internal interface IStoreBusiness
 	/// <summary>Credit the markup of an NPC sale the buyer already paid through the profile journal: to the business
 	/// account when owned, else to the city treasury (<paramref name="businessId"/> null also means the treasury).</summary>
 	bool CreditMarkup( string businessId, long amount, Guid receipt );
+
+	/// <summary>True while a payment by this receipt may have committed although it was answered as failed. Ask again with
+	/// the same receipt; it can't pay twice.</summary>
+	bool Unsettled( Guid receipt ) => false;
 }
 
 /// <summary>Until Business binds: no business records, every store is a city store, the markup is credited nowhere
@@ -118,7 +122,8 @@ internal static partial class StoreBusinessStaff
 /// <summary>
 /// Sales that are not Shop items (the car dealer): Business debits the buyer (cash first, then bank) and credits the
 /// sale in one entry, exactly once by receipt. Optional: without it a car store answers Unavailable and charges nothing.
-/// Answers None, Funds (the buyer can't pay), Unavailable (retry later) or Declined.
+/// Answers None, Funds (the buyer can't pay), Unavailable (nothing was charged) or Declined. Throws when the payment may
+/// have committed: call again with the same receipt.
 /// </summary>
 internal interface IStoreDirectSale
 {

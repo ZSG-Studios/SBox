@@ -8,7 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../GuardedRunner.cs" />
-    <Compile Include="../../Code/Roleplay/Modules/Property/Server/*.Server.cs" />
+    <!-- Room rentals are covered by ServerTests/Tenancy. -->
+    <Compile Include="../../Code/Roleplay/Modules/Property/Server/*.Server.cs" Exclude="../../Code/Roleplay/Modules/Property/Server/TenancyStore.Server.cs" />
   </ItemGroup>
 
   <ItemGroup>

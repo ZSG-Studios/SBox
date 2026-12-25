@@ -1,49 +1,8 @@
+#if !SERVER
 using DarkRPNext;
 
 public sealed partial class Player
 {
-	[Rpc.Host( NetFlags.OwnerOnly )]
-	internal void RequestAppearance( int preset )
-	{
-#if SERVER
-		GameManager.Current?.ApplyAppearance( Rpc.Caller, this, preset );
-#endif
-	}
-
-	[Rpc.Host( NetFlags.OwnerOnly )]
-	internal void RequestAppearanceLocalized( int preset, bool french )
-	{
-#if SERVER
-		GameManager.Current?.ApplyAppearance( Rpc.Caller, this, preset, french );
-#endif
-	}
-
-	[Rpc.Host( NetFlags.OwnerOnly )]
-	internal void RequestReviewedAppearance( int preset, int expectedWorn, bool french )
-	{
-#if SERVER
-		GameManager.Current?.ApplyReviewedAppearance( Rpc.Caller, this, preset, expectedWorn, french );
-#endif
-	}
-
-	internal void RequestReviewedAppearance( int preset, int expectedWorn, bool french, Guid request )
-	{
-#if !SERVER
-		if ( Appearance.Valid( preset ) && Appearance.Valid( expectedWorn )
-			&& GameManager.Current?.BeginReviewedAppearance( this, request ) == true )
-			RequestReviewedAppearanceResult( preset, expectedWorn, french, request );
-#endif
-	}
-
-	[Rpc.Host( NetFlags.OwnerOnly )]
-	private void RequestReviewedAppearanceResult( int preset, int expectedWorn, bool french, Guid request )
-	{
-#if SERVER
-		GameManager.Current?.ApplyReviewedAppearance( Rpc.Caller, this, preset, expectedWorn, french, request );
-#endif
-	}
-
-#if !SERVER
 	private readonly Dictionary<SkinnedModelRenderer, (Color Original, Color Applied)> clothingTints = new();
 	// The component showing a private tint preview, typed loosely so the retired editor can go (any
 	// active owner works; the preview is local only and never sent).
@@ -171,5 +130,5 @@ public sealed partial class Player
 
 	private static bool Wearable( GameObject child ) =>
 		child.Tags.Has( "clothing" ) && !child.Tags.Has( "firstperson-hidden" );
-#endif
 }
+#endif

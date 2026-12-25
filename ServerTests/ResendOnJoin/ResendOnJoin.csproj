@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A player brought back by a world load, or reconnecting, is told again what only changes or spawns send. The host
+       file GameManager.Resend.Server.cs is compiled as it is against stand-ins for what it calls, and the survival
+       "one reset per connection" method is copied unchanged.
+       Run: dotnet run \-\-project ServerTests/ResendOnJoin/ResendOnJoin.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632;CS0649</NoWarn>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../../Code/Roleplay/Core/Server/GameManager.Resend.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyServe" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Movement>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Modules/Needs/Shared/DrnStaminaMovement.cs'))</Movement>
+      <Serve>$([System.Text.RegularExpressions.Regex]::Match($(Movement), '(?s)private static Guid session%3B.*?internal static void Serve\(.*?\r?\n\t\}').Value)</Serve>
+    </PropertyGroup>
+    <Error Condition="'$(Serve)' == ''" Text="Review the members copied from DrnStaminaMovement.cs." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Serve.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$([MSBuild]::Escape('using System%3b internal static class Stamina {'))%0A$([MSBuild]::Escape($(Serve)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Serve.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

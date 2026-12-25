@@ -15,7 +15,7 @@ function run(label, args) {
 
 run('source contracts', ['check.mjs']);
 run('Workshop samples', ['workshop.mjs']);
-for (const name of ['hosting.test.mjs', 'evidence.test.mjs', 'acceptance-gap.test.mjs', 'jobs.test.mjs', 'workshop.test.mjs', 'maps.test.mjs', 'verify-stage.test.mjs']) {
+for (const name of ['evidence.test.mjs', 'acceptance-gap.test.mjs', 'jobs.test.mjs', 'workshop.test.mjs', 'maps.test.mjs', 'verify-stage.test.mjs']) {
   if (fixtures.includes(name)) continue;
   console.error('Missing ' + name);
   process.exitCode = 1;

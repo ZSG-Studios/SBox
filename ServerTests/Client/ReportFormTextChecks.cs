@@ -33,7 +33,7 @@ static class ReportFormTextChecks
 		check( Status( Sending.Idle, target: false, reason: false ) == "Pick a player." && Status( Sending.Idle, reason: false ) == "Pick a reason."
 			&& Status( Sending.Idle ) == null && Status( Sending.Idle, blocked: "Wait 20 s." ) == "Wait 20 s.",
 			"idle status asks for a player, then a reason, then shows only why reporting is closed (nothing when open)" );
-		check( Status( Sending.Waiting, "ignored" ) == "Sending…" && Status( Sending.NoReply, "ignored" ) == "No reply from the server. Try again.",
+		check( Status( Sending.Waiting, "ignored" ) == "Sending…" && Status( Sending.NoReply, "ignored" ) == "The server didn't answer. Try again.",
 			"waiting and no-reply lines ignore any reply text" );
 		check( Status( Sending.Sent ) == "Report sent. Staff will look at it." && Status( Sending.Sent, "Report received. ID 1" ) == "Report received. ID 1"
 			&& Status( Sending.Refused ) == "Not sent." && Status( Sending.Refused, "Too many reports." ) == "Too many reports.",

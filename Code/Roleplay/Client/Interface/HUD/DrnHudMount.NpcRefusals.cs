@@ -21,8 +21,7 @@ internal sealed partial class DrnHudMount
     private static void ShowNpcRefusal( DrnNpcPostRefusal refusal )
     {
         if ( NpcRefusalText( refusal ) is not { } text ) return;
-        var danger = Color.TryParse( DrnTheme.Current?.Danger, out var c ) ? c : Color.Red;
-        Notices.AddNotice( "block", danger, text, 4 );
+        DrnNotify.Show( DrnNotifyKind.Warning, text, key: "npc-refusal", icon: "block", seconds: 4 );
     }
 
     // Once per load; removing first keeps a hotload from adding the handler twice.

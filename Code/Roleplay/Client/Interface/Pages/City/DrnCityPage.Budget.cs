@@ -29,8 +29,6 @@ public partial class DrnCityPage
 	/// <summary>Target → typed amount, in the order the editor shows them.</summary>
 	private readonly List<(string Target, string Name)> budgetTargets = new();
 	private readonly Dictionary<string, string> fundingDrafts = new();
-	private string budgetNote;
-	private bool budgetNoteFailed;
 	private bool saveUnconfirmed;
 
 	private void ClearBudget()
@@ -42,14 +40,13 @@ public partial class DrnCityPage
 		taxDraft = "";
 		budgetTargets.Clear();
 		fundingDrafts.Clear();
-		budgetNote = null;
 		saveUnconfirmed = false;
 		budgetLog = Array.Empty<DrnCityBudgetChange>();
 		budgetLogLoad = LogLoad.Loading;
 		payToken = dismissToken = appointToken = Guid.Empty;
 		pay = Array.Empty<DrnCityPayRow>();
 		payLoad = LogLoad.Loading;
-		payNote = confirmDismiss = appointFor = appointForName = null;
+		confirmDismiss = appointFor = appointForName = null;
 		appointPlayer = 0;
 	}
 
@@ -145,16 +142,12 @@ public partial class DrnCityPage
 		return string.Join( " · ", parts );
 	}
 
-	private static string Ago( long unixSeconds )
-	{
-		var seconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - unixSeconds;
-		return seconds < 60 ? "just now" : $"{DrnFormat.Duration( seconds - seconds % 60 )} ago";
-	}
+	private static string Ago( long unixSeconds ) => DrnFormat.Ago( unixSeconds );
 
 	private string BudgetLogStateTitle() => budgetLogLoad switch
 	{
 		LogLoad.Loading => "Loading changes…",
-		LogLoad.Error => "Changes couldn't load",
+		LogLoad.Error => "Changes didn't load",
 		_ => "No changes yet",
 	};
 
@@ -199,7 +192,6 @@ public partial class DrnCityPage
 	{
 		if ( tab != BudgetTab || !budget.CanEdit || budgetEditing || budgetSaveToken != Guid.Empty ) return;
 		budgetEditing = true;
-		budgetNote = null;
 		taxDraft = budget.SalesTaxPercent.ToString( CultureInfo.InvariantCulture );
 		fundingDrafts.Clear();
 		budgetTargets.Clear();
@@ -240,13 +232,12 @@ public partial class DrnCityPage
 	private void CancelBudgetEdit()
 	{
 		budgetEditing = false;
-		budgetNote = null;
 		Changed();
 	}
 
-	private void EditTax( string text ) { taxDraft = text ?? ""; budgetNote = null; Changed(); }
+	private void EditTax( string text ) { taxDraft = text ?? ""; Changed(); }
 
-	private void EditFunding( string target, string text ) { fundingDrafts[target] = text ?? ""; budgetNote = null; Changed(); }
+	private void EditFunding( string target, string text ) { fundingDrafts[target] = text ?? ""; Changed(); }
 
 	private static int? Whole( string text ) =>
 		string.IsNullOrWhiteSpace( text ) ? 0 :
@@ -270,7 +261,6 @@ public partial class DrnCityPage
 			.ToArray();
 		budgetSaveToken = Guid.NewGuid();
 		sinceBudgetSave = 0;
-		budgetNote = null;
 		SendBudget( Whole( taxDraft ) ?? 0, lines, budgetSaveToken );
 		Changed();
 	}
@@ -310,16 +300,15 @@ public partial class DrnCityPage
 		{
 			budgetEditing = false;
 			RequestBudget();
-			SetBudgetNote( "Budget saved. It applies from the next pay.", false );
+			BudgetResult( DrnNotifyKind.Success, "Budget saved. It applies from the next pay." );
 			return;
 		}
-		SetBudgetNote( DrnBusinessText.Reason( refusal ), true );
+		BudgetResult( DrnNotifyKind.Warning, DrnBusinessText.Reason( refusal ) );
 	}
 
-	private void SetBudgetNote( string text, bool failed )
+	private void BudgetResult( DrnNotifyKind kind, string text )
 	{
-		budgetNote = text;
-		budgetNoteFailed = failed;
+		DrnNotify.Show( kind, text, key: "city-budget" );
 		Changed();
 	}
 
@@ -360,7 +349,7 @@ public partial class DrnCityPage
 	};
 
 	private string BudgetStateTitle() => saveUnconfirmed ? "Budget save unconfirmed"
-		: budgetLoad == BudgetLoad.Error ? "The budget couldn't load" : "Loading the budget…";
+		: budgetLoad == BudgetLoad.Error ? "The budget didn't load" : "Loading the budget…";
 
 	private string BudgetStateDetail() => budgetLoad != BudgetLoad.Error ? null
 		: saveUnconfirmed ? "Retry to read the current figures before making another change."

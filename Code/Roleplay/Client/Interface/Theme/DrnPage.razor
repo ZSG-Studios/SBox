@@ -6,13 +6,13 @@
 @* One rail destination: a header, an optional pinned toolbar, one scrollable body, an inline state. No footer:
    actions belong in the header (page-wide) or next to what they act on. *@
 <root>
-	<DrnHeader class="drn-page-header" Title=@Title Subtitle=@Subtitle Large=@true Revision=@Builds ChildContent=@Actions />
+	<DrnHeader class="drn-page-header" Title=@Title Subtitle=@Subtitle Large=@true Revision=@Builds Actions=@Actions />
 	@if ( Toolbar != null )
 	{
-		<div class="drn-page-toolbar">@Toolbar</div>
+		<DrnNamedSlot class="drn-page-toolbar" Fragment=@Toolbar Revision=@Builds />
 	}
 	<div class="drn-page-body" @ref="body">
-		<div class="drn-page-content">
+		<div class="drn-page-content @(Columns && State == Status.Ready ? "drn-columns" : "")">
 		@if ( State == Status.Ready )
 		{
 			@ChildContent
@@ -51,7 +51,7 @@
 
 	/// <summary>Ready shows the body; the others replace it with one inline message.</summary>
 	[Parameter] public Status State { get; set; }
-	/// <summary>Defaults: "Loading…", "Nothing here yet", "This page couldn't load".</summary>
+	/// <summary>Defaults: "Loading…", "Nothing here yet", "This page didn't load".</summary>
 	[Parameter] public string StateTitle { get; set; }
 	/// <summary>What the player can do, e.g. "Items you buy in the Shop appear here."</summary>
 	[Parameter] public string StateDetail { get; set; }
@@ -61,6 +61,8 @@
 	[Parameter] public string RetryText { get; set; }
 	/// <summary>Kept so existing pages compile; ignored. Every page uses the one $drn-page-max column, so all pages share their edges.</summary>
 	[Parameter] public Column Width { get; set; }
+	/// <summary>Neighbouring cards sit side by side when the page is wide enough (DrnGridLayout). A card with class drn-wide stays full width.</summary>
+	[Parameter] public bool Columns { get; set; }
 
 	private Panel body = null;
 	private RealTimeSince gridMeasured = 1;
@@ -90,15 +92,14 @@
 	private string StateTitleOrDefault() => StateTitle ?? State switch
 	{
 		Status.Loading => "Loading…",
-		Status.Error => "This page couldn't load",
+		Status.Error => "This page didn't load",
 		_ => "Nothing here yet",
 	};
 
 	private string StateIconOrDefault() => StateIcon ?? (State == Status.Error ? "cloud_off" : "inventory_2");
 
-	protected override bool HasNamedSlots => Actions != null || Toolbar != null;
 
 	protected override int BuildHash() => HashCode.Combine(
-		HashCode.Combine( Title, Subtitle, Actions, Toolbar, ChildContent, Revision, Refresh ),
-		State, StateTitle, StateDetail, StateIcon, Retry != null, RetryText );
+		HashCode.Combine( Title, Subtitle, Actions, Toolbar, ChildContent, Revision ),
+		State, StateTitle, StateDetail, StateIcon, Retry, HashCode.Combine( RetryText, Columns ) );
 }

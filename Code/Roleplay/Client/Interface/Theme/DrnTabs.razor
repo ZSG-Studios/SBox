@@ -18,7 +18,7 @@
 				@onclick=@(() => Choose( item ))>
 				@if ( !string.IsNullOrEmpty( item.Icon ) )
 				{
-					<IconPanel class="drn-icon" Text=@item.Icon />
+					<IconPanel class="drn-icon" style=@(DrnIconCentre.Row( item.Icon )) Text=@item.Icon />
 				}
 				<Label Tokenize=@false Text=@item.Label />
 				@if ( item.Count.HasValue )

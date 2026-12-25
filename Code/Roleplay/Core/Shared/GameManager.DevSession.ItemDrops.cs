@@ -47,7 +47,8 @@ public sealed partial class GameManager
 		var hit = Scene.Trace.Ray( eye.Position, eye.Position + forward * 64f ).IgnoreGameObjectHierarchy( pawn.GameObject ).Run();
 		if ( hit.StartedSolid ) { Send( DrnItemDropRefusal.NoRoom, product, 0 ); return; }
 		var at = hit.Hit ? hit.HitPosition - forward * 12f : eye.Position + forward * 64f;
-		var drop = DrnItemDrop.Create( Scene, at, product, product, item?.Model ?? "", 0, Connection.Local.Id );
+		var drop = DrnItemDrop.Create( Scene, at, product, product,
+			item is { Model.Length: > 0 } ? item.Model : DrnItemModels.Held( item?.WeaponPrefab ), 0, Connection.Local.Id );
 		if ( drop is null ) { Send( DrnItemDropRefusal.Unavailable, product, 0 ); return; }
 
 		var left = DevOwned( dev, product ) - quantity;

@@ -25,8 +25,6 @@ public partial class DrnServiceDeskScreen
 	private string pendingKey;
 	private double pendingSince;
 	private double reopenAt;
-	private string status;
-	private bool statusGood;
 
 	public DrnServiceDeskScreen() => AddClass( "drn-service-desk-screen" );
 
@@ -101,7 +99,6 @@ public partial class DrnServiceDeskScreen
 		pending = Guid.NewGuid();
 		pendingKey = key;
 		pendingSince = RealTime.NowDouble;
-		status = null;
 		request( pending );
 	}
 
@@ -110,9 +107,12 @@ public partial class DrnServiceDeskScreen
 		if ( request == Guid.Empty || request != pending ) return;
 		pending = Guid.Empty;
 		pendingKey = null;
-		statusGood = refusal == DrnServiceRefusal.None;
-		status = statusGood ? DoneText( action, detail ) : DrnServiceText.Reason( refusal );
-		if ( statusGood ) reopenAt = RealTime.NowDouble + ReopenDelay;
+		var good = refusal == DrnServiceRefusal.None;
+		var money = good && !string.IsNullOrWhiteSpace( detail ) && (action == DrnServiceAction.CourierDeliver
+			|| action == DrnServiceAction.RepairRequest && !StaffOnDuty);
+		DrnNotify.Show( !good ? DrnNotifyKind.Warning : money ? DrnNotifyKind.Money : DrnNotifyKind.Success,
+			good ? DoneText( action, detail ) : DrnServiceText.Reason( refusal ), key: "services" );
+		if ( good ) reopenAt = RealTime.NowDouble + ReopenDelay;
 	}
 
 	private string DoneText( DrnServiceAction action, string detail )
@@ -148,8 +148,7 @@ public partial class DrnServiceDeskScreen
 		{
 			pending = Guid.Empty;
 			pendingKey = null;
-			statusGood = false;
-			status = "No answer. Check your vehicle or parcel before trying again.";
+			DrnNotify.Show( DrnNotifyKind.Error, "No answer. Check your vehicle or parcel before trying again.", key: "services" );
 		}
 		if ( reopenAt > 0 && now >= reopenAt ) Reopen();
 	}
@@ -161,7 +160,6 @@ public partial class DrnServiceDeskScreen
 		hash.Add( State.MyRepair );
 		hash.Add( State.Parcel );
 		hash.Add( pendingKey );
-		hash.Add( status );
 		hash.Add( State.Parcel is null ? 0 : (long)RealTime.NowDouble );
 		return hash.ToHashCode();
 	}

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U2-08: the inventory shows the host's real capacity only, no invented storage limit. The request and reply, the
+       host's answer and the page's capacity half are compiled unchanged; the item grid is read from the page's markup.
+       Run: dotnet run \-\-project ServerTests/InventoryCapacity/InventoryCapacity.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Rp)/Modules/Equipment/Shared/GameManager.InventoryCapacity.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Server/GameManager.InventoryCapacity.Server.cs" />
+    <Compile Include="$(Rp)/Client/Interface/Loadouts/DrnInventoryPage.Capacity.cs" />
+    <None Include="$(Rp)/Client/Interface/Loadouts/DrnInventoryPage.razor" Link="page.razor" CopyToOutputDirectory="Always" />
+  </ItemGroup>
+  <!-- What the card shows is ItemsLine, copied unchanged out of the page. -->
+  <Target Name="CopyItemsLine" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Page>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/Loadouts/DrnInventoryPage.razor.cs'))</Page>
+      <Line>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)\tprivate string ItemsLine\(.*?%3B').Value)</Line>
+    </PropertyGroup>
+    <Error Condition="'$(Line)' == ''" Text="ItemsLine is not in the page" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Line.g.cs" Overwrite="true" Lines="namespace DarkRPNext.Client%3B;public partial class DrnInventoryPage {;$([MSBuild]::Escape($(Line)));}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Line.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

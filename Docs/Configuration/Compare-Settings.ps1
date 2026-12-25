@@ -11,8 +11,10 @@ $ErrorActionPreference = 'Stop'
 $rules = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'settings.schema.json') -Raw |
     ConvertFrom-Json -AsHashtable
 $modules = $rules.properties.Modules.properties
-# ServerName and Atms have no shipped value: ServerName is compared as text, Atms (map files only) by count; both listed last.
-$keys = @($rules.properties.Keys | Where-Object { $_ -notin 'Modules','ServerName','Atms' }) +
+# The generator omits these optional policies. Reject supplied values until the comparator can validate them.
+$unsupported = @('DisabledVehicles','Addons')
+# ServerName and map-only Atms have display fallbacks but no shipped values.
+$keys = @($rules.properties.Keys | Where-Object { $_ -cnotin 'Modules','ServerName','Atms' -and $_ -cnotin $unsupported }) +
     @($modules.Keys | ForEach-Object { "Modules.$_" }) + @('ServerName','Atms')
 
 . (Join-Path $PSScriptRoot 'PolicyReaders.Private.ps1')
@@ -40,6 +42,7 @@ function Read-SettingsLayer([string] $Path, [string] $Label) {
                 }
                 continue
             }
+            if ($key -cin $unsupported) { throw "$Label contains $key, which Compare-Settings cannot validate." }
             $rule = $rules.properties[$key]
             if ($key.Equals('ServerName', [StringComparison]::Ordinal)) {
                 $name = ''
@@ -59,7 +62,7 @@ function Read-SettingsLayer([string] $Path, [string] $Label) {
                 }
                 foreach ($entry in $field.Value.EnumerateArray()) {
                     if ($entry.ValueKind -ne 'Object') { throw "$Label requires an object for each ATM." }
-                    $position = $null
+                    $position = [System.Text.Json.JsonElement]::new()
                     if (!$entry.TryGetProperty('Position', [ref]$position) -or $position.ValueKind -ne 'Array' -or
                         $position.GetArrayLength() -ne 3) {
                         throw "$Label requires Position [x, y, z] for each ATM."
@@ -137,7 +140,9 @@ function Read-SettingsLayer([string] $Path, [string] $Label) {
 $defaults = Read-SettingsLayer (Join-Path $PSScriptRoot 'settings.example.json') 'Defaults'
 $operator = Read-SettingsLayer $Base 'Base'
 $override = if ($PSBoundParameters.ContainsKey('Map')) { Read-SettingsLayer $Map 'Map' } else { @{} }
-if ($defaults.Count -ne $keys.Count - 2) { throw 'Incomplete shipped defaults.' }
+$required = @($keys | Where-Object { $_ -cnotin 'ServerName','Atms' })
+$missing = @($required | Where-Object { !$defaults.ContainsKey($_) })
+if ($missing.Count -or $defaults.Count -ne $required.Count) { throw 'Incomplete shipped defaults.' }
 $defaults['ServerName'] = ''
 $defaults['Atms'] = 'map default'
 

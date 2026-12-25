@@ -38,7 +38,7 @@ internal sealed class DrnEngineKeys : GameObjectSystem<DrnEngineKeys>
 				if ( moved ) Input.AnalogMove = Move();
 			}
 			// Controllers too: their own Drop binding goes through the same host request.
-			DropHeldWeapon();
+			DropHeldWeapon( Scene );
 		}
 		catch ( Exception error )
 		{
@@ -50,12 +50,14 @@ internal sealed class DrnEngineKeys : GameObjectSystem<DrnEngineKeys>
 	private static bool warned;
 
 	// The drop key (DrnControl.Drop, action Drop) asks the host to drop the weapon in the player's hands as a DarkRP Next
-	// item drop (Server 98663d1), which refuses starting tools and job gear. Sandbox's own drop is cleared so a weapon
+	// item drop, which refuses starting tools and job gear. Sandbox's own drop is cleared so a weapon
 	// never leaves through both paths. Runs before Sandbox's PlayerInventory reads the action.
-	private static void DropHeldWeapon()
+	private static void DropHeldWeapon( Scene scene )
 	{
 		if ( !Input.Pressed( "Drop" ) ) return;
 		Input.Clear( "Drop" );
+		// The press is taken either way: a menu, dialog, reply reader or typed text is above play and nothing drops.
+		if ( Game.IsMainMenuVisible || DrnUsePrompt.OtherUiOwnsHint( scene ) ) return;
 		global::GameManager.RequestHeldWeaponDrop( Guid.NewGuid() );
 	}
 

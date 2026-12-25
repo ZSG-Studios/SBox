@@ -32,7 +32,7 @@ The settings record format is `1|<revision>|id=value;id=value`. Only values that
 | Setting | Default | Choices | Takes effect | When off, missing or unreadable |
 | --- | --- | --- | --- | --- |
 | `appearance.palette` · Color preset | Default | Default, Gray, Dawn, custom | Live | A damaged palette, or one with unreadable contrast, falls back to the default colors without overwriting the saved one. |
-| `appearance.scale` · Interface scale | 100 | 90, 100, 115, 130 | Next time a menu opens | Menus use 100%. |
+| `appearance.scale` · Interface size | 100 | 80 to 130 in steps of 5 | Live | Sizes every menu and the HUD. |
 | `appearance.reducedMotion` · Reduce motion | off | off, on | Live | Menus and the HUD keep their normal transitions. |
 | `appearance.highContrast` · High contrast | off | off, on | Live | The selected color preset is used as is. |
 
@@ -40,11 +40,9 @@ The settings record format is `1|<revision>|id=value;id=value`. Only values that
 
 | Setting | Default | Choices | Takes effect | When off, missing or unreadable |
 | --- | --- | --- | --- | --- |
-| `hud.scale` · HUD scale | 100 | 80, 100, 120 | Live | The HUD uses 100%. |
 | `hud.portrait` · Show portrait | on | on, off | Live | Name, job and health stay visible without the portrait. |
 | `hud.wallet` · Show wallet | on | on, off | Live | If the saved choice cannot be read, wallet and salary stay hidden rather than revealed. |
 | `hud.salary` · Show salary | on | on, off | Live | As wallet. |
-| `hud.compact` · Compact player status | off | off, on | Live | The full status panel is shown. |
 | `hud.objectives` · Objective indicators | on | on, off | Live | Off hides optional objective markers only. Job-critical and combat feedback stay visible. |
 | `crosshair.style` · Crosshair | dot | dot, weapon, none | Live | The DarkRP Next dot is drawn. "weapon" is the weapon's own reticle, which keeps spread, lock-on and throw cues. |
 | `crosshair.color` · Crosshair color | white | white, accent, green, yellow, red, cyan, magenta | Live | White. "accent" follows the color preset. |
@@ -57,8 +55,7 @@ HUD reads the crosshair through `DrnCrosshairPreference` (`Style`, `Tint` (null 
 
 | Setting | Default | Choices | Takes effect | When off, missing or unreadable |
 | --- | --- | --- | --- | --- |
-| `hotbar.display` · Hotbar visibility | Always | Always, On selection, Compact | Live | Choices the current HUD cannot show are not offered. |
-| `hotbar.size` · Hotbar size | 100 | 80, 100, 150 | Live | Sizes the current HUD cannot show are not offered. |
+| `hotbar.display` · Hotbar visibility | Always | Always, On selection | Live | Choices the current HUD cannot show are not offered. |
 | `hotbar.numbers` · Shortcut numbers | on | on, off | Live | Shown when the HUD cannot hide them. |
 | `hotbar.indicator` · Active bar indicator | on | on, off | Live | Shown when the HUD cannot hide it. |
 
@@ -104,4 +101,6 @@ On the target engine (sbox-public), F1–F12 never reach game input. So:
 
 Shortcuts never fire while a text field has focus, with Ctrl or Shift held, or while a controller is in use. Controller players use the menu routes.
 
-The project's own input file binds T to both Symmetry and Spray. That pre-dates this model and is outside DarkRP Next controls.
+The project's own input file binds T to both Symmetry and Spray. That pre-dates this model and is outside DarkRP Next controls. Nothing reads Spray yet, so Settings and Help do not list it and it raises no conflict; its action and a saved key stay.
+
+"Interface size" is the only size option. A saved HUD size becomes the Interface size once, if that is still 100%; the old `hud.scale`, `appearance.qWidth` and `appearance.qSidebar` keys are dropped at the next save.

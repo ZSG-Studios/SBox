@@ -609,6 +609,7 @@
     "drn.report.send": "Envoyer le signalement privé",
     "drn.report.missing": "Indiquez le SteamID64 et le motif.",
     "drn.report.returnReplies": "Après fermeture, choisissez « Lire les réponses » pour retrouver les réponses privées filtrées avant leur expiration.",
+    "drn.report.dismiss": "Fermer",
     "drn.report.close": "Fermer   ·   Esc",
     "drn.report.cancel": "Annuler   ·   Échap",
     "drn.report.mine": "Mes signalements ouverts",

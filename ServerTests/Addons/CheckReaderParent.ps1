@@ -6,6 +6,9 @@ param(
     [Parameter(Mandatory)][string] $EngineRoot,
     [string] $WithAdapter
 )
+. (Join-Path $PSScriptRoot '..\DataFolder.ps1')
+. (Join-Path $PSScriptRoot 'OutsideScratch.ps1')
+try {
 $ErrorActionPreference = 'Stop'
 $examples = Join-Path $PSScriptRoot '../../Examples/Addons'
 $check = Join-Path $examples 'CheckReaderParent.ps1'
@@ -74,3 +77,4 @@ try {
 }
 if ((Get-FileHash -LiteralPath $ParentAssembly).Hash -ne $ExpectedHash) { throw 'Parent changed during check' }
 'PASS isolated reader parent hashes, stale digest and missing optional adapter'
+} finally { Remove-DrnOutsideScratch; Restore-DrnTemp $drnTempOld }

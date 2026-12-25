@@ -55,6 +55,43 @@ DrnDoorLabel
 		line-height: $drn-hud-line;
 	}
 
+	.door-guide
+	{
+		max-width: 100%;
+		color: $drn-muted;
+		font-size: $drn-hud-caption;
+		line-height: $drn-hud-line-tight;
+		text-align: center;
+		pointer-events: none;
+	}
+
+	.door-room, .door-rent
+	{
+		max-width: 100%;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		overflow: hidden;
+		font-size: $drn-hud-caption;
+		line-height: $drn-hud-line-tight;
+		pointer-events: none;
+	}
+
+	.door-room
+	{
+		color: $drn-text;
+		font-weight: 600;
+	}
+
+	.door-rent
+	{
+		color: $drn-muted;
+	}
+
+	.door-rent.overdue
+	{
+		color: $drn-warning;
+	}
+
 	.door-status
 	{
 		color: $drn-muted;

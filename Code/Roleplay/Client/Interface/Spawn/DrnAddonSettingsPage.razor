@@ -1,0 +1,123 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using DarkRPNext
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits UtilityPage
+@attribute [Icon( "speed" )]
+@attribute [Title( "Add-on limits" )]
+@attribute [Group( "#spawnmenu.utility.group.utilities" )]
+@attribute [Order( 6 )]
+
+@* The limits server owners otherwise type in the console for Stack, Blueprint, Circuit and the other add-ons. The host
+   holds them and checks the caller's rank for each read and change. An empty box means the add-on's own default. *@
+<root>
+    @if ( rows is null )
+    {
+        <DrnEmptyState Icon="speed" Loading=@(error is null) Title=@(error is null ? "Loading limits" : "Couldn't load limits") Detail=@error />
+        @if ( error is not null )
+        {
+            <DrnButton Text="Retry" Icon="refresh" Pressed=@(() => { Ask(); }) />
+        }
+    }
+    else if ( rows.Length == 0 )
+    {
+        <DrnEmptyState Icon="speed" Title="No add-on limits" Detail="No add-on on this server has one." />
+    }
+    else
+    {
+        @if ( error is not null )
+        {
+            <Label class="drn-caption drn-accent-text" Tokenize=@false Text=@error />
+        }
+        @foreach ( var group in rows.GroupBy( r => r.Id.Split( '.' )[0] ) )
+        {
+            <DrnCard @key=@group.Key Title=@Words( group.Key )>
+                <ChildContent>
+                    <div class="drn-settings">
+                        @foreach ( var item in group )
+                        {
+                            var row = item;
+                            <DrnSettingRow @key=@row.Id Label=@Words( row.Id[(row.Id.IndexOf( '.' ) + 1)..] ) Hint=@(row.Default is null ? null : $"Default: {row.Default}")><ChildContent>
+                                <div class="drn-actions">
+                                    <DrnField Placeholder="Default" Value=@Draft( row ) MaxLength=@(256) Disabled=@busy Changed=@((string v) => { drafts[row.Id] = v ?? ""; StateHasChanged(); }) />
+                                    <DrnButton Text="Save" Compact=@true Disabled=@(busy || Draft( row ).Trim() == (row.Value ?? "")) Pressed=@(() => { Save( row ); }) />
+                                </div>
+                            </ChildContent></DrnSettingRow>
+                        }
+                    </div>
+                </ChildContent>
+            </DrnCard>
+        }
+    }
+</root>
+
+@code {
+    private readonly Dictionary<string, string> drafts = new();
+    private DrnStaffAddonSetting[] rows;
+    private string error;
+    private bool busy;
+    private bool asked;
+    private int revision;
+
+    public override bool IsPageVisible() => DrnStaffAdminAccess.Has( DrnStaffCapability.Settings );
+
+    // The list builds a page only to ask whether it shows, so nothing is requested before the page is on screen.
+    public override void Tick()
+    {
+        base.Tick();
+        if ( !IsVisible || Parent is null ) return;
+        if ( !asked ) Ask();
+        DrnStaffAdminLink.Pump();
+    }
+
+    private void Ask()
+    {
+        asked = true;
+        error = null;
+        Redraw();
+        DrnStaffAdminLink.Send( DrnStaffOp.AddonSettings, Take );
+    }
+
+    // An empty box sends the default back.
+    private void Save( DrnStaffAddonSetting row )
+    {
+        busy = true;
+        error = null;
+        var text = Draft( row ).Trim();
+        Redraw();
+        DrnStaffAdminLink.Send( DrnStaffOp.SetAddonSetting, reply =>
+        {
+            if ( reply.Ok ) drafts.Remove( row.Id );
+            Take( reply );
+        }, row.Id, text );
+    }
+
+    private void Take( DrnStaffAdminLink.Result reply )
+    {
+        if ( !this.IsValid() ) return;
+        busy = false;
+        if ( reply.Ok && reply.Read<DrnStaffAddonSettings>() is { } list ) rows = list.Rows ?? [];
+        else error = string.IsNullOrEmpty( reply.Message ) ? "The server's answer couldn't be read." : reply.Message;
+        Redraw();
+    }
+
+    private void Redraw()
+    {
+        revision++;
+        StateHasChanged();
+    }
+
+    private string Draft( DrnStaffAddonSetting row ) => drafts.TryGetValue( row.Id, out var text ) ? text : row.Value ?? "";
+
+    // "max_per_stack" reads "Max per stack".
+    private static string Words( string id )
+    {
+        var text = id.Replace( '_', ' ' ).Replace( '.', ' ' );
+        return text.Length == 0 ? text : char.ToUpperInvariant( text[0] ) + text[1..];
+    }
+
+    protected override int BuildHash() => HashCode.Combine( revision, busy, error );
+}

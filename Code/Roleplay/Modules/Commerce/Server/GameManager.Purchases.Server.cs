@@ -124,7 +124,7 @@ public sealed partial class GameManager
 			return;
 		}
 
-		Reply( caller, $"Buy 1 × {product.Id} for ${price.Cost}? No charge yet. Confirm within {PurchaseQuotes.Lifetime} seconds with rp_buy_confirm {quote.Code:N}" );
+		Reply( caller, $"Buy 1 × {product.Id} for {DrnMoney.Exact( price.Cost )}? No charge yet. Confirm within {PurchaseQuotes.Lifetime} seconds with rp_buy_confirm {quote.Code:N}" );
 	}
 
 	private void CancelPurchaseReview( Connection caller, Guid quoteCode )
@@ -264,7 +264,7 @@ public sealed partial class GameManager
 		}
 		if ( !IsActiveBuyer( caller ) ) return;
 		if ( purchased && Accounts.Get( caller.Id ).Receipt != quote.Receipt ) return;
-		var message = purchased ? $"Bought 1 × {product.Id} for ${price.Cost}. See rp_inventory." : "Purchase declined. Check rp_inventory and rp status.";
+		var message = purchased ? $"Bought 1 × {product.Id} for {DrnMoney.Text( price.Cost )}. See rp_inventory." : "Purchase declined. Check rp_inventory and rp status.";
 		if ( purchased ) ShopQuoteCompleted( caller, quote, product, price, ref message );
 		PurchaseOutcome( caller, code, purchased, message );
 	}

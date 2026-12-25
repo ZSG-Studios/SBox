@@ -6,7 +6,8 @@ Status, 2026-12-19, for the Coordinator's `Docs/Plan.md` items "Qualify 64 playe
 - **Built:** Load.Building (`Tools/Ops/Load/Building`, `Run-DrnLoad.ps1 -Lane Building`): prop spawns, dupe pastes, physgun access checks, undo, reconnects and the protection sweep, on QA's Protection doubles, with the `LoadBuilding` budgets. Physics Safety's guards can't run without the engine. Result: [Performance.md](Performance.md#64-builders-building-load-toolsopsload-building-lane).
 - **Built:** the upgrade rehearsal, `Tools/Ops/Rehearse-DrnUpgrade.ps1`, steps 1–8 below. Its reports go to `Docs/Team/evidence/ops/rehearsal-*.md` with `-Record`.
 - **Added since:** ATM withdrawals and give cash (intent v2), 0.1 per player-minute each; `--pace` (run at real speed, used by the live-backup test); `--continue`; each operation's write span (first file opened to last closed).
-- **Not built yet:** hunger and stamina, layout and equipment saves, property purchases, `-InMemory`, and a separate Markdown summary per load run.
+- **Added 2026-12-22:** hotbar layout and equipment saves (0.25 of each per player-minute, read then commit through the production revision store).
+- **Not built yet:** hunger and stamina, property purchases, `-InMemory`, and a separate Markdown summary per load run.
 - **Differences from the design:** salary is one settlement per tick (as `SalaryRotation` does), not all 64 at once; the default run is 20 minutes, because before Server v2's warm-cache fix a 2-hour run takes hours. The harness builds against commits from 98663d1 (item pickups) on; older commits lack the production calls it makes.
 
 ## 1. Load harness: `Tools/Ops/Load/`
@@ -24,7 +25,7 @@ The scene, physics, networking and Razor UI can't run outside the engine. The ha
 
 Two console projects, so each keeps its own stand-ins:
 
-- **Load.Economy**: the same production sources as Gameplay. Storage is a real folder under `%TEMP%\drn-ops\load-<id>\data`, so disk cost is included; `-InMemory` matches the benchmark's storage instead.
+- **Load.Economy**: the same production sources as Gameplay. Storage is a real folder under `.data_drn\runs\ops\load\data-economy` (deleted after the run unless `-KeepData`), so disk cost is included; `-InMemory` matches the benchmark's storage instead.
 - **Load.Building**: the same production sources as Protection.
 
 To avoid copying QA's file lists, I'll ask QA to move each suite's `<Compile Include>` list of production files into `ServerTests/<Suite>/Production.props`. Their csproj and mine would both import it, and QA keeps ownership. Until then I copy the list and check it for drift.
@@ -70,7 +71,7 @@ The harness writes `Docs/Team/evidence/ops/load-<commit>-<time>.json` and a shor
 
 ## 2. Upgrade rehearsal: `Tools/Ops/Rehearse-DrnUpgrade.ps1 -From <ref> -To <ref>`
 
-Everything happens in a new `%TEMP%\drn-ops\rehearsal-<id>\` folder.
+Everything happens in `.data_drn\runs\ops\rehearsal\`, emptied at the start; its large copies are deleted at the end unless `-Keep`.
 
 1. `git archive` both commits. The `-From` tree becomes the "installed" server: `install\`, plus `data\` filled by Load.Economy built at `-From`, so the data is real old-version data written by old code.
 2. **Upgrade backup:** run `New-DrnRollbackPoint` on the install and data.

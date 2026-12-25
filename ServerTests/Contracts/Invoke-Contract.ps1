@@ -1,6 +1,6 @@
 # Runs a contract on Windows PowerShell 5.1 (ruling R-52): instead of Add-Type (C# 5 on 5.1), the sources are compiled
 # as a throwaway net11.0 console project with the given defines, and $Main (C# statements) runs as its entry point.
-# The build goes to %TEMP%/drn-qa/contracts/<Name> with node reuse and shared compilation off (CLAUDE.md "Builds").
+# The build goes to .data_drn/tmp/qa/drn-qa/contracts/<Name> with node reuse and shared compilation off (CLAUDE.md "Builds").
 # Exit code: 0 when Main returns; the runner throws with the program's output otherwise.
 function Invoke-DrnContract {
     param(
@@ -15,6 +15,8 @@ function Invoke-DrnContract {
         [string[]] $Arguments = @()
     )
     $ErrorActionPreference = 'Stop'
+    . (Join-Path $PSScriptRoot '..\DataFolder.ps1')
+    try {
     $work = Join-Path ([IO.Path]::GetTempPath()) "drn-qa/contracts/$Name"
     New-Item -ItemType Directory -Force -Path $work | Out-Null
     $compile = ($Sources | ForEach-Object {
@@ -77,4 +79,5 @@ $Main
     if (Test-Path $dotnet) { $env:DOTNET_ROOT = Split-Path $dotnet } else { $dotnet = 'dotnet' }
     & $dotnet run --project (Join-Path $work "$Name.csproj") -c Debug -nologo -- @Arguments
     if ($LASTEXITCODE) { throw "Contract $Name failed ($LASTEXITCODE)" }
+    } finally { Restore-DrnTemp $drnTempOld }
 }

@@ -112,7 +112,7 @@ internal sealed class BusinessStore(
 /// caller passes the clock and does every Sandbox-side check (actor, range, premises) and every money post.
 /// Each mutation writes a new revision through <see cref="BusinessStore"/> before it becomes visible.
 /// </summary>
-internal sealed class BusinessBook( BusinessStore store )
+internal sealed class BusinessBook( BusinessStore store, Func<double> realNow )
 {
 	internal const int LogRows = 100;
 
@@ -132,6 +132,9 @@ internal sealed class BusinessBook( BusinessStore store )
 	internal bool IsBroken( string id ) => broken.Contains( id );
 	internal IReadOnlyCollection<BusinessInvite> Invites => invites;
 
+	/// <summary>What a saved premises id is called now (units that became part of a building). Set before Load.</summary>
+	internal Func<string, string> Renamed { get; set; } = id => id;
+
 	/// <summary>Load every stored record. Safe to call once; later calls do nothing.</summary>
 	internal void Load()
 	{
@@ -143,6 +146,17 @@ internal sealed class BusinessBook( BusinessStore store )
 			nextAccount = Math.Max( nextAccount, record.Account + 1 );
 		}
 		foreach ( var id in bad ) broken.Add( id );
+		// A founded business keeps its owner, staff and money and has no premises: its unit's title is paid back, and
+		// following the unclaimed building would take the business from them. Its owner moves it in again (MoveIn).
+		// A built-in one goes to the building and follows its title as after any sale. One per building: a second
+		// keeps its old id.
+		foreach ( var record in records.Values.OrderByDescending( r => r.Owner != 0 ).ThenBy( r => r.Id, StringComparer.Ordinal ).ToArray() )
+		{
+			var now = record.Premises is "" ? "" : Renamed( record.Premises );
+			if ( now == record.Premises ) continue;
+			if ( record.Founded && record.Owner != 0 ) records[record.Id] = record with { Premises = "" };
+			else if ( records.Values.All( r => r.Premises != now ) ) records[record.Id] = record with { Premises = now };
+		}
 		Loaded = true;
 	}
 
@@ -164,6 +178,7 @@ internal sealed class BusinessBook( BusinessStore store )
 	{
 		if ( !Loaded ) return DrnBusinessRefusal.Unavailable;
 		if ( broken.Contains( id ) ) return DrnBusinessRefusal.Unavailable;
+		if ( !string.IsNullOrEmpty( premises ) ) premises = Renamed( premises );
 		if ( records.TryGetValue( id, out var existing ) )
 		{
 			if ( existing.Type != type?.Id ) return DrnBusinessRefusal.NotAllowedType;
@@ -171,8 +186,12 @@ internal sealed class BusinessBook( BusinessStore store )
 			// drn.police); a job already set is never changed.
 			var roles = existing.Roles.Select( r => string.IsNullOrEmpty( r.JobId ) && type.Roles.FirstOrDefault( t => t.Id == r.Id )?.JobId is { Length: > 0 } job
 				? r with { JobId = job } : r ).ToArray();
-			if ( roles.Where( ( r, i ) => !ReferenceEquals( r, existing.Roles[i] ) ).Any() && !Commit( existing, existing with { Roles = roles } ) )
-				return DrnBusinessRefusal.Unavailable;
+			var after = roles.Where( ( r, i ) => !ReferenceEquals( r, existing.Roles[i] ) ).Any() ? existing with { Roles = roles } : existing;
+			// The same for premises: a site that gained its building after the business was stored takes it; never changed once set.
+			if ( existing.Premises is "" && !(existing.Founded && existing.Owner != 0) && !string.IsNullOrEmpty( premises ) && BusinessPolicy.ValidId( premises )
+				&& records.Values.All( r => r.Premises != premises ) )
+				after = after with { Premises = premises };
+			if ( !ReferenceEquals( after, existing ) && !Commit( existing, after ) ) return DrnBusinessRefusal.Unavailable;
 			return DrnBusinessRefusal.None;
 		}
 		if ( type is null || !BusinessPolicy.ValidId( id ) ) return DrnBusinessRefusal.NoBusiness;
@@ -203,6 +222,9 @@ internal sealed class BusinessBook( BusinessStore store )
 	/// <summary>City-owned non-store businesses (Hospital, EMS, Police, City Hall, city services) are headed by the Mayor.</summary>
 	internal bool IsGovernmentHeaded( BusinessRecord record ) => record.CityOwned && !(GroupOf?.Invoke( record.Type ) is DrnBusinessGroup.Store);
 
+	/// <summary>A city department: its account is filled by the city budget alone (B-26).</summary>
+	internal bool IsDepartment( BusinessRecord record ) => record is not null && GroupOf?.Invoke( record.Type ) is DrnBusinessGroup.Government;
+
 	/// <summary>Set by the host so the book can tell a store from other types without holding the policy.</summary>
 	internal Func<string, DrnBusinessGroup?> GroupOf { get; set; }
 
@@ -228,9 +250,25 @@ internal sealed class BusinessBook( BusinessStore store )
 		};
 		if ( !Commit( record, after ) ) return DrnBusinessRefusal.Unavailable;
 		invites.RemoveAll( i => i.Business == id );
-		duty.Remove( id );
+		if ( duty.Remove( id ) ) lastStaffLeft[id] = realNow();
 		Log( id, DrnBusinessLogKind.OwnerChanged, 0, owner, after.OwnerName, "", unix );
 		return DrnBusinessRefusal.None;
+	}
+
+	/// <summary>Give a founded business without premises a building. The caller checked that its owner owns it.</summary>
+	internal bool MoveIn( string id, long owner, string premises )
+	{
+		if ( Get( id ) is not { Founded: true, Premises: "" } record || record.Owner != owner || owner == 0
+			|| !BusinessPolicy.ValidId( premises ) || records.Values.Any( r => r.Premises == premises ) ) return false;
+		return Commit( record, record with { Premises = premises } );
+	}
+
+	/// <summary>A founded business with no counter to place moves into the first free building its owner holds.</summary>
+	internal void MoveInWaiting( long owner, string premises )
+	{
+		var waiting = records.Values.FirstOrDefault( r => r.Founded && r.Owner == owner && r.Premises is ""
+			&& GroupOf?.Invoke( r.Type ) is not DrnBusinessGroup.Store );
+		if ( waiting is not null ) MoveIn( waiting.Id, owner, premises );
 	}
 
 	/// <summary>Register a custom business. The caller checked the fee was paid and that the founder owns the premises.</summary>
@@ -351,7 +389,7 @@ internal sealed class BusinessBook( BusinessStore store )
 		var member = record.Member( target );
 		if ( !Commit( record, record with { Members = record.Members.Where( m => m.Account != target ).ToArray() } ) )
 			return DrnBusinessRefusal.Unavailable;
-		SetDuty( record.Id, target, false, 0, unix );
+		SetDuty( record.Id, target, false, realNow(), unix );
 		Log( record.Id, kind, 0, target, member?.Name ?? "", "", unix );
 		return DrnBusinessRefusal.None;
 	}
@@ -415,7 +453,7 @@ internal sealed class BusinessBook( BusinessStore store )
 		if ( !Commit( record, record with { Members = members } ) ) return DrnBusinessRefusal.Unavailable;
 		if ( current is not null )
 		{
-			SetDuty( id, current.Account, false, 0, unix );
+			SetDuty( id, current.Account, false, realNow(), unix );
 			Log( id, DrnBusinessLogKind.Fired, 0, current.Account, current.Name, $"{head.Name} (replaced by the Mayor)", unix );
 		}
 		Log( id, promoted is null ? DrnBusinessLogKind.Hired : DrnBusinessLogKind.RoleChanged, 0, target, name, $"{head.Name} (appointed by the Mayor)", unix );
@@ -510,6 +548,18 @@ internal sealed class BusinessBook( BusinessStore store )
 		Log( id, DrnBusinessLogKind.OffDuty, 0, account, NameOf( id, account ), "", unix );
 		return true;
 	}
+
+	/// <summary>
+	/// True when a committed change to <paramref name="job"/> ends a shift whose role's job is <paramref name="roleJob"/>
+	/// (null when the role has none): any other job does, Citizen included. Only the role's own job keeps the shift.
+	/// </summary>
+	internal static bool JobChangeEndsDuty( string roleJob, string job ) => job != roleJob;
+
+	/// <summary>
+	/// True when being marked away ends a shift. A worker still holding the role's own job keeps it: Activities returns away
+	/// players to Citizen (which ends the shift) unless the server owner's settings let that job stay.
+	/// </summary>
+	internal static bool AwayEndsDuty( string roleJob, string job ) => roleJob is null || job != roleJob;
 
 	/// <summary>Take <paramref name="account"/> off duty everywhere (disconnect, death, job change).</summary>
 	internal void EndDuty( long account, double real, long unix )

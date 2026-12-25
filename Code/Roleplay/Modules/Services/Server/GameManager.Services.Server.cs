@@ -43,6 +43,8 @@ public sealed partial class GameManager
 		internal double ReadyAt, Expires;
 		/// <summary>A Stores shipment (Shipments.Server.cs), else empty.</summary>
 		internal Guid Shipment;
+		// Null for store self-collection. A dispatcher role can have no mapped job ("").
+		internal string DispatcherJob;
 	}
 
 	private readonly ServicesConfig servicesConfig = new();
@@ -95,15 +97,16 @@ public sealed partial class GameManager
 			if ( map != shipmentsMap ) LoadShipments( map );
 		}
 		if ( !Businesses.Available ) return;
-		taxiDutyCheck ??= Businesses.SetDutyCheck( TaxiType, ( c, _ ) => ServicePawn( c ) is { } pawn && DrivenVehicle( pawn ) is not null );
-		// Company vans (Settings' driver check, b358e1e): only staff on duty at the van's own business may drive it.
-		if ( !vanDriverCheckSet ) { SetVehicleDriverCheck( ServiceVanTag, MayDriveServiceVan ); vanDriverCheckSet = true; }
+		// At the wheel of any vehicle, or beside one of the company's parked taxis (those only start for staff on duty).
+		taxiDutyCheck ??= Businesses.SetDutyCheck( TaxiType, ( c, id ) => ServicePawn( c ) is { } pawn
+			&& (DrivenVehicle( pawn ) is not null || NearParkedJobCar( pawn, id, TaxiDutyRange )) );
 		SetServiceSites();
 		var now = ServiceNow;
 		AdvanceTaxis( now );
 		ExpireServiceJobs( now );
 		SyncServiceObjectives();
 		KeepServiceNpcs();
+		KeepServiceCars();
 		foreach ( var id in serviceNextRequest.Keys.Where( id => Connection.Find( id ) is null ).ToArray() ) serviceNextRequest.Remove( id );
 		foreach ( var id in servicesPushed.Keys.Where( id => Connection.Find( id ) is null ).ToArray() ) servicesPushed.Remove( id );
 		foreach ( var player in Connection.All ) if ( player.IsActive ) PushServices( player, false );
@@ -113,7 +116,7 @@ public sealed partial class GameManager
 	{
 		taxiDutyCheck?.Dispose();
 		taxiDutyCheck = null;
-		if ( vanDriverCheckSet ) { SetDriverCheck( ServiceVanTag, null ); vanDriverCheckSet = false; }
+		SetJobCarBays( "services", Array.Empty<DrnJobCarBay>() );
 		ClearServiceNpcs();
 	}
 
@@ -187,7 +190,7 @@ public sealed partial class GameManager
 					DrnServiceAction.RepairDo => RepairDoOnHost( caller, pawn, out detail ),
 					DrnServiceAction.CourierTake => text == "collect" ? ShipmentCollectOnHost( caller, pawn, now, out detail )
 						: CourierTakeOnHost( caller, pawn, business, null, now, out detail ),
-					DrnServiceAction.CourierDeliver => CourierHandOverOnHost( caller, pawn, now, out detail ),
+					DrnServiceAction.CourierDeliver => CourierHandoverCurrent( caller, pawn, now, out detail ),
 					DrnServiceAction.CourierCancel => CourierCancelOnHost( caller ),
 					DrnServiceAction.Use => ServiceUseOnHost( caller, pawn, text, now, out detail ),
 					_ => DrnServiceRefusal.Unavailable
@@ -202,8 +205,10 @@ public sealed partial class GameManager
 		PushServices( caller, false );
 	}
 
+	partial void LogServiceResult( Connection caller, DrnServiceAction action, DrnServiceRefusal refusal, string detail );
 	private void SendServiceResult( Connection caller, Guid request, DrnServiceAction action, DrnServiceRefusal refusal, string detail )
 	{
+		LogServiceResult( caller, action, refusal, detail );
 		if ( caller is null || request == Guid.Empty || !Connection.All.Contains( caller ) ) return;
 		using ( Rpc.FilterInclude( caller ) )
 			ReceiveServiceResult( caller.Id, request, (byte)action, (byte)refusal, detail ?? "" );
@@ -254,7 +259,7 @@ public sealed partial class GameManager
 		{
 			var s = ServicesSettings;
 			return new( npc.Id, post.Id, post.Kind, post.Business, DrnServiceWire.Text( title ), "", 0, 0, -1, -1, staffing,
-				Businesses.IsOnDuty( caller, post.Business ) && Serving( caller, post.Business ), s.MinPay, s.MaxPay,
+				Serving( caller, post.Business ) && HoldsServiceJob( caller, BusinessRoleJob( post.Business, caller.SteamId.Value ) ), s.MinPay, s.MaxPay,
 				shipments.Values.Count( x => !ShipmentTaken( x.Id ) && Businesses.IsOnDuty( caller, x.Store ) ) );
 		}
 		var vehicle = CustomerVehicle( caller, pawn, post.Position );
@@ -399,14 +404,14 @@ public sealed partial class GameManager
 	private DrnServiceRefusal ChargeFare( TaxiCall call, double now, out string detail )
 	{
 		var fare = CurrentFare( call, now );
-		detail = $"${fare}";
+		detail = $"{DrnMoney.Text( fare )}";
 		var performer = call.Driver is { } d && Serving( d, call.Business ) ? d : null;
 		var result = FromBusiness( Businesses.PayService( call.Business, performer, call.Customer, fare, ServiceReceipt( "fare", call.Id ) ) );
 		if ( result == DrnServiceRefusal.Unavailable ) return result;
 		if ( result == DrnServiceRefusal.None && performer is not null ) DrnActivitiesHost.Record( performer, DrnActivityMetrics.Fare );
 		taxiCalls.Remove( call.Id );
 		Log.Info( $"[drn.services] fare {call.Id:N} {call.Business} ${fare} {call.Metered:0} units: {result}" );
-		var text = result == DrnServiceRefusal.None ? $"Fare ${fare} paid." : $"Fare ${fare} not paid: {DrnServiceText.Reason( result )}";
+		var text = result == DrnServiceRefusal.None ? $"Fare {DrnMoney.Text( fare )} paid." : $"Fare {DrnMoney.Text( fare )} not paid: {DrnServiceText.Reason( result )}";
 		NotifyService( call.Customer, DrnServiceAction.FareEnd, result, text );
 		if ( call.Driver is { } driver ) NotifyService( driver, DrnServiceAction.FareEnd, result, text );
 		return result;
@@ -508,7 +513,7 @@ public sealed partial class GameManager
 				VehicleName = VehicleName( vehicle ), Quoted = price, Stage = DrnRepairStage.Waiting, Created = now
 			};
 			repairJobs[job.Id] = job;
-			detail = $"${price}";
+			detail = $"{DrnMoney.Text( price )}";
 			foreach ( var c in Connection.All ) if ( c != caller && Serving( c, post.Business ) ) PushServices( c, false );
 			return DrnServiceRefusal.None;
 		}
@@ -521,7 +526,7 @@ public sealed partial class GameManager
 		var paid = FromBusiness( Businesses.PayService( post.Business, null, caller, npcPrice, receipt ) );
 		if ( paid != DrnServiceRefusal.None ) return paid;
 		if ( work == "refuel" ) vehicle.Refuel(); else vehicle.Repair();
-		detail = $"${npcPrice}";
+		detail = $"{DrnMoney.Text( npcPrice )}";
 		Log.Info( $"[drn.services] NPC {work} at {post.Business} for {caller.SteamId.Value}: ${npcPrice}" );
 		return DrnServiceRefusal.None;
 	}
@@ -583,7 +588,7 @@ public sealed partial class GameManager
 		var paid = FromBusiness( Businesses.PayService( job.Business, caller, job.Customer, price, ServiceReceipt( job.Work, job.Id ) ) );
 		if ( paid == DrnServiceRefusal.Unavailable ) return paid;
 		repairJobs.Remove( job.Id );
-		detail = $"${price}";
+		detail = $"{DrnMoney.Text( price )}";
 		if ( paid == DrnServiceRefusal.None )
 		{
 			if ( job.Work == "refuel" ) job.Vehicle.Refuel(); else job.Vehicle.Repair();
@@ -592,7 +597,7 @@ public sealed partial class GameManager
 			Log.Info( $"[drn.services] {job.Work} {job.Id:N} at {job.Business} by {caller.SteamId.Value}: ${price}" );
 		}
 		NotifyService( job.Customer, DrnServiceAction.RepairDo, paid,
-			paid == DrnServiceRefusal.None ? $"{(job.Work == "refuel" ? "Refuelled" : "Repaired")} for ${price}." : DrnServiceText.Reason( paid ) );
+			paid == DrnServiceRefusal.None ? $"{(job.Work == "refuel" ? "Refuelled" : "Repaired")} for {DrnMoney.Text( price )}." : DrnServiceText.Reason( paid ) );
 		return paid;
 	}
 
@@ -611,9 +616,15 @@ public sealed partial class GameManager
 		if ( Businesses.Get( depot.Business ) is { Open: false } ) return DrnServiceRefusal.Closed;
 		if ( !Businesses.IsOnDuty( caller, depot.Business ) ) return DrnServiceRefusal.NotOnDuty;
 		if ( !Serving( caller, depot.Business ) ) return DrnServiceRefusal.NoPermission;
+		var job = BusinessRoleJob( depot.Business, caller.SteamId.Value ) ?? "";
+		if ( !HoldsServiceJob( caller, job ) ) return DrnServiceRefusal.NotOnDuty;
 		if ( !Businesses.LedgerReady ) return DrnServiceRefusal.Unavailable;
 		// Stores' shipments go first; otherwise a parcel for a random recipient door.
-		if ( TakeShipment( caller, depot, now, out detail ) ) return DrnServiceRefusal.None;
+		if ( TakeShipment( caller, depot, now, out detail ) )
+		{
+			parcels.Values.First( x => x.Courier == caller ).DispatcherJob = job;
+			return DrnServiceRefusal.None;
+		}
 		var p = ServicesSettings;
 		var busy = parcels.Values.Select( x => x.Recipient.Id ).ToHashSet( StringComparer.Ordinal );
 		var choices = servicePosts.Where( r => r.Kind == DrnServicePostKind.Recipient && !busy.Contains( r.Id ) )
@@ -623,14 +634,32 @@ public sealed partial class GameManager
 		var distance = recipient.Position.Distance( depot.Position );
 		var parcel = new Parcel
 		{
-			Id = Guid.NewGuid(), Business = depot.Business, Courier = caller, Recipient = recipient,
+			Id = Guid.NewGuid(), Business = depot.Business, Courier = caller, Recipient = recipient, DispatcherJob = job,
 			Pay = DrnServiceRules.CourierPay( p.BasePay, p.PayPerThousandUnits, p.MinPay, p.MaxPay, distance ) ?? p.MinPay,
 			ReadyAt = now + DrnServiceRules.MinTravelSeconds( distance, p.MaxCourierSpeed ), Expires = now + p.ParcelSeconds
 		};
 		parcels[parcel.Id] = parcel;
-		detail = $"${parcel.Pay}";
+		detail = $"{DrnMoney.Text( parcel.Pay )}";
 		Log.Info( $"[drn.services] parcel {parcel.Id:N} {depot.Business} -> {recipient.Id} ({distance:0} units) for {caller.SteamId.Value}" );
 		return DrnServiceRefusal.None;
+	}
+
+	private bool HoldsServiceJob( Connection caller, string job ) =>
+		string.IsNullOrEmpty( job ) || (sessions.TryGetValue( caller.Id, out var session )
+			&& profiles.Get( caller.Id ) is { } profile && SessionJobId( profile, session ) == job);
+
+	private bool ParcelJobCurrent( Parcel parcel ) =>
+		parcel.DispatcherJob is null || (Serving( parcel.Courier, parcel.Business )
+			&& (BusinessRoleJob( parcel.Business, parcel.Courier.SteamId.Value ) ?? "") == parcel.DispatcherJob
+			&& HoldsServiceJob( parcel.Courier, parcel.DispatcherJob ));
+
+	// Menu handover also handles store shipments. Recheck before settlement between service ticks.
+	private DrnServiceRefusal CourierHandoverCurrent( Connection caller, Player pawn, double now, out string detail )
+	{
+		detail = "";
+		if ( parcels.Values.FirstOrDefault( p => p.Courier == caller ) is { } parcel && !ParcelJobCurrent( parcel ) )
+			return DrnServiceRefusal.NotOnDuty;
+		return CourierHandOverOnHost( caller, pawn, now, out detail );
 	}
 
 	private DrnServiceRefusal CourierCancelOnHost( Connection caller )
@@ -646,20 +675,35 @@ public sealed partial class GameManager
 		if ( parcels.Values.FirstOrDefault( p => p.Courier == caller ) is not { } parcel ) return DrnServiceRefusal.NoSuchJob;
 		if ( now > parcel.Expires ) return DrnServiceRefusal.NoSuchJob;
 		if ( parcel.Recipient.Id != post.Id ) return DrnServiceRefusal.NoSuchJob;
+		if ( !ParcelJobCurrent( parcel ) ) return DrnServiceRefusal.NotOnDuty;
 		if ( post.Position.Distance( pawn.WorldPosition ) > ServicesSettings.HandoverRange ) return DrnServiceRefusal.TooFar;
 		if ( now < parcel.ReadyAt ) return DrnServiceRefusal.TooSoon;
 		if ( !Businesses.IsOnDuty( caller, parcel.Business ) ) return DrnServiceRefusal.NotOnDuty;
 		// The recipient is an NPC: the delivery fee enters from outside; the courier's cut to their bank, the rest to the business.
+		long before = 0;
+		ReadCourierMoney( caller, ref before );
 		var paid = FromBusiness( Businesses.CreditService( parcel.Business, caller, parcel.Pay, ServiceReceipt( "delivery", parcel.Id ) ) );
 		if ( paid == DrnServiceRefusal.Unavailable ) return paid;
 		parcels.Remove( parcel.Id );
-		detail = $"${parcel.Pay}";
-		if ( paid == DrnServiceRefusal.None ) DrnActivitiesHost.Record( caller, DrnActivityMetrics.Delivery );
+		detail = $"{DrnMoney.Text( parcel.Pay )}";
+		if ( paid == DrnServiceRefusal.None )
+		{
+			// A published DeliveryCompleted is what Activities counts; only an unpublished delivery counts here.
+			var published = false;
+			ParcelDelivered( caller, ServiceReceipt( "delivery", parcel.Id ), before, ref published );
+			if ( !published ) DrnActivitiesHost.Record( caller, DrnActivityMetrics.Delivery );
+		}
 		Log.Info( $"[drn.services] parcel {parcel.Id:N} delivered by {caller.SteamId.Value}: ${parcel.Pay} {paid}" );
 		return paid;
 	}
 
 	// ------------------------------------------------------------------ expiry
+
+	// A forced map refresh can arrive between expiry ticks. Never confirm a destination the next tick would discard.
+	private bool ParcelCurrent( Parcel parcel, double now ) =>
+		now <= parcel.Expires && ServiceOn( DrnServiceKind.Courier ) && Businesses.IsOnDuty( parcel.Courier, parcel.Business )
+		&& ParcelJobCurrent( parcel )
+		&& (parcel.Shipment == Guid.Empty ? servicePosts.Contains( parcel.Recipient ) : shipments.ContainsKey( parcel.Shipment ));
 
 	private void ExpireServiceJobs( double now )
 	{
@@ -682,8 +726,7 @@ public sealed partial class GameManager
 		foreach ( var parcel in parcels.Values.ToArray() )
 		{
 			var gone = parcel.Courier is null || !parcel.Courier.IsActive || !Connection.All.Contains( parcel.Courier );
-			if ( gone || now > parcel.Expires || !ServiceOn( DrnServiceKind.Courier ) || !Businesses.IsOnDuty( parcel.Courier, parcel.Business )
-				|| (parcel.Shipment == Guid.Empty ? !servicePosts.Contains( parcel.Recipient ) : !shipments.ContainsKey( parcel.Shipment )) )
+			if ( gone || !ParcelCurrent( parcel, now ) )
 			{
 				parcels.Remove( parcel.Id );
 				if ( !gone ) NotifyService( parcel.Courier, DrnServiceAction.CourierCancel, DrnServiceRefusal.NoSuchJob, "Your parcel went back to the depot." );
@@ -753,14 +796,13 @@ public sealed partial class GameManager
 	};
 
 	// Who should stand where: the dispatcher always (while couriers are on), the mechanic while the NPC serves the garage,
-	// a recipient only while a parcel is addressed to them, a parked van while Services is on.
+	// a recipient only while a parcel is addressed to them. Van posts are parking bays (KeepServiceCars), not NPCs.
 	private bool WantsNpc( ServicePostSpec post ) => post.Kind switch
 	{
 		DrnServicePostKind.Dispatcher => ServiceOn( DrnServiceKind.Courier ),
 		DrnServicePostKind.Mechanic => ServiceOn( DrnServiceKind.Mechanic ) && ServicesSettings.NpcMechanic
 			&& Businesses.Staffing( post.Business ) == DrnBusinessStaffing.Npc,
 		DrnServicePostKind.Recipient => ServiceOn( DrnServiceKind.Courier ) && parcels.Values.Any( p => p.Recipient.Id == post.Id ),
-		DrnServicePostKind.Van => ServicesSettings.Enabled,
 		_ => false
 	};
 
@@ -773,7 +815,6 @@ public sealed partial class GameManager
 		{
 			var want = WantsNpc( post );
 			var has = serviceNpcs.TryGetValue( post.Id, out var npc ) && npc.IsValid();
-			if ( has && post.Kind == DrnServicePostKind.Van && VanLeftAway( post, npc ) ) { npc.Destroy(); serviceNpcs.Remove( post.Id ); has = false; }
 			if ( !want && has ) { npc.Destroy(); serviceNpcs.Remove( post.Id ); }
 			else if ( want && !has && !(serviceSpawnRetry.TryGetValue( post.Id, out var at ) && ServiceNow < at) )
 			{
@@ -784,33 +825,28 @@ public sealed partial class GameManager
 		}
 	}
 
-	// A van left away from its post with nobody in it for VanReturnSeconds goes back (destroyed here, respawned at the post).
-	private bool vanDriverCheckSet;
+	/// <summary>Tag on the cars parked at van posts (a company vehicle, not anyone's owned car).</summary>
+	internal const string ServiceVanTag = "drn_service_van";
+	private const float TaxiDutyRange = 250f;
+	private readonly Dictionary<string, double> serviceSpawnRetry = new( StringComparer.Ordinal );
 
-	// The van's business is its post's; a van this host didn't park (no post) refuses everyone.
-	private bool MayDriveServiceVan( Connection caller, GameObject root )
+	// Which car a company parks at its van posts: taxis for a taxi company, the courier's truck, else the service van. "" = none.
+	private string ServiceCarPrefab( string business ) => Businesses.Get( business )?.Type switch
 	{
-		if ( caller is null || !root.IsValid() ) return false;
-		var postId = serviceNpcs.FirstOrDefault( x => x.Value == root ).Key;
-		if ( postId is null || servicePosts.FirstOrDefault( p => p.Id == postId && p.Kind == DrnServicePostKind.Van ) is not { } post ) return false;
-		return Businesses.IsOnDuty( caller, post.Business ) && Serving( caller, post.Business );
-	}
+		TaxiType => ServicesSettings.TaxiCarPrefab,
+		CourierType => ServicesSettings.CourierCarPrefab,
+		_ => ServicesSettings.MechanicCarPrefab
+	};
 
-	private bool VanLeftAway( ServicePostSpec post, GameObject van )
-	{
-		var vehicle = van.Components.Get<FourWheelVehicle>( FindMode.EverythingInSelfAndDescendants );
-		var occupied = vehicle.IsValid() && vehicle.Seat.IsValid() && vehicle.Seat.GetOccupant().IsValid();
-		if ( occupied || van.WorldPosition.Distance( post.Position ) <= VanAwayRange ) { vanAwaySince.Remove( post.Id ); return false; }
-		if ( !vanAwaySince.TryGetValue( post.Id, out var since ) ) { vanAwaySince[post.Id] = ServiceNow; return false; }
-		if ( ServiceNow - since < ServicesSettings.VanReturnSeconds ) return false;
-		vanAwaySince.Remove( post.Id );
-		Log.Info( $"[drn.services] van {post.Id} left empty away from its post; parked back" );
-		return true;
-	}
+	// A parked company car at each van post while Services is on (Vehicles' job cars).
+	private void KeepServiceCars() => SetJobCarBays( "services", ServicesSettings.Enabled
+		? servicePosts.Where( post => post.Kind == DrnServicePostKind.Van && ServiceCarPrefab( post.Business ) != "" )
+			.Select( post => new DrnJobCarBay( post.Id, post.Business, ServiceCarPrefab( post.Business ), post.Position, post.Yaw,
+				$"drn_service_van {post.Id}", ServiceVanTag, ServicesSettings.VanReturnSeconds ) ).ToArray()
+		: Array.Empty<DrnJobCarBay>() );
 
 	private GameObject SpawnServiceNpc( ServicePostSpec post )
 	{
-		if ( post.Kind == DrnServicePostKind.Van ) return SpawnServiceVan( post );
 		if ( NpcPrefab( post.Kind ) is not { } prefab ) return null;
 		try
 		{
@@ -824,12 +860,7 @@ public sealed partial class GameManager
 			use.Business = post.Business;
 			use.PostId = post.Id;
 			use.Title = string.IsNullOrEmpty( post.Title ) ? DrnServicePost.DefaultTitle( post.Kind ) : post.Title;
-			if ( go.Components.Get<DrnBusinessNpc>( FindMode.EverythingInSelfAndDescendants ) is { } npc )
-			{
-				npc.Yaw = post.Yaw;
-				// A recipient wears the resident outfit; it waits for a parcel, it doesn't sell anything (Places f885e1e).
-				if ( post.Kind == DrnServicePostKind.Recipient ) npc.Greeting = "";
-			}
+			SetBusinessNpcFacing( go, post.Yaw, silent: post.Kind == DrnServicePostKind.Recipient );
 			go.Enabled = true;
 			go.NetworkSpawn();
 			return go;
@@ -837,59 +868,6 @@ public sealed partial class GameManager
 		catch ( Exception error )
 		{
 			Log.Warning( $"[drn.services] NPC for {post.Id} not spawned: {error.Message}" );
-			return null;
-		}
-	}
-
-	/// <summary>Assets' parked service van (c8826f0): a static prop until Vehicles makes it driveable (ruling R-04).</summary>
-	internal const string ServiceVanModel = "models/drn/vehicles/service_van.vmdl";
-	internal const string ServiceVanPrefab = "prefabs/drn/vehicles/service_van.prefab";
-	/// <summary>Tag on vans parked at van posts (a company vehicle, not anyone's owned car).</summary>
-	internal const string ServiceVanTag = "drn_service_van";
-	private const float VanAwayRange = 200f;
-	private readonly Dictionary<string, double> vanAwaySince = new( StringComparer.Ordinal );
-	private readonly Dictionary<string, double> serviceSpawnRetry = new( StringComparer.Ordinal );
-
-	// The drivable van (Settings' drn.service_van, 005d61f); the static model when the prefab can't load.
-	private GameObject SpawnServiceVan( ServicePostSpec post )
-	{
-		try
-		{
-			var transform = new Transform( post.Position, Rotation.FromYaw( post.Yaw ) );
-			GameObject go = null;
-			if ( ResourceLibrary.Get<PrefabFile>( ServiceVanPrefab ) is { } prefab )
-				go = GameObject.Clone( prefab, new CloneConfig { Transform = transform, StartEnabled = false } );
-			if ( !go.IsValid() )
-			{
-				var model = Model.Load( ServiceVanModel );
-				if ( model is null || model.IsError ) { Log.Warning( $"[drn.services] van {post.Id}: neither {ServiceVanPrefab} nor {ServiceVanModel} found" ); return null; }
-				go = new GameObject( false );
-				go.WorldTransform = transform;
-				go.Components.Create<ModelRenderer>().Model = model;
-				var collider = go.Components.Create<ModelCollider>();
-				collider.Model = model;
-				collider.Static = true;
-				// Tag this scenery as a fixture for the optional Safeguard adapter.
-				go.Tags.Add( DrnWorldPickups.FixtureTag );
-			}
-			else
-			{
-				// A drivable company van is a vehicle, not a fixture (moving cars pass through fixtures). It only refuses the
-				// physgun (Sandbox's own tag, on the root and each collider) so nobody carries it off.
-				go.Tags.Add( "physgun_disabled" );
-				foreach ( var c in go.Components.GetAll<Collider>( FindMode.EverythingInSelfAndDescendants ) ) c.GameObject.Tags.Add( "physgun_disabled" );
-			}
-			go.Name = $"drn_service_van {post.Id}";
-			go.Tags.Add( ServiceFixtureTag );
-			go.Tags.Add( ServiceVanTag );
-			go.Flags |= GameObjectFlags.NotSaved;
-			go.Enabled = true;
-			go.NetworkSpawn();
-			return go;
-		}
-		catch ( Exception error )
-		{
-			Log.Warning( $"[drn.services] van for {post.Id} not spawned: {error.Message}" );
 			return null;
 		}
 	}
@@ -923,7 +901,7 @@ public sealed partial class GameManager
 		}
 		var taxiDuty = Businesses.OfType( TaxiType ).Where( id => Serving( player, id ) ).ToHashSet( StringComparer.Ordinal );
 		var garageDuty = Businesses.OfType( MechanicType ).Where( id => Serving( player, id ) ).ToHashSet( StringComparer.Ordinal );
-		var parcel = parcels.Values.FirstOrDefault( p => p.Courier == player );
+		var parcel = parcels.Values.FirstOrDefault( p => p.Courier == player && ParcelCurrent( p, now ) );
 		return new DrnServicesState(
 			places,
 			taxiCalls.Values.FirstOrDefault( c => c.Customer == player ) is { } mine ? Snapshot( mine, now ) : null,
@@ -953,10 +931,12 @@ public sealed partial class GameManager
 
 	// ------------------------------------------------------------------ admin: posts
 
+	partial void LogServicesEdit( Connection caller, string action, string detail );
 	internal void ServicesEditOnHost( Connection caller, string action, string kindText, string id, string business, string title, string address )
 	{
 		if ( !Application.IsDedicatedServer || !Networking.IsHost || caller is null || !OwnsActiveScene() ) return;
 		if ( !Permissions.Has( caller, Permissions.Admin ) ) { Reply( caller, "Only admins can edit service posts." ); return; }
+		if ( action != "list" ) LogServicesEdit( caller, action, $"{kindText} {id} {business} {title}" );
 		if ( servicesMap is null ) { Reply( caller, "Services are not loaded on this map yet." ); return; }
 		switch ( action )
 		{
@@ -980,8 +960,15 @@ public sealed partial class GameManager
 			return;
 		}
 		business = string.IsNullOrEmpty( business ) ? ServicePosts.DefaultBusiness( kind ) : business;
-		var wanted = kind switch { DrnServicePostKind.Mechanic => MechanicType, DrnServicePostKind.Office => TaxiType, _ => CourierType };
-		if ( !IsType( business, wanted ) ) { Reply( caller, $"{business} isn't a {wanted} business." ); return; }
+		var wanted = kind switch
+		{
+			DrnServicePostKind.Mechanic => MechanicType,
+			DrnServicePostKind.Office => TaxiType,
+			// Any service company can have a parked car.
+			DrnServicePostKind.Van => Businesses.Get( business )?.Type is TaxiType or CourierType ? Businesses.Get( business ).Type : MechanicType,
+			_ => CourierType
+		};
+		if ( !IsType( business, wanted ) ) { Reply( caller, $"{business} isn't a {(kind == DrnServicePostKind.Van ? "mechanic, taxi or courier" : wanted)} business." ); return; }
 		title = (title ?? "").Trim();
 		address = (address ?? "").Trim();
 		if ( title.Length > 0 && !AddonMetadata.Plain( title, 32 ) || address.Length > 0 && !AddonMetadata.Plain( address, 48 ) )

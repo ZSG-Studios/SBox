@@ -43,7 +43,7 @@
             }
         </div>
         <div class="foot">
-            <button class="back @(page == 0 ? "disabled" : "")" style="background-color: @palette.Panel; color: @palette.Text;" @onclick=@(() => ChangePage( -1 ))>
+            <button class="back @(page == 0 ? "disabled" : "")" style="background-color: @palette.Panel; color: @(page == 0 ? palette.Muted : palette.Text);" @onclick=@(() => ChangePage( -1 ))>
                 <IconPanel Text="arrow_back" /><label>Back</label>
             </button>
             <button class="next" @ref="nextButton" style="background-color: @palette.Accent; color: @palette.AccentInk;" @onclick=@Activate>
@@ -79,7 +79,7 @@
         new( "backpack", "Inventory and gear", "What you carry and what you wear are kept on the server.", new Row[]
         {
             new( null, "Inventory", "Move, use, drop and sort items on the Inventory page." ),
-            new( null, "Armour", "Drag armour onto its slot on the Inventory page to wear it." ),
+            new( null, "Armor", "Drag armor onto its slot on the Inventory page to wear it." ),
             new( "drn:HotbarSlot1-HotbarSlot10", "1 – 0", "Use the ten shortcuts on your active hotbar." ),
             new( "drn:HotbarSelect1", "Alt+1", "Switch to hotbar 1. Hotbars 2 and 3 work the same way." ),
         } ),
@@ -181,7 +181,7 @@
         if ( !Panel.IsValid() ) return;
         var scale = Panel.ScaleFromScreen;
         var height = Panel.Box.Rect.Height;
-        var compact = height > 0 && float.IsFinite( scale ) && height * scale < 600;
+        var compact = height > 0 && float.IsFinite( scale ) && height * scale < 680;
         if ( compact != shortView ) { shortView = compact; StateHasChanged(); }
         // Destruction is deferred. Never reclaim focus from the next overlay or a queued text field.
         if ( focusOnce && nextButton.IsValid() && nextButton.Box.Rect.Height > 0 &&

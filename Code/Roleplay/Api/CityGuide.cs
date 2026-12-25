@@ -255,7 +255,7 @@ public static class CityGuide
 		var scene = Game.ActiveScene;
 		return !Application.IsDedicatedServer && DrnFocus.Has && scene.IsValid()
 			&& !scene.IsDestroyed && !scene.IsEditor && InputFocus.Current is not TextEntry && InputFocus.Next is not TextEntry
-			&& !scene.GetAllComponents<CityOverlay>().Any() && !CityOverlay.ReportOpen( scene )
+			&& !scene.GetAllComponents<CityOverlay>().Any()
 			&& !PrivateReplies.CoversQuote( scene );
 	}
 }

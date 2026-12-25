@@ -1,0 +1,8 @@
+{
+  "Tools": {
+    "SignTool": { "BlockedJobs": ["drn.citizen"] },
+    "SurfaceTool": { "Enabled": false }
+  },
+  "SignsPerPlayer": 10,
+  "SignLineLength": 64
+}

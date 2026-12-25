@@ -1,24 +1,22 @@
 <#
 .SYNOPSIS
-    Hosting contract (Docs/Plan.md "Boundaries and hosting"; ruling 81c65c9): one guarded startup lobby, no player
-    hosting, no host migration. PowerShell port of ServerTests/Contracts/hosting.mjs, re-pointed at Sandbox Core's
-    patch 0002 and DarkRP Next's handler. Offline, read-only. Windows PowerShell 5.1 and PowerShell 7.
+    Hosting contract (Docs/Plan.md "Boundaries and hosting"; ruling 81c65c9): our own startup lobby ahead of Sandbox's,
+    no player hosting, no host migration. Offline, read-only.
+    Windows PowerShell 5.1 and PowerShell 7.
 
 .DESCRIPTION
     Checks, on the sources (comments and string literals ignored):
-      1. Code/GameLoop/GameManager.cs keeps patch 0002's shape: Sandbox's lobby is created only after
-         Scene.RunEvent<IHostLobbyEvents>, only if no listener cancelled it and networking is still inactive, and with
-         the listener's e.Config.
-      2. That is the only Networking.CreateLobby call in Code/, the editor dev session included (Server removed its own
-         call in 434f6cb; DrnHostLobby opens the dev-session lobby).
-      3. Code/Roleplay has exactly one IHostLobbyEvents listener, Modules/Hosting/DrnHostLobby.cs, with exactly this
-         policy: SERVER builds on a dedicated server get a lobby destroyed when the host leaves; client builds get the
-         private, hidden, one-player dev-session lobby only while DrnDevSession.Active in play mode; everything else
-         is cancelled (no player-hosted lobby).
+      1. Code/GameLoop/GameManager.cs, fetched with Sandbox, has Sandbox's own OnHostInitialize: it creates its public
+         lobby only when none is active. Tools/Sandbox/Check.ps1 keeps that file as fetched.
+      2. The only other Networking.CreateLobby calls in Code/ are in Modules/Hosting/DrnHostLobby.cs and
+         DrnPackageServerStop.cs, whose one lobby is private and hidden and only made on a server that is closing.
+      3. DrnHostLobby's ISceneStartup.OnHostPreInitialize, exactly: nothing when a lobby is active; in SERVER builds a
+         lobby on a dedicated server only; in client builds the private, hidden, one-player lobby in editor play only.
+         Its lobby exists before Sandbox looks, every one is destroyed when the host leaves, none is public.
       4. No DarkRP Next code builds a LobbyConfig that survives the host (DestroyWhenHostLeaves = false).
-      5. darkrp_next.sbproj LaunchMode is DedicatedServerOnly; ProjectSettings/Networking.config has
-         DestroyLobbyWhenHostLeaves true and AutoSwitchToBestHost false.
-    -SelfTest also runs 16 mutants of those sources in memory; each must be rejected.
+      5. darkrp_next.sbproj LaunchMode is DedicatedServerOnly (this is what keeps a published client from hosting);
+         ProjectSettings/Networking.config has DestroyLobbyWhenHostLeaves true and AutoSwitchToBestHost false.
+    -SelfTest also runs mutants of those sources in memory; each must be rejected.
     Exit code 0 when the contract holds (and every mutant was rejected), 1 otherwise.
 
 .EXAMPLE
@@ -33,9 +31,10 @@ if (!$Root) { $Root = Split-Path (Split-Path $PSScriptRoot) }
 
 $managerPath = 'Code/GameLoop/GameManager.cs'
 $handlerPath = 'Code/Roleplay/Modules/Hosting/DrnHostLobby.cs'
+$stopPath = 'Code/Roleplay/Modules/Hosting/DrnPackageServerStop.cs'
 $devPath = 'Code/Roleplay/Core/Shared/GameManager.DevSession.cs'
 
-# Comments, then verbatim/raw/regular strings, blanked (as hosting.mjs does), so text in either can't satisfy a check.
+# Comments, then verbatim/raw/regular strings, blanked, so text in either can't satisfy a check.
 function Remove-Noise([string]$Source) {
     [regex]::Replace($Source, '/\*[\s\S]*?\*/|//[^\r\n]*|"""+[\s\S]*?"""+|@"(?:""|[^"])*"|"(?:\\.|[^"\\\r\n])*"', ' ')
 }
@@ -45,47 +44,59 @@ function Test-Contract([hashtable]$Files) {
     $errors = New-Object System.Collections.Generic.List[string]
     $warnings = New-Object System.Collections.Generic.List[string]
     $code = @{}
-    foreach ($k in $Files.Keys) { if ($k -like '*.cs') { $code[$k] = Remove-Noise $Files[$k] } }
+    foreach ($k in $Files.Keys) {
+        if ($k -like '*.cs') { $code[$k] = Remove-Noise $Files[$k] }
+        # Razor is read as it is: its attributes are quoted C#, and no page has a reason to name a lobby call.
+        elseif ($k -like '*.razor') { $code[$k] = $Files[$k] }
+    }
 
-    # 1. Patch 0002 site.
+    # 1. Sandbox's own lobby site, unchanged.
     $manager = $code[$managerPath]
-    if (!$manager) { $errors.Add("$managerPath missing") }
+    if (!$manager) { $errors.Add("$managerPath missing (run Tools/Sandbox/Setup.ps1)") }
     else {
         $m = [regex]::Match($manager, 'void\s+ISceneStartup\s*\.\s*OnHostInitialize\s*\(\s*\)\s*\{([\s\S]*?)\r?\n\t\}')
         $body = if ($m.Success) { Squash $m.Groups[1].Value } else { '' }
-        $expected = 'if(!Networking.IsActive){vare=newHostLobbyEvent{Config=newSandbox.Network.LobbyConfig(){' +
-            'Privacy=Sandbox.Network.LobbyPrivacy.Public,MaxPlayers=32,Name=,DestroyWhenHostLeaves=false}};' +
-            'Scene.RunEvent<IHostLobbyEvents>(x=>x.OnCreatingLobby(e));if(!e.Cancelled&&!Networking.IsActive)Networking.CreateLobby(e.Config);}'
-        if ($body -cne $expected) { $errors.Add("$managerPath OnHostInitialize is not patch 0002's guarded form (lobby hook, cancel check, listener config)") }
+        $expected = 'if(!Networking.IsActive){Networking.CreateLobby(newSandbox.Network.LobbyConfig(){' +
+            'Privacy=Sandbox.Network.LobbyPrivacy.Public,MaxPlayers=32,Name=,DestroyWhenHostLeaves=false});}'
+        if ($body -cne $expected) { $errors.Add("$managerPath OnHostInitialize is not Sandbox's own (public lobby only when none is active)") }
     }
 
     # 2. CreateLobby calls.
     foreach ($k in $code.Keys) {
         $n = [regex]::Matches($code[$k], '\bCreateLobby\s*\(').Count
-        if ($n -eq 0) { continue }
-        if ($k -ceq $managerPath -and $n -eq 1) { continue }
-        $errors.Add("$k calls CreateLobby $n time(s); only patch 0002's site may create a lobby")
+        if ($n -eq 0 -or $k -ceq $handlerPath -or ($k -ceq $stopPath -and $n -eq 1) -or ($k -ceq $managerPath -and $n -eq 1)) { continue }
+        $errors.Add("$k calls CreateLobby $n time(s); only Sandbox's site, $handlerPath and $stopPath may create a lobby")
     }
 
-    # 3. The one listener and its policy.
-    $listeners = @($code.Keys | Where-Object { $_ -like 'Code/Roleplay/*' -and $code[$_] -match '\bIHostLobbyEvents\b' } | Sort-Object)
-    if ($listeners.Count -ne 1 -or $listeners[0] -cne $handlerPath) { $errors.Add("expected exactly one IHostLobbyEvents listener ($handlerPath), found: $($listeners -join ', ')") }
+    # 3. Ours, ahead of Sandbox's.
     $handler = $Files[$handlerPath]
     if ($handler) {
         # Directives matter here, so only comments and strings are removed, line structure kept.
         $clean = Remove-Noise $handler
-        $m = [regex]::Match($clean, 'void\s+IHostLobbyEvents\s*\.\s*OnCreatingLobby\s*\(\s*HostLobbyEvent\s+e\s*\)\s*\{([\s\S]*?)\r?\n\t\}')
-        $lines = if ($m.Success) { @($m.Groups[1].Value -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) } else { @() }
-        $joined = ($lines | ForEach-Object { if ($_ -like '#*') { "`n$(($_ -replace '\s+', ' '))`n" } else { Squash $_ } }) -join ''
-        $policy = "`n#if SERVER`nif(Application.IsDedicatedServer){e.Config=newSandbox.Network.LobbyConfig{DestroyWhenHostLeaves=true};return;}" +
-            "`n#else`nif(DrnDevSession.Active&&!Scene.IsEditor){e.Config=DevSessionLobby();return;}`n#endif`ne.Cancel();"
-        if ($joined -cne $policy) { $errors.Add("$handlerPath OnCreatingLobby is not the Plan.md policy (dedicated-only SERVER lobby destroyed on host exit, dev-session lobby in play mode, otherwise Cancel)") }
-        $dev = [regex]::Match($clean, 'DevSessionLobby\s*\(\s*\)\s*=>\s*new\s*\(\s*\)\s*\{([^}]*)\}')
+        $m = [regex]::Match($clean, 'void\s+ISceneStartup\s*\.\s*OnHostPreInitialize\s*\(\s*SceneFile\s+\w+\s*\)\s*\{([\s\S]*?)\r?\n\t\}')
+        $body = if ($m.Success) { Squash $m.Groups[1].Value } else { '' }
+        $expected = 'if(Networking.IsActive)return;' +
+            '#ifSERVER' + 'if(Application.IsDedicatedServer)Networking.CreateLobby(newSandbox.Network.LobbyConfig{DestroyWhenHostLeaves=true});' +
+            '#else' + 'if(Application.IsEditor&&!Scene.IsEditor)Networking.CreateLobby(DevSessionLobby());' + '#endif'
+        if ($body -cne $expected) { $errors.Add("$handlerPath OnHostPreInitialize is not the pinned lobby policy (dedicated server, or editor play)") }
+        $n = [regex]::Matches($clean, '\bCreateLobby\s*\(').Count
+        if ($n -ne 2) { $errors.Add("$handlerPath calls CreateLobby $n time(s), not the two pinned ones") }
+        $dev = [regex]::Match($clean, '#if !SERVER\s+internal static Sandbox\.Network\.LobbyConfig DevSessionLobby\s*\(\s*\)\s*=>\s*new\s*\(\s*\)\s*\{([^}]*)\}\s*;\s*#endif')
         $fields = if ($dev.Success) { @((Squash $dev.Groups[1].Value).TrimEnd(',') -split ',' | Sort-Object) -join ',' } else { '' }
         if ($fields -cne 'DestroyWhenHostLeaves=true,Hidden=true,MaxPlayers=1,Name=,Privacy=Sandbox.Network.LobbyPrivacy.Private') {
-            $errors.Add("$handlerPath DevSessionLobby must be private, hidden, one player and destroyed when the host leaves")
+            $errors.Add("$handlerPath DevSessionLobby must be client-only, private, hidden, one player and destroyed when the host leaves")
         }
     } else { $errors.Add("$handlerPath missing") }
+
+    # 3b. A server with Sandbox's own code beside ours never gets a public lobby: ours takes the slot first, then it closes.
+    if ($code[$stopPath]) {
+        $m = [regex]::Match($code[$stopPath], 'void\s+ISceneStartup\s*\.\s*OnHostPreInitialize\s*\(\s*SceneFile\s+\w+\s*\)\s*\{([\s\S]*?)\r?\n\t\}')
+        $body = if ($m.Success) { Squash $m.Groups[1].Value } else { '' }
+        $expected = 'if(stopped||!Application.IsDedicatedServer||Fault()isnot{}fault)return;stopped=true;Log.Error($);' +
+            'if(!Networking.IsActive)Networking.CreateLobby(newSandbox.Network.LobbyConfig{Name=,Privacy=Sandbox.Network.LobbyPrivacy.Private,' +
+            'Hidden=true,MaxPlayers=1,DestroyWhenHostLeaves=true});Game.Close();'
+        if ($body -cne $expected) { $errors.Add("$stopPath OnHostPreInitialize is not the pinned stop (private, hidden lobby, then close)") }
+    } else { $errors.Add("$stopPath missing: a server on the published package would open Sandbox's public lobby") }
 
     # 4. No surviving lobby in our code.
     foreach ($k in $code.Keys | Where-Object { $_ -like 'Code/Roleplay/*' }) {
@@ -107,10 +118,10 @@ function Test-Contract([hashtable]$Files) {
     [pscustomobject]@{ Errors = $errors; Warnings = $warnings }
 }
 
-# Inputs: every .cs under Code (relative, forward slashes) plus the two settings files.
+# Inputs: every .cs and .razor under Code (relative, forward slashes) plus the two settings files.
 $files = @{}
 $full = (Resolve-Path -LiteralPath $Root).Path.TrimEnd('\') + '\'
-foreach ($f in Get-ChildItem -LiteralPath (Join-Path $Root 'Code') -Recurse -Filter '*.cs' -File) {
+foreach ($f in Get-ChildItem -LiteralPath (Join-Path $Root 'Code') -Recurse -File | Where-Object { $_.Extension -in '.cs', '.razor' }) {
     $rel = $f.FullName.Substring($full.Length).Replace('\', '/')
     if ($rel -match '/(obj|bin)/') { continue }
     $files[$rel] = [IO.File]::ReadAllText($f.FullName)
@@ -124,7 +135,7 @@ $result = Test-Contract $files
 foreach ($w in $result.Warnings) { Write-Output "[hosting] WARN $w" }
 foreach ($e in $result.Errors) { Write-Output "[hosting] FAIL $e" }
 $failed = $result.Errors.Count -gt 0
-if (!$failed) { Write-Output '[hosting] contract holds: patch 0002 site, one listener with the Plan.md lobby policy, dedicated-only launch, no migration' }
+if (!$failed) { Write-Output '[hosting] contract holds: Sandbox''s lobby site unchanged, our lobby ahead of it with the Plan.md lobby policy, dedicated-only launch, no migration' }
 
 if ($SelfTest) {
     function Set-Mutant([string]$Path, [string]$From, [string]$To) {
@@ -135,20 +146,24 @@ if ($SelfTest) {
     }
     function Add-File([string]$Path, [string]$Text) { $copy = @{} + $files; $copy[$Path] = $Text; $copy }
     $mutants = [ordered]@{
-        'upstream lobby without the hook'       = Set-Mutant $managerPath 'Scene.RunEvent<IHostLobbyEvents>( x => x.OnCreatingLobby( e ) );' ''
-        'cancel ignored'                         = Set-Mutant $managerPath '!e.Cancelled && ' ''
-        'listener config ignored'                = Set-Mutant $managerPath 'Networking.CreateLobby( e.Config );' 'Networking.CreateLobby( new Sandbox.Network.LobbyConfig() );'
+        'Sandbox lobby without its guard'        = Set-Mutant $managerPath 'if ( !Networking.IsActive )' 'if ( true )'
+        'Sandbox lobby changed'                  = Set-Mutant $managerPath 'MaxPlayers = 32' 'MaxPlayers = 64'
         'second lobby in another file'           = Add-File 'Code/Roleplay/Extra.cs' 'class X { void Y() { Networking.CreateLobby( new Sandbox.Network.LobbyConfig() ); } }'
+        'lobby from a Razor page'                = Add-File 'Code/Roleplay/Extra.razor' '<button onclick="@(() => Networking.CreateLobby( new() ))">x</button>'
         'dev session lobby again'                = Add-File $devPath 'class X { void Y() { Networking.CreateLobby( new Sandbox.Network.LobbyConfig() ); } }'
-        'second listener'                        = Add-File 'Code/Roleplay/Extra.cs' 'class X : IHostLobbyEvents { }'
-        'dedicated guard removed'                = Set-Mutant $handlerPath 'if ( Application.IsDedicatedServer )' 'if ( true )'
-        'migration allowed on the server'        = Set-Mutant $handlerPath 'new Sandbox.Network.LobbyConfig { DestroyWhenHostLeaves = true }' 'new Sandbox.Network.LobbyConfig { DestroyWhenHostLeaves = false }'
+        'lobby made too late'                    = Set-Mutant $handlerPath 'ISceneStartup.OnHostPreInitialize' 'ISceneStartup.OnHostInitialize'
+        'active lobby not respected'             = Set-Mutant $handlerPath 'if ( Networking.IsActive ) return;' ''
+        'dedicated guard removed'                = Set-Mutant $handlerPath 'Application.IsDedicatedServer' 'true'
+        'migration allowed'                      = Set-Mutant $handlerPath 'DestroyWhenHostLeaves = true' 'DestroyWhenHostLeaves = false'
         'server lobby in client builds'          = Set-Mutant $handlerPath '#if SERVER' '#if SERVER || CLIENT'
-        'player hosting allowed'                 = Set-Mutant $handlerPath "`t`te.Cancel();" ''
-        'dev lobby outside the dev session'      = Set-Mutant $handlerPath 'DrnDevSession.Active && ' ''
+        'lobby for a player outside the editor'  = Set-Mutant $handlerPath 'Application.IsEditor && ' ''
+        'lobby in the editor scene'              = Set-Mutant $handlerPath ' && !Scene.IsEditor' ''
         'dev lobby public'                       = Set-Mutant $handlerPath 'Sandbox.Network.LobbyPrivacy.Private' 'Sandbox.Network.LobbyPrivacy.Public'
         'dev lobby for more players'             = Set-Mutant $handlerPath 'MaxPlayers = 1,' 'MaxPlayers = 8,'
         'surviving lobby elsewhere'              = Add-File 'Code/Roleplay/Extra.cs' 'class X { object Y = new Sandbox.Network.LobbyConfig { DestroyWhenHostLeaves = false }; }'
+        'package server not stopped'             = Set-Mutant $stopPath 'Game.Close();' ''
+        'stop lobby public'                      = Set-Mutant $stopPath 'LobbyPrivacy.Private' 'LobbyPrivacy.Public'
+        'stop too late'                          = Set-Mutant $stopPath 'ISceneStartup.OnHostPreInitialize' 'ISceneStartup.OnHostInitialize'
         'menu hosting enabled'                   = Set-Mutant 'darkrp_next.sbproj' '"DedicatedServerOnly"' '"Normal"'
         'lobby kept when host leaves'            = Set-Mutant 'ProjectSettings/Networking.config' '"DestroyLobbyWhenHostLeaves": true' '"DestroyLobbyWhenHostLeaves": false'
         'host migration'                         = Set-Mutant 'ProjectSettings/Networking.config' '"AutoSwitchToBestHost": false' '"AutoSwitchToBestHost": true'

@@ -31,11 +31,12 @@ internal static class DowntownDoorUse
 		return overlay.TryUseDoor( door, expectedRevision, LocalPawnAims );
 	}
 
-	// The same reach and line-of-sight rule as GameManager.AimsAtDowntownDoor, for the editor's own pawn.
-	private static bool LocalPawnAims( GameObject target )
+	// Shared by live client hover, press and editor use. The dedicated host repeats the trace.
+	internal static bool LocalPawnAims( GameObject target )
 	{
 		var pawn = Player.FindLocalPlayer();
-		if ( !pawn.IsValid() || !pawn.Active || pawn.Health <= 0 || pawn.Scene != target.Scene ) return false;
+		if ( !target.IsValid() || !pawn.IsValid() || !pawn.Active || pawn.Health <= 0 ||
+			pawn.Scene != Game.ActiveScene || pawn.Scene != target.Scene ) return false;
 		var position = pawn.WorldPosition;
 		var eye = pawn.EyeTransform;
 		if ( !eye.Forward.IsFinite || !(eye.Position.Distance( position ) <= 100f) ) return false;

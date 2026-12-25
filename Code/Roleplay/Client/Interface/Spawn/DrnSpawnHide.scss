@@ -1,3 +1,5 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
 // Loaded onto the Sandbox SpawnMenuHost panel by DrnSpawnRouter, so these inherited parts never draw,
 // not even on the frame they are created. DarkRP Next replaces each one:
 // - The C tools panel and settings menu bar: the Q Tools tab and Settings.
@@ -8,7 +10,26 @@ ContextMenuHost .settings-bar {
     display: none;
 }
 
-// Full-size pick surface under the object card; transparent.
+// Sandbox makes a tab for every page type it finds. Neither half shows before DrnToolPanelMount has left only ours, and
+// its own prop half never does.
+.spawnmenuleft,
+ToolsMenu:not(.drn-sorted) {
+    display: none;
+}
+
+// Sandbox's list and pane under our Tools and settings panels.
+ToolsTab > UIGroupedList, ToolsTab > UISettingsPane,
+UtilityTab > UIGroupedList, UtilityTab > UISettingsPane {
+    display: none;
+}
+
+// The remover is listed with the other tools and no other button is allowed, so the strip above the list is empty.
+ToolsTab .tool-shortcuts {
+    display: none;
+}
+
+// Full-size pick surface under the object card; transparent. It and the card sit above Sandbox's inspector container
+// (z-index 100), whose full-screen canvas otherwise takes the mouse unless the toolgun is out.
 DrnPickLayer {
     position: absolute;
     left: 0;
@@ -16,5 +37,27 @@ DrnPickLayer {
     width: 100%;
     height: 100%;
     pointer-events: all;
-    z-index: 0;
+    z-index: 150;
+}
+
+// The light/dark switch is gone: these menus follow the DarkRP Next theme (DrnSandboxTheme).
+ToolsMenu .theme-toggle {
+    display: none;
+}
+
+// The tool half meets the screen edges too: square corners and the same padding as the prop columns.
+// Deep selectors, so these beat the theme's scoped copy of Sandbox's tab panel.
+SpawnMenuHost .container .tools-menu-slot {
+    ToolsMenu, ToolsMenu > .tabbar, ToolsMenu > .tab-body,
+    DrnToolPanel, DrnUtilityPanel, DrnToolPanel .side, DrnToolPanel .main,
+    DrnUtilityPanel .side, DrnUtilityPanel .main, DrnCleanupPanel .main {
+        border-radius: 0;
+    }
+    ToolsMenu > .tabbar {
+        height: auto;
+        padding: $drn-card-pad;
+    }
+    DrnToolPanel .side, DrnToolPanel .main, DrnUtilityPanel .side, DrnUtilityPanel .main, DrnCleanupPanel .main {
+        padding: $drn-card-pad;
+    }
 }

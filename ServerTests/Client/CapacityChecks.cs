@@ -3,10 +3,11 @@ using DarkRPNext.Client;
 
 public sealed partial class GameManager
 {
+	internal const int InventoryMaxStacks = 4096;
 	internal static Guid CapacityRequest { get; set; }
 	internal static int CapacitySendAttempts { get; set; }
 	internal static bool CapacitySendSucceeds { get; set; } = true;
-	internal static event Action<Guid, int, int, int> InventoryCapacityReply;
+	internal static event Action<Guid, int, int, int, int> InventoryCapacityReply;
 
 	internal static bool RequestInventoryCapacity( Guid request )
 	{
@@ -16,7 +17,7 @@ public sealed partial class GameManager
 	}
 
 	internal static void DeliverCapacity( Guid request, int used, int limit, int units ) =>
-		InventoryCapacityReply?.Invoke( request, used, limit, units );
+		InventoryCapacityReply?.Invoke( request, used, limit, units, 0 );
 }
 
 namespace DarkRPNext.Client

@@ -8,15 +8,12 @@ namespace DarkRPNext
 		public static MemoryData Data { get; } = new();
 	}
 
-	public sealed class MemoryData
+	public sealed class MemoryData : DrnStandins.TextFiles
 	{
-		public readonly Dictionary<string, string> Files = new();
 		public bool FailWrite;
 		public int Writes;
-		public bool FileExists( string path ) => Files.ContainsKey( path );
-		public string ReadAllText( string path ) => Files[path];
-		public void CreateDirectory( string path ) { }
-		public void WriteAllText( string path, string text )
+		public override string ReadAllText( string path ) => Files[path];
+		public override void WriteAllText( string path, string text )
 		{
 			if ( FailWrite ) throw new IOException( "write failed" );
 			Writes++;

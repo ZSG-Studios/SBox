@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Home, Help, HUD portrait choice and the Messages key (U1-43 U1-44 R-36 R-33 U6-40 U6-43 U6-18 C-09).
+       Real page code against small stand-ins; Razor markup is not rendered. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632;CS0067;CS0649</NoWarn>
+    <Code>../../Code/Roleplay</Code>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="$(Code)/Client/Interface/Pages/Home/DrnHomePage.razor.cs" />
+    <Compile Include="$(Code)/Client/Interface/DrnMoneySnapshot.cs" />
+    <Compile Include="$(Code)/Client/Interface/HUD/DrnHudChoices.cs" />
+    <Compile Include="$(Code)/Client/DrnMenuKeys.Party.cs" />
+  </ItemGroup>
+  <Target Name="RazorCode" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Home>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Code)/Client/Interface/Pages/Home/DrnHomePage.razor'))</Home>
+      <HomeAt>$(Home.IndexOf('@code {'))</HomeAt>
+      <HomeBody>$(Home.Substring($([MSBuild]::Add($(HomeAt), 6))))</HomeBody>
+      <Help>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Code)/Client/Interface/Help/DrnHelpPage.razor'))</Help>
+      <HelpAt>$(Help.IndexOf('@code {'))</HelpAt>
+      <HelpBody>$(Help.Substring($([MSBuild]::Add($(HelpAt), 6))))</HelpBody>
+      <Hud>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Code)/Client/Interface/HUD/DrnPlayerHud.razor.cs'))</Hud>
+      <Portrait>$([System.Text.RegularExpressions.Regex]::Match($(Hud), '(?s)private static bool PortraitHidden\(\).*?#endif\s*\}').Value)</Portrait>
+      <Model>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Code)/Configuration/Preferences/DrnControls.Model.cs'))</Model>
+      <Enum>$([System.Text.RegularExpressions.Regex]::Match($(Model), '(?s)public enum DrnControl\s*\{.*?\n\}').Value)</Enum>
+    </PropertyGroup>
+    <Error Condition="'$(HomeAt)' == '-1' Or '$(HelpAt)' == '-1' Or '$(Portrait)' == '' Or '$(Enum)' == ''" Text="A source block this suite compiles is missing." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Home.g.cs" Overwrite="true" Lines="using System%3Busing Sandbox%3Bnamespace DarkRPNext.Client%3Bpublic partial class DrnHomePage : DrnThemedPanel $([MSBuild]::Escape($(HomeBody)))" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Help.g.cs" Overwrite="true" Lines="using System%3Busing System.Collections.Generic%3Busing System.Linq%3Bnamespace DarkRPNext.Client%3Bpublic partial class DrnHelpPage : DrnThemedPanel $([MSBuild]::Escape($(HelpBody)))" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Portrait.g.cs" Overwrite="true" Lines="namespace DarkRPNext.Client%3Bpublic sealed partial class DrnPlayerHud { $([MSBuild]::Escape($(Portrait))) }" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Enum.g.cs" Overwrite="true" Lines="$([MSBuild]::Escape($(Enum)))" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Root.g.cs" Overwrite="true" Lines="static class Source { public const string Code = @&quot;$(MSBuildProjectDirectory)/$(Code)&quot;%3B }" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Home.g.cs;$(IntermediateOutputPath)Help.g.cs;$(IntermediateOutputPath)Portrait.g.cs;$(IntermediateOutputPath)Enum.g.cs;$(IntermediateOutputPath)Root.g.cs" /></ItemGroup>
+  </Target>
+</Project>
