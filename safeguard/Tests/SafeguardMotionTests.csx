@@ -7,6 +7,13 @@ public static class SafeguardMotionTests
 		var scene = Game.ActiveScene;
 		var player = scene.GetAllComponents<Player>().FirstOrDefault( x => x.Network.Owner == Connection.Local );
 		if ( !SafeguardHost.For( scene ).IsValid() || !player.IsValid() ) return "Requires solo host with a player";
+		// What the scene holds now, it holds again at the end, and the camera is where it was.
+		int Objects() => scene.GetAllObjects( false ).Count();
+		int Players() => scene.GetAllObjects( false ).Count( x => x.Components.Get<Player>( FindMode.EverythingInSelf ).IsValid() );
+		var objects = Objects();
+		var players = Players();
+		var camera = scene.Camera;
+		var view = camera.WorldTransform;
 		var made = new List<GameObject>();
 		long order = 0;
 
@@ -38,8 +45,16 @@ public static class SafeguardMotionTests
 			foreach ( var safety in list ) safety.GameObject.Components.Get<Rigidbody>().Velocity = new Vector3( speed, 0, 0 );
 		}
 
+		// By name as well: a seated player can outlive what they sat in, as a root the camera then finds.
+		void Remove( string name )
+		{
+			foreach ( var go in scene.GetAllObjects( false ).Where( x => x.Name == name ).ToList() )
+				if ( go.IsValid() ) go.DestroyImmediate();
+		}
+
 		void Clear()
 		{
+			Remove( "pilot" );
 			foreach ( var go in made ) go.DestroyImmediate();
 			made.Clear();
 		}
@@ -100,15 +115,46 @@ public static class SafeguardMotionTests
 			check.Equal( 3, Frozen( thrown ), "a saved freeze speed takes the whole build" );
 			Clear();
 
-			// What a weld holds to something frozen takes no place; a rope or spring joins nothing.
-			var wall = Props( 1, false, true );
-			wall[0].GameObject.Components.Get<Rigidbody>().MotionEnabled = false;
-			var buttons = Props( 3, false, true );
-			foreach ( var button in buttons ) button.GameObject.AddComponent<FixedJoint>().Body = wall[0].GameObject;
-			var crate = Props( 1, false, true );
-			guards = new SafeguardMotionGuards();
-			guards.Guard( buttons.Concat( crate ).ToList(), new SafeguardPhysicsRules { MaxUnfrozenPerPlayer = 1 } );
-			check.True( crate[0].GameObject.Components.Get<Rigidbody>().MotionEnabled, "buttons on a frozen wall take no slot" );
+			// What any weld holds to something frozen takes no place; a rope or spring joins nothing.
+			foreach ( var rigid in new[] { false, true } )
+			{
+				var wall = Props( 1, false, true );
+				wall[0].GameObject.Components.Get<Rigidbody>().MotionEnabled = false;
+				var buttons = Props( 3, false, true );
+				foreach ( var button in buttons )
+				{
+					// A new joint is springy, as the Weld tool's is by default.
+					var weld = button.GameObject.AddComponent<FixedJoint>();
+					if ( rigid )
+					{
+						weld.LinearFrequency = 0;
+						weld.AngularFrequency = 0;
+					}
+					weld.Body = wall[0].GameObject;
+				}
+				var crate = Props( 1, false, true );
+				guards = new SafeguardMotionGuards();
+				guards.Guard( buttons.Concat( crate ).ToList(), new SafeguardPhysicsRules { MaxUnfrozenPerPlayer = 1 } );
+				check.True( crate[0].GameObject.Components.Get<Rigidbody>().MotionEnabled,
+					rigid ? "rigid welds to a frozen wall take no slot" : "nor do springy ones" );
+				Clear();
+			}
+
+			// A build leaving its frozen base counts again at once. Within the part limit it flies; over it, it freezes.
+			foreach ( var size in new[] { 60, 200 } )
+			{
+				var craft = Props( size, true, true );
+				var deck = craft[0].GameObject.Components.Get<Rigidbody>();
+				deck.MotionEnabled = false;
+				guards = new SafeguardMotionGuards();
+				guards.Guard( craft, rules );
+				check.Equal( 1, Frozen( craft ), $"{size} parts on a frozen base are left alone" );
+				deck.MotionEnabled = true;
+				guards = new SafeguardMotionGuards();
+				guards.Guard( craft, rules );
+				check.Equal( size > rules.MaxUnfrozenBodiesPerPlayer ? size : 0, Frozen( craft ), $"{size} parts as the base is let go" );
+				Clear();
+			}
 			var roped = Props( 2, false, true );
 			roped[1].GameObject.AddComponent<SpringJoint>().Body = roped[0].GameObject;
 			var bodies = new SafeguardBodyGroups();
@@ -153,7 +199,15 @@ public static class SafeguardMotionTests
 			Ghosts( check, player, new SafeguardPhysicsRules { GhostHeldRadius = 0 }, ( count, welded, owned ) => Props( count, welded, owned ), () => Clear() );
 			Riders( check, player, ( count, welded, owned ) => Props( count, welded, owned ), () => Clear() );
 		}
-		finally { Clear(); }
+		finally
+		{
+			// Also after a check that threw half way, with a stranger still standing.
+			Clear();
+			Remove( "stranger" );
+			camera.WorldTransform = view;
+		}
+		check.Equal( players, Players(), "no player is left behind" );
+		check.Equal( objects, Objects(), "nothing else is" );
 		return check.Result();
 	}
 
@@ -216,7 +270,12 @@ public static class SafeguardMotionTests
 			foreach ( var part in ram ) part.GameObject.Components.Get<Rigidbody>().Velocity = new Vector3( 400, 0, 0 );
 			var ghosting = new SafeguardGhosting();
 			if ( ride > 0 ) ghosting.Meet( ride == 1 ? ram[0].GameObject : front, player, true, false );
-			if ( ride == 3 ) ghosting.NewTick();
+			if ( ride == 3 )
+			{
+				// Each tick lists every player, the one in the air too.
+				ghosting.NewTick();
+				ghosting.Meet( front, player, false, false );
+			}
 			ghosting.Meet( front, victim, false, false );
 			ghosting.Evaluate( ram, rules, new SafeguardBodyGroups() );
 			var speed = front.Components.Get<Rigidbody>().Velocity.Length;
@@ -345,7 +404,8 @@ public static class SafeguardMotionTests
 		var mast = props( 2, true, false );
 		mast[0].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 30;
 		mast[1].GameObject.WorldPosition = beside;
-		foreach ( var part in mast ) Body( part ).Velocity = Vector3.Backward * 100;
+		// Fast enough to reach them within the moment a prop nobody holds is looked ahead by.
+		foreach ( var part in mast ) Body( part ).Velocity = Vector3.Backward * 400;
 		var hop = new SafeguardGhosting();
 		hop.Meet( mast[0].GameObject, player, true, false );
 		hop.NewTick();

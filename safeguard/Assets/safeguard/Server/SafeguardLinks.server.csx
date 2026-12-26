@@ -4,23 +4,6 @@ public static class SafeguardLinks
 	static bool Crosses( GameObject root, GameObject from, GameObject to ) =>
 		(from.IsValid() && from.Root == root) != (to.IsValid() && to.Root == root);
 
-	/// <summary>A root and every loose object joined to it, directly or through others. The map is not followed.</summary>
-	public static List<GameObject> Assembly( List<GameObject> from, List<GameObject> to, GameObject root )
-	{
-		var found = new List<GameObject> { root };
-		for ( var i = 0; i < found.Count; i++ )
-		{
-			for ( var k = 0; k < from.Count; k++ )
-			{
-				var next = from[k] == found[i] ? to[k] : to[k] == found[i] ? from[k] : null;
-				if ( next.IsValid() && !found.Contains( next ) && !SafeguardBodies.IsCityRoot( next ) &&
-					!SafeguardPhysicsTags.IsPlayer( next ) &&
-					next.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) is not null ) found.Add( next );
-			}
-		}
-		return found;
-	}
-
 	public static bool Isolated( Scene scene, GameObject root )
 	{
 		foreach ( var go in scene.GetAllObjects( false ) )
@@ -77,15 +60,16 @@ public sealed class SafeguardBodyGroups
 				var a = go.Root;
 				var b = joint.Body.Root;
 				if ( a == b ) continue;
-				var rigid = joint is FixedJoint weld && weld.LinearFrequency == 0 && weld.AngularFrequency == 0;
+				// Rigid or springy: the Weld tool makes a springy one unless told otherwise.
+				var weld = joint is FixedJoint;
 				// A weld to the map holds what it is on for good.
 				if ( !Moves( a ) || !Moves( b ) )
 				{
-					if ( rigid ) anchored.Add( Moves( a ) ? a : b );
+					if ( weld ) anchored.Add( Moves( a ) ? a : b );
 					continue;
 				}
 				Add( joined, a, b );
-				if ( rigid ) Add( welded, a, b );
+				if ( weld ) Add( welded, a, b );
 			}
 	}
 
@@ -120,7 +104,7 @@ public sealed class SafeguardBodyGroups
 		return found;
 	}
 
-	/// <summary>Held still by rigid welds to something frozen or to the map, so it can't move.</summary>
+	/// <summary>Held still by welds, direct or through others, to something frozen or to the map.</summary>
 	public bool Pinned( GameObject root )
 	{
 		if ( held.TryGetValue( root, out var known ) ) return known;

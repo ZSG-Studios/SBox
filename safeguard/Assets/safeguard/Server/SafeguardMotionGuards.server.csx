@@ -241,16 +241,20 @@ public sealed class SafeguardMotionGuards
 		if ( current.MaxUnfrozenTotal > 0 )
 		{
 			var left = all.Where( x => !x.Frozen ).Sum( x => x.Roots );
-			while ( left > current.MaxUnfrozenTotal )
+			// Sent only when over it: an empty send would report that the limit above told nobody.
+			if ( left > current.MaxUnfrozenTotal )
 			{
-				// Whoever has the most pays first, with what they are not using before what they are.
-				var next = free.Where( x => !x.Frozen ).OrderByDescending( x => mine.GetValueOrDefault( x.Owner ) )
-					.ThenBy( x => x.Used ? 1 : 0 ).FirstOrDefault();
-				if ( next is null ) break;
-				froze |= Take( next, mine );
-				left -= next.Roots;
+				while ( left > current.MaxUnfrozenTotal )
+				{
+					// Whoever has the most pays first, with what they are not using before what they are.
+					var next = free.Where( x => !x.Frozen ).OrderByDescending( x => mine.GetValueOrDefault( x.Owner ) )
+						.ThenBy( x => x.Used ? 1 : 0 ).FirstOrDefault();
+					if ( next is null ) break;
+					froze |= Take( next, mine );
+					left -= next.Roots;
+				}
+				notices.Send( "frozen_total" );
 			}
-			notices.Send( "frozen_total" );
 		}
 
 		if ( froze ) log.Report( "cap", $"froze props and builds over the unfrozen limits: {unfrozen.Count} unfrozen roots" );
