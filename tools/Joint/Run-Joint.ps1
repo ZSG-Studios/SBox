@@ -308,7 +308,9 @@ catch { $summary.Add( "FAIL | run | $_" ) }
 finally {
 	& "$PSScriptRoot\Addons.ps1" -Restore
 	if ( $tests -and @( Get-Covered @( 'circuit_turret' ) $Since $TurretSince ).Count ) {
-		& powershell -NoProfile -ExecutionPolicy Bypass -File "$turretRoot\Tools\Check.ps1" *>&1 | Tee-Object -FilePath ( Join-Path $out 'turret-check.log' ) | Out-Host
+		# Under PowerShell 7: the check fails under 5.1, and a line on stderr must not end this block before the summary is written.
+		$ErrorActionPreference = 'Continue'
+		& pwsh -NoProfile -File "$turretRoot\Tools\Check.ps1" *>&1 | Tee-Object -FilePath ( Join-Path $out 'turret-check.log' ) | Out-Host
 		$summary.Add( "$( if ( $LASTEXITCODE ) { "FAIL ($LASTEXITCODE)" } else { 'PASS' } ) | turret Check.ps1" )
 	}
 	$summary.Add( "TIME | whole run | $( [int]$started.Elapsed.TotalSeconds ) s" )
