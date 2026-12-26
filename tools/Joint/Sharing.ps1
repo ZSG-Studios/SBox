@@ -29,7 +29,7 @@ var pad = Part( "input.keypad", "Joint keypad", new Vector3( 260, 150, 55 ), awa
 // A part spawned by hand raises no spawn event: without this Safeguard does not know whose it is.
 if ( pad is not null ) SafeguardHost.For( scene ).TrackSpawn( pad.GameObject, Connection.Local );
 var secret = Part( "input.constant", "Joint secret", new Vector3( 260, -150, 45 ), away ) as CircuitConstant;
-if ( pad is not null ) CircuitKeypadHost.Hooks().Submit( new CircuitKeypadRequest { Pad = pad, Caller = me, Action = CircuitKeypad.Configure, Entry = 4821 } );
+if ( pad is not null ) CircuitKeypadHost.Hooks().Submit( new CircuitKeypadRequest { Pad = pad, Caller = me, Action = CircuitKeypad.Configure, Entry = 14821 } );
 if ( secret is not null ) { secret.Value = 73912; if ( !secret.MakeSecret() ) problems.Add( "the Constant did not turn secret" ); secret.RunEvaluate(); }
 Look( new Vector3( -150, 0, 0 ), new Vector3( 220, 0, 40 ) );
 return Done();
@@ -190,14 +190,21 @@ foreach ( var label in new[] { "Joint secret", "Joint keypad" } )
 return new { text = string.Join( "; ", found ) };
 '@
 
+# A shared keypad opens by its OK key alone, with no PIN typed. The host checks that the player's eyes are on that key.
 $enter = @'
 var body = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer().GameObject;" );
 var pad = Game.Scripting.Run<GameObject>( "return Game.ActiveScene.GetAllComponents<CircuitKeypad>().First().GameObject;" );
 body.WorldPosition = new Vector3( pad.WorldPosition.x - 50, pad.WorldPosition.y, 0 );
-body.GetComponent<PlayerController>().EyeAngles = Rotation.LookAt( pad.WorldPosition - Game.ActiveScene.Camera.WorldPosition ).Angles();
-await Task.Delay( 700, cancellationToken );
-Game.Scripting.Run<string>( "Game.ActiveScene.GetAllComponents<CircuitKeypad>().First().Submit( CircuitKeypad.Enter, 4821 ); return \"\";" );
-return new { text = "sent" };
+await Task.Delay( 400, cancellationToken );
+for ( var i = 0; i < 10; i++ )
+{
+	var key = Game.Scripting.Run<Vector3>( "var p = Game.ActiveScene.GetAllComponents<CircuitKeypad>().First().GameObject; return CircuitKeypadLayout.Surface( p ).PointToWorld( CircuitKeypadLayout.Centre( 11, CircuitField.Uses( p, \"keypad\" ) ) );" );
+	var eye = Game.Scripting.Run<Vector3>( "return Player.FindLocalPlayer().EyeTransform.Position;" );
+	body.GetComponent<PlayerController>().EyeAngles = Rotation.LookAt( key - eye ).Angles();
+	await Task.Delay( 60, cancellationToken );
+}
+var aimed = Game.Scripting.Run<string>( "var p = Game.ActiveScene.GetAllComponents<CircuitKeypad>().First(); var key = p.AimedKey( Player.FindLocalPlayer() ); p.Submit( CircuitKeypad.Enter, 0 ); return key.ToString();" );
+return new { text = aimed == "11" ? "on OK" : "on key " + aimed };
 '@
 
 # Why a click did nothing: what the guest holds and what its eye line meets.
@@ -220,11 +227,13 @@ function Test-Hands( [string] $Phase, [bool] $Allowed, [string] $Block = 'joint_
 	if ( $Allowed ) { try { Wait-State -What 'the block moved' -Seconds 4 { ( Get-Moved $was.$key ( Get-HostState ).$key ) -gt 20 } } catch {} } else { Start-Sleep -Seconds 3 }
 	$moved = Get-Moved $was.$key ( Get-HostState ).$key
 	Judge $Phase "the guest $(if ( $Allowed ) { 'moves' } else { 'cannot move' }) $Block with the Physgun (moved $( [int]$moved ) units)" ( ( $moved -gt 20 ) -eq $Allowed )
+	# The guest's hand keeps holding attack and steering its eyes until the hold above is over.
+	Wait-State -What 'the guest lets go' -Seconds 5 { ( Invoke-Code $script:GuestGame 'return new { text = Game.ActiveScene.GetAllObjects( false ).Any( x => x.Name == "joint_hands" ).ToString() };' ).text -eq 'False' }
 	Start-Hands $remover 'joint_spare' 0.2 0
-	if ( $Allowed ) { try { Wait-State -What 'the spare removed' -Seconds 3 { ( Get-HostState ).Spare -eq 'gone' } } catch {} } else { Start-Sleep -Milliseconds 1200 }
+	if ( $Others ) { try { Wait-State -What 'the spare removed' -Seconds 3 { ( Get-HostState ).Spare -eq 'gone' } } catch {} } else { Start-Sleep -Milliseconds 1200 }
 	$gone = ( Get-HostState ).Spare -eq 'gone'
-	Judge $Phase "the guest $(if ( $Allowed ) { 'removes' } else { 'cannot remove' }) a block with the Remover" ( $gone -eq $Allowed )
-	if ( $Allowed -and -not $gone ) {
+	Judge $Phase "the guest $(if ( $Others ) { 'removes' } else { 'cannot remove' }) a block with the Remover" ( $gone -eq $Others )
+	if ( $Others -and -not $gone ) {
 		# The check above stays failed. This only tells a missed click from a refused one.
 		Say "NOTE | $Phase | $( ( Invoke-Code $script:GuestGame $seeing ).text )"
 		Start-Hands $remover 'joint_spare' 0.2 0
@@ -233,15 +242,17 @@ function Test-Hands( [string] $Phase, [bool] $Allowed, [string] $Block = 'joint_
 	}
 	$said = ( Invoke-Code $script:GuestGame $wire ).text
 	Start-Sleep -Seconds 1
-	Judge $Phase "the guest $(if ( $Allowed ) { 'wires' } else { 'cannot wire' }) the button to the lamp ($said)" ( ( Get-HostState ).Wired -eq $Allowed )
+	Judge $Phase "the guest $(if ( $Others ) { 'wires' } else { 'cannot wire' }) the button to the lamp ($said)" ( ( Get-HostState ).Wired -eq $Others )
 	$leak = ( Invoke-Code $script:GuestGame $peek ).text
 	Judge $Phase "no Secret Constant or PIN on the guest $leak" ( -not $leak )
 }
 function Test-Keypad( [string] $Phase, [bool] $Allowed ) {
-	Invoke-Code $script:GuestGame $enter | Out-Null
-	Start-Sleep -Milliseconds 600
-	$grant = ( Get-HostState ).Grant
-	Judge $Phase "the guest's PIN entry is $(if ( $Allowed ) { 'accepted' } else { 'refused' })" ( $grant -eq $Allowed )
+	$said = ( Invoke-Code $script:GuestGame $enter ).text
+	# The grant lasts half a second.
+	$grant = $false
+	$limit = [Diagnostics.Stopwatch]::StartNew()
+	while ( -not $grant -and $limit.Elapsed.TotalSeconds -lt 1 ) { $grant = ( Get-HostState ).Grant }
+	Judge $Phase "the guest's OK press without a PIN $(if ( $Allowed ) { 'opens the keypad' } else { 'is refused' }) ($said)" ( $grant -eq $Allowed -and $said -eq 'on OK' )
 }
 
 function Restart-Session {
