@@ -42,7 +42,7 @@ Build a garage that lights up when you arrive, a dashboard for your vehicle or a
 
 [h2]Light a room from either entrance[/h2]
 [list]
-[*]Open [b]Q → Circuit[/b]. Place a [b]Button[/b] by the door and a [b]Light[/b] with [b]Cast Light[/b] enabled. Choose an Industrial, Residential, Commercial or Underground finish.
+[*]Open [b]Q → Circuit[/b]. Place a [b]Button[/b] by the door and a [b]Light[/b] with [b]Cast Light[/b] enabled.
 [*]Select [b]Wire[/b]. Click [b]Out[/b] on the Button, then [b]On[/b] on the Light. Hold [b]Use[/b] on the Button to light the room.
 [*]Place a second Button. Click [b]On[/b] on the Light first, choose [b]Any[/b] under [b]Combine inputs[/b] in the Wire settings, then click [b]Out[/b] on the second Button. Either button now works. For a switch that stays on, enable [b]Toggle[/b] on a Button.
 [/list]
@@ -58,13 +58,11 @@ Build a garage that lights up when you arrive, a dashboard for your vehicle or a
 [h2]Follow the signal[/h2]
 Aim Wire at a device to see live readings on the [b]HUD[/b]. Press [b]Tool Menu[/b] (middle mouse by default) to open its ports, and again for the part behind it. Point at a port to see its connections. Choose [b]Pin[/b] and turn off [b]Follow aim[/b] to keep watching one device.
 
-One output can drive several parts. Edit a specific connection to move either end, add bends or change the cable’s colour, thickness or visibility. The original signal keeps flowing until you choose [b]Save wire[/b].
-
 [h2]Build a working machine[/h2]
 [list]
 [*]Use the default catalog’s [b]73 gates[/b] for logic, maths, timing, memory, vectors and text. Combine a Range Sensor’s [b]Hit[/b] output with an armed switch through AND to trigger an alarm.
 [*]Use a Seat Controller and Motion Sensor for vehicle controls and a speed gauge. Drive servos, hydraulics, magnets and vector thrusters. Send signals by Radio or join detachable builds with a Plug and Socket.
-[*]Show values on a [b]Screen[/b] as text, a gauge, a progress bar or a graph. Try Console or Pixels for a custom display.
+[*]Show values on a [b]Screen[/b] as text, a gauge, a progress bar or a graph.
 [*]Place a [b]Camera[/b], aim with the mouse and left-click to set the view. Right-click to keep its original direction. Connect [b]Camera[/b] to [b]Camera[/b] on a Screen of yours in Video mode. Everyone near the Screen sees the picture.
 [*]Give parts names in Wire and use the [b]Expression chip[/b] editor for custom programs. A chip can read a device’s label and unique ID.
 [/list]
@@ -84,12 +82,12 @@ One output can drive several parts. Edit a specific connection to move either en
 [*]For a door without a lock, choose [b]Door handle[/b] in the same tool.
 [*]Set a keypad PIN with four to six digits. Owners and players granted [b]Keypad[/b] access in Safeguard can press OK with no digits for quick entry without sharing the PIN. Game permissions still apply.
 [*]Choose [b]Fading Door[/b] for a prop or blockout. Wire two Buttons to [b]Open[/b] with [b]Any[/b] and use [b]Hold[/b] for a passage you can operate from either side.
-[*]The optional [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860442624]Buildkit | Access[/url] addon supplies [b]Keys[/b] and the [b]Camera Tablet[/b] under [b]Weapon → Utility[/b]. On a fitting you control, close the door and use Keys to lock with left-click or unlock with right-click. The Tablet shows your camera feeds only to you, without a wired Screen. Games can restrict access.
+[*]The optional [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860442624]Buildkit | Access[/url] addon supplies [b]Keys[/b] and the [b]Camera Tablet[/b] under [b]Weapon → Utility[/b]. On a fitting you control, close the door and use Keys to lock with left-click or unlock with right-click.
 [/list]
 
 [h2]Drive and fly[/h2]
 [list]
-[*]Thrusters, wheels, hoverballs, beams and magnets show a red arrow for the way they push. A part you saved before keeps its old rules until you tick [b]Use the new direction and power[/b].
+[*]A part you saved before keeps its old rules until you tick [b]Use the new direction and power[/b].
 [*]Hang [b]Wheels[/b] on a prop and wire [b]Throttle[/b], [b]Brake[/b] and [b]Steer[/b]. Their torque matches the weight they move, unless you set a [b]Torque limit[/b]. [b]Pull[/b] sets how quickly they speed it up. The red arrow shows which way a part pushes.
 [*]One Expression Chip can fly, hover or drive a whole build from a Seat Controller, with Vector Thrusters, a Hoverball and wheels.
 [*]The Hoverball carries everything joined to its prop, so a loaded build no longer sinks it.
@@ -116,7 +114,7 @@ Help us test placement, wiring and chip startup. Include the part name, port nam
 [b]Found a bug?[/b]
 [url=https://github.com/ZSG-Studios/buildkit/issues/new?labels=bug%2CCircuit&title=%5BCircuit%5D%20%5BRelease%5D%20&body=Circuit%20%E2%80%A2%20Release%20%E2%80%A2%20Workshop%203858906407%0Ahttps%3A%2F%2Fsteamcommunity.com%2Fsharedfiles%2Ffiledetails%2F%3Fid%3D3858906407%0A%0AWorkshop%20build%20and%20map%0A%0ASolo%2C%20host%20or%20guest%0A%0ASteps%20to%20reproduce%0A1.%20%0A%0AExpected%20result%0A%0AActual%20result%0A%0AScreenshot%20or%20exact%20error%20text%20%28remove%20private%20information%29%0A]Report a bug on GitHub — Circuit (Release)[/url]. We’ll resolve all reported issues within 24–48 hours of receiving your report.
 
-Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
+Remove private information before posting.
 
 [i]Buildkit by ZSG Studios • s&box Sandbox[/i]
 ```
@@ -135,7 +133,7 @@ Build a garage that lights up when you arrive, a dashboard for your vehicle or a
 
 [h2]Light a room from either entrance[/h2]
 [list]
-[*]Open [b]Q → Circuit[/b]. Place a [b]Button[/b] by the door and a [b]Light[/b] with [b]Cast Light[/b] enabled. Choose an Industrial, Residential, Commercial or Underground finish.
+[*]Open [b]Q → Circuit[/b]. Place a [b]Button[/b] by the door and a [b]Light[/b] with [b]Cast Light[/b] enabled.
 [*]Select [b]Wire[/b]. Click [b]Out[/b] on the Button, then [b]On[/b] on the Light. Hold [b]Use[/b] on the Button to light the room.
 [*]Place a second Button. Click [b]On[/b] on the Light first, choose [b]Any[/b] under [b]Combine inputs[/b] in the Wire settings, then click [b]Out[/b] on the second Button. Either button now works. For a switch that stays on, enable [b]Toggle[/b] on a Button.
 [/list]
@@ -151,13 +149,11 @@ Build a garage that lights up when you arrive, a dashboard for your vehicle or a
 [h2]Follow the signal[/h2]
 Aim Wire at a device to see live readings on the [b]HUD[/b]. Press [b]Tool Menu[/b] (middle mouse by default) to open its ports, and again for the part behind it. Point at a port to see its connections. Choose [b]Pin[/b] and turn off [b]Follow aim[/b] to keep watching one device.
 
-One output can drive several parts. Edit a specific connection to move either end, add bends or change the cable’s colour, thickness or visibility. The original signal keeps flowing until you choose [b]Save wire[/b].
-
 [h2]Build a working machine[/h2]
 [list]
 [*]Use the default catalog’s [b]73 gates[/b] for logic, maths, timing, memory, vectors and text. Combine a Range Sensor’s [b]Hit[/b] output with an armed switch through AND to trigger an alarm.
 [*]Use a Seat Controller and Motion Sensor for vehicle controls and a speed gauge. Drive servos, hydraulics, magnets and vector thrusters. Send signals by Radio or join detachable builds with a Plug and Socket.
-[*]Show values on a [b]Screen[/b] as text, a gauge, a progress bar or a graph. Try Console or Pixels for a custom display.
+[*]Show values on a [b]Screen[/b] as text, a gauge, a progress bar or a graph.
 [*]Place a [b]Camera[/b], aim with the mouse and left-click to set the view. Right-click to keep its original direction. Connect [b]Camera[/b] to [b]Camera[/b] on a Screen of yours in Video mode. Everyone near the Screen sees the picture.
 [*]Give parts names in Wire and use the [b]Expression chip[/b] editor for custom programs. A chip can read a device’s label and unique ID.
 [/list]
@@ -177,12 +173,12 @@ One output can drive several parts. Edit a specific connection to move either en
 [*]For a door without a lock, choose [b]Door handle[/b] in the same tool.
 [*]Set a keypad PIN with four to six digits. Owners and players granted [b]Keypad[/b] access in Safeguard can press OK with no digits for quick entry without sharing the PIN. Game permissions still apply.
 [*]Choose [b]Fading Door[/b] for a prop or blockout. Wire two Buttons to [b]Open[/b] with [b]Any[/b] and use [b]Hold[/b] for a passage you can operate from either side.
-[*]The optional [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860469667]Buildkit | Access[/url] addon supplies [b]Keys[/b] and the [b]Camera Tablet[/b] under [b]Weapon → Utility[/b]. On a fitting you control, close the door and use Keys to lock with left-click or unlock with right-click. The Tablet shows your camera feeds only to you, without a wired Screen. Games can restrict access.
+[*]The optional [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860469667]Buildkit | Access[/url] addon supplies [b]Keys[/b] and the [b]Camera Tablet[/b] under [b]Weapon → Utility[/b]. On a fitting you control, close the door and use Keys to lock with left-click or unlock with right-click.
 [/list]
 
 [h2]Drive and fly[/h2]
 [list]
-[*]Thrusters, wheels, hoverballs, beams and magnets show a red arrow for the way they push. A part you saved before keeps its old rules until you tick [b]Use the new direction and power[/b].
+[*]A part you saved before keeps its old rules until you tick [b]Use the new direction and power[/b].
 [*]Hang [b]Wheels[/b] on a prop and wire [b]Throttle[/b], [b]Brake[/b] and [b]Steer[/b]. Their torque matches the weight they move, unless you set a [b]Torque limit[/b]. [b]Pull[/b] sets how quickly they speed it up. The red arrow shows which way a part pushes.
 [*]One Expression Chip can fly, hover or drive a whole build from a Seat Controller, with Vector Thrusters, a Hoverball and wheels.
 [*]The Hoverball carries everything joined to its prop, so a loaded build no longer sinks it.
@@ -209,7 +205,7 @@ Help us test placement, wiring and chip startup. Include the part name, port nam
 [b]Found a bug?[/b]
 [url=https://github.com/ZSG-Studios/buildkit/issues/new?labels=bug%2CCircuit&title=%5BCircuit%5D%20%5BDEV%5D%20&body=Circuit%20%E2%80%A2%20DEV%20%E2%80%A2%20Workshop%203860468182%0Ahttps%3A%2F%2Fsteamcommunity.com%2Fsharedfiles%2Ffiledetails%2F%3Fid%3D3860468182%0A%0AWorkshop%20build%20and%20map%0A%0ASolo%2C%20host%20or%20guest%0A%0ASteps%20to%20reproduce%0A1.%20%0A%0AExpected%20result%0A%0AActual%20result%0A%0AScreenshot%20or%20exact%20error%20text%20%28remove%20private%20information%29%0A]Report a bug on GitHub — Circuit (DEV)[/url]. We’ll resolve all reported issues within 24–48 hours of receiving your report.
 
-Include your build, map, whether you played solo or as host or guest, steps to reproduce, and the expected and actual results. Attach a screenshot or the exact error if possible. Remove private information before posting.
+Remove private information before posting.
 
 [i]Buildkit by ZSG Studios • s&box Sandbox[/i]
 ```
