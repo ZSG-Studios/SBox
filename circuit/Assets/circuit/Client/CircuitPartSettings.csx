@@ -876,7 +876,7 @@ public sealed class CircuitServoDraft : CircuitForceDraft
 
 public sealed class CircuitHydraulicDraft : CircuitForceDraft
 {
-	[Property, Title( "#circuit.setting.move_speed" ), Range( 0, 10000 )]
+	[Property, Title( "#circuit.setting.ram_speed" ), Range( 0, 10000 )]
 	public float Speed
 	{
 		get => Values.Read( "Speed" ) is { } node ? Json.FromNode<float>( node ) : NewPush ? 50 : 0;
