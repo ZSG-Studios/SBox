@@ -249,6 +249,8 @@ tip.push
 tip.pull
 setting.push
 setting.pull
+tip.ram_speed
+setting.ram_speed
 tip.new_push
 setting.new_push
 tip.text

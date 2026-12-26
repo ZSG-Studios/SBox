@@ -149,25 +149,25 @@ public static class CircuitHelpTextWorld
 			.Wire( "input.button#2", "Out", "physics.hoverball", "Down" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.hydraulic",
-			"Moves the hydraulics or winches you link to it with Link mechanisms. A lone one on the same build is picked up automatically. Up to 16. Wire a button to On: it goes out all the way, and back to where it started when On goes off. The Speed setting is 0 to 10000 units per second; 0, the default, moves at once. With Toggle, one press on On sends it out and the next brings it back.",
+			"Moves the hydraulics or winches you link to it with Link mechanisms. A lone one on the same build is picked up automatically. Up to 16. Wire a button to On: it goes out all the way, and back to where it started when On goes off. The Speed setting is 0 to 10000 units per second, default 50; 0 moves at once. With Toggle, one press on On sends it out and the next brings it back. Not yet checked in game.",
 			"One button sends a hydraulic out and back." )
 			.Port( "Length", true, CircuitType.Number, false, "units, within each hydraulic's own limits", "0", "The wanted length. Nothing moves until this input is used." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "On goes to Length, or all the way out when Length is unwired. Off goes back to the start." )
-			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "With On and no Length, goes all the way in instead of out." )
-			.Port( "Speed", true, CircuitType.Number, false, "0 to 10000 units per second", "the Speed setting", "Replaces the setting while wired." )
+			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "Goes to the other end of the travel: shortest + longest - Length. With On and no Length, goes all the way in. Wired alone, it is the switch and goes in." )
+			.Port( "Speed", true, CircuitType.Number, false, "0 to 10000 units per second", "the Speed setting", "Replaces the setting while wired. 0 stops it." )
 			.Port( "Count", false, CircuitType.Number, false, "0 to 16", "0", "How many are linked." )
 			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it is switched on." )
 			.Port( "Length", false, CircuitType.Number, false, "units", "0", "How long the first linked one is set now." )
 			.Wire( "input.button", "Out", "physics.hydraulic", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.servo",
-			"Turns hinges. Link them with Link mechanisms. A lone hinge on the same build is picked up automatically. Up to 16. Wire a button to On: it turns to the hinge's limit, or 90 degrees without limits, and back when On goes off. Angle turns to an exact angle. Settings: Speed (1 to 360 degrees per second, default 90), Torque limit (1 to 100000, default 10000) and Toggle, where one press on On turns it and the next brings it back.",
+			"Turns the hinge of a Sandbox Motor. Place the Motor with Start Active off, then link it with Link mechanisms. A lone one on the same build is picked up automatically. Up to 16. If the Motor's own key or wire runs it, the Servo lets go and has to be linked again. Wire a button to On: it turns to the Motor's limit, or 90 degrees without limits, and back when On goes off. Angle turns to an exact angle. Settings: Speed (1 to 360 degrees per second, default 90), Torque limit (1 to 200000, default 100000) and Toggle, where one press on On turns it and the next brings it back. Not yet checked in game.",
 			"One button swings a hinge open and back." )
 			.Port( "Angle", true, CircuitType.Number, false, "-360 to 360 degrees, within the hinge's limits", "0", "Target angle. Only drives while wired." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "On turns to Angle, or to the limit when Angle is unwired. Off turns back to the start." )
-			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "Turns the other way." )
-			.Port( "Speed", true, CircuitType.Number, false, "1 to 360 degrees per second", "the Speed setting", "Replaces the setting while wired." )
-			.Port( "Torque", true, CircuitType.Number, false, "1 to 100000", "the Torque limit setting", "Replaces the setting while wired." )
+			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "Goes to the other end of the travel: with limits, lowest + highest - Angle; without limits, the opposite angle. Wired alone, it is the switch and turns the other way." )
+			.Port( "Speed", true, CircuitType.Number, false, "0 to 360 degrees per second", "the Speed setting", "Replaces the setting while wired. 0 stops it." )
+			.Port( "Torque", true, CircuitType.Number, false, "1 to 200000", "the Torque limit setting", "Replaces the setting while wired." )
 			.Port( "AngleNow", false, CircuitType.Number, false, "degrees", "0", "Current angle of the first linked hinge." )
 			.Port( "Reached", false, CircuitType.Bool, false, "on/off", "off", "On when every hinge is within 1 degree of the target." )
 			.Port( "Count", false, CircuitType.Number, false, "0 to 16", "0", "How many hinges are linked." )
@@ -197,7 +197,7 @@ public static class CircuitHelpTextWorld
 			"Changes the mass of the part itself, to balance or anchor a build. Mass (kg) setting 0.1 to 50000, default 50.",
 			"Heavy while a button is held." )
 			.Port( "Mass", true, CircuitType.Number, false, "above 0, within server limits", "0", "The wanted mass. 0 or less uses the setting." )
-			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "While wired and off, it weighs the least the server allows." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "Unwired it is always on. While wired and off, it weighs the least the server allows." )
 			.Port( "Mass", false, CircuitType.Number, false, "0.1 to 50000", "50", "The mass now applied." )
 			.Port( "Active", false, CircuitType.Bool, false, "on/off", "on", "On while its weight counts." )
 			.Wire( "input.button", "Out", "physics.weight", "On" )

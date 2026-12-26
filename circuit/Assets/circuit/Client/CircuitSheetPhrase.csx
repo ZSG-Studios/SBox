@@ -258,6 +258,7 @@ public static class CircuitSheetPhrase
             case "#circuit.setting.port_names": label.Text = "Show port names"; return;
             case "#circuit.setting.pull": label.Text = "Pull (units/s², gravity is normally 850)"; return;
             case "#circuit.setting.push": label.Text = "Push (units/s², gravity is normally 850)"; return;
+            case "#circuit.setting.ram_speed": label.Text = "Move speed (units/s, 0 = at once)"; return;
             case "#circuit.setting.reset_hint": label.Text = "Restore the placement defaults for this part. Existing devices stay unchanged."; return;
             case "#circuit.setting.reversed": label.Text = "Reversed"; return;
             case "#circuit.setting.roll": label.Text = "Roll"; return;
@@ -348,6 +349,7 @@ public static class CircuitSheetPhrase
             case "#circuit.tip.pull": label.Text = "The hardest it may pull, as a speed gain each second."; return;
             case "#circuit.tip.push": label.Text = "How hard a Force of 1 pushes, as a speed gain each second."; return;
             case "#circuit.tip.radius": label.Text = "Set how far the light reaches around the lamp."; return;
+            case "#circuit.tip.ram_speed": label.Text = "How fast it moves to its length. 0 moves there at once."; return;
             case "#circuit.tip.range": label.Text = "Set the maximum distance at which this device can reach a target."; return;
             case "#circuit.tip.resolution": label.Text = "Choose the number of pixels along each side of the digital screen."; return;
             case "#circuit.tip.reversed": label.Text = "Drives the other way round."; return;
@@ -486,6 +488,7 @@ public static class CircuitSheetPhrase
             case "Pull (units/s², gravity is normally 850)": return Resolve( "#circuit.tip.pull" );
             case "Push (units/s², gravity is normally 850)": return Resolve( "#circuit.tip.push" );
             case "Light radius": return Resolve( "#circuit.tip.radius" );
+            case "Move speed (units/s, 0 = at once)": return Resolve( "#circuit.tip.ram_speed" );
             case "Range (units)": return Resolve( "#circuit.tip.range" );
             case "Pixels per side": return Resolve( "#circuit.tip.resolution" );
             case "Reversed": return Resolve( "#circuit.tip.reversed" );

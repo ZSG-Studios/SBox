@@ -2,6 +2,7 @@
 
 ## Direction and power
 
+- **Servo and Hydraulic Controller:** Servos now link to hinges made with Sandbox's Motor tool (Start Active off). Copies of a Servo or Hydraulic Controller return to where the first one started. **Reverse** goes to the other end of the travel, and a wired **Speed** of 0 stops. Parts you saved before keep the old rules: Reverse alone does nothing, a limited Servo turns to minus Angle, and a wired Speed of 0 is slow on a Servo and instant on a hydraulic. (not yet checked in game)
 - **Force Beam and Magnet:** **Strength** is now called **Push** and **Pull**, in units/s². New beams push the whole joined build, never their own, and Reverse alone pulls. New magnets lift the whole joined load and hold the nearest point of a prop. A throw adds the magnet's own speed. (not yet checked in game)
 - **Seat Controller:** new outputs **Drive**, **Turn** and **Climb** give -1, 0 or 1 from two opposite keys, ready for Throttle, Steer and Power. Your old wires stay as they are. (not yet checked in game)
 
