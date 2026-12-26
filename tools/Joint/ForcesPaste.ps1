@@ -150,7 +150,8 @@ Look( new Vector3( 0, 0, 0 ), new Vector3( 220, 0, 0 ) );
 return Done();
 '@
 
-# Lifts one build clear of the ground, lets it go and reads the push along z, then freezes it again.
+# Lifts one build clear of the ground, lets it go and reads the push along z, then freezes it again. The push is taken over
+# the physics steps that ran, not the clock: in a slow frame Sandbox runs two steps at most and the clock goes on.
 $pasteMeasure = @'
 var thruster = scene.GetAllComponents<CircuitVectorThruster>().FirstOrDefault( x => x.GameObject.Id.ToString() == "__ID__" );
 if ( thruster is null ) return "FAILED no thruster";
@@ -167,17 +168,22 @@ var token = new GameObject( true, "joint_paste" );
 var started = Time.NowDouble;
 double first = -1;
 var from = Vector3.Zero;
+var steps = 0;
+var without = 0;
 Action step = () =>
 {
 	if ( !token.IsValid() ) return;
 	var now = Time.NowDouble;
 	if ( now - started < 0.15 ) return;
 	if ( first < 0 ) { first = now; from = base_.Velocity; return; }
-	if ( now - first < 0.4 ) return;
-	var push = (base_.Velocity - from) / (float)(now - first) - scene.PhysicsWorld.Gravity;
+	steps++;
+	if ( thruster.LastForce.IsNearZeroLength ) without++;
+	if ( steps < 20 ) return;
+	var push = (base_.Velocity - from) / (steps * Time.Delta) - scene.PhysicsWorld.Gravity;
+	var lost = (int)Math.Round( (now - first) / Time.Delta ) - steps;
 	foreach ( var go in all ) { var body = go.GetComponent<Rigidbody>(); if ( body.IsValid() ) body.MotionEnabled = false; }
 	var c = System.Globalization.CultureInfo.InvariantCulture;
-	Game.Scripting.Globals.Set( "joint.paste", push.z.ToString( "0", c ) + ";" + thruster.NewPush + ";" + wired + ";" + thruster.Thrust.ToString( "0", c ) );
+	Game.Scripting.Globals.Set( "joint.paste", push.z.ToString( "0", c ) + ";" + thruster.NewPush + ";" + wired + ";" + thruster.Thrust.ToString( "0", c ) + ";" + without + ";" + lost );
 	token.Destroy();
 };
 scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "paste" );
@@ -189,7 +195,7 @@ function Measure-Pasted( [string] $Id ) {
 	$read = @{ got = '' }
 	Wait-State -What 'the push of a thruster' -Seconds 10 { $read.got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.paste", "" );'; $read.got }
 	$n = $read.got.Split( ';' )
-	return [pscustomobject]@{ Z = [double]::Parse( $n[0], [Globalization.CultureInfo]::InvariantCulture ); NewPush = $n[1]; Wired = $n[2]; Thrust = $n[3] }
+	return [pscustomobject]@{ Z = [double]::Parse( $n[0], [Globalization.CultureInfo]::InvariantCulture ); NewPush = $n[1]; Wired = $n[2]; Thrust = $n[3]; Ticks = "$($n[4]) of 20 steps without push, $($n[5]) steps lost to slow frames" }
 }
 
 function Test-PasteKeeps( [string] $With, [bool] $Old ) {
@@ -218,7 +224,7 @@ function Test-PasteKeeps( [string] $With, [bool] $Old ) {
 		Start-Sleep -Seconds 1
 		$original = Measure-Pasted $source
 		$pasted = Measure-Pasted $copy
-		Say "FORCE | paste, $case | original z $($original.Z), NewPush $($original.NewPush) | copy z $($pasted.Z), NewPush $($pasted.NewPush), wired $($pasted.Wired), Thrust $($pasted.Thrust)"
+		Say "FORCE | paste, $case | original z $($original.Z), NewPush $($original.NewPush) | copy z $($pasted.Z), NewPush $($pasted.NewPush), wired $($pasted.Wired), Thrust $($pasted.Thrust) | original: $($original.Ticks) | copy: $($pasted.Ticks)"
 		Judge $case "the original pushes $want (z $($original.Z), wired $($original.Wired))" ( [math]::Abs( $original.Z - $want ) -le 150 -and $original.Wired -eq 'True' )
 		Judge $case "the copy keeps NewPush $($original.NewPush) ($($pasted.NewPush))" ( $pasted.NewPush -eq $original.NewPush -and $pasted.NewPush -eq "$( -not $Old )" )
 		Judge $case "the copy's On is wired to its own constant ($($pasted.Wired))" ( $pasted.Wired -eq 'True' )
