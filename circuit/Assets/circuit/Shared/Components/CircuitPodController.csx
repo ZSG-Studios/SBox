@@ -1,7 +1,8 @@
 /// <summary>
 /// Input: build it into a contraption with a seat. While someone sits there it outputs which
 /// movement and action keys they hold, where they look and who they are. Driving and the keys are
-/// also Sandbox signal outputs. Everything turns off when they get up.
+/// also Sandbox signal outputs. Drive, Turn and Climb join two opposite keys each into -1, 0 or 1, for
+/// inputs like Throttle, Steer and Power. Everything turns off when they get up.
 /// </summary>
 [Title( "#circuit.component.pod" ), Icon( "sports_esports" )]
 public sealed class CircuitPodController : CircuitComponent, IPlayerControllable, Global.ISaveEvents
@@ -90,6 +91,9 @@ public sealed class CircuitPodController : CircuitComponent, IPlayerControllable
 		foreach ( var key in Keys ) ports.Output( key, CircuitType.Bool, native: true );
 		ports.Output( "Aim", CircuitType.Angle );
 		ports.Output( "Driver", CircuitType.Entity );
+		ports.Output( "Drive", CircuitType.Number );
+		ports.Output( "Turn", CircuitType.Number );
+		ports.Output( "Climb", CircuitType.Number );
 	}
 
 	protected override SignalOutput NativeOutput( string id )
@@ -157,7 +161,14 @@ public sealed class CircuitPodController : CircuitComponent, IPlayerControllable
 		for ( var i = 0; i < Keys.Length; i++ ) Set( Keys[i], active && down( Actions[i] ) );
 		Set( "Aim", active ? aim : Angles.Zero );
 		Set( "Driver", CircuitValue.Of( (GameObject)(active ? driver : null) ) );
+		Axis( "Drive", "Forward", "Backward" );
+		Axis( "Turn", "Right", "Left" );
+		Axis( "Climb", "Jump", "Duck" );
 	}
+
+	// Both keys together cancel out.
+	void Axis( string id, string plus, string minus ) =>
+		Set( id, (Output( plus ).IsOn ? 1.0 : 0.0) - (Output( minus ).IsOn ? 1.0 : 0.0) );
 }
 
 public class CircuitPodSaveApi

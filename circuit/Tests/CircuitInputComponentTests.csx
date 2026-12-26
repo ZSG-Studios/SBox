@@ -123,6 +123,27 @@ public static class CircuitInputComponentTests
 		pod.Drive( null, null, Angles.Zero );
 		check.True( !CircuitTestRig.Bool( pod, "Driving" ) && !CircuitTestRig.Bool( pod, "Forward" ), "nobody driving: everything off" );
 		check.True( pod.Output( "Driver" ).Entity is null, "and no driver" );
+
+		Axes( check, pod, driver, "Forward Right Jump", 1, 1, 1, "Forward, Right and Jump" );
+		Axes( check, pod, driver, "Backward Left Duck", -1, -1, -1, "Backward, Left and Duck" );
+		Axes( check, pod, driver, "Forward Backward Left", 0, -1, 0, "opposite keys together" );
+		Axes( check, pod, driver, "Run", 0, 0, 0, "another key" );
+		Axes( check, pod, driver, "Forward Left Jump", 1, -1, 1, "before standing up" );
+		pod.Drive( null, null, Angles.Zero );
+		check.True( CircuitTestRig.Number( pod, "Drive" ) == 0 && CircuitTestRig.Number( pod, "Turn" ) == 0 && CircuitTestRig.Number( pod, "Climb" ) == 0, "nobody driving: Drive, Turn and Climb are 0" );
+
+		// Saved wires go by port id and the Wire tool lists ports in this order, so the old ones stay in front.
+		var ids = pod.Ports.Outputs.Select( x => x.Id ).ToList();
+		check.Equal( "Driving,Forward,Backward,Left,Right,Jump,Duck,Run,Walk,Attack1,Attack2,Reload,Use,Aim,Driver,Drive,Turn,Climb", string.Join( ",", ids ), "new outputs come last" );
+	}
+
+	static void Axes( CircuitCheck check, CircuitPodController pod, GameObject driver, string keys, double drive, double turn, double climb, string what )
+	{
+		var held = keys.Split( ' ' );
+		pod.Drive( driver, ( string action ) => held.Contains( action ), Angles.Zero );
+		check.Equal( drive, CircuitTestRig.Number( pod, "Drive" ), what + ": Drive" );
+		check.Equal( turn, CircuitTestRig.Number( pod, "Turn" ), what + ": Turn" );
+		check.Equal( climb, CircuitTestRig.Number( pod, "Climb" ), what + ": Climb" );
 	}
 
 	static void Camera( CircuitCheck check, CircuitTestRig rig )
