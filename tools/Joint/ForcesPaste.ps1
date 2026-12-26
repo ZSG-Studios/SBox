@@ -110,6 +110,8 @@ await Until( () => Game.Scripting.Run<string>( "return (Player.FindLocalPlayer()
 var was = Game.Scripting.Run<string>( "var t = (BlueprintTool)Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>().GetCurrentMode(); var was = t.AreaSelect + \"|\" + t.PasteFrozen + \"|\" + t.PasteAtOriginal + \"|\" + t.KeepConstraints; t.Clipboard.Clear(); t.AreaSelect = false; t.PasteFrozen = true; t.PasteAtOriginal = false; t.KeepConstraints = true; return was;" );
 // A tool just switched to reads no button while it is still being drawn.
 await Task.Delay( 1500, cancellationToken );
+// The toolgun takes a moment to come out, and takes no click until it has.
+await Task.Delay( 900, cancellationToken );
 await Aim( new Vector3( 220, 0, 24 ) );
 await Tap( "attack2" );
 int Held() => int.Parse( Game.Scripting.Run<string>( "return ((BlueprintTool)Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>().GetCurrentMode()).CopyCount.ToString();" ) );
@@ -121,6 +123,19 @@ await Aim( new Vector3( 220, 600, 0 ) );
 await Tap( "attack1" );
 var arrived = await Until( () => Game.Scripting.Run<string>( "return Game.ActiveScene.GetAllComponents<CircuitVectorThruster>().Count().ToString();" ) == "2", 15 );
 return new { held, arrived, was };
+'@
+
+# Only after a copy that held too little: whether the click reached the host, and what the host answers to the same copy.
+$pasteWhy = @'
+var prop = scene.GetAllObjects( false ).First( x => x.Name == "fp_prop" && x.Root == x );
+var session = BlueprintCallers.For( me );
+var since = RealTime.Now - session.LastCopy;
+var active = player.GetComponent<PlayerInventory>().ActiveWeapon;
+var held = active.IsValid() ? active.GameObject.Name : "nothing";
+var result = BlueprintHost.Hooks().Copy( new BlueprintSelection { Caller = me, Target = prop, Point = prop.WorldPosition } );
+var answer = result.Refused ? result.Reason : "accepted, " + result.Total + " objects";
+session.CopyJob?.Stop();
+return "in hand " + held + " | last copy the host took " + since.ToString( "0" ) + " s ago | the same copy asked of the host: " + answer;
 '@
 
 $pasteRestore = @'
@@ -191,6 +206,7 @@ function Test-PasteKeeps( [string] $With, [bool] $Old ) {
 			$got = Invoke-Code $script:HostGame ( $pasteInput + "`n" + $pasteBlueprint )
 			$was = $got.was
 			Judge $case "the prop, the thruster and the constant are copied ($( $got.held )) and arrive" ( $got.held -eq 3 -and $got.arrived )
+			if ( $got.held -ne 3 ) { Say "NOTE | $case | $( Invoke-HostStage $pasteWhy )" }
 		}
 		else {
 			Invoke-HostStage $pasteEquip | Out-Null
