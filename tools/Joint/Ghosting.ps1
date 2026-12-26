@@ -110,8 +110,9 @@ void Steer()
 		var look = Rotation.Slerp( Rotation.LookAt( aimFrom - eye ), Rotation.LookAt( aimTo - eye ), part ).Angles();
 		who.Controller.EyeAngles = new Angles( look.pitch, look.yaw, 0 );
 	}
-	foreach ( var (action, until) in keys.ToArray() )
+	foreach ( var action in keys.Keys.ToArray() )
 	{
+		var until = keys[action];
 		Input.SetAction( action, now < until );
 		if ( now > until + 0.3 ) keys.Remove( action );
 	}
@@ -128,10 +129,10 @@ void Ride()
 		if ( over ) { rides.Clear(); ram = 0; }
 		return;
 	}
-	foreach ( var (body, origin) in rides )
+	foreach ( var body in rides.Keys )
 	{
 		if ( !body.IsValid() ) continue;
-		var ideal = origin + Vector3.Forward * 70f * (1f - MathF.Cos( time * 1.4f ));
+		var ideal = rides[body] + Vector3.Forward * 70f * (1f - MathF.Cos( time * 1.4f ));
 		body.Velocity = Vector3.Forward * 98f * MathF.Sin( time * 1.4f ) + (ideal - body.WorldPosition) * 6f;
 		body.AngularVelocity = Vector3.Zero;
 	}
@@ -260,10 +261,9 @@ string Do( string command )
 			walking = false; aimFor = 0; aimBegan = Time.NowDouble; aiming = true;
 			return "";
 		case "flick":
-			// Let go while it is still swung.
-			flickLets = Time.NowDouble + F( 4 ) * 0.7;
-			goto case "sweep";
 		case "sweep":
+			// A flick lets go while it is still swung.
+			if ( words[0] == "flick" ) flickLets = Time.NowDouble + F( 4 ) * 0.7;
 			lookAt = null; aimFrom = aimTo; aimTo = V( 1 ); aimFor = F( 4 ); aimBegan = Time.NowDouble; aiming = true;
 			return "";
 		case "press":
@@ -373,7 +373,7 @@ GameObject Seat( string name, Vector3 at, GameObject on, Connection owner = null
 	made.Add( chair );
 	return chair;
 }
-string Finish( params Vector3[] flat )
+string Finish( Vector3[] flat = null )
 {
 	foreach ( var go in made )
 	{
@@ -381,7 +381,7 @@ string Finish( params Vector3[] flat )
 		go.Tags.Add( go.Name );
 		go.Network.Refresh();
 	}
-	foreach ( var spot in flat )
+	foreach ( var spot in flat ?? new Vector3[0] )
 	{
 		var floor = scene.Trace.Ray( spot + Vector3.Up * 40, spot + Vector3.Down * 40 ).WithoutTags( Mark, "player" ).Run();
 		if ( !floor.Hit || MathF.Abs( floor.HitPosition.z ) > 1 ) problems.Add( $"no flat floor at {spot}" );
@@ -393,8 +393,10 @@ Vector3 Bear( float degrees, float reach, float z ) => new Vector3( -700 + reach
 var crate = new Vector3( 50, 50, 50 );
 '@
 $script:GhostStage = @'
-foreach ( var (end, y, side) in new[] { ("h", 400f, 1f), ("g", -400f, -1f) } )
+foreach ( var end in new[] { "h", "g" } )
 {
+	var side = end == "h" ? 1f : -1f;
+	var y = side * 400f;
 	Put( "jg_frozen_" + end, new Vector3( -300, y, 6 ), new Vector3( 140, 140, 12 ), false, 0, Color.White );
 	Put( "jg_loose_" + end, new Vector3( -80, y, 6.5f ), new Vector3( 140, 140, 12 ), true, 200, Color.Green );
 	Put( "jg_moving_" + end, new Vector3( 160, y, 8.5f ), new Vector3( 160, 140, 12 ), true, 500, Color.Cyan, null, false );
@@ -419,12 +421,14 @@ Put( "jg_moved", new Vector3( -1300, 0, 40 ), new Vector3( 60, 60, 80 ), false, 
 Put( "jg_lift", new Vector3( -700, 600, 4.5f ), new Vector3( 110, 110, 8 ), true, 100, Color.Magenta, guest );
 // A cage without a floor that floats above where the host will stand.
 GameObject first = null;
-foreach ( var (name, x, y) in new[] { ("jg_cage", 0f, -49f), ("jg_cage_back", 0f, 49f), ("jg_cage_left", -49f, 0f), ("jg_cage_right", 49f, 0f) } )
+foreach ( var name in new[] { "jg_cage", "jg_cage_back", "jg_cage_left", "jg_cage_right" } )
 {
+	var x = name == "jg_cage_left" ? -49f : name == "jg_cage_right" ? 49f : 0f;
+	var y = name == "jg_cage" ? -49f : name == "jg_cage_back" ? 49f : 0f;
 	var wall = Put( name, new Vector3( -1100 + x, y, 155 ), x == 0 ? new Vector3( 90, 8, 90 ) : new Vector3( 8, 90, 90 ), true, 50, Color.Magenta, guest, false );
 	if ( first is null ) first = wall; else CircuitPhysics.Join( wall, first, true );
 }
-return Finish( new Vector3( -420, 400, 0 ), new Vector3( 830, 400, 0 ), new Vector3( -420, -400, 0 ), new Vector3( 830, -400, 0 ), new Vector3( -700, 0, 0 ), new Vector3( -700, -220, 0 ), new Vector3( -700, 600, 0 ), new Vector3( -1100, 0, 0 ), new Vector3( -1100, -350, 0 ), new Vector3( 1000, 450, 0 ), new Vector3( 1000, -450, 0 ), new Vector3( 200, 0, 0 ), new Vector3( -1300, -200, 0 ), new Vector3( -1300, -360, 0 ), new Vector3( -900, 0, 0 ) );
+return Finish( new[] { new Vector3( -420, 400, 0 ), new Vector3( 830, 400, 0 ), new Vector3( -420, -400, 0 ), new Vector3( 830, -400, 0 ), new Vector3( -700, 0, 0 ), new Vector3( -700, -220, 0 ), new Vector3( -700, 600, 0 ), new Vector3( -1100, 0, 0 ), new Vector3( -1100, -350, 0 ), new Vector3( 1000, 450, 0 ), new Vector3( 1000, -450, 0 ), new Vector3( 200, 0, 0 ), new Vector3( -1300, -200, 0 ), new Vector3( -1300, -360, 0 ), new Vector3( -900, 0, 0 ) } );
 '@
 
 # How many of the stage's props Safeguard watches and which still move, on the host.
@@ -682,8 +686,10 @@ return "";
 '@
 # For each player, by the other: a plate at the feet, a block 5 units beside, a box right round them.
 $script:GhostSpawnStage = @'
-foreach ( var (end, x, owner) in new[] { ("h", -700f, guest), ("g", -900f, me) } )
+foreach ( var end in new[] { "h", "g" } )
 {
+	var x = end == "h" ? -700f : -900f;
+	var owner = end == "h" ? guest : me;
 	Put( "js_under_" + end, new Vector3( x, 0, 2 ), new Vector3( 60, 60, 4 ), false, 0, Color.Magenta, owner );
 	Put( "js_beside_" + end, new Vector3( x + 33, 0, 30 ), new Vector3( 40, 40, 60 ), false, 0, Color.Magenta, owner );
 	Put( "js_around_" + end, new Vector3( x, 0, 35 ), new Vector3( 36, 36, 70 ), false, 0, Color.Magenta, owner );

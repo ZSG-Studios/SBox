@@ -25,8 +25,9 @@ if ( scene.Trace.Ray( Vector3.Up * 100, tall + Vector3.Up * 50 ).WithoutTags( Ma
 Put( "jd_throw", Bear( 0, 60, 13.5f ), new Vector3( 26, 26, 26 ), true, 25, Color.Magenta, guest );
 Put( "jd_punt", Bear( 60, 150, 13.5f ), new Vector3( 26, 26, 26 ), true, 25, Color.Magenta, guest );
 // Taken by the small handle on top.
-foreach ( var (name, degrees) in new[] { ("jd_flick", 100f), ("jd_hover", -100f) } )
+foreach ( var name in new[] { "jd_flick", "jd_hover" } )
 {
+	var degrees = name == "jd_flick" ? 100f : -100f;
 	var low = Put( name, Bear( degrees, 250, 25.5f ), crate, true, 100, Color.Magenta, guest );
 	CircuitPhysics.Join( Put( name + "_top", Bear( degrees, 250, 58.5f ), new Vector3( 16, 16, 16 ), true, 5, Color.Red, guest ), low, true );
 	if ( name != "jd_hover" ) continue;
@@ -38,7 +39,7 @@ foreach ( var (name, degrees) in new[] { ("jd_flick", 100f), ("jd_hover", -100f)
 	CircuitPhysics.Join( ball, low, true );
 	made.Add( ball );
 }
-return Finish( new Vector3( -700, 0, 0 ), new Vector3( -700, -220, 0 ), new Vector3( -300, 0, 0 ), new Vector3( 0, 0, 0 ) );
+return Finish( new[] { new Vector3( -700, 0, 0 ), new Vector3( -700, -220, 0 ), new Vector3( -300, 0, 0 ), new Vector3( 0, 0, 0 ) } );
 '@
 
 # Everything of before goes, except the rig. The guest's buttons sit loose on frozen props of their own; the crate is the newest.
@@ -167,7 +168,7 @@ Ownable.Set( weld, me );
 Ownable.Set( anchor, me );
 anchor.Enabled = true;
 weld.Enabled = true;
-return Finish( new Vector3( -520, 0, 0 ) );
+return Finish( new[] { new Vector3( -520, 0, 0 ) } );
 '@
 $script:GuardJoined = @'
 bool Is( GameObject a, GameObject b ) => a.IsValid() && b.IsValid() && (a.Root.Name == "jd_mine" && b.Root.Name == "jd_theirs" || a.Root.Name == "jd_theirs" && b.Root.Name == "jd_mine");
