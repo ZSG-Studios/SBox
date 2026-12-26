@@ -106,6 +106,9 @@ return new { frames = rows.Count - 1, worst, bad, windows, problem = "" };
 '@
 function Test-JointTurretGuest {
 	$clock = [Diagnostics.Stopwatch]::StartNew()
+	# An earlier case leaves the guest standing on the origin, where the turret goes: Use would hit the guest.
+	Invoke-Script $script:GuestGame 'Player.FindLocalPlayer().WorldPosition = new Vector3( -300, 400, 0 ); return "";' | Out-Null
+	Wait-State -What 'the guest out of the way, as the host sees it' { ( Invoke-Script $script:HostGame 'var me = Player.FindLocalPlayer(); return Game.ActiveScene.GetAllComponents<Player>().Where( x => x != me ).All( x => x.WorldPosition.WithZ( 0 ).Length > 300f ).ToString();' ) -eq 'True' }
 	Invoke-HostStage $stage | Out-Null
 	$seenUse = @{ got = '' }
 	try { Wait-State -What 'the turret armed by Use' { $seenUse.got = Invoke-HostStage $use; $seenUse.got -eq 'armed' } }
