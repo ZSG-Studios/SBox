@@ -66,6 +66,8 @@ public sealed class KestrelTurret : Component, Component.IPressable
     double lastSlew;
     float panSpeed;
     float tiltSpeed;
+    float lastYawGoal;
+    float lastTiltGoal;
     float shownPan;
     float shownTilt;
 
@@ -122,11 +124,17 @@ public sealed class KestrelTurret : Component, Component.IPressable
     void Slew( float yaw, float pitch )
     {
         // Start from rest after any tick that did not turn.
-        if ( Time.NowDouble - lastSlew > Time.Delta * 1.5 ) { panSpeed = 0f; tiltSpeed = 0f; }
+        if ( Time.NowDouble - lastSlew > Time.Delta * 1.5 )
+        {
+            panSpeed = 0f; tiltSpeed = 0f;
+            lastYawGoal = yaw; lastTiltGoal = pitch;
+        }
         lastSlew = Time.NowDouble;
-        panSpeed = Ease( Turn( 0f, yaw - Pan, 360f ), panSpeed, 160f, 720f, Time.Delta );
+        panSpeed = Track( Turn( 0f, yaw - Pan, 360f ), Turn( 0f, yaw - lastYawGoal, 360f ), panSpeed, 160f, 720f, Time.Delta );
+        lastYawGoal = yaw;
         Pan = Turn( Pan, Pan + panSpeed * Time.Delta, 360f );
-        tiltSpeed = Ease( pitch - Tilt, tiltSpeed, 105f, 480f, Time.Delta );
+        tiltSpeed = Track( pitch - Tilt, pitch - lastTiltGoal, tiltSpeed, 105f, 480f, Time.Delta );
+        lastTiltGoal = pitch;
         var tilt = Tilt + tiltSpeed * Time.Delta;
         Tilt = KestrelGrip.Travel( Gun, tilt );
         if ( Tilt != tilt ) tiltSpeed = 0f;
@@ -523,7 +531,19 @@ public sealed class KestrelTurret : Component, Component.IPressable
         var wanted = MathF.Min( max, MathF.Sqrt( 2f * accel * far ) );
         if ( distance < 0f ) wanted = -wanted;
         var next = speed + Math.Clamp( wanted - speed, -accel * step, accel * step );
-        return next * distance >= 0f && MathF.Abs( next ) * step > far ? distance / step : next;
+        // Within a hundredth of a degree counts as there, whichever way the rounding left it.
+        return (next * distance >= 0f || far < 0.01f) && MathF.Abs( next ) * step > far ? distance / step : next;
+    }
+
+    // Keeps pace with a moving goal and eases only what is left between them, so following it leaves no lag.
+    // "gap" is from here to the goal, "move" how far the goal went since the last tick. More than the top
+    // speed can cover is a new goal, not a moving one.
+    public static float Track( float gap, float move, float speed, float max, float accel, float step )
+    {
+        if ( MathF.Abs( move ) > max * step * 1.01f ) move = 0f;
+        var pace = move / step;
+        var next = pace + Ease( Turn( 0f, gap - move, 360f ), speed - pace, max, accel, step );
+        return Math.Clamp( next, -max, max );
     }
 
     public static bool Expired( double since, double now ) => since > 0 && now - since > Patience;

@@ -82,7 +82,7 @@ if (Test-Path -LiteralPath $circuit) {
 }
 # Execute the exact engine-independent control methods from this version.
 $logic = ($trees | Where-Object FilePath -eq KestrelTurret.csx).GetRoot().DescendantNodes() |
-    Where-Object { $_ -is [Microsoft.CodeAnalysis.CSharp.Syntax.MethodDeclarationSyntax] -and $_.Identifier.Text -in @('Turn','Permit','PlayersAllowed','EasyMode','WiresArm','Released','Why','Ease','Expired') } |
+    Where-Object { $_ -is [Microsoft.CodeAnalysis.CSharp.Syntax.MethodDeclarationSyntax] -and $_.Identifier.Text -in @('Turn','Permit','PlayersAllowed','EasyMode','WiresArm','Released','Why','Ease','Track','Expired') } |
     ForEach-Object ToString
 $test = Add-Type -TypeDefinition ("using System; public static class KestrelLogic { const double Patience = 0.5; static class MathF { public static float Abs(float a) => System.MathF.Abs(a); public static float Min(float a, float b) => System.MathF.Min(a, b); public static float Sqrt(float a) => System.MathF.Sqrt(a); }" + ($logic -join [Environment]::NewLine) + "}") -PassThru | Where-Object Name -eq KestrelLogic
 
@@ -103,6 +103,28 @@ foreach ($tick in 1..200) {
     $goal = 40.0 * $tick * 0.02
     $speed = $test::Ease($goal - $angle, $speed, 160, 720, 0.02); $angle += $speed * 0.02
     if ($tick -gt 100 -and [math]::Abs($goal - $angle) -gt 0.5) { throw "Ease lags a moving target $($goal - $angle)" }
+}
+# Following a goal that moves: the mount must stay inside the fire check, a dot of 0.9998 or 1.146 degrees.
+foreach ($axis in @(@{ Name = 'pan'; Max = 160; Accel = 720; Rates = 40, 80, 120, 155 }, @{ Name = 'tilt'; Max = 105; Accel = 480; Rates = 40, 80, 100 })) {
+    foreach ($rate in $axis.Rates) { foreach ($start in 0.0, 60.0, -60.0) {
+        # Steady following, from on the goal or from a swing onto it; then it stops dead.
+        $angle = -$start; $speed = 0.0; $goal = 0.0; $last = 0.0; $worst = 0.0
+        foreach ($tick in 1..250) {
+            $goal = $rate * [math]::Min($tick, 200) * 0.02
+            $speed = $test::Track($goal - $angle, $goal - $last, $speed, $axis.Max, $axis.Accel, 0.02); $last = $goal
+            if ([math]::Abs($speed) -gt $axis.Max + 0.01) { throw "$($axis.Name) too fast at $rate" }
+            $angle += $speed * 0.02
+            $gap = [math]::Abs($goal - $angle)
+            # A swing has time to arrive before it counts; the closing speed left over is small at the top rates.
+            if ($tick -ge 150 -or ($start -eq 0 -and $tick -ge 1)) { if ($gap -gt $worst) { $worst = $gap } }
+            if ($tick -gt 200 -and $start -eq 0 -and $angle - $goal -gt 0.001) { throw "$($axis.Name) passed a goal that stopped from $rate" }
+        }
+        if ($axis.Max - $rate -ge 30 -or $start -eq 0) {
+            if ($worst -ge 1.1) { throw "$($axis.Name) lags $worst at $rate from $start" }
+            "{0} follows {1} deg/s from {2}: worst lag {3:n3} deg" -f $axis.Name, $rate, $start, $worst
+        }
+        if ([math]::Abs($goal - $angle) -gt 0.01) { throw "$($axis.Name) did not settle on the stopped goal at $rate" }
+    } }
 }
 if ($test::Expired(0, 100) -or $test::Expired(10, 10.4) -or !$test::Expired(10, 10.6)) { throw 'Sight patience' }
 foreach ($mask in 0..31) {
