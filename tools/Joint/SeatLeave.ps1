@@ -1,8 +1,8 @@
 # Covers: safeguard
 # The guest stands up from a seat of the host's craft at 100 and at 800 units a second, and from a parked chair next
 # to a wall. Both machines record the first second: the player's velocity against the craft's, what ghosts or brakes,
-# and where the player ends up. Those are written down, not judged: the yardstick is the released version run with this
-# same file.
+# and where the player ends up. The yardstick for a moving craft is the released version run with this file
+# (2026-12-26): craft not slowed, nobody thrown upward, left no further behind than there, no more health lost.
 # Only definitions: Run-Joint.ps1 calls Test-JointSeatLeaveGuest.
 
 # The guest is not moved for this: the host's game drags a player who is moved on their own machine back. The craft is
@@ -184,10 +184,21 @@ function Test-JointSeatLeaveGuest {
 				$ghost, $slowest, $off, $gap, $rise, $steps = "$got".Split( '|' )
 				foreach ( $line in "$steps".Split( '/' ) ) { Say "NOTE | $case | $( $side.Name ) | $( $line.Trim() )" }
 				Say "MEASURE | $case | $( $side.Name ): ghost $ghost, slowest craft $slowest, off $off, highest upward $rise, velocity gap $gap"
+				if ( $speed ) {
+					# The released version's furthest, and one physics step of the craft.
+					$far = $( if ( $try.Light ) { 78 } elseif ( $speed -eq 800 ) { 797 } else { 79 } ) + $speed / 50
+					Judge $case "$( $side.Name ): the craft is not slowed (slowest $slowest)" ( [double] $slowest -ge 0.9 * $speed - 1 )
+					Judge $case "$( $side.Name ): the guest is not thrown upward ($rise)" ( [double] $rise -le 0 )
+					Judge $case "$( $side.Name ): the guest is left no further behind than on the released version ($off of $far)" ( [double] $off -le $far )
+				}
+				else { Judge $case "$( $side.Name ): nothing ghosts or pushes (ghost $ghost, up $rise, gap $gap, off $off)" ( $ghost -eq '0' -and [double] $rise -le 0 -and [double] $gap -le 40 -and [double] $off -le 80 ) }
 			}
 			# Long enough for a fall after being thrown up to land.
 			Start-Sleep -Seconds 4
-			Say "MEASURE | $case | the guest's health: $health before, $( Invoke-Script $script:HostGame $slHealth ) after"
+			$after = Invoke-Script $script:HostGame $slHealth
+			Say "MEASURE | $case | the guest's health: $health before, $after after"
+			$most = if ( $speed ) { 10 } else { 0 }
+			Judge $case "the guest loses no more than $most health ($health to $after)" ( $after -ne 'no player' -and [double] $health - [double] $after -le $most )
 		}
 	}
 	catch { $script:Failed.Add( "standing up: $_" ); Say "FAIL | standing up | $_" }

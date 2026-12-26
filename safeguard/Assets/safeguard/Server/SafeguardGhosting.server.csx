@@ -493,11 +493,23 @@ public sealed class SafeguardGhosting
 		// Riding, as far as speed and braking go, only on a build nobody holds or drives: a held or driven one
 		// drops whoever is on it, and one they jumped from must not hit them as if it were at rest.
 		var still = !held && !driven;
-		// Who just got up from a seat of this build is left out of it: nothing of it turns passable or is braked for
-		// them, unless someone picks it up.
+		// Who just got up from a seat of this build, unless someone picks it up: what comes at them gives way and
+		// nothing is braked, so that the craft flies on. Looked a fifth of a second ahead, for a guest's game to hear
+		// of it. What only slides under their feet stays solid, as does a parked or slow craft.
 		if ( !held )
 			foreach ( var player in players )
-				if ( floorWas.TryGetValue( player, out var got ) && got.Seat && got.Since <= Aloft && group.Contains( got.Root ) ) candidates.Remove( player );
+			{
+				if ( !floorWas.TryGetValue( player, out var got ) || !got.Seat || got.Since > Aloft || !group.Contains( got.Root ) ) continue;
+				candidates.Remove( player );
+				if ( !current.AntiPush ) continue;
+				var width = (player.Controller?.BodyRadius ?? 16f) * 0.5f + 2;
+				foreach ( var safety in parts )
+				{
+					var coming = Approach( safety, player, null, false );
+					if ( coming.Toward > current.PushSpeed && coming.Distance <= width + coming.Toward * Ahead * 2 &&
+						!SafeguardBodies.DrivenVehicle( safety.GameObject ) ) Threaten( safety.GameObject, "pushing a player", player );
+				}
+			}
 		// Who left a floor of this build a moment ago and is still above or inside it.
 		var aloft = new Dictionary<Player, SafeguardFloor>();
 		foreach ( var player in players )

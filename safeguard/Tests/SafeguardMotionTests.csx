@@ -576,18 +576,18 @@ public static class SafeguardMotionTests
 			Done( both );
 		}
 
-		// Just out of a seat the craft stays solid and is not slowed, the seat and every other part, also while it
-		// is driven. After the moment it is like any other; another build coming at them gives way from the start.
-		foreach ( var kind in new[] { 0, 1, 2, 3, 4 } )
+		// Just out of a seat of a moving craft, what is about to touch them gives way, the seat or any other part, also
+		// while it is driven, and nothing is slowed. A slow craft stays solid.
+		foreach ( var kind in new[] { 0, 1, 2, 3, 4, 5 } )
 		{
 			var part = kind == 1 ? 1 : 0;
 			var ago = kind == 2 ? 2f : 0f;
-			var gives = kind == 2 || kind == 3;
+			var slow = kind == 5;
 			var bus = props( 2, true, false );
 			bus[part].GameObject.WorldPosition = beside;
 			bus[1 - part].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 300;
 			// Fast enough to reach them within the moment a prop is looked ahead by, so that staying solid says something.
-			foreach ( var piece in bus ) Body( piece ).Velocity = Vector3.Backward * 400;
+			foreach ( var piece in bus ) Body( piece ).Velocity = Vector3.Backward * (slow ? 30 : 400);
 			if ( kind == 4 ) new GameObject( bus[1].GameObject, true, "pilot" ).Components.Create<Player>( false );
 			if ( kind == 3 )
 			{
@@ -604,7 +604,7 @@ public static class SafeguardMotionTests
 			rising.NewTick();
 			rising.Meet( bus[part].GameObject, player, false, false );
 			Judge( rising, bus );
-			check.True( bus[part].Ghosted == gives && (gives || Body( bus[part] ).Velocity.Length > 99),
+			check.True( bus[part].Ghosted != slow && (kind == 2 || kind == 3 || Body( bus[part] ).Velocity.Length > (slow ? 29 : 399)),
 				$"out of a seat on a moving build, case {kind}" );
 			Done( bus );
 		}
