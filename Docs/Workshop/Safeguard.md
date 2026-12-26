@@ -18,7 +18,7 @@
 - Fixed: a physgun mounted in the world could pull anyone's build. It now counts as its owner.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
 - Known issue: a tray set down on a moving deck can briefly turn passable.
-- Known issue: something spawned right on another player, or a big paste beside them, can nudge them a little, with no damage.
+- Known issue: something spawned on or right beside another player can nudge them a little, with no damage.
 - Known issue: adding a loose map prop to a copy with Run makes it impossible to paste.
 ```
 
@@ -41,7 +41,7 @@ Development build.
 - Fixed: a physgun mounted in the world could pull anyone's build. It now counts as its owner.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
 - Known issue: a tray set down on a moving deck can briefly turn passable.
-- Known issue: something spawned right on another player, or a big paste beside them, can nudge them a little, with no damage.
+- Known issue: something spawned on or right beside another player can nudge them a little, with no damage.
 - Known issue: adding a loose map prop to a copy with Run makes it impossible to paste.
 ```
 
