@@ -86,6 +86,45 @@ var rose = deck.WorldPosition.z - from.z;
 return $"{moved.Reason};{off:0.0};{rose:0.0};{riders};{listed};{welded};{other};{deck.WorldPosition} and {button.WorldPosition}";
 '@
 
+# A button on the deck with no weld of its own, then one made as Sandbox's Weld tool makes it: a networked weld
+# object on each, the joint on the button's. (The tool's cleanup component is Sandbox's own and can't be named here.)
+$loose = @'
+var deck = scene.GetAllObjects( false ).First( x => x.Name == "ja_deck" );
+CircuitLimits.Reset();
+var made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = me, Entry = "input.button", WeldTo = deck,
+	Surface = new Transform( deck.WorldPosition + new Vector3( -20, 24, 4 ), Rotation.LookAt( Vector3.Up, Vector3.Forward ) ) } );
+if ( made is null || !made.Ok ) return "FAILED button: " + made?.Reason;
+made.Object.Name = "ja_loose";
+made.Object.Tags.Add( Mark );
+Ownable.Set( made.Object, me );
+foreach ( var own in made.Object.Components.GetAll<Joint>( FindMode.EverythingInSelfAndDescendants ).ToList() ) own.Destroy();
+return "";
+'@
+
+$toolWeld = @'
+var deck = scene.GetAllObjects( false ).First( x => x.Name == "ja_deck" );
+var button = scene.GetAllObjects( false ).First( x => x.Name == "ja_loose" );
+var near = new GameObject( button, true, "weld" ); near.Tags.Add( "constraint" ); near.Tags.Add( "ja_tool" );
+var far = new GameObject( deck, true, "weld" ); far.Tags.Add( "constraint" );
+var joint = near.AddComponent<FixedJoint>();
+joint.Body = far;
+far.NetworkSpawn();
+near.NetworkSpawn();
+var moved = AlignHost.Hooks().Act( me, new AlignActionRequest { Mode = AlignActionMode.Offset, Target = button, Constructs = new AlignConstructSet(),
+	OffsetPosition = new Vector3( 0, 0, 6 ), Space = AlignSpace.World } );
+return moved.Reason ?? "";
+'@
+
+# Whether the tool's weld is still there and still ends on the deck, and the welds on the button itself.
+$toolState = @'
+var all = scene.GetAllObjects( false ).ToList();
+var button = all.First( x => x.Name == "ja_loose" );
+var joint = button.Children.Where( x => x.Tags.Has( "ja_tool" ) ).Select( x => x.GetComponent<FixedJoint>() ).FirstOrDefault( x => x.IsValid() );
+var kept = joint.IsValid() && joint.Body.IsValid() && joint.Body.Parent.IsValid() && joint.Body.Parent.Name == "ja_deck";
+return $"{kept};{button.Components.GetAll<FixedJoint>( FindMode.EverythingInSelf ).Count()}";
+'@
+
+
 # Welded to a post, the deck is not moved.
 $postPart = @'
 var deck = scene.GetAllObjects( false ).First( x => x.Name == "ja_deck" );
@@ -176,6 +215,19 @@ function Test-JointAlignStack {
 		Save-Picture 'align-prop'
 	}
 	catch { Judge $whole "$_" $false }
+
+	$tool = 'Align a part held by the Weld tool'
+	try {
+		Invoke-HostStage $loose | Out-Null
+		Start-Sleep -Milliseconds 500
+		$reason = "$( Invoke-HostStage $toolWeld )"
+		Start-Sleep -Seconds 1
+		$kept = "$( Invoke-HostStage $toolState )".Split( ';' )
+		Say "NOTE | $tool | Align said '$reason'"
+		Judge $tool "the player's weld is still there, on the deck ($( $kept[0] ))" ( $kept[0] -eq 'True' )
+		Judge $tool "Align made no weld of its own ($( $kept[1] ) on the part)" ( $kept[1] -eq '0' )
+	}
+	catch { Judge $tool "$_" $false }
 
 	$case = 'Stack with Weld'
 	try {
