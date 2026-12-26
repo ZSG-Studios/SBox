@@ -352,7 +352,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	}
 
 	/// <summary>Whether <paramref name="owner"/> lets <paramref name="caller"/> build and wire on this root.
-	/// Sharing one build covers what is joined to it, other than by the caller. A paid build is never shared.</summary>
+	/// Sharing one build covers what its owner joined to it, not what is wired to it. A paid build is never shared.</summary>
 	public bool Shared( Connection owner, Connection caller, GameObject root )
 	{
 		if ( !buddies.Any || owner is null || caller is null || owner == caller || !root.IsValid() ) return false;
@@ -360,7 +360,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		var to = Account( caller );
 		if ( !buddies.Knows( from, to ) || members.TryGetValue( root, out var build ) && build.Paid ) return false;
 		physics.Groups.Refresh( Scene );
-		return buddies.Covers( from, to, caller.Id, root, physics.Groups );
+		return buddies.Covers( from, to, owner.Id, root, physics.Groups );
 	}
 
 	/// <summary>Read the links as they were before a tool made these. A tool may also name something that was there

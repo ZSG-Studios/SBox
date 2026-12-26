@@ -73,19 +73,18 @@ public sealed class SafeguardJoins
 	static bool Follows( GameObject next ) => next.IsValid() && !SafeguardBodies.IsCityRoot( next ) && !SafeguardPhysicsTags.IsPlayer( next ) &&
 		next.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) is not null;
 
-	public bool MadeBy( Guid maker ) => maker != Guid.Empty && All.Any( x => x.Maker == maker );
-
-	/// <summary>A root and everything joined to it, but not through what this player joined.</summary>
-	public List<GameObject> Without( GameObject root, Guid maker )
+	/// <summary>A root and everything this player placed a joint to it with, directly or through more of their
+	/// joints. Not wires: Sandbox's say nobody drew them, and Circuit's name the target's owner.</summary>
+	public List<GameObject> Placed( GameObject root, Guid maker )
 	{
 		var found = new List<GameObject> { root };
 		var seen = new HashSet<GameObject> { root };
 		for ( var i = 0; i < found.Count; i++ )
 		{
-			if ( !joins.TryGetValue( found[i], out var here ) ) continue;
+			if ( maker == Guid.Empty || !joins.TryGetValue( found[i], out var here ) ) continue;
 			foreach ( var join in here )
 			{
-				if ( join.Maker == maker ) continue;
+				if ( !join.Placed || join.Wire || join.Maker != maker ) continue;
 				var next = join.From == found[i] ? join.To : join.From;
 				if ( Follows( next ) && seen.Add( next ) ) found.Add( next );
 			}

@@ -127,24 +127,109 @@ public static class SafeguardProtectionTests
 		theirs.DestroyImmediate();
 	}
 
-	// One shared build and another of the same owner's, welded together by the guest or by someone else.
+	static GameObject Wire( GameObject one, GameObject two, Connection owner )
+	{
+		var first = new GameObject( one, false, "link" );
+		var second = new GameObject( two, false, "link" );
+		first.AddComponent<ManualLink>().Body = second;
+		second.AddComponent<ManualLink>().Body = first;
+		foreach ( var end in new[] { first, second } )
+		{
+			if ( owner is not null )
+			{
+				Ownable.Set( end, owner );
+				end.Flags |= GameObjectFlags.NotNetworked;
+			}
+			end.Enabled = true;
+		}
+		return first;
+	}
+
+	// The joint a tool of someone else's leaves under the first build. Alone, someone else is nobody who is here.
+	static GameObject Theirs( GameObject on, GameObject to, string kind )
+	{
+		var go = new GameObject( on, false, kind );
+		Joint joint = kind switch
+		{
+			"hinge" => go.AddComponent<HingeJoint>(),
+			"slider" => go.AddComponent<SliderJoint>(),
+			"ball" => go.AddComponent<BallJoint>(),
+			"spring" => go.AddComponent<SpringJoint>(),
+			_ => go.AddComponent<FixedJoint>()
+		};
+		joint.Body = to;
+		Ownable.Set( go, null );
+		go.Enabled = true;
+		return go;
+	}
+
+	// One shared build and another of the same owner's, tied together in every way a guest can.
 	static void Stretch( SafeguardCheck check, List<GameObject> made, Connection actor )
 	{
 		var scene = Game.ActiveScene;
-		var shared = Block( made );
-		var closed = Block( made );
-		var weld = Weld( shared, closed, actor );
+		var shared = Block( made, actor );
+		var closed = Block( made, actor );
 		var buddies = new SafeguardBuddies();
 		buddies.Set( "a", "b", shared, true, 8 );
 		var groups = new SafeguardGroups();
-		groups.Read( scene );
-		check.True( buddies.Covers( "a", "b", actor.Id, shared, groups ) && !buddies.Covers( "a", "b", actor.Id, closed, groups ),
-			"a guest's own weld does not stretch a share to another build" );
-		check.True( buddies.Covers( "a", "b", Guid.NewGuid(), closed, groups ), "what anyone else joined to the shared build is covered" );
+
+		// Covered by the rule, and told to the guest's own machine.
+		bool Reaches( GameObject root )
+		{
+			groups.Read( scene );
+			var open = new HashSet<Guid>();
+			buddies.Open( "b", new Dictionary<string, Guid> { ["a"] = actor.Id }, new(), groups, go => "a", open );
+			var covers = buddies.Covers( "a", "b", actor.Id, root, groups );
+			check.True( covers == open.Contains( root.Id ), "both machines agree" );
+			return covers;
+		}
+
+		check.True( Reaches( shared ) && !Reaches( closed ), "one build only" );
+		foreach ( var turn in new[] { false, true } )
+		{
+			var one = turn ? closed : shared;
+			var two = turn ? shared : closed;
+			var wire = Wire( one, two, null );
+			check.True( !Reaches( closed ), "Sandbox's own wire stretches nothing" );
+			wire.DestroyImmediate();
+			wire = Wire( one, two, actor );
+			check.True( !Reaches( closed ), "a Circuit wire stretches nothing, although it names the owner" );
+			wire.DestroyImmediate();
+			foreach ( var kind in new[] { "weld", "hinge", "slider", "ball", "spring" } )
+			{
+				var joint = Theirs( one, two, kind );
+				check.True( !Reaches( closed ), $"someone else's {kind} stretches nothing" );
+				joint.DestroyImmediate();
+			}
+			var rope = new GameObject( one, true, "rope" );
+			rope.AddComponent<VerletRope>().Attachment = two;
+			check.True( !Reaches( closed ), "a rope's look stretches nothing" );
+			rope.DestroyImmediate();
+			var caught = Weld( one, two, null );
+			caught.Flags |= GameObjectFlags.NotNetworked;
+			check.True( !Reaches( closed ), "what a latch or socket caught stretches nothing" );
+			caught.DestroyImmediate();
+		}
+
+		// A guest's stacked copy, pasted prop or placed part is theirs, and so are its joints.
+		var part = Block( made );
+		Ownable.Set( part, null );
+		var ties = new[] { Theirs( part, shared, "weld" ), Theirs( part, closed, "weld" ) };
+		check.True( !Reaches( closed ), "nor does a guest's own part joined to both" );
+		foreach ( var tie in ties ) tie.DestroyImmediate();
+		part.AddComponent<FixedJoint>().Body = shared;
+		part.AddComponent<FixedJoint>().Body = closed;
+		check.True( !Reaches( closed ), "nor one with the joints on itself" );
+		part.DestroyImmediate();
+
+		// What the owner joined stays covered: by a tool, and by a part that holds itself.
+		var weld = Weld( shared, closed, actor );
+		check.True( Reaches( closed ), "the owner's own weld is covered" );
 		groups.Read( scene, new HashSet<GameObject> { weld } );
-		check.True( groups.Of( shared ).Count == 1, "a new weld can be left out" );
-		groups.Read( scene );
-		check.True( groups.Of( shared ).Count == 2, "and is there afterwards" );
+		check.True( groups.Of( shared, actor.Id ).Count == 1, "a new weld can be left out" );
+		weld.DestroyImmediate();
+		closed.AddComponent<FixedJoint>().Body = shared;
+		check.True( Reaches( closed ), "and so is the owner's part on it" );
 	}
 
 	// A physgun standing in the world, owned by one player, on a prop of another's.
@@ -278,6 +363,14 @@ public static class SafeguardProtectionTests
 				check.True( !reach.IsValid() || reach.IsDestroyed, "a weld from it to the owner's other build does not vouch for itself" );
 				if ( reach.IsValid() ) reach.DestroyImmediate();
 				check.True( None( ledger, guest, kept ) && Every( ledger, actor, kept ), "and opens nothing there" );
+			}
+			foreach ( var drawn in new[] { null, actor } )
+			{
+				var wire = Wire( lent, kept, drawn );
+				ledger.Physics.Groups.Read( lent.Scene );
+				check.True( None( ledger, guest, kept ) && Every( ledger, guest, lent ) && Every( ledger, actor, kept ),
+					"a wire from the shared build opens nothing and locks nobody out" );
+				wire.DestroyImmediate();
 			}
 			var within = Weld( lent, ofLent, guest );
 			SafeguardProtectionHost.Unjoin( guest, new List<GameObject> { within } );
