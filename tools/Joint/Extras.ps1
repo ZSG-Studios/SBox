@@ -132,11 +132,14 @@ function Test-JointExtras {
 	finally { Invoke-Script $script:HostGame 'SurfaceServerHost.Policy().Reset(); return "";' | Out-Null }
 }
 function Test-JointExtrasGuest {
+	# The choice outlasts the case: it is taken back however the case ends, or a later one finds the guest chosen.
+	try {
 	foreach ( $chosen in $false, $true ) {
 		Invoke-HostStage ( $clear + "`n" + $plank ) | Out-Null
 		Set-Chosen $chosen
 		$placed, $on = ( Invoke-Script $script:HostGame $tries ).Split( '|' )
 		if ( $chosen ) { Judge 'Weld, chosen' "a chosen player can put a part on the build (placing: $placed; dropped part on: '$on')" ( $placed -eq 'placed' -and $on -eq 'jx_plank' ) }
 		else { Judge 'Weld, not chosen' "a stranger cannot weld a part to the protected build (placing: $placed; dropped part on: '$on')" ( $placed -ne 'placed' -and $on -ne 'jx_plank' ) }
-	}
+	}	}
+	finally { Set-Chosen $false }
 }

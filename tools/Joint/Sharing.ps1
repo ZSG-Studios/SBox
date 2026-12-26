@@ -294,6 +294,9 @@ function Test-JointSharingGuest {
 	$plain = Invoke-Script $script:HostGame 'var guest = Connection.All.First( x => !x.IsHost ); return (!Permissions.Has( guest, Permissions.Admin ) && !Ownable.OwnershipChecks).ToString();'
 			if ( $plain -ne 'True' ) { throw 'The guest is an admin, or sandbox.ownership.checks is on: sharing would not be what refuses. NOT PLAYED.' }
 			$script:Before = $null
+			# Nothing an earlier phase chose may carry into 'not chosen'.
+			Invoke-HostStage $build | Out-Null
+			Set-Sharing 'clear' '' 0
 
 			Test-Hands 'not chosen' $false
 			Test-Keypad 'not chosen' $false
