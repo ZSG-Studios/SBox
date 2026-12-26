@@ -383,8 +383,11 @@ function Test-JointBlueprint {
 		Add-Time 'Unfreeze and move'
 		$loose = Test-Paste 'Paste unfrozen' -900 $false $source $held.count
 		Compare-Places 'Paste unfrozen' $source.Places $loose.Places $aircraft
-		$stuck = @( $loose.Frozen | Where-Object { $_ -match $aircraft } )
+		# -cmatch: without case 'JZ' also takes the zone's own jz_ things, which were copied frozen.
+		$stuck = @( $loose.Frozen | Where-Object { $_ -cmatch $aircraft } )
 		Judge 'Paste unfrozen' "no part of the aircraft is frozen ($( $stuck -join ', ' ))" ( $stuck.Count -eq 0 )
+		# The rest comes as it was copied: what was frozen stays so, and nothing loose arrives frozen.
+		Compare-Values 'Paste unfrozen' 'what stays frozen' @( $source.Frozen | Where-Object { $_ -cnotmatch $aircraft } ) @( $loose.Frozen | Where-Object { $_ -cnotmatch $aircraft } )
 		Start-Sleep -Seconds 1
 		Compare-Places 'Sign a second later' $loose.Places ( Read-Zone -900 ).Places '^jz_sign'
 		Add-Time 'Paste unfrozen'
