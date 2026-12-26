@@ -1,24 +1,16 @@
+# Covers: blueprint
 <#
 .SYNOPSIS
 What changed in Blueprint's zone copy (62a5ae6 and 033b367): one zone, one copy of it while a build in it moves, one paste
 with Paste frozen on and one with it off.
 
 .DESCRIPTION
-Needs the Buildkit Play editor open on Steam's s&box, stopped and saved. One player, real tool and real input.
+Only definitions: Run-Joint.ps1 calls Test-JointBlueprint, in its own Play session. One player, real tool and real input.
 The zone has a wall and nothing else of it outside the box, a block high over the floor, a small aircraft carrying two
 wired Circuit parts, a Sandbox light wired from one of them, a door with a keypad fitted, a block welded to the map, a
 prop nobody owns, and a block out of reach. Each paste is compared with the source by value: places, welds, wires.
-Results, times and the one picture (the box, to look at) go to Exports/Joint/blueprint.
+One picture is taken, of the box, to look at.
 #>
-$ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
-. "$root\tools\Workshop\Pictures.ps1"
-. "$PSScriptRoot\Guest.ps1"
-$script:PictureFolder = Join-Path $root 'Exports\Joint\blueprint'
-$script:Lines = [Collections.Generic.List[string]]::new()
-function Judge( [string] $Phase, [string] $What, [bool] $Ok ) {
-	if ( $Ok ) { Say "PASS | $Phase | $What" } else { Say "FAIL | $Phase | $What"; $script:Failed.Add( "$Phase`: $What" ) }
-}
 # Says how long the case that just ended took.
 function Add-Time( [string] $Name ) {
 	Say ( "TIME | {0} | {1:0.0} s" -f $Name, $script:Clock.Elapsed.TotalSeconds )
@@ -169,9 +161,10 @@ string Tool( string body ) => Game.Scripting.Run<string>( "var t = (BlueprintToo
 # The tool in area mode, aimed at the floor in the middle of the zone: the box is outlined.
 $aim = @'
 await Ready( new Vector3( 0, 0, 0 ) );
+var was = Tool( "return t.AreaSelect + \"|\" + t.AreaSize + \"|\" + t.AreaConnected + \"|\" + t.PasteFrozen + \"|\" + t.PasteAtOriginal + \"|\" + t.KeepConstraints;" );
 Tool( "t.Clipboard.Clear(); t.AreaSelect = true; t.AreaSize = 512; t.AreaConnected = true; return \"\";" );
 await Aim( new Vector3( 300, 0, 0 ) );
-return new { text = Drawn() };
+return new { was };
 '@
 
 # The aircraft drifts upwards, and is copied once it has moved. Waits for the copy and the three notices.
@@ -211,7 +204,7 @@ $reload = @'
 Game.Scripting.Run<string>( "var i = Player.FindLocalPlayer().GetComponent<PlayerInventory>(); i.SwitchWeapon( i.GetWeapon<Physgun>() ); return \"\";" );
 var hull = Named( "jz_hull" ).First( x => x.WorldPosition.y > 500 );
 body.WorldPosition = hull.WorldPosition.WithZ( 0 ) + new Vector3( -220, 0, 0 );
-await Task.Delay( 600, cancellationToken );
+await Until( () => Game.ActiveScene.Camera.WorldPosition.Distance( body.WorldPosition ) < 100, 3 );
 await Aim( hull.WorldPosition );
 var near = Game.ActiveScene.GetAllObjects( false ).Select( x => x.GetComponent<Rigidbody>() ).Where( x => x.IsValid() && x.WorldPosition.Distance( hull.WorldPosition ) < 90 ).ToArray();
 await Tap( "reload" );
@@ -259,55 +252,60 @@ function Test-Paste( [string] $Phase, [int] $Side, [bool] $Frozen, $Source, [int
 }
 $aircraft = '^(JZ|jz_hull|jz_wing)'
 
-$failure = $null
-$total = [Diagnostics.Stopwatch]::StartNew()
-try {
-	Invoke-PictureSession 'joint-blueprint' {
-		$script:Lines.Clear()
-		$script:HostGame = $script:HarnessEditorId
-		try {
-			$script:Clock = [Diagnostics.Stopwatch]::StartNew()
-			Invoke-HostStage $build | Out-Null
-			try { Invoke-HostStage $door | Out-Null } catch { $script:Failed.Add( "$_" ); Say "FAIL | Door | NOT TESTED, the keypad could not be fitted: $_" }
-			$source = Read-Zone 0
-			Judge 'Build' "the source is as planned ($( $source.Members.Count ) things, $( $source.Wires.Count ) wires, door $( $source.Door ))" ( $source.Members.Count -eq 10 -and $source.Wires.Count -eq 2 -and $source.Door -eq 'locked' )
-			Add-Time 'Build'
-			Invoke-Zone $aim | Out-Null
-			Save-Picture 'zone-box'
-			Add-Time 'Box'
-			$held = Invoke-Zone $copy
-			Judge 'Copy' "the aircraft was moving ($( [math]::Round( $held.moved ) ) units) when it was copied" ( $held.moved -gt 8 )
-			Judge 'Copy' "$( $source.Members.Count ) objects are held, centre in the box or not, high over the floor too ($( $held.count ))" ( $held.count -eq $source.Members.Count )
-			Judge 'Copy' 'the block out of reach and the unowned prop are left' ( -not $held.outside -and -not $held.stray )
-			$told = @( "$( $held.drawn )" -split ' / ' )
-			foreach ( $name in 'jz_unowned', 'jz_mapweld', 'jz_door' ) {
-				$lines = @( $told | Where-Object { $_ -match $name } )
-				Judge 'Copy' "one notice names $name ($( $lines -join ' // ' ))" ( $lines.Count -eq 1 )
-			}
-			Add-Time 'Copy while moving'
-			$frozen = Test-Paste 'Paste frozen' 900 $true $source $held.count
-			Compare-Places 'Paste frozen' $source.Places $frozen.Places
-			Judge 'Paste frozen' "it lands at the height it was copied at (wall $( $frozen.Wall ), built at $( $source.Wall ))" ( [math]::Abs( [double]$frozen.Wall - [double]$source.Wall ) -le 4 )
-			Judge 'Paste frozen' "everything arrives frozen ($( $frozen.Frozen.Count ) of $( $frozen.Members.Count ))" ( $frozen.Frozen.Count -eq $frozen.Members.Count )
-			Add-Time 'Paste frozen'
-			$let = Invoke-Zone $reload
-			Judge 'Unfreeze' "one Physgun reload leaves no part frozen, $( $let.bodies ) bodies (still: $( $let.still ))" ( $let.bodies -ge 5 -and -not $let.still )
-			Judge 'Unfreeze' "the pasted aircraft moves ($( [math]::Round( $let.moved ) ) units)" ( $let.moved -gt 40 )
-			Compare-Places 'Unfreeze' $source.Places ( Read-Zone 900 ).Places $aircraft
-			Add-Time 'Unfreeze and move'
-			$loose = Test-Paste 'Paste unfrozen' -900 $false $source $held.count
-			Compare-Places 'Paste unfrozen' $source.Places $loose.Places $aircraft
-			$stuck = @( $loose.Frozen | Where-Object { $_ -match $aircraft } )
-			Judge 'Paste unfrozen' "no part of the aircraft is frozen ($( $stuck -join ', ' ))" ( $stuck.Count -eq 0 )
-			Add-Time 'Paste unfrozen'
-		}
-		catch { $script:Failed.Add( "$_" ); Say "FAIL | run | $_" }
-		finally { Invoke-PictureScene 'clear' | Out-Null }
-	}
+# The tool as it was, the player back at the start, and nothing of the zone left for the next phase, pasted or not.
+$tidy = @'
+foreach ( var go in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Root == x && (x.Tags.Has( Mark ) || x.Name.StartsWith( "jz_" ) ||
+	x.GetComponent<CircuitComponent>() is { } part && part.WireLabel is "JZ lamp" or "JZ button") ).ToArray() )
+	if ( go.IsValid() ) go.Destroy();
+var was = "__WAS__".Split( '|' );
+player.GetComponent<PlayerInventory>().SetToolMode( "blueprint" );
+if ( was.Length == 6 && HeldTool() is BlueprintTool t )
+{
+	t.Clipboard.Clear();
+	t.AreaSelect = bool.Parse( was[0] ); t.AreaSize = float.Parse( was[1] ); t.AreaConnected = bool.Parse( was[2] );
+	t.PasteFrozen = bool.Parse( was[3] ); t.PasteAtOriginal = bool.Parse( was[4] ); t.KeepConstraints = bool.Parse( was[5] );
 }
-catch { $failure = "$_" }
-Say ( "TIME | whole run | {0:0} s" -f $total.Elapsed.TotalSeconds )
-if ( $failure ) { Say "RESULT: FAIL`n$failure" } else { Say 'RESULT: PASS' }
-New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
-[IO.File]::WriteAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
-if ( $failure ) { exit 1 }
+Look( new Vector3( 0, 0, 0 ), new Vector3( 300, 0, 0 ) );
+return Done();
+'@
+
+function Test-JointBlueprint {
+	$was = ''
+	try {
+		$script:Clock = [Diagnostics.Stopwatch]::StartNew()
+		Invoke-HostStage $build | Out-Null
+		try { Invoke-HostStage $door | Out-Null } catch { $script:Failed.Add( "$_" ); Say "FAIL | Door | NOT TESTED, the keypad could not be fitted: $_" }
+		$source = Read-Zone 0
+		Judge 'Build' "the source is as planned ($( $source.Members.Count ) things, $( $source.Wires.Count ) wires, door $( $source.Door ))" ( $source.Members.Count -eq 10 -and $source.Wires.Count -eq 2 -and $source.Door -eq 'locked' )
+		Add-Time 'Build'
+		$was = ( Invoke-Zone $aim ).was
+		Save-Picture 'zone-box'
+		Add-Time 'Box'
+		$held = Invoke-Zone $copy
+		Judge 'Copy' "the aircraft was moving ($( [math]::Round( $held.moved ) ) units) when it was copied" ( $held.moved -gt 8 )
+		Judge 'Copy' "$( $source.Members.Count ) objects are held, centre in the box or not, high over the floor too ($( $held.count ))" ( $held.count -eq $source.Members.Count )
+		Judge 'Copy' 'the block out of reach and the unowned prop are left' ( -not $held.outside -and -not $held.stray )
+		$told = @( "$( $held.drawn )" -split ' / ' )
+		foreach ( $name in 'jz_unowned', 'jz_mapweld', 'jz_door' ) {
+			$lines = @( $told | Where-Object { $_ -match $name } )
+			Judge 'Copy' "one notice names $name ($( $lines -join ' // ' ))" ( $lines.Count -eq 1 )
+		}
+		Add-Time 'Copy while moving'
+		$frozen = Test-Paste 'Paste frozen' 900 $true $source $held.count
+		Compare-Places 'Paste frozen' $source.Places $frozen.Places
+		Judge 'Paste frozen' "it lands at the height it was copied at (wall $( $frozen.Wall ), built at $( $source.Wall ))" ( [math]::Abs( [double]$frozen.Wall - [double]$source.Wall ) -le 4 )
+		Judge 'Paste frozen' "everything arrives frozen ($( $frozen.Frozen.Count ) of $( $frozen.Members.Count ))" ( $frozen.Frozen.Count -eq $frozen.Members.Count )
+		Add-Time 'Paste frozen'
+		$let = Invoke-Zone $reload
+		Judge 'Unfreeze' "one Physgun reload leaves no part frozen, $( $let.bodies ) bodies (still: $( $let.still ))" ( $let.bodies -ge 5 -and -not $let.still )
+		Judge 'Unfreeze' "the pasted aircraft moves ($( [math]::Round( $let.moved ) ) units)" ( $let.moved -gt 40 )
+		Compare-Places 'Unfreeze' $source.Places ( Read-Zone 900 ).Places $aircraft
+		Add-Time 'Unfreeze and move'
+		$loose = Test-Paste 'Paste unfrozen' -900 $false $source $held.count
+		Compare-Places 'Paste unfrozen' $source.Places $loose.Places $aircraft
+		$stuck = @( $loose.Frozen | Where-Object { $_ -match $aircraft } )
+		Judge 'Paste unfrozen' "no part of the aircraft is frozen ($( $stuck -join ', ' ))" ( $stuck.Count -eq 0 )
+		Add-Time 'Paste unfrozen'
+	}
+	finally { Invoke-HostStage $tidy.Replace( '__WAS__', $was ) | Out-Null }
+}
