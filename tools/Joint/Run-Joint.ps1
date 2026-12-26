@@ -13,7 +13,7 @@ Test-Joint<Name> and/or Test-Joint<Name>Guest. It opens no editor and joins nobo
 
 -Changed runs only phases whose covered folders differ from -Since (the live commit), committed or not.
 -Again runs what failed last time and what changed since that run.
--Only names phases (turret, mount, parts, blueprint, extras, ghosting, page, sharing, protect, turretguest, tests).
+-Only names phases (turret, mount, parts, blueprint, extras, ghosting, guards, page, sharing, protect, turretguest, tests).
 -Restarts adds the sharing checks that restart Play. -Old adds the old turret's last rocket and mounting, last, in an
 editor of its own.
 #>
@@ -87,6 +87,7 @@ $known = @(
 	@{ Name = 'blueprint'; File = 'BlueprintZone.ps1'; Function = 'Blueprint' }
 	@{ Name = 'extras'; File = 'Extras.ps1'; Function = 'Extras' }
 	@{ Name = 'ghosting'; File = 'Ghosting.ps1'; Function = 'Ghosting' }
+	@{ Name = 'guards'; File = 'Guards.ps1'; Function = 'Guards' }
 	@{ Name = 'page'; File = 'SharingPage.ps1'; Function = 'SharingPage' }
 	@{ Name = 'sharing'; File = 'Sharing.ps1'; Function = 'Sharing' }
 	@{ Name = 'protect'; File = 'Protect.ps1'; Function = 'Protect' }
