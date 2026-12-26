@@ -444,6 +444,19 @@ var prop = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jg_fro
 return SafeguardHost.For( Game.ActiveScene ).Shared( Connection.Local, guest, prop ) ? "yes" : "no";
 '@
 
+# What the menu's request does, step by step and with its errors.
+$script:GhostShareDirect = @'
+var guest = Connection.All.First( x => !x.IsHost );
+var host = SafeguardHost.For( Game.ActiveScene );
+var said = $"{Connection.All.Count( x => !x.IsHost )} guests, online {SafeguardGrants.Online( guest )}, sharing allowed {SafeguardGameItems.Allows( "sharing" )}, limit {host.Limit}";
+said += $", set {host.SetBuddy( Connection.Local, null, guest, true )}";
+var lines = new List<string>();
+host.AppendGrants( Connection.Local, null, lines );
+said += $", listed {lines.Count}";
+host.RevokeAll( Connection.Local );
+return said;
+'@
+
 # Commands to one game's rig, split by ';'. The answer is only of use after "read".
 function Invoke-Rig( [int] $On, [string] $Commands ) {
 	$said = Invoke-Script $On "return Game.Scripting.Globals.Get<Func<string, string>>( `"joint.ghosting`", null )( `"$Commands`" );"
@@ -653,13 +666,23 @@ function Wait-GhostScene( [string] $Prefix ) {
 		( Invoke-Script $script:HostGame "return Game.ActiveScene.GetAllObjects( false ).Count( x => x.Root == x && x.Name.StartsWith( `"$Prefix`" ) ).ToString();" )
 	}
 }
-# The guest is chosen by the host for "Build and wire", or a stranger.
+# The guest is chosen by the host for "Build and wire", or a stranger. Asked again while Safeguard is busy or does not know the
+# guest yet. It answers "denied" for any error too, so after a refusal the same change is made without the menu, which names it.
 function Set-GhostShared( [bool] $On ) {
-	if ( $On ) { $ask = 'SafeguardMenu.Request( "trust", Guid.Empty, Connection.All.First( x => !x.IsHost ).Id, "build", 1 ); return "";' }
-	else { $ask = 'SafeguardMenu.Request( "clear", Guid.Empty, Guid.Empty, "", 0 ); return "";' }
-	Invoke-Script $script:HostGame $ask | Out-Null
+	$ask = if ( $On ) { '"trust", Guid.Empty, Connection.All.First( x => !x.IsHost ).Id, "build", 1' } else { '"clear", Guid.Empty, Guid.Empty, "", 0' }
+	$ask = "SafeguardMenu.Request( $ask ); " + 'return ( SafeguardMenu.State().Reply ?? "" ).Split( (char)10 ).FirstOrDefault( x => x.StartsWith( "result=" ) ) ?? "no answer";'
+	$limit = [Diagnostics.Stopwatch]::StartNew()
+	while ( $true ) {
+		$reply = Invoke-Script $script:HostGame $ask
+		if ( $reply -notmatch 'busy|missing' -or $limit.Elapsed.TotalSeconds -ge 5 ) { break }
+		Start-Sleep -Milliseconds 300
+	}
+	if ( $reply -ne 'result=ok' ) {
+		$direct = try { Invoke-Script $script:HostGame $script:GhostShareDirect } catch { "$_" }
+		throw "Safeguard refused to $( if ( $On ) { 'share with the guest' } else { 'stop sharing' } ): $reply. Without the menu: $direct"
+	}
 	$want = if ( $On ) { 'yes' } else { 'no' }
-	Wait-State -What "sharing with the guest: $want" -Seconds 10 { ( Invoke-Script $script:HostGame $script:GhostShared ) -eq $want }
+	Wait-State -What "sharing with the guest: $want (Safeguard said $reply)" -Seconds 10 { ( Invoke-Script $script:HostGame $script:GhostShared ) -eq $want }
 }
 function Stop-GhostScene( [Collections.ArrayList] $Rigged ) {
 	foreach ( $on in $Rigged ) {
