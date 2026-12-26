@@ -91,6 +91,7 @@ $known = @(
 	@{ Name = 'turret'; File = 'Turret.ps1'; Function = 'Turret' }
 	@{ Name = 'mount'; File = 'TurretMount.ps1'; Function = 'TurretMount' }
 	@{ Name = 'parts'; File = 'MovingParts.ps1'; Function = 'Parts' }
+	@{ Name = 'forces'; File = 'Forces.ps1'; Function = 'Forces' }
 	@{ Name = 'blueprint'; File = 'BlueprintZone.ps1'; Function = 'Blueprint' }
 	@{ Name = 'alignstack'; File = 'AlignStack.ps1'; Function = 'AlignStack' }
 	@{ Name = 'extras'; File = 'Extras.ps1'; Function = 'Extras' }
@@ -242,7 +243,7 @@ try {
 					if ( $script:Exceptions ) { throw 'STOPPED: a script threw in the first few seconds. Nothing else was run.' }
 					# Ghosting, guards and the aircraft are what the player complained of, so they run first: the aircraft alone, then
 					# everything with the second player in that order, and only then the rest with one player.
-					$first = 'ghosting', 'guards', 'parts'
+					$first = 'ghosting', 'guards', 'parts', 'forces'
 					$ordered = @( foreach ( $name in $first ) { $plan | Where-Object { $_.Name -eq $name } } ) + @( $plan | Where-Object { $_.Name -notin $first } )
 					foreach ( $phase in $ordered | Where-Object { $_.Solo -and $_.Name -in $first } ) { Invoke-Case $phase $phase.Solo }
 					$rest = @( $ordered | Where-Object { $_.Solo -and $_.Name -notin $first } )
