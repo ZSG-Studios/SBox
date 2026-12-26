@@ -111,13 +111,17 @@ public sealed class CircuitGps : CircuitForcePart
 
 		var velocity = (position - last) / delta;
 		last = position;
-		Set( "Velocity", Relative ? WorldRotation.Inverse * velocity : velocity );
+		Set( "Velocity", Relative ? Facing().Inverse * velocity : velocity );
 		Set( "Speed", (double)velocity.Length );
 	}
 
+	// A new sensor reads the prop it's welded to: its own forward points out of the surface, so on a deck its
+	// pitch would sit at -90 and say nothing about the build.
+	Rotation Facing() => NewPush && CircuitPhysics.Body( this ) is { } body ? body.WorldRotation : WorldRotation;
+
 	void Measure()
 	{
-		var angles = WorldRotation.Angles();
+		var angles = Facing().Angles();
 		Set( "Angle", angles );
 		Set( "Pitch", (double)angles.pitch );
 		Set( "Yaw", (double)angles.yaw );

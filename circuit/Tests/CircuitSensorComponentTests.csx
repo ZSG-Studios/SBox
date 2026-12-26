@@ -55,6 +55,28 @@ public static class CircuitSensorComponentTests
 		rig.Run( 1, 0.1f );
 		check.Near( 90f, (float)CircuitTestRig.Number( gyro, "Yaw" ), 0.1f, "the gyroscope reads its yaw" );
 		check.Near( 90f, gyro.Output( "Angle" ).Angle.yaw, 0.1f, "and its angle" );
+		OnDeck( check, rig, "sensor.gyroscope" );
+		OnDeck( check, rig, "sensor.gps" );
+	}
+
+	// On top of a deck the part itself points up. A new one reads the deck, an old one itself.
+	static void OnDeck( CircuitCheck check, CircuitTestRig rig, string id )
+	{
+		var deck = rig.Object( "deck", new Vector3( 0, 6000, 2000 ) );
+		deck.AddComponent<Rigidbody>();
+		deck.WorldRotation = new Angles( 10, 40, 0 ).ToRotation();
+		var part = (CircuitForcePart)rig.Spawn( id, deck.WorldPosition );
+		part.WorldRotation = deck.WorldRotation * Rotation.LookAt( Vector3.Up, Vector3.Forward );
+		part.GameObject.AddComponent<FixedJoint>( false ).Body = deck;
+		rig.Run( 1, 0.1f );
+		check.Near( 10f, (float)CircuitTestRig.Number( part, "Pitch" ), 0.1f, id + ": nose down is a positive pitch" );
+		check.Near( 40f, (float)CircuitTestRig.Number( part, "Yaw" ), 0.1f, id + ": turned left is a positive yaw" );
+		deck.WorldRotation = new Angles( 0, 0, 20 ).ToRotation();
+		rig.Run( 1, 0.1f );
+		check.Near( 20f, (float)CircuitTestRig.Number( part, "Roll" ), 0.1f, id + ": leaning right is a positive roll" );
+		part.NewPush = false;
+		rig.Run( 1, 0.1f );
+		check.Near( part.WorldRotation.Angles().pitch, (float)CircuitTestRig.Number( part, "Pitch" ), 0.1f, id + ": an old one keeps reading itself" );
 	}
 
 	static void Speedometer( CircuitCheck check, CircuitTestRig rig )

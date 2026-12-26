@@ -1,6 +1,6 @@
 /// <summary>
-/// Sensor: which way it faces in the world, every tick, in degrees. Pitch, Yaw and Roll are also
-/// Sandbox signal outputs.
+/// Sensor: how the prop it's welded to is turned in the world, every tick, in degrees (its own turn when it is on
+/// nothing, or old). Pitch, Yaw and Roll are also Sandbox signal outputs.
 /// </summary>
 [Title( "#circuit.component.gyroscope" ), Icon( "explore" )]
 public sealed class CircuitGyroscope : CircuitForcePart
@@ -48,9 +48,13 @@ public sealed class CircuitGyroscope : CircuitForcePart
 
 	protected override void Think( float delta ) => Measure();
 
+	// A new sensor reads the prop it's welded to: its own forward points out of the surface, so on a deck its
+	// pitch would sit at -90 and say nothing about the build.
+	Rotation Facing() => NewPush && CircuitPhysics.Body( this ) is { } body ? body.WorldRotation : WorldRotation;
+
 	void Measure()
 	{
-		var angles = WorldRotation.Angles();
+		var angles = Facing().Angles();
 		Set( "Angle", angles );
 		Set( "Pitch", (double)angles.pitch );
 		Set( "Yaw", (double)angles.yaw );

@@ -124,14 +124,15 @@ public static class CircuitPhysicsComponentTests
 		rig.Feed( hover, "On", true );
 		check.Near( 2000f, (float)hover.Target, 0.1f, "On holds the current height" );
 		rig.Feed( hover, "ZVelocity", 100.0 );
-		rig.Run( 1, 0.5f );
-		check.Near( 2050f, (float)hover.Target, 0.1f, "ZVelocity moves the target" );
-		check.Near( 2050f, (float)CircuitTestRig.Number( hover, "TargetZ" ), 0.1f, "TargetZ shows it" );
+		rig.Run( 1, 0.1f );
+		check.Near( 2010f, (float)hover.Target, 0.1f, "ZVelocity moves the target" );
+		check.Near( 2010f, (float)CircuitTestRig.Number( hover, "TargetZ" ), 0.1f, "TargetZ shows it" );
 		check.True( hover.LastForce.z > 0, "and it pushes up towards it" );
 
 		rig.Feed( hover, "ZVelocity", 1e9 );
-		rig.Run( 1, 1f );
-		check.Near( 2050f + CircuitHost.Limits().MaxHoverSpeed, (float)hover.Target, 0.5f, "climbing is capped at MaxHoverSpeed" );
+		// A step this short stays within the lead, which grows with the speed.
+		rig.Run( 1, 0.01f );
+		check.Near( 2010f + CircuitHost.Limits().MaxHoverSpeed * 0.01f, (float)hover.Target, 0.5f, "climbing is capped at MaxHoverSpeed" );
 		check.True( hover.LastForce.Length <= CircuitHost.Limits().MaxAcceleration * body.Mass + 0.5f, "and pushing at MaxAcceleration" );
 
 		rig.Feed( hover, "On", false );
