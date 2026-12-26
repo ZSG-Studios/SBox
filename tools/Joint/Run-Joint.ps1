@@ -85,7 +85,7 @@ $known = @(
 	@{ Name = 'page'; File = 'SharingPage.ps1'; Function = 'SharingPage' }
 	@{ Name = 'sharing'; File = 'Sharing.ps1'; Function = 'Sharing' }
 	@{ Name = 'protect'; File = 'Protect.ps1'; Function = 'Protect' }
-	@{ Name = 'turretguest'; File = 'TurretGuest.ps1'; Function = 'TurretGuest' }
+	@{ Name = 'turretguest'; File = 'TurretGuest.ps1'; Function = 'Turret' }
 )
 $last = Join-Path $out 'last.json'
 $retry = @()
