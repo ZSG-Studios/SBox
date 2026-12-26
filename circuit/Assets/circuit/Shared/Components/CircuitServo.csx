@@ -11,9 +11,13 @@ public sealed class CircuitServo : CircuitForcePart
 	[Property, Hide] public List<HingeJoint> Driven { get; set; } = new();
 	// Where each hinge in Driven stood when it was taken up, in the same order. Empty in older saves.
 	[Property, Hide] public List<float> DrivenStart { get; set; } = new();
+	// The four values each hinge in Driven had of its own: torque, target, frequency, damping. Empty in older saves.
+	[Property, Hide] public List<float> DrivenOwn { get; set; } = new();
 	readonly List<HingeJoint> driving = new();
 	readonly Dictionary<HingeJoint, float> oldTorque = new();
 	readonly Dictionary<HingeJoint, float> oldTarget = new();
+	readonly Dictionary<HingeJoint, float> oldFrequency = new();
+	readonly Dictionary<HingeJoint, float> oldDamping = new();
 	// The angle each hinge had when it was taken up: where On off returns it.
 	readonly Dictionary<HingeJoint, float> startAngle = new();
 	bool ownToggleOn;
@@ -168,25 +172,49 @@ public sealed class CircuitServo : CircuitForcePart
 		return true;
 	}
 
+	// The hinge's spring is sized for the load turning about its own middle. One held off to the side swings
+	// far past the angle at the hinge's own 1 and 1; this holds it.
+	const float HoldFrequency = 10;
+	const float HoldDamping = 5;
+
 	void Release( HingeJoint joint )
 	{
 		if ( joint.IsValid() && joint.Motor != HingeJoint.MotorMode.TargetVelocity )
 		{
 			joint.Motor = HingeJoint.MotorMode.Disabled;
-			joint.MaxTorque = oldTorque[joint];
-			joint.TargetAngle = oldTarget[joint];
+			GiveBack( joint, oldTorque[joint], oldTarget[joint], oldFrequency[joint], oldDamping[joint] );
 		}
 		oldTorque.Remove( joint );
 		oldTarget.Remove( joint );
+		oldFrequency.Remove( joint );
+		oldDamping.Remove( joint );
 		startAngle.Remove( joint );
 		Driven.Remove( joint );
 		KeepStarts();
 	}
 
+	static void GiveBack( HingeJoint joint, float torque, float target, float frequency, float damping )
+	{
+		if ( !float.IsFinite( torque ) || !float.IsFinite( target ) || !float.IsFinite( frequency ) || !float.IsFinite( damping ) ) return;
+		joint.MaxTorque = torque;
+		joint.TargetAngle = target;
+		joint.Frequency = frequency;
+		joint.DampingRatio = damping;
+	}
+
 	void KeepStarts()
 	{
 		DrivenStart.Clear();
-		foreach ( var joint in Driven ) DrivenStart.Add( joint.IsValid() && startAngle.TryGetValue( joint, out var start ) ? start : 0 );
+		DrivenOwn.Clear();
+		foreach ( var joint in Driven )
+		{
+			var known = joint.IsValid() && oldTorque.ContainsKey( joint );
+			DrivenStart.Add( known && startAngle.TryGetValue( joint, out var start ) ? start : 0 );
+			DrivenOwn.Add( known ? oldTorque[joint] : 0 );
+			DrivenOwn.Add( known ? oldTarget[joint] : 0 );
+			DrivenOwn.Add( known ? oldFrequency[joint] : 1 );
+			DrivenOwn.Add( known ? oldDamping[joint] : 1 );
+		}
 	}
 
 	protected override void OnDisabled()
@@ -195,6 +223,8 @@ public sealed class CircuitServo : CircuitForcePart
 		driving.Clear();
 		oldTorque.Clear();
 		oldTarget.Clear();
+		oldFrequency.Clear();
+		oldDamping.Clear();
 		startAngle.Clear();
 		if ( rotor.IsValid() ) rotor.Destroy();
 		base.OnDisabled();
@@ -219,17 +249,24 @@ public sealed class CircuitServo : CircuitForcePart
 			if ( found.Count > 0 ) Selected = true;
 		}
 		var kept = DrivenStart.Count == Driven.Count;
+		var owned = DrivenOwn.Count == Driven.Count * 4;
 		for ( var i = Driven.Count - 1; i >= 0; i-- )
 		{
 			var joint = Driven[i];
 			if ( driving.Contains( joint ) ) continue;
 			// On off still returns it to where the first one started, not to where the copy was made.
 			if ( kept && joint.IsValid() && Targets.Contains( joint ) && float.IsFinite( DrivenStart[i] ) ) startAngle[joint] = DrivenStart[i];
-			// This motor arrived with a copy or a load. Switch it off so it can be taken up again.
-			if ( joint.IsValid() && Targets.Contains( joint ) && joint.Motor == HingeJoint.MotorMode.TargetAngle )
+			// This motor arrived with a copy or a load. Switch it off so it can be taken up again. It may be off
+			// already: while anybody sits on the build, Sandbox's motor does that every tick.
+			if ( joint.IsValid() && Targets.Contains( joint ) && joint.Motor != HingeJoint.MotorMode.TargetVelocity )
+			{
 				joint.Motor = HingeJoint.MotorMode.Disabled;
+				// It still has the values it was held with. Taken up like that, letting go would leave them on it.
+				if ( owned ) GiveBack( joint, DrivenOwn[i * 4], DrivenOwn[i * 4 + 1], DrivenOwn[i * 4 + 2], DrivenOwn[i * 4 + 3] );
+			}
 			Driven.RemoveAt( i );
 			if ( kept ) DrivenStart.RemoveAt( i );
+			if ( owned ) DrivenOwn.RemoveRange( i * 4, 4 );
 		}
 		for ( int i = 0; i < Targets.Count; )
 		{
@@ -267,6 +304,13 @@ public sealed class CircuitServo : CircuitForcePart
 				if ( joint.Motor != HingeJoint.MotorMode.Disabled ) { reached = false; continue; }
 				oldTarget[joint] = joint.TargetAngle;
 				oldTorque[joint] = joint.MaxTorque;
+				oldFrequency[joint] = joint.Frequency;
+				oldDamping[joint] = joint.DampingRatio;
+				if ( NewPush )
+				{
+					joint.Frequency = HoldFrequency;
+					joint.DampingRatio = HoldDamping;
+				}
 				driving.Add( joint );
 				Driven.Add( joint );
 				if ( !startAngle.ContainsKey( joint ) ) startAngle[joint] = joint.Angle;

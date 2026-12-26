@@ -34,6 +34,9 @@ public sealed class CircuitLeftHinges
 		{
 			if ( waiting is null || !waiting.Contains( joint ) ) continue;
 			joint.Motor = HingeJoint.MotorMode.Disabled;
+			// Sandbox's motor never sets these two, so a stiff hold can only be a Servo's. It sets its torque on use.
+			joint.Frequency = 1;
+			joint.DampingRatio = 1;
 			// The linking tool picks on the player's side, which still has the mode the copy came with.
 			if ( joint.GameObject.Network.Active ) joint.GameObject.Network.Refresh( joint );
 		}

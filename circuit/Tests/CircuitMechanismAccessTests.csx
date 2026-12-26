@@ -213,14 +213,28 @@ public static class CircuitMechanismAccessTests
 		var control = (CircuitServo)rig.Spawn( "physics.servo", at );
 		var joint = Motored( rig, at );
 		joint.TargetAngle = 80;
+		joint.MaxTorque = 200000;
+		joint.Frequency = 10;
+		joint.DampingRatio = 5;
 		joint.Motor = HingeJoint.MotorMode.TargetAngle;
 		control.Targets.Add( joint );
 		control.Driven.Add( joint );
-		if ( float.IsFinite( start ) ) control.DrivenStart.Add( start );
+		var newer = float.IsFinite( start );
+		if ( newer )
+		{
+			control.DrivenStart.Add( start );
+			control.DrivenOwn.AddRange( new List<float> { 500, 12, 1, 1 } );
+		}
 		control.Selected = true;
 		Dial( check, rig, control, "On", 0 );
 		control.RunThink( 10 );
 		check.Near( expected, joint.TargetAngle, 0.01f, what );
 		check.True( control.Driven.Count == 1 && control.DrivenStart.Count == 1, "and the start is kept for the next copy" );
+		if ( !newer ) return;
+
+		check.True( control.DrivenOwn.Count == 4 && control.DrivenOwn[0] == 500 && control.DrivenOwn[2] == 1, "and so are the hinge's own values" );
+		check.True( joint.Frequency == 10 && joint.DampingRatio == 5, "the copy is held as stiffly as the first" );
+		check.True( control.Toggle( joint ), "the copied hinge is let go" );
+		check.True( joint.MaxTorque == 500 && joint.TargetAngle == 12 && joint.Frequency == 1 && joint.DampingRatio == 1, "with its own torque and spring, not the hold's" );
 	}
 }

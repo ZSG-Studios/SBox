@@ -140,10 +140,13 @@ public static class CircuitMechanismRuleTests
 		control.RunThink( 1 );
 		check.Near( fresh ? 0 : 1, joint.TargetAngle, 0.01f, age + "a wired Speed of 0 stops a new Servo; an old one still creeps" );
 		check.Equal( fresh ? 200000f : 100000f, joint.MaxTorque, age + "the most torque it gives the hinge" );
+		check.True( joint.Frequency == (fresh ? 10f : 1f) && joint.DampingRatio == (fresh ? 5f : 1f), age + "a new Servo holds its hinge stiffly, an old one as before" );
 		Turn( speed, 20 );
 		var before = joint.TargetAngle;
 		control.RunThink( 1 );
 		check.Near( before + 20, joint.TargetAngle, 0.01f, age + "Speed is degrees per second" );
+		check.True( control.Toggle( joint ), age + "strong hinge let go" );
+		check.True( joint.Frequency == 1 && joint.DampingRatio == 1, age + "a hinge let go has its own spring back" );
 	}
 
 	static void RamAlone( CircuitCheck check, CircuitTestRig rig, Vector3 at, bool fresh, string age )

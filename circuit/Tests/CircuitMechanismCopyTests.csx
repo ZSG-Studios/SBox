@@ -71,6 +71,7 @@ public static class CircuitMechanismCopyTests
 		sweep.Sweep( root.Scene );
 		sweep.Sweep( root.Scene );
 		check.True( other.Motor == HingeJoint.MotorMode.Disabled, "without a Servo the copy is let go" );
+		check.True( other.Frequency == 1 && other.DampingRatio == 1, "and is not left stiff" );
 		check.True( joint.Motor == HingeJoint.MotorMode.TargetAngle && servo.Targets.Contains( joint ), "the first one stays held" );
 		check.True( foreign.Motor == HingeJoint.MotorMode.TargetAngle, "a hinge without Sandbox's motor is not ours to change" );
 		check.True( second.Toggle( other ), "another Servo can take the copy" );
