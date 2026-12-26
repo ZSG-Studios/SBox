@@ -80,8 +80,10 @@ for ( var row = 0; row < 32; row++ )
 	}
 	if ( row == 0 ) Seat( "jd_pile_chair", new Vector3( 281, 260, 1 ), last, guest );
 }
-Put( "jd_late", new Vector3( -700, 0, 35 ), new Vector3( 36, 36, 70 ), false, 0, Color.Yellow );
-return Finish();
+var late = Put( "jd_late", new Vector3( -700, 0, 35 ), new Vector3( 36, 36, 70 ), false, 0, Color.Yellow );
+Finish();
+Announce( late, me );
+return Done();
 '@
 # Loose props of the guest; groups of the pile that are half frozen; the host's craft; the server's loose props; the limits.
 $script:GuardCount = @'
@@ -113,7 +115,9 @@ var physics = SafeguardHost.For( Game.ActiveScene ).Physics;
 double sum = 0, most = 0;
 var ticks = 0;
 Game.Scripting.Globals.Set( "joint.cost", "" );
-Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -2000, () =>
+// Taken away when done: one left behind throws on every tick once other code changes.
+IDisposable hook = null;
+hook = Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -2000, () =>
 {
 	if ( !token.IsValid() ) return;
 	var clock = DateTime.UtcNow;
@@ -124,6 +128,7 @@ Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -2000, () =>
 	if ( ++ticks < 50 ) return;
 	Game.Scripting.Globals.Set( "joint.cost", (sum / ticks).ToString( "0.000", System.Globalization.CultureInfo.InvariantCulture ) + ";" + most.ToString( "0.000", System.Globalization.CultureInfo.InvariantCulture ) );
 	token.Destroy();
+	hook?.Dispose();
 }, "joint", "cost" );
 return "";
 '@
@@ -138,7 +143,7 @@ Action step = () =>
 	System.Threading.Thread.Sleep( 200 );
 	if ( ++frames >= 8 ) token.Destroy();
 };
-Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", "spike" );
+using var hook = Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", "spike" );
 while ( token.IsValid() ) await Task.Delay( 100, cancellationToken );
 return new { text = "done" };
 '@
@@ -209,6 +214,7 @@ function Test-Released( [string] $Case, [string[]] $Props, [double] $HandSpeed )
 	foreach ( $prop in $Props ) {
 		$row = $h.Props[$prop]
 		# One tick of gravity is 16 units a second.
+		if ( $row.FreeSpeed -gt $most + 20 ) { Say "NOTE | $Case | $prop after letting go, on the host's game:$( Invoke-Rig $script:HostGame "after $prop" )" }
 		Judge $Case "$prop is no faster than the limit after it ($( $row.FreeSpeed ) of $most)" ( $row.FreeSpeed -gt 0 -and $row.FreeSpeed -le $most + 20 )
 		Judge $Case "$prop is not frozen in the air ($( $row.FreeFrozen ) ticks)" ( $row.FreeFrozen -eq 0 )
 	}

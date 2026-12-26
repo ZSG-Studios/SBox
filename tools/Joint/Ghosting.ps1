@@ -122,6 +122,8 @@ bool Hits( GameObject go, IEnumerable<string> tags )
 	var up = Vector3.Up * (box.Size.z + 10f);
 	return scene.Trace.Box( (box.Size + 60f).WithZ( 4f ), box.Center + up, box.Center - up ).WithCollisionRules( tags ).RunAll().Any( x => x.Hit && x.GameObject.IsValid() && x.GameObject.Root == go );
 }
+// Each tick after the hand let go: game time and speed.
+var after = new Dictionary<string, string>();
 string At( Vector3 v ) => v.x.ToString( "0.0", culture ) + " " + v.y.ToString( "0.0", culture ) + " " + v.z.ToString( "0.0", culture );
 // Where a walk went: a line each quarter second.
 var path = new List<string>(); var pathNext = 0.0;
@@ -159,11 +161,31 @@ string Where()
 	return text + "Way: " + string.Join( " ", path );
 }
 
+// The guest is moved in noclip. The host's game drags their body to the new place within a tick, also with the interpolation
+// cleared, and what lies between is shot away at thousands of units a second.
+void Noclip( Player who, bool on ) { if ( who.IsNoclipping != on ) who.ToggleNoclip(); }
+var placeStage = 0; var placeBegan = 0.0; var placeFrom = Vector3.Zero; var placeAt = Vector3.Zero;
+void Place( Player who )
+{
+	if ( placeStage == 0 ) return;
+	var past = Time.NowDouble - placeBegan;
+	if ( placeStage == 1 && past >= 0.3 )
+	{
+		placeStage = 2;
+		who.WorldPosition = placeAt;
+		who.Transform.ClearInterpolation();
+	}
+	who.WorldPosition = placeStage == 1 ? placeFrom : placeAt;
+	if ( who.Controller.Body.IsValid() ) who.Controller.Body.Velocity = Vector3.Zero;
+	if ( placeStage == 2 && past >= 0.6 ) { placeStage = 0; Noclip( who, false ); }
+}
 void Steer()
 {
 	if ( !token.IsValid() ) return;
 	var who = Player.FindLocalPlayer();
 	if ( !who.IsValid() ) return;
+	Place( who );
+	if ( placeStage > 0 ) { Input.AnalogMove = Vector3.Zero; return; }
 	var now = Time.NowDouble;
 	if ( walking && bumping && bumpEnds <= 0 && walkOn.IsValid() && Around( who, 1f ).Overlaps( Bounds( walkOn ) ) ) bumpEnds = now + 0.1;
 	if ( bumpEnds > 0 && now >= bumpEnds ) { walking = false; bumping = false; bumpEnds = 0; Input.AnalogMove = Vector3.Zero; }
@@ -246,7 +268,7 @@ void Record()
 	// Let go: the hand was on any of what is watched, and is not now.
 	var gripped = names.Any( n => things[n].IsValid() && held.Contains( things[n] ) );
 	if ( inHand && !gripped ) letGo = Time.NowDouble;
-	if ( gripped ) letGo = -1;
+	if ( gripped ) { letGo = -1; after.Clear(); }
 	inHand = gripped;
 	// Watched props are judged as one build, as Safeguard does: it comes back whole, once nobody is in any of it.
 	var stuck = names.Any( n => things[n].IsValid() && (held.Contains( things[n] ) || everyone.Any( p => Middle( p ).Overlaps( Bounds( things[n] ) ) )) );
@@ -283,6 +305,7 @@ void Record()
 		{
 			row[19]++;
 			if ( still ) row[18]++;
+			if ( Time.NowDouble - letGo <= 0.35 ) after[name] = (after.ContainsKey( name ) ? after[name] : "") + " " + N( (Time.NowDouble - letGo) * 1000 ) + "ms " + N( speed );
 			if ( row[19] >= 2 && Time.NowDouble - letGo <= 0.25 ) row[17] = Math.Max( row[17], speed );
 		}
 		if ( row[20] == 0 && go.WorldPosition.z < from[name].z - 40 ) row[20] = Time.NowDouble;
@@ -328,7 +351,7 @@ string Read()
 	var weapon = who.GetComponent<PlayerInventory>()?.ActiveWeapon;
 	var mode = (weapon as Toolgun)?.GetCurrentMode();
 	var tool = mode is WeldTool ? "weld" : mode is RemoverTool ? "remover" : "";
-	var text = $"{ground?.Root?.Name};{Holds( who )?.Name};{tool};{(who.IsSeated ? 1 : 0)};{(walking ? 1 : 0)};{N( gap )};{(aimed ? 1 : 0)};{(weapon is Physgun ? 1 : 0)};{(who.Controller.IsOnGround ? 1 : 0)};{keys.Count};" + string.Join( ";", self.Select( N ) );
+	var text = $"{(placeStage > 0 ? "" : ground?.Root?.Name)};{Holds( who )?.Name};{tool};{(who.IsSeated ? 1 : 0)};{(walking ? 1 : 0)};{N( gap )};{(aimed ? 1 : 0)};{(weapon is Physgun ? 1 : 0)};{(placeStage == 0 && who.Controller.IsOnGround ? 1 : 0)};{keys.Count};" + string.Join( ";", self.Select( N ) );
 	foreach ( var name in names ) text += "|" + name + ";" + why[name] + ";" + string.Join( ";", rows[name].Select( N ) );
 	return text;
 }
@@ -342,8 +365,13 @@ string Do( string command )
 	{
 		case "place":
 			walking = false; aiming = false;
+			if ( !Networking.IsHost )
+			{
+				placeFrom = who.WorldPosition; placeAt = V( 1 ); placeBegan = Time.NowDouble; placeStage = 1;
+				Noclip( who, true );
+				return who.IsNoclipping ? "" : "the guest may not noclip, so they cannot be moved";
+			}
 			who.WorldPosition = V( 1 );
-			// Or the other game drags the body there through all that is between, and flings it away.
 			who.Transform.ClearInterpolation();
 			if ( who.Controller.Body.IsValid() ) who.Controller.Body.Velocity = Vector3.Zero;
 			return "";
@@ -409,7 +437,7 @@ string Do( string command )
 		case "fly":
 			flown.Clear();
 			foreach ( var name in words.Skip( 5 ) )
-				if ( Named( name )?.GetComponent<Rigidbody>() is { } body ) { flown.Add( body ); body.LinearDamping = 0; } else return "no body on " + name;
+				if ( Named( name )?.GetComponent<Rigidbody>() is { } body ) { flown.Add( body ); body.LinearDamping = 0; body.MotionEnabled = true; } else return "no body on " + name;
 			flyFrom = flown[0].Velocity; flyTo = V( 1 ); flyFor = F( 4 ); flyBegan = Time.NowDouble;
 			return "";
 		// Jumps once when this near to where it walks.
@@ -432,8 +460,10 @@ string Do( string command )
 			return "";
 		case "read": return Read();
 		case "where": return Where();
+		case "after": return after.ContainsKey( words[1] ) ? after[words[1]] : "nothing";
 		case "end":
 			names.Clear(); pending.Clear(); rides.Clear(); flown.Clear(); walking = false; aiming = false;
+			if ( placeStage > 0 ) { placeStage = 0; Noclip( who, false ); }
 			Input.AnalogMove = Vector3.Zero;
 			foreach ( var action in keys.Keys ) Input.SetAction( action, false );
 			keys.Clear();
@@ -450,7 +480,7 @@ string All( string commands )
 	foreach ( var command in commands.Split( ';', StringSplitOptions.RemoveEmptyEntries ) )
 	{
 		var answer = Do( command );
-		if ( command.Trim() == "read" || command.Trim() == "where" ) said = answer;
+		if ( command.Trim() == "read" || command.Trim() == "where" || command.Trim().StartsWith( "after " ) ) said = answer;
 		else if ( answer != "" ) return "FAILED " + answer;
 	}
 	return said;
@@ -490,6 +520,12 @@ GameObject Seat( string name, Vector3 at, GameObject on, Connection owner = null
 	CircuitPhysics.Join( chair, on, true );
 	made.Add( chair );
 	return chair;
+}
+// Made by a script, so said to the game as a spawn menu says it. Safeguard judges a spawn by that.
+void Announce( GameObject go, Connection by )
+{
+	var data = new Global.ISpawnEvents.PostSpawnData { Player = by, Objects = new List<GameObject> { go } };
+	scene.RunEvent<Global.ISpawnEvents>( ( Global.ISpawnEvents x ) => x.OnPostSpawn( data ) );
 }
 string Finish( Vector3[] flat = null )
 {
@@ -847,12 +883,7 @@ foreach ( var end in new[] { "h", "g" } )
 	Put( "js_around_" + end, new Vector3( x, 0, 35 ), new Vector3( 36, 36, 70 ), false, 0, Color.Magenta, owner );
 }
 Finish();
-// Made by a script, so said to the game as a spawn menu says it. Safeguard judges a spawn by that.
-foreach ( var go in made )
-{
-	var by = go.Name.EndsWith( "_h" ) ? guest : me;
-	scene.RunEvent<Global.ISpawnEvents>( ( Global.ISpawnEvents x ) => x.OnPostSpawn( new Global.ISpawnEvents.PostSpawnData { Player = by, Objects = new List<GameObject> { go } } ) );
-}
+foreach ( var go in made ) Announce( go, go.Name.EndsWith( "_h" ) ? guest : me );
 return Done();
 '@
 
@@ -879,8 +910,8 @@ slider.MinLength = 0; slider.MaxLength = 2000;
 upper.Enabled = true;
 lower.Enabled = true;
 
-// Frozen until it moves, or the tray's weight has it on the ground by then.
-Put( "jr_float", new Vector3( -600, -700, 30.5f ), new Vector3( 300, 160, 12 ), false, 3000, Color.Cyan, null, false );
+// Frozen until it flies, and so heavy that the two on it hardly weigh it down.
+Put( "jr_float", new Vector3( -600, -700, 30.5f ), new Vector3( 300, 160, 12 ), false, 600000, Color.Cyan, null, false );
 Put( "jr_tray", new Vector3( -660, -700, 40.6f ), new Vector3( 50, 50, 8 ), true, 25, Color.Magenta, guest );
 Put( "jr_sled", new Vector3( 400, -500, 30 ), new Vector3( 100, 100, 8 ), true, 60, Color.Magenta, guest, false );
 return Finish( new[] { new Vector3( -700, 350, 0 ), new Vector3( -700, 600, 0 ), new Vector3( -600, -700, 0 ), new Vector3( 100, -700, 0 ), new Vector3( 400, -700, 0 ), new Vector3( 0, 0, 0 ) } );
@@ -961,7 +992,7 @@ function Test-GhostRides {
 		Invoke-Rig $script:GuestGame 'place -720 -700 38;aim 9000 -700 -2500' | Out-Null
 		foreach ( $one in $script:GhostTo, $script:GhostBy ) { Wait-Rig $one 'stands on the deck' { param( $r ) $r.Ground -eq 'jr_float' } }
 		Start-GhostAttack 'jr_tray', 'jr_float'
-		Invoke-Rig $script:HostGame 'ride jr_float' | Out-Null
+		Invoke-Rig $script:HostGame 'fly 98 0 0 0.7 jr_float' | Out-Null
 		Invoke-Rig $script:GuestGame 'carry jr_tray' | Out-Null
 		Wait-State -What 'the guest holds the tray on the moving deck' -Seconds 5 { $p = ( Read-Rig $script:HostGame ).Props; $p['jr_tray'].Held -ge 25 -and $p['jr_float'].Speed -ge 90 }
 		Invoke-Rig $script:GuestGame 'drop' | Out-Null
