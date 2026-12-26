@@ -15,7 +15,7 @@ param(
 	[int] $TimeoutSeconds = 120,
 	# 2 for a second guest beside the first.
 	[ValidateRange( 1, 8 )][int] $Instance = 1,
-	# A visible 1080p window that takes no focus, for pictures of the window itself. A minimized one draws nothing.
+	# A 1080p window instead of 720p, for pictures of it. Either way it is on the tests' own desktop, never on screen.
 	[switch] $Window
 )
 
@@ -57,8 +57,8 @@ return "guest-hidden";
 if ( ( Get-OurHost 55333 ) -ne $project ) { throw 'Port 55333 is not hosted by Buildkit Play.' }
 Wait-SharedAssets $project
 $start = "-joinlocal +net_local_port 55333 +instanceid $Instance -mcp -sw"
-$guest = if ( $Window ) { Start-HarnessWindow ( Join-Path $engine 'sbox.exe' ) "$start -w 1920 -h 1080" }
-else { (Start-Process (Join-Path $engine 'sbox.exe') -ArgumentList "$start -w 1280 -h 720" -WorkingDirectory $engine -PassThru -WindowStyle Minimized).Id }
+$size = if ( $Window ) { '-w 1920 -h 1080' } else { '-w 1280 -h 720' }
+$guest = Start-HarnessWindow ( Join-Path $engine 'sbox.exe' ) "$start $size"
 try {
 	Add-PlayToGuest $guest $TimeoutSeconds
 	Assert-GuestAddons $guest

@@ -134,6 +134,7 @@ The stamped host-only helpers in `Assets/<addon>/Server/` (from `shared/server/`
 
 ## Tests
 - Every behaviour has a play-mode test in `<addon>/Tests/<Prefix><Thing>Tests.csx`: a `public static class` with `public static string Run()` that returns `""` when it passes, or the failures. Collect checks with `<Prefix>Check` (`True`, `Equal`, `Near`).
+- **Automated tests never appear on screen.** Start the editor and test games only through `tools/Open-Play.ps1`, `tools/Join-Guest.ps1` or `Start-HarnessWindow`, which put them on a Windows desktop of their own. Never use `Start-Process` for them.
 - Tests run in the single main-branch Buildkit Play editor with all addons loaded, so they have a host, the local player and Sandbox's systems. Test the host logic directly: spawn objects, call the host hooks and server functions, and check the world afterwards. Clean up what a test spawns.
 - Tests normally finish in one `Run()` call. The Wire panel click test may return `WAIT` for queued UI events. The runner allows two engine frames between calls and always runs cleanup. Split tests that need to wait for physics into separate checks.
 - Build first, then test: all changes of the batch go in, then `tools/Test.ps1` runs once on the finished build and must pass with zero failures. After a failure, rerun only what the fix touches. Never run the full suite after a single fix. Whatever needs real mouse or keyboard input is listed in the addon's README as "not automated" with how to check it by hand.

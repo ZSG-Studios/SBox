@@ -160,12 +160,13 @@ function Assert-NoSandboxReference( [string] $Project ) {
 	}
 }
 
-# Starts a process with its window shown but not activated (SW_SHOWNOACTIVATE). LockSetForegroundWindow also
-# stops it taking focus by itself while it loads; the user's own clicks still do.
+# Starts a process on a Windows desktop of its own, so nothing of it (window, taskbar button, dialog) is on the user's
+# screen and it can't take the focus. It draws as usual there, which a minimized window doesn't. The desktop goes when
+# its last process ends. Automated tests are never shown: that is the user's rule.
 function Start-HarnessWindow( [string] $Exe, [string] $Arguments ) {
 	Assert-PrivateStart $Exe $Arguments
-	if ( -not ( 'BuildkitHarness.NoFocus' -as [type] ) ) {
-		Add-Type -Namespace BuildkitHarness -Name NoFocus -MemberDefinition @'
+	if ( -not ( 'BuildkitHarness.Hidden' -as [type] ) ) {
+		Add-Type -Namespace BuildkitHarness -Name Hidden -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
 public struct STARTUPINFO { public int cb; public string lpReserved, lpDesktop, lpTitle; public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags; public short wShowWindow, cbReserved2; public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError; }
 [StructLayout(LayoutKind.Sequential)]
@@ -173,20 +174,28 @@ public struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int 
 [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
 static extern bool CreateProcess(string app, System.Text.StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, int flags, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
 [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-[DllImport("user32.dll")] static extern bool LockSetForegroundWindow(uint code);
+[DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, int flags, uint access, IntPtr security);
+[DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+[DllImport("user32.dll")] static extern uint WaitForInputIdle(IntPtr process, uint milliseconds);
 public static int Start(string exe, string args, string dir)
 {
-	var si = new STARTUPINFO(); si.cb = Marshal.SizeOf(si); si.dwFlags = 1; si.wShowWindow = 4;
+	var si = new STARTUPINFO(); si.cb = Marshal.SizeOf(si); si.dwFlags = 1; si.wShowWindow = 4; si.lpDesktop = "WinSta0\\BuildkitTests";
 	PROCESS_INFORMATION pi;
-	LockSetForegroundWindow(1);
+	// Opens the desktop if a test already made it.
+	var desktop = CreateDesktop("BuildkitTests", IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
+	if (desktop == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
 	if (!CreateProcess(exe, new System.Text.StringBuilder("\"" + exe + "\" " + args), IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, dir, ref si, out pi))
 		throw new System.ComponentModel.Win32Exception();
+	// Our handle keeps the desktop until the process holds it itself.
+	WaitForInputIdle(pi.hProcess, 30000);
+	CloseDesktop(desktop);
 	CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
 	return pi.dwProcessId;
 }
 '@
 	}
-	return [BuildkitHarness.NoFocus]::Start( $Exe, $Arguments, ( Split-Path -Parent $Exe ) )
+	return [BuildkitHarness.Hidden]::Start( $Exe, $Arguments, ( Split-Path -Parent $Exe ) )
 }
 
 function Start-HarnessEditor {

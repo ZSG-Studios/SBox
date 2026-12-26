@@ -226,8 +226,9 @@ function Close-Editor {
 	$process = Get-HarnessProcess
 	if ( -not $process ) { return }
 	$window = Get-Process -Id $process.Id
-	$null = $window.CloseMainWindow()
-	if ( -not $window.WaitForExit( 90000 ) ) { Stop-Process -Id $process.Id; $window.WaitForExit( 30000 ) | Out-Null }
+	# It is on the tests' own desktop, where there is no window to close from here: the editor quits itself.
+	try { Invoke-HarnessTool 'console_command' @{ command = 'quit' } | Out-Null } catch { Write-Host "  quit: $( $_.Exception.Message )" }
+	if ( -not $window.WaitForExit( 60000 ) ) { Stop-Process -Id $process.Id; $window.WaitForExit( 30000 ) | Out-Null }
 }
 # Sources without a compiled file, or newer than it. A turret first compiled by the editor that plays it may not be
 # placeable, so those are compiled by an editor of their own.
