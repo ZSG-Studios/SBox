@@ -88,6 +88,20 @@ public static class BlueprintAreaTests
 			check.True( entry["Components"].AsArray().Count == 1, "a copy leaves a dead weld out" );
 			check.True( entry["Components"][0]["MotionEnabled"].ToString() == "false", "and copies what hung only on it as frozen" );
 
+			// Every paste runs this: welds and no-collide filters wait, each switched off and written down once.
+			var welded = world.Prop( new Vector3( 160f, -120f, 0f ) );
+			var weldPart = new GameObject( welded, true, "blueprint_test_weld_part" );
+			weldPart.AddComponent<FixedJoint>().Body = carrier;
+			var filterPart = new GameObject( welded, true, "blueprint_test_filter" );
+			filterPart.AddComponent<PhysicsFilter>();
+			var own = welded.AddComponent<FixedJoint>();
+			own.Body = carrier;
+			var offObjects = new List<GameObject>();
+			var offJoints = new List<Component>();
+			BlueprintConstraints.Defer( welded, offObjects, offJoints );
+			check.True( offObjects.Count == 2 && !weldPart.Enabled && !filterPart.Enabled, "a weld and a filter on their own objects wait" );
+			check.True( offJoints.Count == 1 && offJoints[0] == own && !own.Enabled, "so does a weld on the root" );
+
 			var bridged = new JsonObject { ["Components"] = new JsonArray( new JsonObject { ["__type"] = "CircuitWireBridge" }, new JsonObject { ["__type"] = "CircuitWireReceiver" } ) };
 			check.Equal( 0, BlueprintCircuitFormat.Check( bridged ), "what Circuit adds for a Sandbox wire is no unsupported part" );
 

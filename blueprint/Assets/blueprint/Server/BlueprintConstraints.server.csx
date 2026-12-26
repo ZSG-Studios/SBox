@@ -178,8 +178,10 @@ public static class BlueprintConstraints
 		if ( !root.IsValid() ) return;
 
 		// No-collide filters wait too: one that switches on before its other body is in never takes.
-		var held = root.GetComponentsInChildren<Joint>( true, true ).Cast<Component>()
-			.Concat( root.GetComponentsInChildren<PhysicsFilter>( true, true ) ).ToList();
+		// Added one kind at a time: the script engine refuses the Concat of the two as one list.
+		var held = new List<Component>();
+		foreach ( var joint in root.GetComponentsInChildren<Joint>( true, true ) ) held.Add( joint );
+		foreach ( var filter in root.GetComponentsInChildren<PhysicsFilter>( true, true ) ) held.Add( filter );
 		foreach ( var joint in held )
 		{
 			var go = joint.GameObject;
