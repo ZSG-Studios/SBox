@@ -105,22 +105,13 @@ public static class CircuitDroneRig
 
 		if ( state.refusal.Length > 0 ) return state.refusal;
 		// Before the seat reads its driver (order 10), after the step re-reads the keyboard.
-		state.hook = Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, () => Press(), "CircuitDrone", "Hold drone keys" );
+		state.hook = Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, state.Press, "CircuitDrone", "Hold drone keys" );
 		state.seat.Sit( player.Controller );
 		return "";
 	}
 
 	/// <summary>Holds exactly these input actions (names separated by spaces) from the next step.</summary>
 	public static void Hold( string actions ) => state.held = actions ?? "";
-
-	/// <summary>Sets the held keys for this physics step, as a player's keyboard would.</summary>
-	public static void Press()
-	{
-		if ( state.held is null ) return;
-		var held = state.held.Split( ' ' );
-		foreach ( var action in CircuitPodController.Actions )
-			Input.SetAction( action, held.Contains( action ) );
-	}
 
 	/// <summary>x y z pitch yaw roll tilt speed seated | pilot keys on | the chip's error.</summary>
 	public static string Read()
@@ -162,7 +153,7 @@ public static class CircuitDroneRig
 	public static void Cleanup()
 	{
 		state.held = "";
-		Press();
+		state.Press();
 		state.held = null;
 		state.hook?.Dispose();
 		state.hook = null;
@@ -246,6 +237,18 @@ public sealed class CircuitDroneState
 	public string refusal;
 	public string held;
 	public System.IDisposable hook;
+
+	/// <summary>
+	/// Sets the held keys for this physics step, as a player's keyboard would. A method of an object, since
+	/// the hook must outlive a script being added or changed.
+	/// </summary>
+	public void Press()
+	{
+		if ( held is null ) return;
+		var keys = held.Split( ' ' );
+		foreach ( var action in CircuitPodController.Actions )
+			Input.SetAction( action, keys.Contains( action ) );
+	}
 }
 
 
