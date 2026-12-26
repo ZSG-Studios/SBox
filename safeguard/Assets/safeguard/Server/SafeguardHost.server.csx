@@ -439,13 +439,28 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	static Guid IdOf( GameObject go ) => OwnerOf( go ) is { } owner ? owner.Id : Guid.Empty;
 
 	// Whether two players' builds are joined anywhere. Reading every link each second only for this is too dear.
-	bool Mixed()
+	bool Mixed( HashSet<GameObject> paid )
 	{
 		if ( !Protection ) return false;
 		foreach ( var joint in Scene.GetAllComponents<Joint>() )
-			if ( joint.IsValid() && joint.Body.IsValid() && joint.Body.Root != joint.GameObject.Root &&
-				OwnerOf( joint.GameObject.Root ) is { } one && OwnerOf( joint.Body.Root ) is { } other && one != other ) return true;
+			if ( joint.IsValid() && (Apart( joint.GameObject, joint.Body, paid ) || Apart( joint.GameObject, joint.AnchorBody, paid )) ) return true;
+		foreach ( var link in Scene.GetAllComponents<ManualLink>() )
+			if ( link.IsValid() && Apart( link.GameObject, link.Body, paid ) ) return true;
 		return false;
+	}
+
+	// A paid build stands alone, also among its owner's.
+	static Guid KeyOf( GameObject root, HashSet<GameObject> paid ) => paid.Contains( root ) ? root.Id : IdOf( root );
+
+	// Something nobody owns may be in between, but not the map.
+	static bool Apart( GameObject from, GameObject to, HashSet<GameObject> paid )
+	{
+		if ( !to.IsValid() || from.Root == to.Root ) return false;
+		var one = KeyOf( from.Root, paid );
+		var other = KeyOf( to.Root, paid );
+		if ( one == other ) return false;
+		return one != Guid.Empty && other != Guid.Empty ||
+			(one == Guid.Empty ? from : to).Root.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) is not null;
 	}
 
 	void Shares()
@@ -463,7 +478,10 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 			loans.Trim( RealTime.Now );
 			return;
 		}
-		var mixed = Mixed();
+		var paid = new HashSet<GameObject>();
+		foreach ( var build in roots.Values )
+			if ( build.Paid && build.Root.IsValid() ) paid.Add( build.Root );
+		var mixed = Mixed( paid );
 		if ( !buddies.Any && !mixed && told.Count == 0 ) return;
 		if ( RealTime.Now >= retell )
 		{
@@ -475,13 +493,12 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		}
 		var online = new Dictionary<string, Guid>();
 		foreach ( var owner in Connection.All ) online[Account( owner )] = owner.Id;
-		var paid = new HashSet<GameObject>();
-		foreach ( var build in roots.Values )
-			if ( build.Paid && build.Root.IsValid() ) paid.Add( build.Root );
 		var joined = new Dictionary<Guid, HashSet<Guid>>();
 		loans.Trim( RealTime.Now );
 		physics.Groups.Refresh( Scene );
 		if ( mixed ) physics.Groups.Joins.Open( go => paid.Contains( go ) ? Guid.Empty : IdOf( go ), joined );
+		// Worked out once for everyone: which builds a copy may take someone else's along with.
+		var crossing = mixed ? physics.Groups.Joins.Crossing( go => KeyOf( go, paid ) ) : new HashSet<Guid>();
 		foreach ( var guest in Connection.All )
 		{
 			if ( guest.IsHost || !Live( guest ) ) continue;
@@ -490,7 +507,9 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 				part => OwnerOf( part ) is { } other ? Account( other ) : null, open );
 			if ( joined.TryGetValue( guest.Id, out var parts ) ) open.UnionWith( parts );
 			loans.Open( guest.Id, physics.Groups, x => Stands( x ), RealTime.Now, open );
-			var wire = string.Join( ",", open.OrderBy( x => x ) );
+			var closed = paid.Where( x => !crossing.Contains( x.Id ) && open.Contains( IdOf( x ) ) ).Select( x => x.Id ).Concat( crossing );
+			var wire = string.Join( ",", open.OrderBy( x => x ).Select( x => x.ToString() )
+				.Concat( closed.OrderBy( x => x ).Select( x => "!" + x.ToString() ) ) );
 			told.TryGetValue( guest, out var last );
 			if ( wire == (last ?? "") && !(told.ContainsKey( guest ) && last == null) ) continue;
 			// With nothing open any more they are told once, then there is nothing to keep up to date.

@@ -265,9 +265,7 @@
     "en": "Freeze excess unfrozen props. Set a limit to 0 to disable it."
   },
   "page.loose_body": { "en": "Refused: a loose body with no owner was added to this build. Remove it to carry on." },
-  "page.copy_part": { "en": "Copied without the joined or wired parts that are not shared with you." },
-  "page.copy_add": { "en": "Not added: parts joined or wired to it are not shared with you. Your copy is unchanged." },
-  "page.copy_whole": { "en": "Not added: your copy has parts left out. Make a new copy without the Run key first." },
+  "page.copy_part": { "en": "Copied without the parts that are not shared with you." },
   "page.frozen_collisions": {
     "en": "Safeguard froze {count} of your props or builds, such as {name}: it was colliding too often. The server sets that rate."
   },

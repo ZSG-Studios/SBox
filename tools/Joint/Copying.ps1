@@ -5,7 +5,8 @@ A guest's Duplicator on builds that are only partly shared with them, by the gue
 
 .DESCRIPTION
 Only defines Test-JointCopyingGuest, for the joint runner. The rig is Ghosting.ps1's, the Duplicator helpers are Riders.ps1's.
-B is shared with the guest and wired to C, which is not. D is the guest's own. Each block is found in a copy by its name.
+B is shared with the guest and wired to C, which is not. D is the guest's own, E nobody's. Each block is found in a copy
+by its name. Not played: a right click while driving a prop, and a saved dupe picked before the host has answered.
 Cost: 2000 links between 400 of the host's boxes, the time of one share change and of one guest's copy. The host's
 limits do not count: the boxes are frozen. Measured, and judged only against 250 ms.
 #>
@@ -17,13 +18,21 @@ Put( "jd_b", new Vector3( -700, 60, 15.5f ), block, false, 25, Color.Yellow );
 Put( "jd_c", new Vector3( -700, -60, 15.5f ), block, false, 25, Color.Magenta );
 var visitor = Connection.All.First( x => !x.IsHost );
 SafeguardHost.For( scene ).TrackSpawn( Put( "jd_d", new Vector3( -700, 180, 15.5f ), block, false, 25, Color.Cyan, visitor ), visitor );
+var free = Put( "jd_e", new Vector3( -700, -180, 15.5f ), block, false, 25, Color.White );
+free.GetComponent<Ownable>()?.Destroy();
 return Finish( new[] { new Vector3( -850, 0, 0 ) } );
+'@
+# The wire of RiderWire away again.
+$script:CopyUnwire = @'
+foreach ( var link in Game.ActiveScene.GetAllComponents<ManualLink>().Where( x => x.GameObject.Root.Name == "jd_b" || x.GameObject.Root.Name == "jd_c" ).ToArray() )
+	if ( link.IsValid() ) link.GameObject.Destroy();
+return "";
 '@
 $script:CopyHeld = @'
 var tool = Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>()?.GetCurrentMode() as DuplicatorTool;
 var json = tool?.CopiedJson ?? "";
 var names = "";
-foreach ( var name in new[] { "b", "c", "d" } ) if ( json.Contains( "jd_" + name ) ) names += name;
+foreach ( var name in new[] { "b", "c", "d", "e" } ) if ( json.Contains( "jd_" + name ) ) names += name;
 return names;
 '@
 $script:CopyProtect = 'SafeguardHost.For( Game.ActiveScene ).Protection = __ON__; return "";'
@@ -38,6 +47,20 @@ function Invoke-CopyClick( [string] $Prop, [switch] $Run, [switch] $Twice ) {
 	if ( $Twice ) { Start-Sleep -Milliseconds 220; Invoke-Rig $script:GuestGame 'press attack2 0.08' | Out-Null }
 	Start-Sleep -Seconds 1
 	if ( $Run ) { Invoke-Rig $script:GuestGame 'release run' | Out-Null }
+	Start-Sleep -Seconds 1
+	return Invoke-Script $script:GuestGame $script:CopyHeld
+}
+# Run held, one right click on each block, a tenth of a second between them.
+function Invoke-CopyRow( [string[]] $Props ) {
+	Invoke-Rig $script:GuestGame 'press run' | Out-Null
+	foreach ( $prop in $Props ) {
+		Invoke-Rig $script:GuestGame "look $prop" | Out-Null
+		Start-Sleep -Milliseconds 100
+		Invoke-Rig $script:GuestGame 'press attack2 0.05' | Out-Null
+		Start-Sleep -Milliseconds 80
+	}
+	Start-Sleep -Seconds 1
+	Invoke-Rig $script:GuestGame 'release run' | Out-Null
 	Start-Sleep -Seconds 1
 	return Invoke-Script $script:GuestGame $script:CopyHeld
 }
@@ -106,10 +129,25 @@ function Test-CopyClicks {
 	Wait-State -What 'the link is there' { ( Invoke-Script $script:HostGame $script:RiderWired ) -eq 'yes' }
 	Start-Sleep -Seconds 1
 	Test-CopyHeld 'the guest copies D again' 'd' ( Invoke-CopyClick 'jd_d' )
-	Test-CopyHeld 'B is wired to C: Run does not add it and D stays held' 'd' ( Invoke-CopyClick 'jd_b' -Run )
+	Test-CopyHeld 'B is wired to C: Run adds B alone to D' 'bd' ( Invoke-CopyClick 'jd_b' -Run )
 	Test-CopyHeld 'a copy of B leaves C out' 'b' ( Invoke-CopyClick 'jd_b' )
-	Test-CopyHeld 'Run does not add D to that and B stays held' 'b' ( Invoke-CopyClick 'jd_d' -Run )
+	Test-CopyHeld 'Run adds D to that' 'bd' ( Invoke-CopyClick 'jd_d' -Run )
+	Test-CopyHeld 'Run adds a prop nobody owns' 'bde' ( Invoke-CopyClick 'jd_e' -Run )
 	Test-CopyHeld 'two quick clicks on B keep the copy' 'b' ( Invoke-CopyClick 'jd_b' -Twice )
+	Test-CopyHeld 'quick clicks with Run on D and E both count' 'bde' ( Invoke-CopyRow 'jd_d', 'jd_e' )
+	Test-CopyHeld 'the guest cannot copy C' '' ( Invoke-CopyClick 'jd_c' )
+
+	# Taken back: nothing the guest does brings B back, whoever's prop they add. First a copy Sandbox made itself.
+	Invoke-Script $script:HostGame $script:CopyUnwire | Out-Null
+	Start-Sleep -Seconds 2
+	Test-CopyHeld 'unwired, the guest copies B' 'b' ( Invoke-CopyClick 'jd_b' )
+	Set-GhostShared $false
+	Start-Sleep -Seconds 1
+	Test-CopyHeld 'B taken back: Run on D brings D without B' 'd' ( Invoke-CopyClick 'jd_d' -Run )
+	Test-CopyHeld 'nor does Run on a prop nobody owns' 'de' ( Invoke-CopyClick 'jd_e' -Run )
+	Test-CopyHeld 'a plain copy of D is D alone' 'd' ( Invoke-CopyClick 'jd_d' )
+
+	Invoke-Script $script:HostGame $script:RiderWire | Out-Null
 	Invoke-Script $script:HostGame $script:CopyProtect.Replace( '__ON__', 'false' ) | Out-Null
 	Start-Sleep -Seconds 2
 	Test-CopyHeld 'with protection off a copy of B is Sandbox''s own, with C' 'bc' ( Invoke-CopyClick 'jd_b' )

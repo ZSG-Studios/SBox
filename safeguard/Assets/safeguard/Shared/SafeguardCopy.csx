@@ -1,65 +1,128 @@
+/// <summary>One right click with the Duplicator that waits for the host's answer.</summary>
+public sealed class SafeguardCopyAsk
+{
+	public int Number;
+	public GameObject Target;
+	public Transform At;
+	public bool Add;
+	public double Sent;
+}
+
 /// <summary>Copying with Sandbox's Duplicator. It takes along everything joined or wired to what the player aims at
-/// and asks only about that one root, on the player's own machine, which does not see every wire. So a guest's click
-/// on a protected build goes to the host first. With nothing closed on it, Sandbox makes its own copy as always.
-/// Otherwise the host sends one without the closed parts.</summary>
+/// and asks only about that one root. Sandbox makes a guest's plain copy itself unless the build reaches something
+/// closed to them: then the host sends one without that. A click with Run always goes through the host, because
+/// Sandbox would copy everything from the clicks before again, also what was closed since.</summary>
 public static class SafeguardCopy
 {
-	// When each player may ask next: on the host for everyone, on a player's own machine for themself.
-	static readonly Dictionary<Guid, double> next = new();
-	// On a player's own machine: the last copy that had parts left out.
-	static readonly List<string> partial = new();
+	// On a player's own machine: clicks in order, one asked at a time, so each builds on the answer before it.
+	static readonly List<SafeguardCopyAsk> waiting = new();
+	// On the host: when each player has used up what they may ask.
+	static readonly Dictionary<Guid, double> busy = new();
 
-	/// <summary>On the player's own machine: whether this click starts a copy that goes through the host. The click
-	/// ends here, or the Duplicator would take it for one at nothing and drop the copy it holds.</summary>
-	public static bool Diverts( Connection caller, GameObject root )
+	/// <summary>On a guest's own machine: one press of the copy button, before the tool sees it.</summary>
+	public static void Click( Player player )
 	{
-		if ( Networking.IsHost || caller is null || caller != Connection.Local || SafeguardProtection.Exempt( caller ) ||
-			!root.Tags.Has( SafeguardProtection.Tag ) || !Input.Pressed( "attack2" ) || Tool() is not { } tool ) return false;
-		var add = Input.Down( "run" );
-		Input.ReleaseAction( "attack2" );
-		Input.Clear( "attack2" );
-		if ( !Due( caller, 0.3 ) ) return true;
+		if ( Networking.IsHost || Connection.Local is not { } caller || SafeguardProtection.Exempt( caller ) ||
+			player.IsDriving || player.IsDriveHolding || Tool( player ) is not { } tool ) return;
+		if ( waiting.Count > 0 && RealTime.Now > waiting[0].Sent + 3 ) waiting.Clear();
 		var aim = tool.TraceSelect();
-		if ( !aim.IsValid() ) return true;
-		tool.ShootEffects( aim );
-		var held = tool.CopiedJson;
-		Ask( aim.GameObject, new Transform( aim.WorldPosition(), Player.FindLocalPlayer().EyeTransform.Rotation.Angles().WithPitch( 0 ) ),
-			add, held is not null && partial.Contains( held ) );
-		return true;
-	}
-
-	static bool Due( Connection caller, double pause )
-	{
-		if ( next.TryGetValue( caller.Id, out var until ) && RealTime.Now < until ) return false;
-		if ( next.Count >= 256 ) next.Clear();
-		next[caller.Id] = RealTime.Now + pause;
-		return true;
-	}
-
-	static DuplicatorTool Tool() =>
-		(Player.FindLocalPlayer()?.GetComponent<PlayerInventory>()?.ActiveWeapon as Toolgun)?.GetCurrentMode() as DuplicatorTool;
-
-	[Rpc.Host]
-	static void Ask( GameObject target, Transform at, bool add, bool part )
-	{
-		var caller = Rpc.Caller;
-		if ( caller is null || !target.IsValid() || !at.Position.IsFinite || !Due( caller, 0.2 ) ) return;
-		var json = SafeguardProtection.State().Host is { } host ? host.Copy( caller, target.Root, at, add, part ) : "";
-		if ( json is null ) return;
-		using ( Rpc.FilterInclude( caller ) ) Take( caller.Id, target, at, add, json );
-	}
-
-	[Rpc.Broadcast( NetFlags.HostOnly )]
-	static void Take( Guid recipient, GameObject target, Transform at, bool add, string json )
-	{
-		if ( Networking.IsHost || Connection.Local is null || Connection.Local.Id != recipient || Tool() is not { } tool ) return;
-		if ( json == "" )
+		var add = Input.Down( "run" );
+		if ( !aim.IsValid() || aim.IsWorld || aim.IsPlayer || !add && waiting.Count == 0 && !Reaches( caller, aim.GameObject.Root ) )
 		{
-			if ( target.IsValid() ) tool.Copy( target, at, add );
+			// Sandbox's own click, which also drops the copy when it aims at nothing. No earlier answer may undo it.
+			waiting.Clear();
 			return;
 		}
-		partial.Clear();
-		partial.Add( json );
-		tool.Load( json );
+		Input.ReleaseAction( "attack2" );
+		Input.Clear( "attack2" );
+		if ( waiting.Count >= 32 ) return;
+		tool.ShootEffects( aim );
+		waiting.Add( new SafeguardCopyAsk
+		{
+			Number = Game.Random.Int( 1, int.MaxValue - 1 ), Target = aim.GameObject, Add = add,
+			At = new Transform( aim.WorldPosition(), player.EyeTransform.Rotation.Angles().WithPitch( 0 ) )
+		} );
+		if ( waiting.Count == 1 ) Send();
+	}
+
+	static void Send()
+	{
+		if ( waiting.Count == 0 ) return;
+		var ask = waiting[0];
+		ask.Sent = RealTime.Now;
+		Ask( ask.Number, ask.Target, ask.At, ask.Add );
+	}
+
+	/// <summary>The Duplicator in this player's hand, if that is what they hold.</summary>
+	public static DuplicatorTool Tool( Player player ) =>
+		(player?.GetComponent<PlayerInventory>()?.ActiveWeapon as Toolgun)?.GetCurrentMode() as DuplicatorTool;
+
+	// The host says once a second which builds reach another owner's. A joint just made is seen here.
+	static bool Reaches( Connection caller, GameObject root )
+	{
+		if ( SafeguardOpen.Reaches( root.Id ) ) return true;
+		if ( !root.Tags.Has( SafeguardProtection.Tag ) ) return false;
+		var linked = new LinkedGameObjectBuilder { RejectPlayers = true };
+		linked.AddConnected( root );
+		foreach ( var part in linked.Objects )
+			if ( part.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner is { } owner && owner != caller &&
+				!SafeguardOpen.Has( owner.Id ) ) return true;
+		return false;
+	}
+
+	// About eight a second, and ten at once when a slow connection delivers them together.
+	static bool Free( Guid caller )
+	{
+		var from = busy.TryGetValue( caller, out var until ) ? Math.Max( until, RealTime.Now ) : RealTime.Now;
+		if ( from > RealTime.Now + 1.2 ) return false;
+		if ( busy.Count >= 256 ) busy.Clear();
+		busy[caller] = from + 0.12;
+		return true;
+	}
+
+	static int Mark( string held ) => (held ?? "").FastHash();
+
+	[Rpc.Host]
+	static void Ask( int number, GameObject target, Transform at, bool add )
+	{
+		if ( Rpc.Caller is not { } caller ) return;
+		string json = null;
+		var held = Tool( Player.FindForConnection( caller ) )?.CopiedJson;
+		if ( target.IsValid() && at.Position.IsFinite && Free( caller.Id ) )
+			json = SafeguardProtection.State().Host is { } host ? host.Copy( caller, target.Root, at, add, held ) : "";
+		using ( Rpc.FilterInclude( caller ) ) Take( caller.Id, number, Mark( held ), json is null, json ?? "" );
+	}
+
+	// With no text, nothing is closed and Sandbox copies it.
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	static void Take( Guid recipient, int number, int mark, bool refused, string json )
+	{
+		if ( Networking.IsHost || Connection.Local is null || Connection.Local.Id != recipient || waiting.Count == 0 || waiting[0].Number != number ) return;
+		var ask = waiting[0];
+		var tool = Tool( Player.FindLocalPlayer() );
+		// They chose something else to hold in the meantime.
+		if ( tool is null || Mark( tool.CopiedJson ) != mark )
+		{
+			waiting.Clear();
+			return;
+		}
+		waiting.RemoveAt( 0 );
+		if ( !refused && json != "" ) tool.Load( json );
+		else if ( !refused && ask.Target.IsValid() ) tool.Copy( ask.Target, ask.At, ask.Add );
+		Send();
+	}
+}
+
+/// <summary>On a guest's machine: sees the copy button before the tool in their hand does. Not from the guard, which
+/// Sandbox also asks while it only draws a preview, and which props without an owner do not have.</summary>
+public sealed class SafeguardCopyClick : Component, Local.IPlayerEvents
+{
+	bool down;
+
+	public void OnMove( ref bool allowMovement )
+	{
+		var was = down;
+		down = Input.Down( "attack2" );
+		if ( down && !was && Input.Pressed( "attack2" ) && Player.FindLocalPlayer() is { } player ) SafeguardCopy.Click( player );
 	}
 }

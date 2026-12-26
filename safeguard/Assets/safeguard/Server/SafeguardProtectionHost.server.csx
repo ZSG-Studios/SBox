@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 new SafeguardProtectionHost().Bind();
 
 /// <summary>Decides on the host who may move, tool or carry a build.</summary>
@@ -36,24 +38,41 @@ public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 	}
 
 	/// <summary>Sandbox's own copy asks only about the root it starts from, so this makes one without what is closed.</summary>
-	public override string Copy( Connection caller, GameObject root, Transform at, bool add, bool part )
+	public override string Copy( Connection caller, GameObject root, Transform at, bool add, string held )
 	{
-		// Sandbox's tool cannot add to a copy it did not make itself: it would drop what is held without a word.
-		if ( add && part ) return Told( caller, "copy_whole", null );
 		var ledger = SafeguardHost.For( root.Scene );
-		if ( !ledger.IsValid() || !ledger.Protection || !root.Tags.Has( SafeguardProtection.Tag ) || SafeguardProtection.Exempt( caller ) ) return "";
+		if ( !ledger.IsValid() || !ledger.Protection || SafeguardProtection.Exempt( caller ) ) return "";
 		if ( !SafeguardProtection.Allows( caller, root, SafeguardTouch.Tool ) ) return null;
 		var closed = new List<GameObject>();
-		var parts = Copied( ledger, caller, root, closed );
-		if ( closed.Count == 0 ) return "";
-		if ( add ) return Told( caller, "copy_add", null );
-		return parts.Count == 0 ? null : Told( caller, "copy_part", Json.Serialize( DuplicationData.CreateFromObjects( parts, at ) ) );
+		var json = Made( ledger, caller, root, at, add, held, closed );
+		if ( !string.IsNullOrEmpty( json ) && closed.Count > 0 )
+			Notices.SendLocalizedNotice( caller, "block", Color.Red, "#safeguard.page.copy_part", new Dictionary<string, string>(), 6 );
+		return json;
 	}
 
-	static string Told( Connection caller, string phrase, string json )
+	/// <summary>The copy itself, for a root the caller may use. What it leaves out is added to <paramref name="closed"/>.</summary>
+	public static string Made( SafeguardHost ledger, Connection caller, GameObject root, Transform at, bool add, string held, List<GameObject> closed )
 	{
-		Notices.SendLocalizedNotice( caller, "block", Color.Red, "#safeguard.page." + phrase, new Dictionary<string, string>(), 6 );
-		return json;
+		var parts = Copied( ledger, caller, root, closed );
+		if ( !add && closed.Count == 0 ) return "";
+		if ( add )
+			foreach ( var go in Held( root.Scene, held ) )
+				if ( !parts.Contains( go ) && !closed.Contains( go ) )
+					(Owns( ledger, caller, go ) || Judge( caller, go, SafeguardTouch.Tool, false ) ? parts : closed).Add( go );
+		return parts.Count == 0 ? null : Json.Serialize( DuplicationData.CreateFromObjects( parts, at ) );
+	}
+
+	// What a copy was made from, as far as it is still there. Sandbox's tool does not say what it has selected.
+	static List<GameObject> Held( Scene scene, string json )
+	{
+		var found = new List<GameObject>();
+		if ( string.IsNullOrEmpty( json ) || JsonNode.Parse( json )?["Objects"] is not JsonArray objects ) return found;
+		var ids = new HashSet<Guid>();
+		foreach ( var item in objects )
+			if ( Guid.TryParse( item?["__guid"]?.ToString(), out var id ) ) ids.Add( id );
+		foreach ( var go in scene.Children )
+			if ( go.IsValid() && ids.Contains( go.Id ) && !go.Tags.Has( "world" ) && go.GetComponentInChildren<Player>( true ) is null ) found.Add( go );
+		return found;
 	}
 
 	/// <summary>What the caller may copy with this root. Never something a player sits in. What is joined to it and

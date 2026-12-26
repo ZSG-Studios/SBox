@@ -18,7 +18,7 @@ public sealed class SafeguardGuard : Component, IPhysgunEvent, IToolgunEvent, IC
 	public void OnToolgunSelect( IToolgunEvent.SelectEvent e )
 	{
 		if ( !Speaks ) return;
-		if ( !SafeguardProtection.Allows( e.User, GameObject, SafeguardTouch.Tool ) || SafeguardCopy.Diverts( e.User, GameObject ) ) e.Cancelled = true;
+		if ( !SafeguardProtection.Allows( e.User, GameObject, SafeguardTouch.Tool ) ) e.Cancelled = true;
 	}
 
 	public void OnCarryGrab( PlayerCarryEvent e )
@@ -36,7 +36,9 @@ public sealed class SafeguardGuard : Component, IPhysgunEvent, IToolgunEvent, IC
 			go.AddComponent<SafeguardGuard>().Flags |= ComponentFlags.NotNetworked | ComponentFlags.NotSaved |
 				ComponentFlags.NotCloned | ComponentFlags.Hidden;
 		}
-		if ( !Networking.IsHost ) SafeguardGhostView.For( scene )?.GameObject.GetOrAddComponent<SafeguardCursor>();
+		if ( Networking.IsHost || SafeguardGhostView.For( scene ) is not { } view ) return;
+		view.GameObject.GetOrAddComponent<SafeguardCursor>();
+		view.GameObject.GetOrAddComponent<SafeguardCopyClick>();
 	}
 }
 
@@ -45,10 +47,10 @@ public class SafeguardProtectionApi
 {
 	public virtual bool Allows( Connection caller, GameObject root, SafeguardTouch touch = SafeguardTouch.Join ) => true;
 
-	/// <summary>A Duplicator copy of this root without what is closed to the caller. Empty when nothing is, so Sandbox
-	/// may copy it itself. Null for no copy. <paramref name="add"/> adds to what they hold, <paramref name="part"/>
-	/// says that already has something left out.</summary>
-	public virtual string Copy( Connection caller, GameObject root, Transform at, bool add, bool part ) => "";
+	/// <summary>A Duplicator copy of this root without what is closed to the caller. Empty when Sandbox may make it
+	/// itself, null for no copy. With <paramref name="add"/>, together with what is still open to them of
+	/// <paramref name="held"/>, the copy they hold.</summary>
+	public virtual string Copy( Connection caller, GameObject root, Transform at, bool add, string held ) => "";
 
 	/// <summary>Whether every physgun without a player that has hold of this root may have it.</summary>
 	public virtual bool AllowsMounted( GameObject root ) => true;

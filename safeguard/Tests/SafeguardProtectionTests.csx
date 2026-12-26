@@ -260,9 +260,31 @@ public static class SafeguardProtectionTests
 			tie.DestroyImmediate();
 		}
 		groups.Read( shared.Scene );
+		// Whose build is whose: only what is tied to another owner's needs the host to look at a copy.
+		var mine = Guid.NewGuid();
+		var theirs = Guid.NewGuid();
+		var wire = Wire( shared, closed, null );
+		groups.Read( shared.Scene );
+		System.Func<GameObject, Guid> split = x => x == closed || x == beyond ? theirs : mine;
+		check.True( groups.Joins.Crossing( x => made.Contains( x ) ? split( x ) : Guid.Empty )
+			.SetEquals( new[] { shared.Id, wing.Id, closed.Id, beyond.Id } ), "all of a build that reaches another owner's is named" );
+		check.True( groups.Joins.Crossing( x => made.Contains( x ) ? mine : Guid.Empty ).Count == 0, "one owner's joined builds are not" );
+		check.True( groups.Joins.Crossing( x => x == wing ? mine : x == beyond ? theirs : Guid.Empty ).Count == 4,
+			"what nobody owns in between passes it on" );
+		wire.DestroyImmediate();
+		groups.Read( shared.Scene );
+		check.True( groups.Joins.Crossing( x => made.Contains( x ) ? split( x ) : Guid.Empty ).Count == 0, "without the wire, nothing is" );
 		var none = new List<GameObject>();
 		groups.Joins.Copied( shared, x => x != roped && x != closed, none );
 		check.True( none.Count == 0, "with nothing tied to it, a build is copied as usual; a rope's look ties nothing" );
+	}
+
+	static bool Has( string copy, GameObject go )
+	{
+		if ( string.IsNullOrEmpty( copy ) ) return false;
+		foreach ( var item in Json.Deserialize<DuplicationData>( copy ).Objects )
+			if ( item["__guid"].ToString() == go.Id.ToString() ) return true;
+		return false;
 	}
 
 	// Picking up a part undoes its weld. Whoever has it by a share of its build may finish the move.
@@ -486,13 +508,21 @@ public static class SafeguardProtectionTests
 				var copied = SafeguardProtectionHost.Copied( ledger, guest, lent, left );
 				check.True( copied.Contains( lent ) && copied.Contains( ofLent ) && !copied.Contains( kept ) && left.Contains( kept ),
 					"a copy of the shared build leaves the other build out" );
-				var host = new SafeguardProtectionHost();
-				var without = host.Copy( guest, lent, new Transform( lent.WorldPosition ), false, false );
-				check.True( !string.IsNullOrEmpty( without ), "the guest gets a copy without it" );
-				check.True( host.Copy( guest, lent, new Transform( lent.WorldPosition ), true, false ) is null, "which is not added to another" );
-				lent.Tags.Remove( SafeguardProtection.Tag );
-				check.True( host.Copy( guest, lent, new Transform( lent.WorldPosition ), false, false ) == "", "without protection Sandbox makes its own" );
-				lent.Tags.Add( SafeguardProtection.Tag );
+				var spot = new Transform( lent.WorldPosition );
+				var without = SafeguardProtectionHost.Made( ledger, guest, lent, spot, false, null, new List<GameObject>() );
+				check.True( Has( without, lent ) && Has( without, ofLent ) && !Has( without, kept ), "the guest gets a copy without it" );
+				var theirs = Block( made, guest );
+				var both = SafeguardProtectionHost.Made( ledger, guest, theirs, spot, true, without, new List<GameObject>() );
+				check.True( Has( both, theirs ) && Has( both, lent ) && Has( both, ofLent ) && !Has( both, kept ), "and can add to that" );
+				check.True( SafeguardProtectionHost.Made( ledger, guest, theirs, spot, false, without, new List<GameObject>() ) == "", "a plain copy of their own is Sandbox's" );
+				var stolen = Json.Serialize( DuplicationData.CreateFromObjects( new[] { kept, lent }, spot ) );
+				var dropped = new List<GameObject>();
+				var clean = SafeguardProtectionHost.Made( ledger, guest, theirs, spot, true, stolen, dropped );
+				check.True( Has( clean, theirs ) && Has( clean, lent ) && !Has( clean, kept ) && dropped.Contains( kept ), "what they hold that is closed is not copied again" );
+				ledger.SetBuddy( actor, lent, guest, false );
+				var after = SafeguardProtectionHost.Made( ledger, guest, theirs, spot, true, both, new List<GameObject>() );
+				check.True( Has( after, theirs ) && !Has( after, lent ) && !Has( after, ofLent ), "nor what was taken back since" );
+				ledger.SetBuddy( actor, lent, guest, true );
 				wire.DestroyImmediate();
 			}
 			// Taking hold of a part of it undoes the part's weld, as Circuit's own parts do.
