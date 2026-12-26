@@ -46,8 +46,6 @@ var hull = Slab( "jf_hull", new Vector3( 300, 0, 600 ), null );
 for ( var i = 1; i < __COUNT__; i++ )
 	Slab( "jf_more" + i, chain ? new Vector3( 300 + i * 40, 0, 600 ) : new Vector3( 300, (i % 2 == 1 ? 1 : -1) * (i + 1) / 2 * 40, 600 ), chain ? bodies[i - 1] : hull );
 if ( __COUNT__ == 10 ) bodies[9].WorldPosition = new Vector3( 340, 0, 600 );
-// In a chain the second prop is another player's: the walk must stop there.
-if ( chain ) Ownable.Set( bodies[1], Connection.All.First( x => !x.IsHost ) );
 var part = Part( "__PART__", "jf_part", new Vector3( 300, 0, 608 ), Vector3.Up, hull );
 if ( part is null ) return Done();
 if ( "__OLD__" == "true" )
@@ -58,6 +56,7 @@ if ( "__OLD__" == "true" )
 	if ( part is CircuitVectorThruster thrust ) thrust.Thrust = 0;
 	if ( part is CircuitHoverball floating ) floating.Strength = 5;
 }
+var fed = new List<GameObject>();
 void Feed( string input, float value )
 {
 	var constant = Part( "input.constant", "jf_" + input, new Vector3( 300, -300 - 20 * bodies.Count, 20 ), Vector3.Up ) as CircuitConstant;
@@ -65,6 +64,7 @@ void Feed( string input, float value )
 	constant.Value = value;
 	constant.RunEvaluate();
 	Wire( constant, "Out", part, input );
+	fed.Add( constant.GameObject );
 }
 foreach ( var feed in "__FEEDS__".Split( ';', StringSplitOptions.RemoveEmptyEntries ) )
 {
@@ -72,6 +72,13 @@ foreach ( var feed in "__FEEDS__".Split( ';', StringSplitOptions.RemoveEmptyEntr
 	if ( pair.Length == 2 ) Feed( pair[0], float.Parse( pair[1], System.Globalization.CultureInfo.InvariantCulture ) );
 }
 if ( problems.Count > 0 ) return Done();
+// In a chain the second prop stays the host's and the rest goes to the guest, whose part may not push it: the walk
+// must stop there. The host may handle everything, so a part of the host's could not show it.
+if ( chain )
+{
+	var guest = Connection.All.First( x => !x.IsHost );
+	foreach ( var go in fed.Concat( bodies.Where( (x, i) => i != 1 ) ).Append( part.GameObject ) ) Ownable.Set( go, guest );
+}
 var all = scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Root == x && (x.Name.StartsWith( "jf_hull" ) || x.Name.StartsWith( "jf_more" ) || x == part.GameObject) ).ToArray();
 foreach ( var go in all ) { var body = go.GetComponent<Rigidbody>(); if ( body.IsValid() ) { body.Gravity = true; body.MotionEnabled = true; } }
 var base_ = hull.GetComponent<Rigidbody>();
@@ -358,8 +365,15 @@ function Test-OldNew {
 }
 
 function Test-JointForcesGuest {
-	# Three in a row, the middle one the guest's: only the host's first prop is pushed, so a third of the number moves all.
-	$m = Measure-Force 'physics.vector_thruster' 3 @{ On = 1 } $false $true
+	# Three in a row, the middle one the host's, the rest and the part the guest's, with Sandbox's prop protection on:
+	# only the guest's first prop is pushed, so a third of the number moves all. With it off anyone may push anything.
+	$had = Invoke-Script $script:HostGame 'return Ownable.OwnershipChecks.ToString();'
+	try {
+		Invoke-HarnessTool 'console_command' @{ command = 'sandbox.ownership.checks true' } | Out-Null
+		Wait-State -What "Sandbox's prop protection on" -Seconds 10 { ( Invoke-Script $script:HostGame 'return Ownable.OwnershipChecks.ToString();' ) -eq 'True' }
+		$m = Measure-Force 'physics.vector_thruster' 3 @{ On = 1 } $false $true
+	}
+	finally { Invoke-HarnessTool 'console_command' @{ command = "sandbox.ownership.checks $($had.ToLowerInvariant())" } | Out-Null }
 	Say "FORCE | chain with a stranger's prop | push z $($m.Z) | part says $($m.Said) | mass $($m.Mass)"
 	Judge 'stranger in the build' "neither the stranger's prop nor the one beyond is pushed (z $($m.Z), about -500)" ( [math]::Abs( $m.Z + 500 ) -le 75 )
 }
