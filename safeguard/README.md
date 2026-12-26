@@ -64,7 +64,9 @@ The collision guard works only for a host game that hears collisions itself and 
 
 The guards treat what is welded, roped or otherwise joined together as one build. It counts once against **Unfrozen per player** and is frozen whole or not at all. **Unfrozen total** still counts every part, so a welded heap cannot get past it, and takes loose props before builds.
 
-A build with someone in any seat is never frozen, slowed or ghosted, and neither is a joined build a player holds. A thrown build with its own thrusters, wheels, hoverballs or vehicle is not slowed. A moving build does not ghost because its owners or their **Build and wire** players stand on it; it still ghosts to avoid pushing somebody else. A loose prop you hold still ghosts near players.
+A build with someone in any seat is never frozen, slowed or ghosted, and neither is a joined build a player holds. A thrown build with its own thrusters, wheels, hoverballs or vehicle is not slowed. Props stay solid unless one is a threat to a stranger: held and closing on them, coming at them faster than **Push speed**, or lifting them or thrown under them. A joined build ghosts whole. Its owners, their **Build and wire** players and whoever holds it are never affected, and sitting, walking on, riding, leaning on or walking into a prop does nothing. A ghost turns solid again half a second after the threat ends and nobody is truly stuck inside it.
+
+One gap: a build someone is standing on stays solid even if it rams a stranger, so that the rider does not fall through. Prop damage is still blocked.
 
 On lag the guard takes loose props first. If the lag returns within a minute it takes parked builds, then self-driven ones. Whenever something of yours is frozen or removed, a notice says why and names the rule. A frozen build you unfreeze is frozen again only if the reason still holds. (none of this has been checked in game)
 

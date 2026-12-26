@@ -78,7 +78,7 @@ public sealed class SafeguardPhysics
 		var bounds = go.Root.GetBounds();
 		foreach ( var player in Scene.GetAllComponents<Player>() )
 		{
-			if ( !player.IsValid() || player.Health <= 0 || !SafeguardGhosting.PlayerBox( player, 2f ).Overlaps( bounds ) ) continue;
+			if ( !player.IsValid() || player.Health <= 0 || !SafeguardGhosting.Body( player ).Overlaps( bounds ) ) continue;
 			SafeguardGhosting.SetGhost( safety, true, "spawned inside a player" );
 			break;
 		}

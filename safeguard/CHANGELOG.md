@@ -2,7 +2,8 @@
 
 ## 26 December 2026
 
-- Fixed: parts of your own builds freezing or moving wrong. A joined build now counts once, is frozen whole or not at all, and is left alone while someone sits in it or holds it. Thrown builds that drive themselves are not slowed, and you and your Build and wire players no longer fall through a moving deck you ride. (not yet checked in game)
+- Fixed: props ghosting when you sat on, walked on, held or lightly bumped them. They now ghost only when they threaten someone who is not an owner, a Build and wire player or the holder, and turn solid as soon as nobody is stuck inside. (not yet checked in game)
+- Fixed: parts of your own builds freezing or moving wrong. A joined build now counts once, is frozen whole or not at all, and is left alone while someone sits in it or holds it. Thrown builds that drive themselves are not slowed. (not yet checked in game)
 - Added: a notice whenever Safeguard freezes or removes something of yours, saying why. The lag guard takes loose props first.
 - Added: **Build and wire** under Sharing. Pick a player and they can use the physgun, carry, tools and wiring on one of your builds or all of them, including removing and copying, until you revoke it. Players you share all your builds with are remembered on your computer, also across servers and restarts. Keypad entry stays its own switch and paid builds stay yours. (not yet checked with a second player)
 

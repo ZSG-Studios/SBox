@@ -386,28 +386,28 @@
     "en": "Allow spawn and hold rules to make props temporarily passable. Movement protections work independently."
   },
   "rule.ghostonspawn_tip": {
-    "en": "Let players pass through newly spawned props that overlap them."
+    "en": "A new prop with someone truly stuck inside it lets them through until they are out. Touching it does not count."
   },
   "rule.ghostheld_tip": {
-    "en": "Let players pass through a held loose prop near a player. A held build of joined parts stays solid. Adjust the hold radius below."
+    "en": "Let a held prop or build pass through a stranger it is closing on. Holding your own things near yourself does nothing."
   },
   "rule.ghostheldradius_tip": {
-    "en": "Distance in world units from a held prop to a nearby player. Zero applies at any distance."
+    "en": "How near a stranger must be for a held prop closing on them to ghost. 0 means any distance."
   },
   "rule.antipush_tip": {
-    "en": "Make a fast prop or whole build pass through a player it would push. Not while someone sits in it or a build is held, and not for those standing on a build an owner rides."
+    "en": "Let a prop or build pass through a stranger it is coming at, so it cannot push them. Its owners, their Build and wire players and whoever holds it are never affected, and walking into a prop does nothing."
   },
   "rule.pushspeed_tip": {
     "en": "Speed in units per second above which push prevention activates. Lower values catch slower props."
   },
   "rule.antisurf_tip": {
-    "en": "Make a moving prop or build passable under a standing stranger, to prevent riding it. Its owners and their Build and wire players stay on it, and so does everyone while someone is seated."
+    "en": "Let a thrown prop pass through a stranger it is flung under. Walking on and riding props never ghosts them."
   },
   "rule.surfspeed_tip": {
     "en": "Speed in units per second above which a prop under a player becomes passable."
   },
   "rule.anticlimb_tip": {
-    "en": "Make held props passable under a player to prevent lifting them like a platform."
+    "en": "Let a held prop pass through a stranger standing on it, so it cannot lift them."
   },
   "rule.blockpropdamage_tip": {
     "en": "Protect players from damage caused by prop impacts."
