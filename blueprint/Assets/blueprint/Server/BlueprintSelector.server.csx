@@ -32,12 +32,12 @@ public static class BlueprintSelector
 	/// growing once it holds more than <paramref name="cap"/> objects (0 for no cap). <paramref name="links"/>
 	/// is a shared joint index, or null to build one.
 	/// </summary>
-	public static List<GameObject> Area( Scene scene, BBox box, bool connected, System.Func<GameObject, bool> canAccess, int cap = 0, Dictionary<GameObject, List<GameObject>> links = null, System.Action<GameObject> blocked = null, System.Action<GameObject> unowned = null, BlueprintReach reach = null )
+	public static List<GameObject> Area( Scene scene, BBox box, bool connected, System.Func<GameObject, bool> canAccess, int cap = 0, Dictionary<GameObject, List<GameObject>> links = null, System.Action<GameObject> blocked = null, System.Action<GameObject> unowned = null, System.Func<GameObject, bool> touches = null )
 	{
 		var builder = new LinkedGameObjectBuilder();
 		if ( !scene.IsValid() ) return new List<GameObject>();
 
-		bool Touched( GameObject root ) => reach?.Touches( box, root, RealTime.Now ) ?? BlueprintArea.Touches( box, root );
+		bool Touched( GameObject root ) => touches?.Invoke( root ) ?? BlueprintArea.Touches( box, root );
 
 		// The cheap test first: most of a busy server's roots have no owner record.
 		foreach ( var root in scene.Children )
@@ -69,25 +69,31 @@ public static class BlueprintSelector
 	/// <summary>The longest side a welded object may have to come along with an area copy as part of its prop.</summary>
 	public const float AttachedSize = 64f;
 
+	/// <summary>The same for a device (a thruster, wheel, light and the like), which the big stock ones pass too.</summary>
+	public const float DeviceSize = 160f;
+
 	/// <summary>
 	/// For an area copy that doesn't take what is connected: a device or small object welded or roped to a chosen
 	/// one (<paramref name="links"/>) is added to <paramref name="objects"/> when <paramref name="take"/> allows it
-	/// and there is room under <paramref name="max"/> (0 for no limit), and so is what hangs on it in turn. Every
+	/// and there is room under <paramref name="max"/> (0 for no limit), and so is what is fixed to such a device.
+	/// A small plain prop pulls in nothing further, or a chain of them would take the whole build. Every
 	/// other partner left out is added to <paramref name="beyond"/>, for the player to be told about.
 	/// </summary>
 	public static void Attached( List<GameObject> objects, Dictionary<GameObject, List<GameObject>> links, System.Func<GameObject, bool> take, int max, HashSet<GameObject> beyond )
 	{
 		var chosen = objects.ToHashSet();
-		// What is added is walked too: the list grows as it is read.
+		// What the box chose is walked, then what was added: the list grows as it is read.
+		var direct = objects.Count;
 		for ( var i = 0; i < objects.Count; i++ )
 		{
 			if ( !links.TryGetValue( objects[i], out var linked ) ) continue;
+			var further = i < direct || IsDevice( objects[i] );
 			foreach ( var next in linked )
 			{
 				// The shared index may be up to a second old.
 				if ( !next.IsValid() || next.IsDestroyed || chosen.Contains( next ) || IsLeaving( next ) || ToolMode.IsWorldObject( next ) ) continue;
 				if ( next.Tags.Has( "player" ) || OwnableExtensions.FindPlayer( next ).IsValid() ) continue;
-				if ( IsAttachment( next ) && (max <= 0 || objects.Count < max) && take( next ) )
+				if ( further && IsAttachment( next ) && (max <= 0 || objects.Count < max) && take( next ) )
 				{
 					chosen.Add( next );
 					objects.Add( next );
@@ -101,10 +107,20 @@ public static class BlueprintSelector
 	// What a player sees as part of the prop it is on: a thruster, light, emitter or other device, or anything small.
 	static bool IsAttachment( GameObject root )
 	{
-		if ( root.GetComponentInChildren<IPlayerControllable>( true ) is not null ) return true;
 		if ( BlueprintArea.Bounds( root ) is not { } bounds ) return true;
-		return Math.Max( bounds.Size.x, Math.Max( bounds.Size.y, bounds.Size.z ) ) <= AttachedSize;
+		return Math.Max( bounds.Size.x, Math.Max( bounds.Size.y, bounds.Size.z ) ) <= (IsDevice( root ) ? DeviceSize : AttachedSize);
 	}
+
+	// Stock devices carry their control on the root. A motor or hydraulic hangs under a child of whichever
+	// prop was clicked first, which doesn't make that prop a device.
+	static bool IsDevice( GameObject root ) => root.GetComponent<IPlayerControllable>( true ) is not null;
+
+	/// <summary>
+	/// The roots an area copy can't place by position alone: spawned (or a loose prop, to be named) with their
+	/// origin outside <paramref name="box"/>, so only measuring them says whether the box touches them.
+	/// </summary>
+	public static List<GameObject> Unsure( Scene scene, BBox box ) => scene.Children.Where( x => x.IsValid() && !IsLeaving( x )
+		&& !box.Contains( x.WorldPosition ) && (BlueprintArea.IsSpawned( x ) || x.GetComponent<Prop>( true ).IsValid()) ).ToList();
 
 	static bool Over( LinkedGameObjectBuilder builder, int cap ) => cap > 0 && builder.Objects.Count > cap;
 

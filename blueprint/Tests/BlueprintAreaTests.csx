@@ -49,6 +49,53 @@ public static class BlueprintAreaTests
 			reach.Touches( box, away, 3 );
 			check.True( !reach.Touches( box, away, 100 ) && reach.Measured == 5, "and so is one measured long ago" );
 
+			// A sign grows its box collider and nothing else.
+			var growing = away.GetComponent<BoxCollider>() ?? away.AddComponent<BoxCollider>();
+			reach.Touches( box, away, 101 );
+			growing.Scale = new Vector3( 16f, 2000f, 16f );
+			check.True( reach.Touches( box, away, 102 ), "a grown box collider is measured again" );
+			growing.Scale = new Vector3( 16f, 16f, 16f );
+
+			// With more to measure than a request may, the job measures first and still takes what the box touches.
+			var scanner = BlueprintPasteDriver.For( Game.ActiveScene );
+			var atOnce = scanner.AreaScanAtOnce;
+			scanner.AreaScanAtOnce = 0;
+			try
+			{
+				check.Equal( null, world.CopyArea( Vector3.Zero, 200f, false ), "a copy that measures in slices" );
+				check.True( world.LastCopyRefusal is null && world.LastCount >= 1, "and is held" );
+			}
+			finally { scanner.AreaScanAtOnce = atOnce; }
+
+			// A loose prop welded to a taken one is copied, so it isn't named as left out.
+			var bolted = world.Loose( new Vector3( 0f, -60f, 0f ) );
+			bolted.AddComponent<Prop>( false );
+			world.Weld( wall, bolted );
+			var copying = BlueprintHost.Hooks().Copy( new BlueprintSelection { Caller = world.Caller, Player = world.Player, Point = world.Base, Area = true, AreaSize = 200f } );
+			var made = BlueprintCallers.For( world.Caller ).CopyJob;
+			check.True( !copying.Refused && made is not null && made.Unowned == 1, "only the loose prop that stayed out is named" );
+			made?.Stop();
+
+			// A small plain prop pulls in nothing further, a device does; a device is one by its own root.
+			var block = world.Prop( new Vector3( -200f, 320f, 0f ) );
+			var next = world.Prop( new Vector3( -200f, 380f, 0f ) );
+			var last = world.Prop( new Vector3( -200f, 440f, 0f ) );
+			var chain = new Dictionary<GameObject, List<GameObject>> { [hull] = new List<GameObject> { block }, [block] = new List<GameObject> { next }, [next] = new List<GameObject> { last } };
+			chosen = new List<GameObject> { hull };
+			beyond.Clear();
+			BlueprintSelector.Attached( chosen, chain, all, 0, beyond );
+			check.True( chosen.Count == 2 && beyond.Contains( next ), "a chain of small props isn't followed" );
+			block.AddComponent<PointLightEntity>();
+			chosen = new List<GameObject> { hull };
+			beyond.Clear();
+			BlueprintSelector.Attached( chosen, chain, all, 0, beyond );
+			check.True( chosen.Count == 3 && beyond.Contains( last ), "what is fixed to a device comes too" );
+			var motor = new GameObject( slab, true, "blueprint_test_motor" );
+			motor.AddComponent<PointLightEntity>();
+			chosen = new List<GameObject> { hull };
+			BlueprintSelector.Attached( chosen, links, all, 0, beyond );
+			check.True( !chosen.Contains( slab ), "a control on a child doesn't make a big prop a device" );
+
 			var floor = BlueprintArea.Center( world.Base, Vector3.Up, 200f );
 			check.Near( world.Base.z + 96f, floor.z, 0.01f, "on a floor the box stands on the surface" );
 			check.Near( world.Base.z - 96f, BlueprintArea.Center( world.Base, Vector3.Down, 200f ).z, 0.01f, "under a ceiling it hangs" );

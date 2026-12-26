@@ -95,7 +95,8 @@ public static class BlueprintArea
 /// <summary>
 /// The area box's test for a whole scene, asked again and again: how far each object reaches from its origin is kept,
 /// so one that is far from the box is passed over without measuring its colliders and models. An object is measured
-/// again when its model, scale or children change, and in any case every few seconds.
+/// again when its model, scale, box collider or children change, and in any case every few seconds; one with a
+/// hydraulic on it, which grows by itself, after half a second. The host's copy doesn't use this: it measures.
 /// </summary>
 public sealed class BlueprintReach
 {
@@ -110,6 +111,8 @@ public sealed class BlueprintReach
 		public Vector3 Scale;
 		public Model Model;
 		public int Children;
+		public Vector3 BoxScale;
+		public Vector3 BoxCenter;
 		public double Until;
 	}
 
@@ -119,16 +122,25 @@ public sealed class BlueprintReach
 	/// <summary>How many times an object was measured.</summary>
 	public int Measured { get; private set; }
 
+	/// <summary>True when <see cref="Touches"/> would have to measure <paramref name="root"/>.</summary>
+	public bool Needs( BBox box, GameObject root, double now )
+	{
+		var at = root.WorldPosition;
+		if ( box.Contains( at ) ) return false;
+		if ( !kept.TryGetValue( root, out var entry ) || now >= entry.Until ) return true;
+		var solid = root.GetComponent<BoxCollider>();
+		// The reach is from a box along the world's axes: turned, its corners can lie up to 1.75 times as far.
+		return entry.Scale != root.WorldScale || entry.Model != root.GetComponent<ModelRenderer>()?.Model ||
+			entry.Children != root.Children.Count || entry.BoxScale != (solid?.Scale ?? default) || entry.BoxCenter != (solid?.Center ?? default) ||
+			box.ClosestPoint( at ).Distance( at ) <= entry.Radius * 1.75f + Slack;
+	}
+
 	/// <summary><see cref="BlueprintArea.Touches"/> at <paramref name="now"/> seconds.</summary>
 	public bool Touches( BBox box, GameObject root, double now )
 	{
 		var at = root.WorldPosition;
 		if ( box.Contains( at ) ) return true;
-		var scale = root.WorldScale;
-		var model = root.GetComponent<ModelRenderer>()?.Model;
-		var children = root.Children.Count;
-		if ( kept.TryGetValue( root, out var entry ) && now < entry.Until && entry.Scale == scale && entry.Model == model &&
-			entry.Children == children && box.ClosestPoint( at ).Distance( at ) > entry.Radius + Slack ) return false;
+		if ( !Needs( box, root, now ) ) return false;
 
 		Measured++;
 		if ( BlueprintArea.Bounds( root ) is not { } bounds ) return false;
@@ -136,8 +148,11 @@ public sealed class BlueprintReach
 		var far = new Vector3( Math.Max( Math.Abs( bounds.Mins.x - at.x ), Math.Abs( bounds.Maxs.x - at.x ) ),
 			Math.Max( Math.Abs( bounds.Mins.y - at.y ), Math.Abs( bounds.Maxs.y - at.y ) ),
 			Math.Max( Math.Abs( bounds.Mins.z - at.z ), Math.Abs( bounds.Maxs.z - at.z ) ) );
-		kept[root] = new Entry { Radius = far.Length, Scale = scale, Model = model, Children = children,
-			Until = now + KeptSeconds * (0.5 + spread++ % 16 / 16.0) };
+		var collider = root.GetComponent<BoxCollider>();
+		var grows = root.GetComponentInChildren<LengthConstraintEntity>( true ) is not null;
+		kept[root] = new Entry { Radius = far.Length, Scale = root.WorldScale, Model = root.GetComponent<ModelRenderer>()?.Model,
+			Children = root.Children.Count, BoxScale = collider?.Scale ?? default, BoxCenter = collider?.Center ?? default,
+			Until = now + (grows ? 0.5 : KeptSeconds * (0.5 + spread++ % 16 / 16.0)) };
 		return box.Overlaps( bounds );
 	}
 }

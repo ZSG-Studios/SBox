@@ -46,6 +46,50 @@ public sealed class BlueprintCopyJob
 	/// <summary>What is welded or roped to the selection and stayed out of it, for the player to be told.</summary>
 	internal List<GameObject> Beyond { get; set; } = new();
 
+	// The measuring before the choice, in a scene with many objects far from the box.
+	List<GameObject> unsure;
+	HashSet<GameObject> hit;
+	BBox area;
+	int scanned;
+	System.Func<string> choose;
+
+	/// <summary>
+	/// Has the job measure <paramref name="roots"/> against <paramref name="box"/> first, adding what it touches to
+	/// <paramref name="touched"/>, then call <paramref name="then"/>, which picks the objects or gives a refusal.
+	/// </summary>
+	internal void ScanFirst( List<GameObject> roots, BBox box, HashSet<GameObject> touched, System.Func<string> then )
+	{
+		unsure = roots;
+		area = box;
+		hit = touched;
+		choose = then;
+	}
+
+	/// <summary>The objects to copy.</summary>
+	internal void Choose( List<GameObject> chosen )
+	{
+		objects = chosen;
+		posed.Clear();
+		foreach ( var go in chosen )
+			if ( go.IsValid() ) posed[go] = go.WorldTransform;
+	}
+
+	// One slice of the measuring, and after the last one the choice.
+	bool Scan( int sliceRoots )
+	{
+		for ( var left = Math.Max( 1, sliceRoots ) * 4; left > 0 && scanned < unsure.Count; left-- )
+		{
+			var go = unsure[scanned++];
+			if ( go.IsValid() && !go.IsDestroyed && BlueprintArea.Touches( area, go ) ) hit.Add( go );
+		}
+		if ( scanned < unsure.Count ) return false;
+
+		unsure = null;
+		var refused = choose();
+		choose = null;
+		return refused is not null && Finish( refused );
+	}
+
 	/// <summary>The names of what the selection left out, for the lines that tell the player.</summary>
 	internal string UnsupportedNames { get; set; }
 	internal string LeftOutNames { get; set; }
@@ -77,7 +121,7 @@ public sealed class BlueprintCopyJob
 	/// <summary>
 	/// The next metered item. Finishing the root count alone does not publish a copy.
 	/// </summary>
-	public string Phase => IsDone ? "done" : merge is null || next < objects.Count ? "roots"
+	public string Phase => IsDone ? "done" : unsure is not null ? "scan" : merge is null || next < objects.Count ? "roots"
 		: groups is null || !groups.IsComplete ? "groups" : text is null ? "text"
 		: data is null ? "validate" : prepared is null ? "prepare" : "publish";
 
@@ -94,7 +138,7 @@ public sealed class BlueprintCopyJob
 	/// <summary>
 	/// How many roots the copy was given.
 	/// </summary>
-	public int Total => objects.Count;
+	public int Total => unsure?.Count ?? objects.Count;
 
 	/// <summary>
 	/// How many slices were serialized so far.
@@ -149,6 +193,8 @@ public sealed class BlueprintCopyJob
 	{
 		if ( !Current() ) return true;
 		if ( !BlueprintGameItems.Allows( "blueprint" ) ) return Finish( "blueprint.refuse.not_allowed" );
+
+		if ( unsure is not null ) return Scan( sliceRoots );
 
 		var policy = BlueprintPolicy.Current();
 		if ( merge is not null && next >= objects.Count ) return CompleteStep( policy );

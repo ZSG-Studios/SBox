@@ -66,6 +66,43 @@ public static class BlueprintServerHost
 		if ( !driver.TakeCopySlot( RealTime.Now, policy.CopiesPerSecondTotal ) ) return BlueprintResult.Refuse( "blueprint.refuse.server_busy" );
 		session.LastCopy = RealTime.Now;
 
+		var box = new BBox();
+		if ( request.Area )
+		{
+			// The box stands on a floor and hangs from a ceiling, as the tool draws it.
+			var edge = BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ).Size.x;
+			box = BlueprintSelector.AreaBox( BlueprintArea.Center( request.Point, request.Normal, edge ), edge, policy.MaxAreaSize );
+		}
+
+		// Nothing is serialized here: the selection goes to the Copy lane, which serializes it a slice
+		// of roots at a time (BlueprintCopyJob) and runs the checks at its end.
+		var origin = BlueprintPlacement.Origin( request.Point, request.Yaw );
+		var job = new BlueprintCopyJob( Game.ActiveScene, session, caller, new List<GameObject>(), origin, request.Send ) { Access = canAccess };
+
+		// A scene with many objects far from the box is measured by the job first, so no tick does it all.
+		var unsure = request.Area ? BlueprintSelector.Unsure( Game.ActiveScene, box ) : new List<GameObject>();
+		if ( unsure.Count > driver.AreaScanAtOnce )
+		{
+			var hit = new HashSet<GameObject>();
+			job.ScanFirst( unsure, box, hit, () => Choose( request, job, driver, policy, box, canAccess, ( GameObject go ) => box.Contains( go.WorldPosition ) || hit.Contains( go ) ) );
+		}
+		else
+		{
+			var none = Choose( request, job, driver, policy, box, canAccess, null );
+			if ( none is not null ) return BlueprintResult.Refuse( none );
+		}
+
+		session.CopyJob = job;
+		driver.EnqueueCopy( job );
+
+		return new BlueprintResult { Count = 0, Total = job.Total, Copying = true };
+	}
+
+	// Picks what the copy takes and hands it to the job. Null, or why nothing can be copied.
+	static string Choose( BlueprintSelection request, BlueprintCopyJob job, BlueprintPasteDriver driver, BlueprintPolicy policy,
+		BBox box, System.Func<GameObject, bool> canAccess, System.Func<GameObject, bool> touches )
+	{
+		var caller = request.Caller;
 		// The whole selection is counted, so a build over the limit hears how many it has.
 		var cap = 0;
 		// Connected copies share one index of the scene's joints, built at most once a second.
@@ -86,16 +123,8 @@ public static class BlueprintServerHost
 		var unowned = new HashSet<GameObject>();
 		void Unowned( GameObject go ) => unowned.Add( go );
 
-		var box = new BBox();
-		if ( request.Area )
-		{
-			// The box stands on a floor and hangs from a ceiling, as the tool draws it.
-			var edge = BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ).Size.x;
-			box = BlueprintSelector.AreaBox( BlueprintArea.Center( request.Point, request.Normal, edge ), edge, policy.MaxAreaSize );
-		}
-
 		var objects = request.Area
-			? BlueprintSelector.Area( Game.ActiveScene, box, request.AreaConnected, Mine, cap, links, Blocked, Unowned, driver.Reach )
+			? BlueprintSelector.Area( Game.ActiveScene, box, request.AreaConnected, Mine, cap, links, Blocked, Unowned, touches )
 			: BlueprintSelector.Connected( request.Target, Mine, cap, links, Blocked );
 
 		// Without "connected", what is bolted onto a taken prop still comes along, and the rest is named.
@@ -115,7 +144,7 @@ public static class BlueprintServerHost
 		if ( objects.Count > policy.MaxObjects )
 		{
 			BlueprintOnce.Counted["count"] = objects.Count.ToString();
-			return BlueprintResult.Refuse( "blueprint.refuse.too_many" );
+			return "blueprint.refuse.too_many";
 		}
 		// Asked after the cap, so a refused copy never asks more than it may hold.
 		foreach ( var go in objects.Where( x => !BlueprintLeftOut.Selectable( x, caller ) ).ToList() )
@@ -123,21 +152,20 @@ public static class BlueprintServerHost
 			objects.Remove( go );
 			others.Add( go );
 		}
-		if ( objects.Count == 0 ) return BlueprintResult.Refuse( others.Count > 0 ? "blueprint.refuse.not_yours" : "blueprint.refuse.nothing_selected" );
+		if ( objects.Count == 0 ) return others.Count > 0 ? "blueprint.refuse.not_yours" : "blueprint.refuse.nothing_selected";
 
 		// Serializing costs the host by the object: all players' copies together serialize only so many
 		// objects a second.
-		if ( !driver.TakeCopyObjects( RealTime.Now, objects.Count ) ) return BlueprintResult.Refuse( "blueprint.refuse.server_busy" );
+		if ( !driver.TakeCopyObjects( RealTime.Now, objects.Count ) ) return "blueprint.refuse.server_busy";
 
-		// Nothing is serialized here: the selection goes to the Copy lane, which serializes it a slice
-		// of roots at a time (BlueprintCopyJob) and runs the checks at its end. The player is told it
-		// is being made, and watches its progress like a paste's. The build guard is asked about each collected
-		// object there, a slice at a time: asking for all of them here made a big copy's request slow.
-		var origin = BlueprintPlacement.Origin( request.Point, request.Yaw );
-		var job = new BlueprintCopyJob( Game.ActiveScene, session, caller, objects, origin, request.Send ) { Access = canAccess };
-		// What the other notices already name isn't named again.
+		// The build guard is asked about each collected object by the job, a slice at a time: asking for all
+		// of them here made a big copy's request slow.
+		job.Choose( objects );
+		// A loose prop taken along after all isn't named as left out, and no object is named twice.
+		unowned.ExceptWith( objects );
 		beyond.ExceptWith( others );
 		beyond.ExceptWith( unsupported );
+		beyond.ExceptWith( unowned );
 		job.Beyond = beyond.ToList();
 		job.LeftOut = others.Count;
 		job.LeftOutNames = BlueprintLeftOut.Names( others, caller );
@@ -145,10 +173,7 @@ public static class BlueprintServerHost
 		job.UnsupportedNames = BlueprintLeftOut.Names( unsupported, caller );
 		job.Unowned = unowned.Count;
 		job.UnownedNames = BlueprintLeftOut.Names( unowned, caller );
-		session.CopyJob = job;
-		driver.EnqueueCopy( job );
-
-		return new BlueprintResult { Count = 0, Total = objects.Count, Copying = true };
+		return null;
 	}
 
 	static bool OverHeld( BlueprintPolicy policy, long chars ) => policy.MaxHeldCharsTotal > 0 && chars > policy.MaxHeldCharsTotal;

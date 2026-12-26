@@ -368,6 +368,9 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	// but outside the box is added by the host when "connected" is on.
 	readonly List<BBox> touched = new();
 	readonly BlueprintReach reach = new();
+	readonly List<BBox> found = new();
+	List<GameObject> scanning;
+	int scanned;
 	double touchedAt;
 
 	void DrawArea( SelectionPoint select )
@@ -376,19 +379,37 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		var box = PreviewArea( BlueprintArea.Center( select.WorldPosition(), select.WorldTransform().Rotation.Forward, edge ) );
 		DebugOverlay.Box( box, BlueprintLook.Accent );
 
-		if ( RealTime.Now - touchedAt > 0.25 )
+		// A pass over the scene, four times a second at most. It goes on next frame where many objects need
+		// measuring, as on the first one; the boxes of the last whole pass are drawn meanwhile.
+		if ( scanning is null && RealTime.Now - touchedAt > 0.25 )
 		{
 			touchedAt = RealTime.Now;
-			touched.Clear();
-			foreach ( var root in Scene.Children )
-			{
-				if ( touched.Count >= 256 ) break;
-				if ( BlueprintArea.IsSpawned( root ) && !root.Tags.Has( "player" ) && reach.Touches( box, root, RealTime.Now ) &&
-					OwnableExtensions.HasAccess( root, Connection.Local ) && BlueprintArea.Bounds( root ) is { } bounds ) touched.Add( bounds );
-			}
+			scanning = Scene.Children.ToList();
+			scanned = 0;
+			found.Clear();
 		}
 
-		foreach ( var bounds in touched ) DebugOverlay.Box( bounds, BlueprintLook.Accent );
+		var measures = 200;
+		while ( scanning is not null )
+		{
+			if ( scanned >= scanning.Count || found.Count >= 256 )
+			{
+				touched.Clear();
+				touched.AddRange( found );
+				scanning = null;
+				break;
+			}
+			var root = scanning[scanned];
+			if ( BlueprintArea.IsSpawned( root ) && !root.Tags.Has( "player" ) )
+			{
+				if ( reach.Needs( box, root, RealTime.Now ) && measures-- <= 0 ) break;
+				if ( reach.Touches( box, root, RealTime.Now ) && OwnableExtensions.HasAccess( root, Connection.Local ) &&
+					BlueprintArea.Bounds( root ) is { } bounds ) found.Add( bounds );
+			}
+			scanned++;
+		}
+
+		foreach ( var bounds in touched.Count > 0 ? touched : found ) DebugOverlay.Box( bounds, BlueprintLook.Accent );
 	}
 
 	float EyeYaw() => Player.IsValid() ? Player.EyeTransform.Rotation.Angles().yaw : 0f;

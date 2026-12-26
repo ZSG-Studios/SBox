@@ -46,8 +46,11 @@ public sealed class BlueprintPasteDriver : Component
 	/// </summary>
 	public const int RemovingNotice = 32;
 
-	/// <summary>How far each object reaches, kept from one area copy to the next.</summary>
-	public readonly BlueprintReach Reach = new();
+	/// <summary>
+	/// The most objects an area copy measures inside the request. With more, the copy job measures them a
+	/// slice at a time before it chooses.
+	/// </summary>
+	public int AreaScanAtOnce { get; set; } = 256;
 
 	readonly List<BlueprintPasteJob> waiting = new();
 	readonly object runnerToken = new();
