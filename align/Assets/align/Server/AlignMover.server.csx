@@ -122,17 +122,13 @@ public static class AlignMover
 		// The object's own weld is made anew where it lands.
 		var own = Mount( target );
 		return moving.Any( member => Joints( member ).Any( joint => joint != own &&
-			(!moving.Contains( Root( joint.Object1 ) ) || !moving.Contains( Root( joint.Object2 ) )) ) );
+			(!moving.Contains( Root( joint.GameObject ) ) || !moving.Contains( Root( joint.Body ) )) ) );
 	}
 
-	// Every working joint that ties this object to anything, wherever the joint itself sits.
-	static List<Joint> Joints( GameObject root )
-	{
-		var found = root.Components.GetAll<Joint>( FindMode.EverythingInSelfAndDescendants ).ToList();
-		foreach ( var body in root.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) )
-			found.AddRange( body.Joints );
-		return found.Where( x => x.IsValid() && x.Active ).Distinct().ToList();
-	}
+	// Every working joint that ties this object to anything, wherever the joint itself sits. Asked of the
+	// scene: a body's own list left out the weld that holds a part to it.
+	static List<Joint> Joints( GameObject root ) => root.Scene.GetAllComponents<Joint>()
+		.Where( x => x.IsValid() && x.Active && (Root( x.GameObject ) == root || Root( x.Body ) == root) ).ToList();
 
 	static GameObject Root( GameObject go ) => go.IsValid() ? go.Network.RootGameObject ?? go.Root : null;
 
