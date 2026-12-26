@@ -84,12 +84,61 @@ BBox Middle( Player who )
 	var wide = who.Controller.BodyRadius * 0.5f - 0.5f;
 	return new BBox( who.WorldPosition + new Vector3( -wide, -wide, 8 ), who.WorldPosition + new Vector3( wide, wide, who.Controller.CurrentHeight - 2 ) );
 }
-// Swept down through the prop with the rules of a player's tags. Only this prop carries its name as a tag.
-bool Hits( GameObject go, string name, IEnumerable<string> tags )
+// The prop's own colliders. Whoever sits in it is a child of it, and on the other game may be anywhere for a moment.
+BBox Bounds( GameObject go )
 {
-	var box = go.GetBounds();
+	var found = false;
+	var all = new BBox( go.WorldPosition, go.WorldPosition );
+	foreach ( var part in go.GetComponentsInChildren<Collider>() )
+	{
+		if ( part.Components.Get<Player>( FindMode.EverythingInSelfAndAncestors ).IsValid() ) continue;
+		all = found ? all.AddBBox( part.GetWorldBounds() ) : part.GetWorldBounds();
+		found = true;
+	}
+	return all;
+}
+// Swept down through the prop with the rules of a player's tags and nothing else, as the player's own walking trace is.
+bool Hits( GameObject go, IEnumerable<string> tags )
+{
+	var box = Bounds( go );
 	var up = Vector3.Up * (box.Size.z + 10f);
-	return scene.Trace.Box( box.Size * 0.4f, box.Center + up, box.Center - up ).WithTag( name ).WithCollisionRules( tags ).Run().Hit;
+	return scene.Trace.Box( box.Size * 0.4f, box.Center + up, box.Center - up ).WithCollisionRules( tags ).RunAll().Any( x => x.Hit && x.GameObject.IsValid() && x.GameObject.Root == go );
+}
+string At( Vector3 v ) => v.x.ToString( "0.0", culture ) + " " + v.y.ToString( "0.0", culture ) + " " + v.z.ToString( "0.0", culture );
+// Where a walk went: a line each quarter second.
+var path = new List<string>(); var pathNext = 0.0;
+void Trail()
+{
+	if ( !token.IsValid() || !walking || Time.NowDouble < pathNext || path.Count >= 60 ) return;
+	pathNext = Time.NowDouble + 0.25;
+	var who = Player.FindLocalPlayer();
+	if ( !who.IsValid() ) return;
+	path.Add( "(" + At( who.WorldPosition ) + " on " + (who.Controller.GroundObject?.Root?.Name ?? "nothing") + (walkOn.IsValid() ? " to " + At( walkOn.WorldPosition ) : "") + ")" );
+}
+// All this game knows of the players and the watched props, for a case that stalls.
+string Where()
+{
+	var text = "";
+	foreach ( var one in scene.GetAllComponents<Player>().Where( x => x.IsValid() ) )
+	{
+		var body = one.Controller.Body;
+		text += (one.IsProxy ? "other player" : "own player") + " at " + At( one.WorldPosition ) + ", speed " + At( body.IsValid() ? body.Velocity : Vector3.Zero ) + ", wish " + At( one.Controller.WishVelocity )
+			+ ", on " + (one.Controller.GroundObject?.Root?.Name ?? "nothing") + " moving " + At( one.Controller.GroundVelocity ) + ", body " + (body.IsValid() && body.Enabled && body.MotionEnabled ? "on" : "off")
+			+ ", input " + (one.Controller.UseInputControls ? "on" : "off") + ", seated " + one.IsSeated + ", health " + one.Health.ToString( "0", culture ) + ", tags " + string.Join( " ", one.Controller.GameObject.Tags.TryGetAll() ) + ". ";
+	}
+	text += "Walking " + walking + ", aiming " + aiming + ", asked " + At( Input.AnalogMove ) + ", keys " + string.Join( " ", keys.Keys ) + ". ";
+	var shown = things.Values.Where( x => x.IsValid() ).ToList();
+	if ( walkOn.IsValid() && !shown.Contains( walkOn ) ) shown.Add( walkOn );
+	var me = Player.FindLocalPlayer();
+	foreach ( var go in shown )
+	{
+		var body = go.GetComponent<Rigidbody>();
+		var box = Bounds( go );
+		text += go.Name + " from " + At( box.Mins ) + " to " + At( box.Maxs ) + ", up " + go.WorldRotation.Up.z.ToString( "0.00", culture ) + ", speed " + At( body.IsValid() ? body.Velocity : Vector3.Zero )
+			+ (body.IsValid() && !body.MotionEnabled ? ", frozen" : ", loose") + (go.IsProxy ? ", moved by the other game" : "") + (go.Tags.Has( ghostTag ) ? ", ghost" : "")
+			+ ", hit by the player's trace " + Hits( go, me.Controller.GameObject.Tags.TryGetAll() ) + ", by the body " + Hits( go, me.Controller.ColliderObject.Tags.TryGetAll() ) + ". ";
+	}
+	return text + "Way: " + string.Join( " ", path );
 }
 
 void Steer()
@@ -98,7 +147,7 @@ void Steer()
 	var who = Player.FindLocalPlayer();
 	if ( !who.IsValid() ) return;
 	var now = Time.NowDouble;
-	if ( walking && bumping && bumpEnds <= 0 && walkOn.IsValid() && Around( who, 1f ).Overlaps( walkOn.GetBounds() ) ) bumpEnds = now + 0.1;
+	if ( walking && bumping && bumpEnds <= 0 && walkOn.IsValid() && Around( who, 1f ).Overlaps( Bounds( walkOn ) ) ) bumpEnds = now + 0.1;
 	if ( bumpEnds > 0 && now >= bumpEnds ) { walking = false; bumping = false; bumpEnds = 0; Input.AnalogMove = Vector3.Zero; }
 	if ( walking )
 	{
@@ -110,7 +159,7 @@ void Steer()
 	else if ( aiming )
 	{
 		var eye = scene.Camera.WorldPosition;
-		if ( lookAt.IsValid() ) aimFrom = aimTo = lookAt.GetBounds().Center;
+		if ( lookAt.IsValid() ) aimFrom = aimTo = Bounds( lookAt ).Center;
 		if ( flickLets > 0 && now >= flickLets ) { keys["attack1"] = now; flickLets = 0; }
 		var part = aimFor <= 0 ? 1f : (float)Math.Clamp( (now - aimBegan) / aimFor, 0, 1 );
 		var look = Rotation.Slerp( Rotation.LookAt( aimFrom - eye ), Rotation.LookAt( aimTo - eye ), part ).Angles();
@@ -138,7 +187,7 @@ void Board()
 	var who = Player.FindLocalPlayer();
 	if ( who.IsValid() && things.TryGetValue( board, out var go ) && go.IsValid() )
 	{
-		var bounds = go.GetBounds();
+		var bounds = Bounds( go );
 		who.WorldPosition = bounds.Center.WithZ( bounds.Maxs.z + 2 );
 		if ( who.Controller.Body.IsValid() ) who.Controller.Body.Velocity = go.GetComponent<Rigidbody>()?.Velocity ?? Vector3.Zero;
 	}
@@ -167,6 +216,7 @@ void Ride()
 void Record()
 {
 	if ( !token.IsValid() ) return;
+	Trail();
 	foreach ( var name in pending.ToArray() ) if ( Add( name ) ) pending.Remove( name );
 	if ( names.Count == 0 ) return;
 	var who = Player.FindLocalPlayer();
@@ -180,7 +230,7 @@ void Record()
 	if ( gripped ) letGo = -1;
 	inHand = gripped;
 	// Watched props are judged as one build, as Safeguard does: it comes back whole, once nobody is in any of it.
-	var stuck = names.Any( n => things[n].IsValid() && (held.Contains( things[n] ) || everyone.Any( p => Middle( p ).Overlaps( things[n].GetBounds() ) )) );
+	var stuck = names.Any( n => things[n].IsValid() && (held.Contains( things[n] ) || everyone.Any( p => Middle( p ).Overlaps( Bounds( things[n] ) ) )) );
 	var ground = who.Controller.GroundObject;
 	foreach ( var name in names )
 	{
@@ -189,7 +239,7 @@ void Record()
 		row[0]++;
 		if ( !go.IsValid() ) { row[2]++; why[name] = "the prop is gone"; continue; }
 		var ghost = go.Tags.Has( ghostTag ) || go.GetComponentsInChildren<Collider>().Any( x => x.Tags.Has( ghostTag ) );
-		var passable = !Hits( go, name, who.Controller.GameObject.Tags.TryGetAll() ) || !Hits( go, name, who.Controller.ColliderObject.Tags.TryGetAll() );
+		var passable = !Hits( go, who.Controller.GameObject.Tags.TryGetAll() ) || !Hits( go, who.Controller.ColliderObject.Tags.TryGetAll() );
 		var state = (ghost ? 1 : 0) + (passable ? 2 : 0);
 		if ( row[4] < 0 ) row[13] = state;
 		else if ( row[4] != state ) row[3]++;
@@ -197,6 +247,11 @@ void Record()
 		if ( ghost ) row[1]++;
 		if ( passable ) row[2]++;
 		if ( ghost && why[name] == "" ) why[name] = __REASON__;
+		if ( passable && !ghost && why[name] == "" )
+		{
+			var seen = Bounds( go );
+			why[name] = "no ghost but not hit, tick " + N( row[0] ) + ", from " + At( seen.Mins ) + " to " + At( seen.Maxs ) + ", player tags " + string.Join( " ", who.Controller.GameObject.Tags.TryGetAll() );
+		}
 		if ( ghost && row[23] == 0 ) row[23] = Clock();
 		var body = go.GetComponent<Rigidbody>();
 		var speed = body?.Velocity.Length ?? 0f;
@@ -215,7 +270,7 @@ void Record()
 		if ( row[20] == 0 && go.WorldPosition.z < from[name].z - 40 ) row[20] = Time.NowDouble;
 		if ( row[20] > 0 && row[21] == 0 && go.WorldPosition.z < 300 ) row[21] = Time.NowDouble - row[20];
 		if ( ground.IsValid() && ground.Root == go ) row[6]++;
-		if ( Around( who, 3f ).Overlaps( go.GetBounds() ) ) row[7]++;
+		if ( Around( who, 3f ).Overlaps( Bounds( go ) ) ) row[7]++;
 		if ( held.Contains( go ) ) row[8]++;
 		row[9] = state != 0 && !stuck ? row[9] + Time.Delta : 0;
 		row[10] = Math.Max( row[10], row[9] );
@@ -276,7 +331,7 @@ string Do( string command )
 		case "bump":
 			walkOn = words[1] == "-" ? null : Named( words[1] );
 			if ( words[1] != "-" && walkOn is null ) return "no " + words[1];
-			walkTo = new Vector3( F( 2 ), F( 3 ), 0 ); pace = F( 4 ); aiming = false; bumping = words[0] == "bump"; bumpEnds = 0; walking = true;
+			walkTo = new Vector3( F( 2 ), F( 3 ), 0 ); pace = F( 4 ); aiming = false; bumping = words[0] == "bump"; bumpEnds = 0; walking = true; path.Clear(); pathNext = 0;
 			return "";
 		case "stop":
 			walking = false; aiming = false; bumping = false; bumpEnds = 0; leapAt = 0; board = "";
@@ -356,6 +411,7 @@ string Do( string command )
 			self = new double[] { 0, 0, who.Health, who.Health, 0, who.Controller.IsOnGround ? 1 : 0, 0, 0 };
 			return "";
 		case "read": return Read();
+		case "where": return Where();
 		case "end":
 			names.Clear(); pending.Clear(); rides.Clear(); flown.Clear(); walking = false; aiming = false;
 			Input.AnalogMove = Vector3.Zero;
@@ -374,7 +430,7 @@ string All( string commands )
 	foreach ( var command in commands.Split( ';', StringSplitOptions.RemoveEmptyEntries ) )
 	{
 		var answer = Do( command );
-		if ( command.Trim() == "read" ) said = answer;
+		if ( command.Trim() == "read" || command.Trim() == "where" ) said = answer;
 		else if ( answer != "" ) return "FAILED " + answer;
 	}
 	return said;
@@ -541,7 +597,15 @@ function Send-Actors( [string] $Commands ) {
 # block has that name, and it is what a block run inside it would see.
 function Wait-Actors( [string] $What, [scriptblock] $ActorIs, [int] $Seconds = 10 ) {
 	foreach ( $actor in Get-GhostActors ) {
-		Wait-State -What "$( $actor.Who ): $What" -Seconds $Seconds { [bool]( & $ActorIs ( Read-Rig $actor.On ) $actor.End ) }
+		try { Wait-State -What "$( $actor.Who ): $What" -Seconds $Seconds { [bool]( & $ActorIs ( Read-Rig $actor.On ) $actor.End ) } }
+		catch { Show-Where "$( $actor.Who ): $What"; throw }
+	}
+}
+# What both games know, when something did not happen.
+function Show-Where( [string] $What ) {
+	foreach ( $on in $script:HostGame, $script:GuestGame ) {
+		$said = try { Invoke-Rig $on 'where' } catch { "$_" }
+		Say "WHERE | $What | $( if ( $on -eq $script:HostGame ) { 'host' } else { 'guest' } )'s game: $said"
 	}
 }
 # Both games watch the props of both actors.
@@ -616,7 +680,8 @@ function Set-GhostRoles( [string] $By ) {
 	$script:GhostTo = if ( $By -eq 'guest' ) { @{ Name = 'host'; On = $script:HostGame } } else { @{ Name = 'guest'; On = $script:GuestGame } }
 }
 function Wait-Rig( $Who, [string] $What, [scriptblock] $RigIs, [int] $Seconds = 10 ) {
-	Wait-State -What "the $( $Who.Name ): $What" -Seconds $Seconds { [bool]( & $RigIs ( Read-Rig $Who.On ) ) }
+	try { Wait-State -What "the $( $Who.Name ): $What" -Seconds $Seconds { [bool]( & $RigIs ( Read-Rig $Who.On ) ) } }
+	catch { Show-Where "the $( $Who.Name ): $What"; throw }
 }
 # The attacker takes a prop of their own with the Physgun. $Aim is a point on it.
 function Start-GhostGrab( [string] $Name, [string] $From, [string] $Aim ) {
@@ -643,6 +708,7 @@ function Test-Unharmed( [string] $Case, [string[]] $Props, [double] $Far = 8, [d
 	$name = $script:GhostTo.Name
 	$reached = 0
 	foreach ( $prop in $Props ) { $reached += $r.Props[$prop].Touched }
+	if ( $reached -eq 0 ) { Show-Where "${Case}: the prop reaches the $name" }
 	Judge $Case "the prop reaches the $name ($reached ticks at them)" ( $reached -gt 0 )
 	Judge $Case "the $name is not moved (sideways $( $r.Side ) of $Far, up $( $r.Up ) of $High units)" ( $r.Side -le $Far -and $r.Up -le $High )
 	Judge $Case "the $name is not hurt (health $( $r.HealthBefore ), lowest $( $r.Health ))" ( $r.Health -ge $r.HealthBefore )
