@@ -260,8 +260,7 @@ public static class AlignMover
 
 /// <summary>
 /// The scene's joints by the objects they tie, read once for one action, with the riders and own welds
-/// worked out from them. Placing anything replaces joints, so it is not kept past that. Asked of the
-/// scene: a body's own joint list left out the weld that holds a part to it.
+/// worked out from them. Placing anything replaces joints, so it is not kept past that.
 /// </summary>
 public sealed class AlignLinks
 {

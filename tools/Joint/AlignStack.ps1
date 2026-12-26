@@ -13,8 +13,9 @@ var made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = me, Ent
 	Surface = new Transform( new Vector3( 180, 0, 34 ), Rotation.LookAt( Vector3.Up, Vector3.Forward ) ) } );
 if ( made is null || !made.Ok ) return "FAILED button: " + made?.Reason;
 made.Object.Name = "ja_button";
-made.Object.Tags.Add( Mark );
-Ownable.Set( made.Object, me );
+// Circuit hands a part over switched off and its tool spawns it: unspawned it has no body and no weld.
+Own( made.Object );
+made.Object.GetComponent<Rigidbody>().Gravity = false;
 var wall = Box( "ja_wall", new Vector3( 0, 120, 40 ), new Vector3( 8, 60, 70 ), Color.Red );
 player.WorldPosition = Vector3.Zero;
 Look( new Vector3( 0, 0, 0 ), new Vector3( 200, 0, 30 ) );
@@ -38,7 +39,7 @@ var refused = AlignHost.Hooks().Act( me, new AlignActionRequest { Mode = AlignAc
 return refused.Reason ?? "";
 '@
 
-# Button from the deck along x, the player's and the wall's distance from where they started, and the button from the deck along y and z.
+# Button from the deck along x, the player's and the wall's distance from where they started, the button from the deck along y and z, and the deck's height.
 $where = @'
 var scene = Game.ActiveScene;
 var deck = scene.GetAllObjects( false ).First( x => x.Name == "ja_deck" );
@@ -46,7 +47,7 @@ var button = scene.GetAllObjects( false ).First( x => x.Name == "ja_button" );
 var wall = scene.GetAllObjects( false ).First( x => x.Name == "ja_wall" );
 var player = Player.FindLocalPlayer();
 var local = button.WorldPosition - deck.WorldPosition;
-return $"{local.x:0.0};{deck.WorldPosition.x:0.0};{player.WorldPosition.WithZ( 0 ).Length:0.0};{wall.WorldPosition.y:0.0};{local.y:0.0};{local.z:0.0}";
+return $"{local.x:0.0};{deck.WorldPosition.x:0.0};{player.WorldPosition.WithZ( 0 ).Length:0.0};{wall.WorldPosition.y:0.0};{local.y:0.0};{local.z:0.0};{deck.WorldPosition.z:0.0}";
 '@
 
 $push = @'
@@ -94,16 +95,16 @@ CircuitLimits.Reset();
 var made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = me, Entry = "input.button", WeldTo = deck,
 	Surface = new Transform( deck.WorldPosition + new Vector3( -20, 24, 4 ), Rotation.LookAt( Vector3.Up, Vector3.Forward ) ) } );
 if ( made is null || !made.Ok ) return "FAILED button: " + made?.Reason;
-made.Object.Name = "ja_loose";
-made.Object.Tags.Add( Mark );
-Ownable.Set( made.Object, me );
+made.Object.Name = "ja_held";
+Own( made.Object );
+made.Object.GetComponent<Rigidbody>().Gravity = false;
 foreach ( var own in made.Object.Components.GetAll<Joint>( FindMode.EverythingInSelfAndDescendants ).ToList() ) own.Destroy();
 return "";
 '@
 
 $toolWeld = @'
 var deck = scene.GetAllObjects( false ).First( x => x.Name == "ja_deck" );
-var button = scene.GetAllObjects( false ).First( x => x.Name == "ja_loose" );
+var button = scene.GetAllObjects( false ).First( x => x.Name == "ja_held" );
 var near = new GameObject( button, true, "weld" ); near.Tags.Add( "constraint" ); near.Tags.Add( "ja_tool" );
 var far = new GameObject( deck, true, "weld" ); far.Tags.Add( "constraint" );
 var joint = near.AddComponent<FixedJoint>();
@@ -118,7 +119,7 @@ return moved.Reason ?? "";
 # Whether the tool's weld is still there and still ends on the deck, and the welds on the button itself.
 $toolState = @'
 var all = scene.GetAllObjects( false ).ToList();
-var button = all.First( x => x.Name == "ja_loose" );
+var button = all.First( x => x.Name == "ja_held" );
 var joint = button.Children.Where( x => x.Tags.Has( "ja_tool" ) ).Select( x => x.GetComponent<FixedJoint>() ).FirstOrDefault( x => x.IsValid() );
 var kept = joint.IsValid() && joint.Body.IsValid() && joint.Body.Parent.IsValid() && joint.Body.Parent.Name == "ja_deck";
 return $"{kept};{button.Components.GetAll<FixedJoint>( FindMode.EverythingInSelf ).Count()}";
@@ -169,11 +170,17 @@ return $"{loose.Count( x => x.GetComponent<Rigidbody>().MotionEnabled )}/{loose.
 
 function Read-AlignStack( [string] $Code ) { return ( Invoke-Script $script:HostGame $Code ).Split( ';' ) }
 
+# How far the button is from its place on the deck in one reading against another, on the worst axis.
+function Get-AlignStackOff( $Was, $Now ) {
+	return @( 0, 4, 5 | ForEach-Object { [math]::Abs( [double]$Now[$_] - [double]$Was[$_] ) } | Measure-Object -Maximum ).Maximum
+}
+
 function Test-JointAlignStack {
 	$part = 'Align on a welded part'
 	try {
 		Invoke-HostStage $build | Out-Null
 		Wait-State -What 'the player standing still' { [double]( Read-AlignStack $where )[2] -lt 1 }
+		$made = Read-AlignStack $where
 		$reasons = @( "$( Invoke-HostStage $align )" )
 		Start-Sleep -Milliseconds 300
 		$reasons += "$( Invoke-HostStage $into )"
@@ -186,12 +193,15 @@ function Test-JointAlignStack {
 		Invoke-Script $script:HostGame $push.Replace( '__UP__', '60' ) | Out-Null
 		Start-Sleep -Seconds 1
 		$flown = Read-AlignStack $where
-		Judge $part "the button flies with the deck (from the deck $( $flown[0] ))" ( [math]::Abs( [double]$flown[0] - 10 ) -lt 3 )
+		$rose = [double]$flown[6] - [double]$held[6]
+		$off = Get-AlignStackOff $held $flown
+		Judge $part "the button flies with the deck (rose $rose, off its place by $off on the worst axis)" ( $rose -gt 20 -and $off -lt 3 )
 		Invoke-Script $script:HostGame $push.Replace( '__UP__', '0' ) | Out-Null
 		Invoke-Script $script:HostGame $undo | Out-Null
 		Start-Sleep -Seconds 1
 		$back = Read-AlignStack $where
-		Judge $part "undo puts it back and the weld holds (from the deck $( $back[0] ))" ( [math]::Abs( [double]$back[0] + 20 ) -lt 3 )
+		$off = Get-AlignStackOff $made $back
+		Judge $part "undo puts it back and the weld holds (from the deck $( $back[0] ), off by $off on the worst axis)" ( $off -lt 3 )
 		Save-Picture 'align-part'
 	}
 	catch { Judge $part "$_" $false }
@@ -210,7 +220,7 @@ function Test-JointAlignStack {
 		Start-Sleep -Seconds 1
 		Say "NOTE | $whole | deck and button a second later: $( Invoke-HostStage $pose )"
 		$after = Read-AlignStack $where
-		$off = @( 0, 4, 5 | ForEach-Object { [math]::Abs( [double]$after[$_] - [double]$before[$_] ) } | Measure-Object -Maximum ).Maximum
+		$off = Get-AlignStackOff $before $after
 		Judge $whole "the button is still in its place a second later (off by $off on the worst axis)" ( $off -lt 3 )
 		Save-Picture 'align-prop'
 	}
