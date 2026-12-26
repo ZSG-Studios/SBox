@@ -20,12 +20,18 @@ public sealed class BlueprintCopyJob
 	readonly Scene scene;
 	readonly BlueprintCaller session;
 	readonly Connection owner;
-	readonly List<GameObject> objects;
+	List<GameObject> objects;
 	readonly List<GameObject> serialized = new();
 	internal System.Func<GameObject, bool> Access { get; set; }
 	// Where each root was when the copy was asked for: slices are made over several steps, and a build that
 	// is moving must not come out bent.
 	readonly Dictionary<GameObject, Transform> posed = new();
+	// Left out during the copy: not the player's to copy, or holding a part that can't be copied. And the
+	// roots copied without their door hardware or another helper.
+	readonly List<GameObject> denied = new();
+	readonly List<GameObject> unfit = new();
+	readonly List<GameObject> stripped = new();
+	int restarts;
 	// The roots that were welded or roped to the map.
 	readonly List<GameObject> mapped = new();
 	// The roots outside the copy that something in it was joined, linked or wired to.
@@ -150,7 +156,7 @@ public sealed class BlueprintCopyJob
 		{
 			var go = objects[next++];
 			if ( !go.IsValid() || go.IsDestroyed || BlueprintRemoval.IsPending( go ) ) continue;
-			if ( !Allowed( go ) ) return Finish( "blueprint.refuse.not_yours" );
+			if ( !Allowed( go ) ) return Deny( go );
 			slice.Add( go );
 			serialized.Add( go );
 		}
@@ -183,6 +189,69 @@ public sealed class BlueprintCopyJob
 		return false;
 	}
 
+	// One object the player may not copy leaves only itself out. The rest of the list is asked at once, so the
+	// copy starts over one time and not once for each.
+	bool Deny( GameObject first )
+	{
+		var gone = new List<GameObject> { first };
+		gone.AddRange( objects.Where( x => x != first && x.IsValid() && !BlueprintRemoval.IsPending( x ) && !Allowed( x ) ) );
+		denied.AddRange( gone.Where( x => x.IsValid() && !x.IsDestroyed && !BlueprintRemoval.IsPending( x ) ) );
+		return Restart( gone, "blueprint.refuse.not_yours" );
+	}
+
+	// Makes the copy again without <paramref name="gone"/>, so no weld, wire or bound of theirs stays in it.
+	bool Restart( List<GameObject> gone, string refusal )
+	{
+		objects = objects.Where( x => !gone.Contains( x ) ).ToList();
+		if ( objects.Count == 0 || ++restarts > 3 ) return Finish( refusal );
+
+		merge = null;
+		groups = null;
+		shape = null;
+		slice = null;
+		texts = null;
+		text = null;
+		data = null;
+		prepared = null;
+		next = 0;
+		Slices = 0;
+		cut = false;
+		outside.Clear();
+		mapped.Clear();
+		stripped.Clear();
+		serialized.Clear();
+		return false;
+	}
+
+	// Takes off what a paste would refuse. A whole object that can't be copied starts the copy over without it.
+	bool Trim()
+	{
+		var removed = new HashSet<string>();
+		var gone = new List<GameObject>();
+		for ( var i = 0; i < merge.Data.Objects.Count && i < serialized.Count; i++ )
+		{
+			if ( merge.Data.Objects[i] is not JsonObject entry ) continue;
+			var status = BlueprintTrim.Trim( entry, removed );
+			if ( status == BlueprintTrim.Unfit ) gone.Add( serialized[i] );
+			else if ( status == BlueprintTrim.Trimmed ) stripped.Add( serialized[i] );
+		}
+
+		if ( gone.Count > 0 )
+		{
+			unfit.AddRange( gone );
+			return Restart( gone, BlueprintCircuitFormat.Refusal );
+		}
+
+		if ( stripped.Count > 0 )
+		{
+			BlueprintTrim.Cut( merge.Data.Objects, removed );
+			texts = new List<string> { merge.Data.Objects.ToJsonString() };
+		}
+
+		groups = new BlueprintClusters();
+		return false;
+	}
+
 	// An intervening upload or a replacement job wins. Never clear the replacement's slot.
 	bool Current()
 	{
@@ -194,7 +263,11 @@ public sealed class BlueprintCopyJob
 
 	bool CompleteStep( BlueprintPolicy policy )
 	{
-		groups ??= new BlueprintClusters();
+		if ( groups is null )
+		{
+			var done = Trim();
+			if ( groups is null ) return done;
+		}
 		if ( !groups.IsComplete )
 		{
 			groups.GroupCap = policy.MaxGroupObjects;
@@ -245,7 +318,7 @@ public sealed class BlueprintCopyJob
 		if ( refused is not null ) return Finish( refused );
 
 		foreach ( var go in serialized )
-			if ( !Allowed( go ) ) return Finish( "blueprint.refuse.not_yours" );
+			if ( !Allowed( go ) ) return Deny( go );
 		if ( !Attached() ) return true;
 
 		if ( revision != BlueprintGameItems.Revision() && !BlueprintCircuitFormat.Allowed( data.Objects ) )
@@ -253,8 +326,14 @@ public sealed class BlueprintCopyJob
 		session.Clip = prepared;
 		if ( Unsupported > 0 && BlueprintOnce.Fresh( owner, "blueprint.notice.unsupported" ) )
 			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.unsupported", new Dictionary<string, string> { { "count", Unsupported.ToString() }, { "names", UnsupportedNames ?? "" } }, 8 );
-		if ( LeftOut > 0 && BlueprintOnce.Fresh( owner, "blueprint.notice.others" ) )
-			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.others", new Dictionary<string, string> { { "count", LeftOut.ToString() }, { "names", LeftOutNames ?? "" } }, 8 );
+		var theirs = LeftOut + denied.Count;
+		var theirNames = string.Join( ", ", new[] { LeftOutNames, BlueprintLeftOut.Names( denied, owner ) }.Where( x => !string.IsNullOrEmpty( x ) ) );
+		if ( theirs > 0 && BlueprintOnce.Fresh( owner, "blueprint.notice.others" ) )
+			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.others", new Dictionary<string, string> { { "count", theirs.ToString() }, { "names", theirNames } }, 8 );
+		if ( unfit.Count > 0 && BlueprintOnce.Fresh( owner, "blueprint.notice.unfit" ) )
+			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.unfit", new Dictionary<string, string> { { "count", unfit.Count.ToString() }, { "names", BlueprintLeftOut.Names( unfit, owner ) } }, 8 );
+		if ( stripped.Count > 0 && BlueprintOnce.Fresh( owner, "blueprint.notice.stripped" ) )
+			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.stripped", new Dictionary<string, string> { { "count", stripped.Count.ToString() }, { "names", BlueprintLeftOut.Names( stripped, owner ) } }, 8 );
 		if ( Unowned > 0 && BlueprintOnce.Fresh( owner, "blueprint.notice.unowned" ) )
 			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.unowned", new Dictionary<string, string> { { "count", Unowned.ToString() }, { "names", UnownedNames ?? "" } }, 8 );
 		if ( mapped.Count > 0 && BlueprintOnce.Fresh( owner, "blueprint.notice.map" ) )

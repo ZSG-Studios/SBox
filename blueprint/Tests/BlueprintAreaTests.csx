@@ -61,6 +61,25 @@ public static class BlueprintAreaTests
 			var bridged = new JsonObject { ["Components"] = new JsonArray( new JsonObject { ["__type"] = "CircuitWireBridge" }, new JsonObject { ["__type"] = "CircuitWireReceiver" } ) };
 			check.Equal( 0, BlueprintCircuitFormat.Check( bridged ), "what Circuit adds for a Sandbox wire is no unsupported part" );
 
+			// The helpers other addons put on a player's object today. Check-Components.ps1 walks the sources for new ones.
+			foreach ( var name in new[] { "CircuitDoorMotion", "CircuitDoorPressTarget", "CircuitDoorUndoToken", "CircuitHardwareUndo",
+				"CircuitWireUndoToken", "CircuitChipHologram", "CircuitHelpDriver", "CircuitLabelScreens", "CircuitLookPanels",
+				"CircuitTickRunner", "CircuitWireScene", "SignScreen", "SurfaceState", "SurfaceUndoMarker", "SafeguardGuard", "AccessTabletView" } )
+			{
+				var holder = new JsonObject { ["Components"] = new JsonArray( new JsonObject { ["__type"] = name } ) };
+				var trimmed = BlueprintTrim.Trim( holder, new HashSet<string>() );
+				check.True( trimmed != BlueprintTrim.Unfit && BlueprintCircuitFormat.Check( holder ) >= 0, $"{name} doesn't stop a copy" );
+			}
+
+			var door = new JsonObject { ["Components"] = new JsonArray(
+				new JsonObject { ["__type"] = "Prop" },
+				new JsonObject { ["__type"] = "CircuitDoorDevice", ["CatalogId"] = "control.door", ["CircuitFormat"] = 2 },
+				new JsonObject { ["__type"] = "CircuitDoorMotion" } ) };
+			check.Equal( BlueprintTrim.Trimmed, BlueprintTrim.Trim( door, new HashSet<string>() ), "a fitted door is trimmed" );
+			check.True( door["Components"].AsArray().Count == 1 && BlueprintCircuitFormat.Check( door ) == 0, "to the plain door" );
+			var unknown = new JsonObject { ["Components"] = new JsonArray( new JsonObject { ["__type"] = "OtherPart", ["CatalogId"] = "other.part", ["CircuitFormat"] = 2 } ) };
+			check.Equal( BlueprintTrim.Unfit, BlueprintTrim.Trim( unknown, new HashSet<string>() ), "a part Blueprint doesn't know leaves its object out" );
+
 			var names = BlueprintLeftOut.Names( new[] { wall, outside }, world.Caller );
 			check.True( names.Length > 0 && !names.Contains( "[" ), "left-out objects are named without ids" );
 		}

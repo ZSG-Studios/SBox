@@ -61,7 +61,13 @@ public static class BlueprintPublicationTests
 					caller == world.Caller && duplicate && target != revokedSource );
 				var revoked = Stage( check, mine, roots, origin, chunks );
 				revokedSource = roots[1];
-				Refused( check, revoked, mine, prior, chunks, "blueprint.refuse.not_yours" );
+				// Only that one is left out: the copy is made again without it.
+				for ( var i = 0; i < 256 && !revoked.IsDone; i++ ) revoked.Step( 1 );
+				check.True( revoked.IsDone && revoked.Refusal is null && mine.Clip != prior && mine.Clip?.Data.Count == roots.Count - 1,
+					"a root revoked before publication is left out and the rest copies" );
+				mine.Download.Reset();
+				chunks.Clear();
+				mine.Clip = prior;
 			}
 			finally { BlueprintBuildGuard.Install( priorGuard ); }
 

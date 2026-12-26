@@ -33,6 +33,8 @@
   "notice.held": { "en": "0 of {count} objects placed. The build holds {props} props, {constraints} constraints, {thrusters} thrusters, {lights} lights, {cameras} cameras, {wheels} wheels, {hoverballs} hoverballs, {balloons} balloons, {emitters} emitters, {dynamite} dynamite." },
   "notice.unsupported": { "en": "Left out because they can't be copied: {count} ({names})" },
   "notice.map": { "en": "Welded to the map: {count} ({names}). The copy isn't welded to it, so they're free to move." },
+  "notice.unfit": { "en": "Left out because Blueprint can't copy a part on them: {count} ({names})" },
+  "notice.stripped": { "en": "Copied without their door hardware or add-ons: {count} ({names})" },
   "notice.unowned": { "en": "Left out because no player spawned them: {count} ({names})" },
   "browser.name": { "en": "Name" },
   "browser.name_tip": { "en": "Type a name for a new blueprint or folder. To rename a blueprint, select it first, then edit this field." },

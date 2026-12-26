@@ -280,7 +280,7 @@ public static class BlueprintCopySliceTests
 	}
 
 	// The request asks the guard only about an aimed target, so an area copy's objects are asked in the
-	// lane. Refusing the one asked last still ends the whole copy, and nothing copied is held.
+	// lane. Refusing the one asked last leaves only that one out of the copy.
 	static void LastRefused( BlueprintCheck check, BlueprintTestWorld world, Scene scene )
 	{
 		const int Count = 40;
@@ -317,8 +317,8 @@ public static class BlueprintCopySliceTests
 			while ( job is not null && !job.IsDone && guard++ < 500 ) driver.StepCopies( false );
 
 			check.Equal( Count, asked.Count, "every prop was asked" );
-			check.Equal( "blueprint.refuse.not_yours", job?.Refusal, "the last refusal stops the copy" );
-			check.Equal( heldText, session.Clip?.Data?.Text, "nothing of it is held" );
+			check.Equal( null, job?.Refusal, "one refused object doesn't stop the copy" );
+			check.True( session.Clip?.Data?.Text != heldText && session.Clip?.Data?.Count == Count - 1, "the rest is held without it" );
 		}
 		finally { BlueprintBuildGuard.Install( priorGuard ); }
 	}

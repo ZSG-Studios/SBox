@@ -6,6 +6,7 @@
 - A chair or car with someone in it is copied, without them. It used to be left out silently.
 - A copy holding an object with no collision no longer pastes too high or too low.
 - Left-out objects are named.
+- One object Blueprint can't take no longer refuses the whole copy. It is left out and named; a fitted door copies without its lock.
 - A wire between a Circuit part and a Sandbox device no longer refuses the whole copy.
 - With Paste frozen off, a build stays still until it is joined, then what was loose moves.
 - A weld to the map is left off the copy and said, so no pasted part is stuck to the world.

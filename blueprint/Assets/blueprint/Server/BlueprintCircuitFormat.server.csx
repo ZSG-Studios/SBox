@@ -149,6 +149,10 @@ public static class BlueprintCircuitFormat
 	public static bool IsPart( string type ) =>
 		type is not null && (type.StartsWith( "Circuit", StringComparison.Ordinal ) || classes.Contains( type ));
 
+	/// <summary>Whether a Circuit class is one a blueprint carries: a part, or what Circuit puts beside one.</summary>
+	public static bool Knows( string type ) =>
+		classes.Contains( type ) || type is "CircuitCableView" or "CircuitWireBridge" or "CircuitWireReceiver";
+
 	// Cache only whether rules exist. Never cache an authorization by mutable JSON identity.
 	sealed class Restrictions
 	{

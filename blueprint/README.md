@@ -24,7 +24,7 @@ Open **Q → Tools → Building → Blueprint**.
 
 | Input | Does |
 |---|---|
-| Secondary | **Copy.** Normally, the aimed object and everything welded, roped, no-collided, linked or wired to it. With *Copy an area* on, every spawned object the blue box touches, even one whose centre is outside it (and, with *Include linked props*, everything connected to those). Aimed at a floor the box stands on it, under a ceiling it hangs from it, and on a wall it is centred on the aim. The objects it touches are outlined before you copy. Only objects you may change are taken, and objects a protection addon keeps from your toolgun are left out, with their joints and wires. A chair or car is copied without whoever sits in it. A notice names anything left out. |
+| Secondary | **Copy.** Normally, the aimed object and everything welded, roped, no-collided, linked or wired to it. With *Copy an area* on, every spawned object the blue box touches, even one whose centre is outside it (and, with *Include linked props*, everything connected to those). Aimed at a floor the box stands on it, under a ceiling it hangs from it, and on a wall it is centred on the aim. The objects it touches are outlined before you copy. Only objects you may change are taken, and objects a protection addon keeps from your toolgun are left out, with their joints and wires. A chair or car is copied without whoever sits in it. A notice names anything left out. One object that can't be copied never stops the rest: a door with Circuit hardware copies without it. |
 | Primary | **Paste** the blueprint you hold, at the ghost. |
 | Reload | **Clear** the blueprint you hold. |
 
