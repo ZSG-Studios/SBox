@@ -254,10 +254,11 @@ await Task.Delay( 300, cancellationToken );
 await Aim( new Vector3( 215, 0, 24 ) );
 await Tap( "attack1" );
 await Task.Delay( 400, cancellationToken );
-await Aim( new Vector3( 220, 55, 42 ) );
+await Aim( new Vector3( 210, 60, 40 ) );
 await Tap( "attack1" );
 var made = await Until( () => Game.Scripting.Run<string>( "return Game.ActiveScene.GetAllComponents<MotorEntity>().Any( x => x.Joint.IsValid() && x.Joint.GameObject.Parent?.Name == \"fs_base\" && x.Joint.Body.IsValid() && x.Joint.Body.Root.Name == \"fs_arm\" ).ToString();" ) == "True", 5 );
-return new { made, was };
+var hinges = made ? "" : Game.Scripting.Run<string>( "return string.Join( \", \", Game.ActiveScene.GetAllComponents<MotorEntity>().Where( x => x.Joint.IsValid() && x.Joint.GameObject.Parent?.Name == \"fs_base\" ).Select( x => x.Joint.Body.IsValid() ? x.Joint.Body.Root.Name : \"nothing\" ) );" );
+return new { made, was, hinges };
 '@
 
 $motorRestore = @'
@@ -334,6 +335,7 @@ function Test-ToolMotor( [bool] $Active ) {
 		Start-Sleep -Milliseconds 500
 		$got = Invoke-Code $script:HostGame ( $pasteInput + "`n" + $motorClicks.Replace( '__ACTIVE__', "$Active".ToLowerInvariant() ) )
 		$was = $got.was
+		if ( -not $got.made ) { Say "NOTE | $case | hinges on fs_base go to: [$( $got.hinges )] (empty: no hinge at all)" }
 		if ( -not $got.made ) { throw 'two clicks of the Motor tool made no hinge from the base to the arm' }
 		$first = Invoke-HostStage $motorTrial
 		if ( $Active ) {
