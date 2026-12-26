@@ -449,6 +449,72 @@ function Say-Where( [string] $When ) {
 	catch { Say "DIAG | $When | $_" }
 }
 
+# A big aircraft in place of the other: a base with 200 parts welded to it, four of them thrusters that push once it
+# is loose. Parts and base are Circuit's and the Weld tool's as above.
+$big = @'
+foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
+	if ( old.IsValid() ) old.DestroyImmediate();
+var plate = Box( "jb_base", new Vector3( 260, 0, 14 ), new Vector3( 320, 320, 12 ), Color.White );
+plate.GetComponent<Rigidbody>().MassOverride = 400;
+for ( var i = 0; i < 196; i++ )
+{
+	var lamp = Part( "display.lamp", "jb_p_lamp" + i, new Vector3( 130 + i % 14 * 20, -130 + i / 14 * 20, 20 ), Vector3.Up, plate );
+	if ( lamp is null ) return Done();
+	lamp.GameObject.Name = "jb_p_lamp" + i;
+}
+for ( var i = 0; i < 4; i++ )
+{
+	var part = Part( "physics.vector_thruster", "jb_p_thruster" + i, new Vector3( i < 2 ? 112 : 408, i % 2 == 0 ? 148 : -148, 20 ), Vector3.Up, plate );
+	if ( part is null ) return Done();
+	part.GameObject.Name = "jb_p_thruster" + i;
+	var thruster = (CircuitVectorThruster)part;
+	thruster.Multiplier = -1;
+	thruster.Thrust = scene.PhysicsWorld.Gravity.Length * 1.25f / 4;
+}
+Look( new Vector3( 20, 0, 0 ), new Vector3( 200, 0, 20 ) );
+return Done();
+'@
+
+# Watches it from before the reload until three seconds after the base comes loose.
+$watch = @'
+var scene = Game.ActiveScene;
+var all = scene.GetAllObjects( false ).Where( x => x.Name.StartsWith( "jb_" ) && x.Root == x ).ToList();
+var plate = all.First( x => x.Name == "jb_base" );
+var base_ = plate.GetComponent<Rigidbody>();
+var tag = SafeguardGhostSettings.Current().Ghost;
+var start = plate.WorldPosition.z;
+var high = start;
+var frozen = new HashSet<GameObject>();
+var slow = new HashSet<GameObject>();
+var ghosts = new HashSet<GameObject>();
+var peak = 0f;
+var began = Time.NowDouble;
+double freed = -1;
+Game.Scripting.Globals.Set( "joint.big", "" );
+var token = new GameObject( true, "joint_record" );
+Action step = () =>
+{
+	if ( !token.IsValid() ) return;
+	var now = Time.NowDouble;
+	if ( freed < 0 && base_.MotionEnabled ) freed = now;
+	high = MathF.Max( high, plate.WorldPosition.z );
+	peak = MathF.Max( peak, base_.Velocity.Length );
+	if ( freed >= 0 && now - freed > 0.5 )
+		foreach ( var go in all )
+		{
+			var body = go.GetComponent<Rigidbody>();
+			if ( !body.MotionEnabled ) frozen.Add( go );
+			if ( go.Tags.Has( tag ) ) ghosts.Add( go );
+			if ( base_.Velocity.Length > 200 && body.Velocity.Length < 0.95f * base_.GetVelocityAtPoint( body.PhysicsBody.MassCenter ).Length ) slow.Add( go );
+		}
+	if ( (freed < 0 || now - freed < 3) && now - began < 25 ) return;
+	Game.Scripting.Globals.Set( "joint.big", $"{all.Count};{(freed < 0 ? 0 : 1)};{frozen.Count};{slow.Count};{ghosts.Count};{high - start:0};{peak:0}" );
+	token.Destroy();
+};
+scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "big" );
+return "";
+'@
+
 function Invoke-Game( [string] $Code, [hashtable] $With = @{} ) {
 	foreach ( $key in $With.Keys ) { $Code = $Code.Replace( "__${key}__", "$( $With[$key] )" ) }
 	return Invoke-Script $script:HostGame $Code
@@ -657,6 +723,23 @@ function Test-JointParts {
 			Judge 'Fading Door' "the craft's speed changes by under 5% ($before u/s, then $low to $high)" ( [double]$low -gt 0.95 * [double]$before -and [double]$high -lt 1.05 * [double]$before )
 			Judge 'Fading Door' "the free panel and the pair move under 2 units while open ($moved)" ( [double]$moved -lt 2 )
 			Invoke-Game $extras | Out-Null
+		}
+
+		# Last: it takes the other aircraft away.
+		Invoke-Timed '200 parts by reload' {
+			Invoke-HostStage $big | Out-Null
+			Invoke-Game $rules @{ PROTECT = 'true'; GUARD = 'true' } | Out-Null
+			Wait-State -What 'a weld on every part' { ( Invoke-Game 'return Game.ActiveScene.GetAllObjects( false ).Count( x => x.Name.StartsWith( "jb_p_" ) && CircuitPartMount.Mounted( x ) is not null ).ToString();' ) -eq '200' }
+			Invoke-Game $watch | Out-Null
+			Use-Hands 'reload' @( 112, 6, 20 )
+			Wait-State -What 'the big aircraft read' -Seconds 30 { $box.big = Invoke-Game 'return Game.Scripting.Globals.Get( "joint.big", "" );'; $box.big }
+			$count, $loosed, $frozen, $slow, $ghost, $climbed, $fastest = $box.big.Split( ';' )
+			Say "NOTE | 200 parts by reload | $count roots, loose $loosed, refrozen $frozen, slow $slow, ghost $ghost, climbed $climbed, fastest $fastest u/s"
+			Judge '200 parts by reload' "the base and its 200 welded parts are there ($count)" ( $count -eq '201' )
+			Judge '200 parts by reload' 'the Physgun reload unfreezes it' ( $loosed -eq '1' )
+			Judge '200 parts by reload' "nothing stays frozen or freezes again ($frozen)" ( $loosed -eq '1' -and $frozen -eq '0' )
+			Judge '200 parts by reload' "nothing is slowed or a ghost ($slow slow, $ghost ghost)" ( $slow -eq '0' -and $ghost -eq '0' )
+			Judge '200 parts by reload' "it flies (climbed $climbed)" ( [double]$climbed -gt 100 )
 		}
 	}
 	finally {
