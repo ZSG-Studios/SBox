@@ -22,9 +22,9 @@ public sealed class SafeguardFixtures
 			if ( go.IsValid() ) go.Tags.Remove( NoPhysgunTag );
 	}
 
-	public void Tick( Scene scene, SafeguardPhysicsRules current, SafeguardGuardLog log )
+	public void Tick( Scene scene, SafeguardPhysicsRules current, SafeguardGuardLog log, bool? due = null )
 	{
-		FixtureTick( scene, current );
+		FixtureTick( scene, current, due );
 		VehicleFixtureTick( scene, current, log );
 	}
 
@@ -64,9 +64,9 @@ public sealed class SafeguardFixtures
 	}
 
 	/// <summary>Host, twice a second: find fixtures (tagged in a prefab or by Protect) and keep their grab refusal current.</summary>
-	private void FixtureTick( Scene scene, SafeguardPhysicsRules current )
+	private void FixtureTick( Scene scene, SafeguardPhysicsRules current, bool? due )
 	{
-		if ( sinceFixtures < 0.5f ) return;
+		if ( due == false || due is null && sinceFixtures < 0.5f ) return;
 		sinceFixtures = 0;
 		fixtures.Clear();
 		var on = current.FixturesOn;

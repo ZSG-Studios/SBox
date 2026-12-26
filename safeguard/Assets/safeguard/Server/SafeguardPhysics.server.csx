@@ -7,7 +7,8 @@ public sealed class SafeguardPhysics
 	/// <summary>Everything joined, links and ropes too: what sharing covers.</summary>
 	public SafeguardGroups Groups { get; set; } = new();
 	private readonly List<SafeguardPropSafety> tracked = new();
-	RealTimeSince sinceAdopt = 10;
+	// Steps taken. The half-second jobs each have their own step within the half second, or their costs pile up in one.
+	long step;
 	RealTimeSince sinceView;
 	long order;
 	Scene Scene;
@@ -129,8 +130,6 @@ public sealed class SafeguardPhysics
 
 	private void AdoptOwned()
 	{
-		if ( sinceAdopt < 0.5f ) return;
-		sinceAdopt = 0;
 		foreach ( var ownable in Scene.GetAllComponents<Ownable>() )
 		{
 			if ( ownable.IsValid() && ownable.GameObject.IsRoot ) Adopt( ownable.GameObject );
@@ -143,10 +142,12 @@ public sealed class SafeguardPhysics
 		var current = rules;
 		ghosting.Cost = Cost;
 		Cost?.Start();
+		var period = Math.Max( 5, (int)MathF.Round( 0.5f / Time.Delta ) );
+		var beat = step++ % period;
 		pickups.Tick( current );
-		fixtures.Tick( Scene, current, guards.LogState );
+		fixtures.Tick( Scene, current, guards.LogState, beat == period / 3 );
 		Cost?.Mark( "pickups" );
-		AdoptOwned();
+		if ( beat == 0 ) AdoptOwned();
 		Cost?.Mark( "adopt" );
 		CollectTracked();
 		Cost?.Mark( "list" );
@@ -163,7 +164,7 @@ public sealed class SafeguardPhysics
 		if ( current.ThrowOn )
 			foreach ( var safety in ghosting.Busy ) guards.LimitThrow( safety, current );
 		Cost?.Mark( "throw" );
-		if ( current.GuardsOn ) guards.Guard( tracked, current );
+		if ( current.GuardsOn ) guards.Guard( tracked, current, beat == period * 2 / 3 );
 		Cost?.Mark( "guard" );
 	}
 

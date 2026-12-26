@@ -77,7 +77,8 @@ public sealed class SafeguardMotionGuards
 		foreach ( var part in group ) SafeguardBodies.Freeze( part );
 	}
 
-	public void Guard( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current )
+	/// <summary>Without <paramref name="due"/> the limits are checked when half a second has passed.</summary>
+	public void Guard( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current, bool? due = null )
 	{
 		if ( sinceSpamWindow >= 1f )
 		{
@@ -85,7 +86,7 @@ public sealed class SafeguardMotionGuards
 			sinceSpamWindow = 0;
 			SpamGuard( tracked, current, window );
 		}
-		if ( sinceGuard < 0.5f ) return;
+		if ( due == false || due is null && sinceGuard < 0.5f ) return;
 		sinceGuard = 0;
 		BrokenGuard( tracked );
 		UnfrozenGuard( tracked, current );
