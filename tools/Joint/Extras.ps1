@@ -137,7 +137,14 @@ function Test-JointExtrasGuest {
 	foreach ( $chosen in $false, $true ) {
 		Invoke-HostStage ( $clear + "`n" + $plank ) | Out-Null
 		Set-Chosen $chosen
-		$placed, $on = ( Invoke-Script $script:HostGame $tries ).Split( '|' )
+		# Safeguard marks new roots once a second: a try in the same breath finds nobody to ask.
+		$tagged = 'False'
+		for ( $i = 0; $i -lt 25 -and $tagged -ne 'True'; $i++ ) {
+			Start-Sleep -Milliseconds 200
+			$tagged = "$( Invoke-Script $script:HostGame 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jx_plank" ).Tags.Has( SafeguardProtection.Tag ).ToString();' )"
+		}
+		Say "NOTE | Weld, $( if ( $chosen ) { 'chosen' } else { 'not chosen' } ) | the plank carries Safeguard's protection tag: $tagged"
+		$placed, $on =( Invoke-Script $script:HostGame $tries ).Split( '|' )
 		if ( $chosen ) { Judge 'Weld, chosen' "a chosen player can put a part on the build (placing: $placed; dropped part on: '$on')" ( $placed -eq 'placed' -and $on -eq 'jx_plank' ) }
 		else { Judge 'Weld, not chosen' "a stranger cannot weld a part to the protected build (placing: $placed; dropped part on: '$on')" ( $placed -ne 'placed' -and $on -ne 'jx_plank' ) }
 	}	}
