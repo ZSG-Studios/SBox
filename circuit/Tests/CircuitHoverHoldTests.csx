@@ -20,6 +20,7 @@ public static class CircuitHoverHoldTests
 			FromGround( check, fresh );
 			Ceiling( check, fresh );
 		}
+		Pressed( check );
 		TooHeavy( check );
 		// An old ball climbs with whatever the server's limit lets it lift, each ball for itself.
 		foreach ( var build in new[] { 12.0, 15.0, 16.0, 18.0 } ) Loaded( check, false, 1, build );
@@ -127,6 +128,30 @@ public static class CircuitHoverHoldTests
 		flight.Fly( 3, Speed );
 		flight.Fly( 0.5, -Speed );
 		check.True( flight.Z < -20, name + $"Down answers at once: {flight.Z:0.0}" );
+	}
+
+	// What stopped it comes 6 units further down once Up is let go, and is gone after two seconds.
+	static void Pressed( CircuitCheck check )
+	{
+		var flight = new CircuitHoverFlight( 1, true, 100 );
+		flight.Fly( 1, 0 );
+		flight.High = 14;
+		flight.Fly( 2, Speed );
+		for ( var tick = 1; tick <= 100; tick++ )
+		{
+			flight.High = 14 - 6 * Math.Min( 1, tick / 10.0 );
+			flight.Fly( 0.02, 0 );
+		}
+		var low = flight.Z;
+		check.True( flight.Balls[0].Load == 0, "new: a press isn't learned as a load" );
+		flight.High = double.MaxValue;
+		var top = low;
+		for ( var tick = 0; tick < 150; tick++ )
+		{
+			flight.Fly( 0.02, 0 );
+			top = Math.Max( top, flight.Z );
+		}
+		check.True( top - low < 1, $"new: pressed down, then freed, it stays: {low:0.0} to {top:0.0}" );
 	}
 
 	// The new rules switched off under a load: what it learned goes.

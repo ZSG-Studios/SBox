@@ -11,6 +11,9 @@ public sealed class CircuitHoverHold
 	// The correction for a load adds up to this many units of stretched spring, and at most the map's gravity.
 	const double MaxLoadStretch = 20;
 
+	// Seconds after a new ball's climb was held back in which the target still follows the build down.
+	const double Easing = 0.5;
+
 	/// <summary>The height it holds now.</summary>
 	public double Target { get; set; }
 
@@ -29,6 +32,9 @@ public sealed class CircuitHoverHold
 	double sag;
 	// Where the build was a tick ago.
 	double was = double.NaN;
+	// Left of the easing, and which way that climb went.
+	double easing;
+	int eased;
 
 	/// <summary>Holds height <paramref name="z"/> from now on, as if it had just been switched on there.</summary>
 	public void Start( double z )
@@ -47,6 +53,7 @@ public sealed class CircuitHoverHold
 		from = Target;
 		sag = 0;
 		was = double.NaN;
+		easing = 0;
 	}
 
 	/// <summary>
@@ -61,12 +68,23 @@ public sealed class CircuitHoverHold
 		{
 			// Held back until now, it stays where it got to instead of leaping there once it's free. What a load
 			// pulls it down by isn't being held back: it never ends behind where the climb began.
-			if ( Blocked ) Target = heading > 0
-				? Math.Max( from, Math.Min( Target, z + sag ) )
-				: Math.Min( from, Math.Max( Target, z - sag ) );
+			easing = Blocked && way == 0 && learns ? Easing : 0;
+			eased = heading;
+			if ( Blocked ) Back( z );
 			heading = way;
-			from = Target;
-			sag = Math.Max( 0, (Target - z) * way );
+			if ( way != 0 )
+			{
+				from = Target;
+				sag = Math.Max( 0, (Target - z) * way );
+			}
+		}
+
+		// What stopped it may press it back a little further, which isn't a load to learn.
+		var easy = easing > 0;
+		if ( easy )
+		{
+			Back( z );
+			easing -= delta;
 		}
 
 		var before = Target;
@@ -80,13 +98,17 @@ public sealed class CircuitHoverHold
 		Rate = delta > 0 ? (Target - before) / delta : 0;
 
 		if ( !learns ) Load = 0;
-		else if ( way == 0 )
+		else if ( way == 0 && !easy )
 		{
 			// Leans slowly towards what a load needs, so somebody standing on it doesn't leave it low.
 			var most = Math.Min( Math.Abs( gravity ), MaxLoadStretch * stiffness * stiffness );
 			Load = Math.Clamp( Load + stiffness * stiffness * stiffness / 8 * (Target - z) * delta, -most, most );
 		}
 	}
+
+	void Back( double z ) => Target = eased > 0
+		? Math.Max( from, Math.Min( Target, z + sag ) )
+		: Math.Min( from, Math.Max( Target, z - sag ) );
 
 	/// <summary>
 	/// The acceleration on top of the build's weight, braking against the target's own speed, so it neither lags
