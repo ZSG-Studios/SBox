@@ -36,7 +36,9 @@ static class ScriptUses
 		var asked = new Dictionary<string, string>();
 		var all = Find( models, trees, real, asked );
 		var hits = all.Where( x => x.Path != PlantedName ).ToList();
-		// A command has no class whose method it could give, and lives only as long as the run: said, not refused.
+		// Allowed in the joint run's commands only, and said. A command can't declare a class, so it has no object whose method
+		// it could give, and a static method is refused. Its hook lasts for one test and goes stale only if a script is added
+		// or changed during it. Addon code outlives such changes, so there it stays an error.
 		var notes = hits.Where( x => x.Kind == "callback" && x.Path.EndsWith( ".ps1" ) ).ToArray();
 		hits.RemoveAll( notes.Contains );
 		foreach ( var hit in notes.Distinct() ) Console.WriteLine( $"note: {hit.Path}({hit.Line}): a hook made here stops if a script is added or changed while it runs" );
@@ -210,7 +212,7 @@ static class ScriptUses
 		if ( model.GetSymbolInfo( call ).Symbol is not IMethodSymbol { Name: "AddHook" } method || Ours( method ) ) return null;
 		foreach ( var argument in call.ArgumentList.Arguments )
 			if ( model.GetTypeInfo( argument.Expression ).ConvertedType?.TypeKind == TypeKind.Delegate && Closure( model, argument.Expression ) is { } what )
-				return $"AddHook gets {what}, which stops working when any script is added or changed (give it a method of the class)";
+				return $"AddHook gets {what}, which stops working when any script is added or changed (give it a method of an object, not a static one)";
 		return null;
 	}
 
@@ -219,7 +221,7 @@ static class ScriptUses
 	{
 		if ( model.GetSymbolInfo( put.Left ).Symbol is not (IPropertySymbol or IFieldSymbol or IEventSymbol) || model.GetTypeInfo( put.Left ).Type?.TypeKind != TypeKind.Delegate ) return null;
 		var to = model.GetSymbolInfo( put.Left ).Symbol;
-		return !Ours( to ) && Closure( model, put.Right ) is { } what ? $"{to.Name} gets {what}, which stops working when any script is added or changed (give it a method of the class)" : null;
+		return !Ours( to ) && Closure( model, put.Right ) is { } what ? $"{to.Name} gets {what}, which stops working when any script is added or changed (give it a method of an object, not a static one)" : null;
 	}
 
 	static string Closure( SemanticModel model, ExpressionSyntax given )
