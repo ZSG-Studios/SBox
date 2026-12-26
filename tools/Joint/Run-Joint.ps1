@@ -33,12 +33,16 @@ function Remove-TurretLink {
 }
 # A script that throws in the engine fails no case by itself, so each phase reads what the editor logged meanwhile.
 function Add-ScriptErrors( [string] $Name, [datetime] $Since ) {
-	$file = Join-Path $engineLogs 'sbox-dev.log'
-	if ( -not ( Test-Path -LiteralPath $file ) ) { $summary.Add( "NOT CHECKED | $Name | no editor log at $file" ); return }
 	$from = $Since.ToString( 'yyyy/MM/dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture )
-	$seen = @( Select-String -LiteralPath $file -Pattern "^(\S+ \d\d:\d\d:\d\d)\S*\s.*(Exception when calling .*)$" |
-		Where-Object { $_.Matches[0].Groups[1].Value -ge $from } | ForEach-Object { $_.Matches[0].Groups[2].Value.Trim() } )
-	foreach ( $group in $seen | Group-Object ) { $summary.Add( "FAIL | $Name | logged $( $group.Count ) times: $( $group.Name )" ) }
+	# The editor's log, and the second player's.
+	foreach ( $log in 'sbox-dev.log', 'sbox.log' ) {
+		$file = Join-Path $engineLogs $log
+		if ( -not ( Test-Path -LiteralPath $file ) ) { $summary.Add( "NOT CHECKED | $Name | no $log in $engineLogs" ); continue }
+		$seen = @( Select-String -LiteralPath $file -Pattern "^(\S+ \d\d:\d\d:\d\d)\S*\s.*(Exception when calling .*|Breen\.ScriptException.*)$" |
+			Where-Object { $_.Matches[0].Groups[1].Value -ge $from } | ForEach-Object { $_.Matches[0].Groups[2].Value.Trim() } )
+		foreach ( $group in $seen | Group-Object ) { $summary.Add( "FAIL | $Name | $log logged $( $group.Count ) times: $( $group.Name )" ) }
+		if ( $seen.Count ) { Copy-Item -LiteralPath $file -Destination ( Join-Path $out "$Name-$log" ) -Force }
+	}
 }
 function Invoke-Phase( [string] $Name, [string[]] $Arguments ) {
 	Write-Host "== $Name"
@@ -112,7 +116,7 @@ try {
 		if ( $phases -contains 'blueprint' ) { Invoke-Phase 'blueprint' @( "$PSScriptRoot\BlueprintZone.ps1" ) }
 		if ( $phases -contains 'parts' ) { Invoke-Phase 'parts' @( "$PSScriptRoot\MovingParts.ps1" ) }
 		if ( $phases -contains 'pages' ) { Invoke-Phase 'sharing-pages' @( "$PSScriptRoot\SharingPage.ps1" ) }
-		if ( $phases -contains 'tests' ) { Invoke-Phase 'addon-tests' @( "$root\tools\Test.ps1", '-Only', 'safeguard,circuit,blueprint,sign' ) }
+		if ( $phases -contains 'tests' ) { Invoke-Phase 'addon-tests' @( "$root\tools\Test.ps1", '-Only', 'safeguard,circuit,blueprint,sign,surface' ) }
 	}
 	finally { Close-Editor }
 }
