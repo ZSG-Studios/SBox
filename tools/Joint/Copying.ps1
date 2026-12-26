@@ -18,10 +18,18 @@ Put( "jd_b", new Vector3( -700, 60, 15.5f ), block, false, 25, Color.Yellow );
 Put( "jd_c", new Vector3( -700, -60, 15.5f ), block, false, 25, Color.Magenta );
 var visitor = Connection.All.First( x => !x.IsHost );
 SafeguardHost.For( scene ).TrackSpawn( Put( "jd_d", new Vector3( -700, 180, 15.5f ), block, false, 25, Color.Cyan, visitor ), visitor );
-var free = Put( "jd_e", new Vector3( -700, -180, 15.5f ), block, false, 25, Color.White );
-free.GetComponent<Ownable>()?.Destroy();
+Put( "jd_e", new Vector3( -700, -180, 15.5f ), block, false, 25, Color.White );
 return Finish( new[] { new Vector3( -850, 0, 0 ) } );
 '@
+# E belongs to nobody. Only once the stage has settled: Safeguard never watches a prop that had no owner from the start.
+$script:CopyDisown = @'
+var free = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jd_e" && x.Root == x );
+free.GetComponent<Ownable>()?.Destroy();
+free.Tags.Remove( SafeguardProtection.Tag );
+free.Network.Refresh();
+return "";
+'@
+$script:CopyOwner = 'var free = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jd_e" && x.Root == x ); return free.GetComponent<Ownable>().IsValid() || free.Tags.Has( SafeguardProtection.Tag ) ? "owned" : "free";'
 # The wire of RiderWire away again.
 $script:CopyUnwire = @'
 foreach ( var link in Game.ActiveScene.GetAllComponents<ManualLink>().Where( x => x.GameObject.Root.Name == "jd_b" || x.GameObject.Root.Name == "jd_c" ).ToArray() )
@@ -113,6 +121,8 @@ return said;
 
 function Test-CopyClicks {
 	Set-RiderStage $script:CopyStage
+	Invoke-Script $script:HostGame $script:CopyDisown | Out-Null
+	Wait-State -What 'nobody owns E on the guest''s game' { ( Invoke-Script $script:GuestGame $script:CopyOwner ) -eq 'free' }
 	Set-GhostShared $false
 	Invoke-Rig $script:HostGame 'place -580 60 1' | Out-Null
 	Start-Sleep -Milliseconds 500

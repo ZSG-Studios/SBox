@@ -114,13 +114,29 @@ public static class SafeguardCopy
 }
 
 /// <summary>On a guest's machine: sees the copy button before the tool in their hand does. Not from the guard, which
-/// Sandbox also asks while it only draws a preview, and which props without an owner do not have.</summary>
-public sealed class SafeguardCopyClick : Component, Local.IPlayerEvents
+/// Sandbox also asks while it only draws a preview, and which props without an owner do not have. A hook, because
+/// scripts are never sent Sandbox's own event for this, Local.IPlayerEvents.OnMove.</summary>
+public sealed class SafeguardCopyClick : Component
 {
+	IDisposable hook;
 	bool down;
 
-	public void OnMove( ref bool allowMovement )
+	/// <summary>Call it once a second: a script reload drops a hook without a word.</summary>
+	public void Arm()
 	{
+		hook?.Dispose();
+		hook = Scene.AddHook( GameObjectSystem.Stage.StartUpdate, 0, Look, "Safeguard", "Copy button" );
+	}
+
+	protected override void OnDestroy()
+	{
+		hook?.Dispose();
+		hook = null;
+	}
+
+	void Look()
+	{
+		if ( !Scene.IsValid() || Scene != Game.ActiveScene ) return;
 		var was = down;
 		down = Input.Down( "attack2" );
 		if ( down && !was && Input.Pressed( "attack2" ) && Player.FindLocalPlayer() is { } player ) SafeguardCopy.Click( player );

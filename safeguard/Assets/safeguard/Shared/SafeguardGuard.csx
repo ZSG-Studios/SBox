@@ -38,7 +38,7 @@ public sealed class SafeguardGuard : Component, IPhysgunEvent, IToolgunEvent, IC
 		}
 		if ( Networking.IsHost || SafeguardGhostView.For( scene ) is not { } view ) return;
 		view.GameObject.GetOrAddComponent<SafeguardCursor>();
-		view.GameObject.GetOrAddComponent<SafeguardCopyClick>();
+		view.GameObject.GetOrAddComponent<SafeguardCopyClick>().Arm();
 	}
 }
 
