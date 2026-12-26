@@ -22,16 +22,32 @@ public static class AlignMover
 	/// </summary>
 	public static void Place( GameObject target, Transform world )
 	{
+		if ( target.IsValid() ) Place( target, world, new AlignLinks( target.Scene ) );
+	}
+
+	/// <summary><see cref="Place(GameObject, Transform)"/> with the joints an action has already read.</summary>
+	public static void Place( GameObject target, Transform world, AlignLinks links )
+	{
 		if ( !target.IsValid() ) return;
 
-		var moves = Moves( target, world );
+		var moves = Moves( target, world, links );
 
 		// Every weld is let go before anything moves, and made again when everything is in place.
 		var supports = new Dictionary<GameObject, GameObject>();
 		var wheels = new List<Joint>();
+		var freed = new List<GameObject>();
 		foreach ( var part in moves.Keys )
 		{
-			var mount = Mount( part );
+			var mount = links.Mount( part );
+
+			// A weld whose other end was deleted would hold the object to the map where it is now.
+			foreach ( var dead in part.Components.GetAll<FixedJoint>( FindMode.EverythingInSelf ).ToList() )
+			{
+				if ( !dead.IsValid() || !dead.Active || dead.Body.IsValid() ) continue;
+				dead.Destroy();
+				if ( mount is null ) freed.Add( part );
+			}
+
 			if ( mount is null ) continue;
 
 			// A wheel's joint keeps its own settings: switched off for the move, it is built again in the new place.
@@ -57,6 +73,13 @@ public static class AlignMover
 			}
 		}
 
+		// What only a dead weld held stays where it is put, as it did before the weld was removed.
+		foreach ( var part in freed )
+		{
+			foreach ( var body in part.Components.GetAll<Rigidbody>( FindMode.EverythingInSelf ) ) body.MotionEnabled = false;
+			if ( part.Network.Active ) part.Network.Refresh();
+		}
+
 		foreach ( var weld in supports )
 		{
 			// As Circuit and Sign weld a placed part.
@@ -74,66 +97,42 @@ public static class AlignMover
 		foreach ( var wheel in wheels )
 		{
 			wheel.Enabled = true;
-			var part = Root( wheel.GameObject );
+			var part = AlignLinks.Root( wheel.GameObject );
 			if ( part.Network.Active ) part.Network.Refresh();
 		}
 	}
 
 	// Where the object and each part on it go when the object goes to world.
-	static Dictionary<GameObject, Transform> Moves( GameObject target, Transform world )
+	static Dictionary<GameObject, Transform> Moves( GameObject target, Transform world, AlignLinks links )
 	{
 		var moves = new Dictionary<GameObject, Transform> { { target, world.WithScale( target.WorldScale ) } };
-		foreach ( var rider in Riders( target ) ) moves.Add( rider, Carried( target, world, rider ) );
+		foreach ( var rider in links.Riders( target ) ) moves.Add( rider, Carried( target, world, rider ) );
 		return moves;
 	}
-
 
 	/// <summary>
 	/// The parts that move with <paramref name="target"/>: those its own weld holds to it, and those held
 	/// the same way to them.
 	/// </summary>
-	public static List<GameObject> Riders( GameObject target )
-	{
-		var found = new List<GameObject> { target };
-		for ( var i = 0; i < found.Count; i++ )
-		{
-			foreach ( var joint in Joints( found[i] ) )
-			{
-				var part = Root( joint.GameObject );
-				if ( part is null || found.Contains( part ) ) continue;
-
-				var mount = Mount( part );
-				if ( mount is not null && Root( mount.Body ) == found[i] ) found.Add( part );
-			}
-		}
-
-		found.RemoveAt( 0 );
-		return found;
-	}
+	public static List<GameObject> Riders( GameObject target ) => new AlignLinks( target.Scene ).Riders( target );
 
 	/// <summary>
 	/// Whether a joint that is not a part's own weld ties <paramref name="target"/>, or a part that moves
-	/// with it, to something that stays: moving it would leave that joint pulling it back.
+	/// with it, to something that stays: moving it would leave that joint pulling it back. A joint whose
+	/// other end was deleted ties it to nothing.
 	/// </summary>
-	public static bool Held( GameObject target )
+	public static bool Held( GameObject target ) => Held( target, new AlignLinks( target.Scene ) );
+
+	/// <summary><see cref="Held(GameObject)"/> with the joints an action has already read.</summary>
+	public static bool Held( GameObject target, AlignLinks links )
 	{
-		var moving = Riders( target );
+		var moving = links.Riders( target ).ToList();
 		moving.Add( target );
 		// The object's own weld is made anew where it lands.
-		var own = Mount( target );
-		return moving.Any( member => Joints( member ).Any( joint => joint != own &&
-			(!moving.Contains( Root( Near( joint ) ) ) || !moving.Contains( Root( joint.Body ) )) ) );
+		var own = links.Mount( target );
+		return moving.Any( member => links.Of( member ).Any( joint => joint != own && joint.Body.IsValid() &&
+			(!moving.Contains( AlignLinks.Root( AlignLinks.Near( joint ) ) ) || !moving.Contains( AlignLinks.Root( joint.Body ) )) ) );
 	}
-
-	// Every working joint that ties this object to anything, wherever the joint itself sits. Asked of the
-	// scene: a body's own list left out the weld that holds a part to it.
-	static List<Joint> Joints( GameObject root ) => root.Scene.GetAllComponents<Joint>()
-		.Where( x => x.IsValid() && x.Active && (Root( Near( x ) ) == root || Root( x.Body ) == root) ).ToList();
-
-	// A joint's first end; its other is Body.
-	static GameObject Near( Joint joint ) => joint.AnchorBody.IsValid() ? joint.AnchorBody : joint.GameObject;
-
-	static GameObject Root( GameObject go ) => go.IsValid() ? go.Network.RootGameObject ?? go.Root : null;
 
 	// Where a part lands when what it is on goes to world.
 	static Transform Carried( GameObject target, Transform world, GameObject rider )
@@ -142,36 +141,20 @@ public static class AlignMover
 		return new Transform( world.Position + turn * (rider.WorldPosition - target.WorldPosition), turn * rider.WorldRotation, rider.WorldScale );
 	}
 
-	// The weld that holds a Circuit part, sign or turret mount to what it is on, or a wheel's joint: on the
-	// part itself or on its own child, as PartMount.Mounted finds it. A prop has none: welds players made
-	// are theirs.
-	static Joint Mount( GameObject target )
-	{
-		var part = target.Components.GetAll( FindMode.EverythingInSelf ).Any( x => x.Serialize() is System.Text.Json.Nodes.JsonObject saved &&
-			(saved.ContainsKey( "CircuitFormat" ) || saved["__type"]?.ToString() is "SignScreen" or "KestrelTurret") );
-		if ( !part ) return null;
-
-		foreach ( var joint in target.Components.GetAll<Joint>( FindMode.EverythingInSelfAndDescendants ) )
-		{
-			if ( !joint.IsValid() || !joint.Body.IsValid() ) continue;
-			var holder = joint.GameObject;
-			if ( holder == target ) { if ( joint is FixedJoint ) return joint; continue; }
-			if ( holder.Parent != target || holder.Flags.HasFlag( GameObjectFlags.NotSaved ) ) continue;
-			if ( (holder.Name == "weld" && joint is FixedJoint) || (holder.Name == "circuit_wheel_hub" && joint is WheelJoint) ) return joint;
-		}
-		return null;
-	}
-
 	/// <summary>
 	/// Whether <paramref name="target"/>, set down at <paramref name="world"/> with the parts that move
 	/// with it, would be inside a player, who it would then push or trap. A seated or noclipping player
 	/// can't be.
 	/// </summary>
-	public static bool BlocksPlayer( GameObject target, Transform world )
+	public static bool BlocksPlayer( GameObject target, Transform world ) =>
+		target.IsValid() && BlocksPlayer( target, world, new AlignLinks( target.Scene ) );
+
+	/// <summary><see cref="BlocksPlayer(GameObject, Transform)"/> with the joints an action has already read.</summary>
+	public static bool BlocksPlayer( GameObject target, Transform world, AlignLinks links )
 	{
 		if ( !target.IsValid() ) return false;
 
-		var moves = Moves( target, world );
+		var moves = Moves( target, world, links );
 
 		foreach ( var player in target.Scene.GetAll<Player>() )
 		{
@@ -186,7 +169,6 @@ public static class AlignMover
 
 		return false;
 	}
-
 	/// <summary>
 	/// Whether <paramref name="target"/>'s solid colliders, at <paramref name="world"/>, would reach into
 	/// an upright body of <paramref name="radius"/> and <paramref name="height"/> standing at
@@ -227,7 +209,11 @@ public static class AlignMover
 	/// <paramref name="ownerId"/> (<see cref="Guid.Empty"/> for no player). Costs the same however many
 	/// markers the server holds: trimming pops the oldest from the lists in <see cref="AlignServerHost.Undo"/>.
 	/// </summary>
-	public static AlignUndoMarker Move( Guid ownerId, GameObject target, Transform world )
+	public static AlignUndoMarker Move( Guid ownerId, GameObject target, Transform world ) =>
+		Move( ownerId, target, world, new AlignLinks( target.Scene ) );
+
+	/// <summary><see cref="Move(Guid, GameObject, Transform)"/> with the joints an action has already read.</summary>
+	public static AlignUndoMarker Move( Guid ownerId, GameObject target, Transform world, AlignLinks links )
 	{
 		var scene = target.Scene;
 		var policy = AlignServerHost.Policy();
@@ -245,7 +231,7 @@ public static class AlignMover
 		marker.Record( target, target.WorldTransform );
 		index.Add( marker, ownerId );
 
-		Place( target, world );
+		Place( target, world, links );
 		return marker;
 	}
 
@@ -270,4 +256,97 @@ public static class AlignMover
 
 		return AlignServerHost.Undo().Trim( ownerId, keep );
 	}
+}
+
+/// <summary>
+/// The scene's joints by the objects they tie, read once for one action, with the riders and own welds
+/// worked out from them. Placing anything replaces joints, so it is not kept past that. Asked of the
+/// scene: a body's own joint list left out the weld that holds a part to it.
+/// </summary>
+public sealed class AlignLinks
+{
+	readonly Dictionary<GameObject, List<Joint>> joints = new();
+	readonly Dictionary<GameObject, Joint> mounts = new();
+	readonly Dictionary<GameObject, List<GameObject>> riders = new();
+
+	public AlignLinks( Scene scene )
+	{
+		foreach ( var joint in scene.GetAllComponents<Joint>() )
+		{
+			if ( !joint.IsValid() || !joint.Active ) continue;
+			var near = Root( Near( joint ) );
+			var far = Root( joint.Body );
+			Add( near, joint );
+			if ( far != near ) Add( far, joint );
+		}
+	}
+
+	/// <summary>Every working joint that ties this object to anything, wherever the joint itself sits.</summary>
+	public List<Joint> Of( GameObject root ) => joints.ContainsKey( root ) ? joints[root] : new List<Joint>();
+
+	/// <summary>The parts that move with <paramref name="target"/> (<see cref="AlignMover.Riders"/>).</summary>
+	public List<GameObject> Riders( GameObject target )
+	{
+		if ( riders.ContainsKey( target ) ) return riders[target];
+
+		var found = new List<GameObject> { target };
+		for ( var i = 0; i < found.Count; i++ )
+		{
+			foreach ( var joint in Of( found[i] ) )
+			{
+				var part = Root( joint.GameObject );
+				if ( part is null || found.Contains( part ) ) continue;
+
+				var mount = Mount( part );
+				if ( mount is not null && Root( mount.Body ) == found[i] ) found.Add( part );
+			}
+		}
+
+		found.RemoveAt( 0 );
+		riders.Add( target, found );
+		return found;
+	}
+
+	/// <summary>
+	/// The weld that holds a Circuit part, sign or turret mount to what it is on, or a wheel's joint: on
+	/// the part itself or on its own child, as PartMount.Mounted finds it. A prop has none, and a weld made
+	/// with the Weld tool is the player's: moving the part must not take it apart.
+	/// </summary>
+	public Joint Mount( GameObject target )
+	{
+		if ( !mounts.ContainsKey( target ) ) mounts.Add( target, Find( target ) );
+		return mounts[target];
+	}
+
+	static Joint Find( GameObject target )
+	{
+		var part = target.Components.GetAll( FindMode.EverythingInSelf ).Any( x => x.Serialize() is System.Text.Json.Nodes.JsonObject saved &&
+			(saved.ContainsKey( "CircuitFormat" ) || saved["__type"]?.ToString() is "SignScreen" or "KestrelTurret") );
+		if ( !part ) return null;
+
+		foreach ( var joint in target.Components.GetAll<Joint>( FindMode.EverythingInSelfAndDescendants ) )
+		{
+			if ( !joint.IsValid() || !joint.Body.IsValid() ) continue;
+			var holder = joint.GameObject;
+			if ( holder == target ) { if ( joint is FixedJoint ) return joint; continue; }
+			if ( holder.Parent != target || holder.Flags.HasFlag( GameObjectFlags.NotSaved ) ) continue;
+			// The Weld tool's joint ends on a second weld object it made; a part's own ends on what it is on.
+			if ( joint.Body.Name == "weld" && joint.Body.Tags.Has( "constraint" ) ) continue;
+			if ( (holder.Name == "weld" && joint is FixedJoint) || (holder.Name == "circuit_wheel_hub" && joint is WheelJoint) ) return joint;
+		}
+		return null;
+	}
+
+	void Add( GameObject end, Joint joint )
+	{
+		if ( end is null ) return;
+		if ( !joints.ContainsKey( end ) ) joints.Add( end, new List<Joint>() );
+		joints[end].Add( joint );
+	}
+
+	/// <summary>A joint's first end; its other is Body.</summary>
+	public static GameObject Near( Joint joint ) => joint.AnchorBody.IsValid() ? joint.AnchorBody : joint.GameObject;
+
+	/// <summary>The object an end of a joint belongs to.</summary>
+	public static GameObject Root( GameObject go ) => go.IsValid() ? go.Network.RootGameObject ?? go.Root : null;
 }

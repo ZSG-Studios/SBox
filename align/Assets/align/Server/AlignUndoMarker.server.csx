@@ -62,11 +62,13 @@ public sealed class AlignUndoMarker : Component
 
 		for ( int i = targets.Count - 1; i >= 0; i-- )
 		{
-			if ( targets[i].IsValid() && AlignMover.Held( targets[i] ) )
+			// Read anew for each: putting one back replaces joints.
+			var links = targets[i].IsValid() ? new AlignLinks( targets[i].Scene ) : null;
+			if ( links is not null && AlignMover.Held( targets[i], links ) )
 				AlignRefuse.Send( Connection.All.FirstOrDefault( x => x.Id == OwnerId ), "align.refuse.joined" );
-			else if ( AlignMover.BlocksPlayer( targets[i], before[i] ) )
+			else if ( links is not null && AlignMover.BlocksPlayer( targets[i], before[i], links ) )
 				AlignRefuse.Send( Connection.All.FirstOrDefault( x => x.Id == OwnerId ), "align.refuse.player_in_way" );
-			else AlignMover.Place( targets[i], before[i] );
+			else if ( links is not null ) AlignMover.Place( targets[i], before[i], links );
 		}
 	}
 
