@@ -49,7 +49,7 @@ public sealed class CircuitNativeResetPreview
 			plug.GameObject.IsDestroyed || socket.GameObject.IsDestroyed || !live.Contains( plug ) || !live.Contains( socket ) ||
 			plug.Socket != socket || socket.Plug != plug || plug.Scene != socket.Scene || plug.GameObject.Root == socket.GameObject.Root ||
 			CircuitLimits.IsPendingTarget( plug ) || CircuitLimits.IsPendingTarget( socket ) ||
-			!CircuitPhysics.MayTouch( socket, plug.GameObject ) ) return null;
+			!CircuitPhysics.MayPlug( socket, plug.GameObject ) ) return null;
 
 		var identity = $"{plug.GameObject.Id:N}/{plug.Id:N}/{plug.Owner?.Id}/{socket.GameObject.Id:N}/{socket.Id:N}/{socket.Owner?.Id}";
 		if ( hold is null )

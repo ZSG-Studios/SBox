@@ -74,6 +74,9 @@ public static class CircuitPhysics
 	public const int MaxJoined = 256;
 
 	static readonly CircuitBuilds builds = new();
+	// Build protection's two answers: what a push may do, and what a weld or plug may do, which is stricter.
+	static readonly CircuitShares forces = new( "buildkit.safeguard.v1.force" );
+	static readonly CircuitShares joins = new( "buildkit.safeguard.v1.join" );
 
 	/// <summary>
 	/// Everything joined to <paramref name="start"/> that moves, itself included: the one walk every force
@@ -158,7 +161,8 @@ public static class CircuitPhysics
 	/// Whether <paramref name="component"/> may act on <paramref name="target"/> (weld, no-collide,
 	/// push or plug into it): it belongs to nobody and isn't a player, or the component's owner has
 	/// access to it. So a latch can't grab, a forcer can't push and a socket can't take another
-	/// player's props, or another player.
+	/// player's props, or another player. Sandbox lets anyone handle a prop while its prop protection is
+	/// off, so on the host build protection is asked about another player's prop too, without a notice.
 	/// </summary>
 	public static bool MayTouch( CircuitComponent component, GameObject target )
 	{
@@ -166,7 +170,12 @@ public static class CircuitPhysics
 
 		var ownable = target.Components.Get<Ownable>( FindMode.EverythingInSelfAndAncestors );
 		var player = OwnableExtensions.FindPlayer( target );
-		return (!ownable.IsValid() && player is null) || OwnableExtensions.HasAccess( target, component.Owner );
+		if ( !ownable.IsValid() && player is null ) return true;
+		if ( !OwnableExtensions.HasAccess( target, component.Owner ) ) return false;
+
+		// A player's own props are never asked about. One whose owner has left still is.
+		if ( player is not null || !Networking.IsHost || component.Owner is not { } mine || ownable.Owner == mine ) return true;
+		return forces.Allows( mine, target.Root ) ?? true;
 	}
 
 	/// <summary>
@@ -185,6 +194,18 @@ public static class CircuitPhysics
 	}
 
 	/// <summary>
+	/// Whether <paramref name="component"/> may take <paramref name="target"/> as a plug: it may touch it, and on
+	/// another player's prop build protection allows a join.
+	/// </summary>
+	public static bool MayPlug( CircuitComponent component, GameObject target )
+	{
+		if ( !MayTouch( component, target ) ) return false;
+		var ownable = target.Components.Get<Ownable>( FindMode.EverythingInSelfAndAncestors );
+		if ( !Networking.IsHost || !ownable.IsValid() || component.Owner is not { } mine || ownable.Owner == mine ) return true;
+		return joins.Allows( mine, target.Root ) ?? true;
+	}
+
+	/// <summary>
 	/// Whether <paramref name="component"/> may weld or no-collide <paramref name="target"/>: it may touch it
 	/// (see <see cref="MayTouch"/>) and its owner's tool gun may select it, which build protection answers.
 	/// A join makes the two one build. A part that never had an owner is asked nothing more.
@@ -192,7 +213,9 @@ public static class CircuitPhysics
 	public static bool MayJoin( CircuitComponent component, GameObject target )
 	{
 		if ( !MayTouch( component, target ) ) return false;
-		if ( component.Owner is { } owner ) return CircuitToolSelect.Allows( owner, target );
+		// On a protected prop the Tool Gun's question would send its owner a notice each time a latch asks.
+		if ( component.Owner is { } owner )
+			return (target.Root.Tags.Has( "safeguard_guard" ) ? joins.Allows( owner, target.Root ) : null) ?? CircuitToolSelect.Allows( owner, target );
 		return !component.GameObject.Components.Get<Ownable>( FindMode.EverythingInSelfAndAncestors ).IsValid();
 	}
 }
@@ -226,6 +249,7 @@ public sealed class CircuitBuilds
 	readonly Dictionary<Rigidbody, List<CircuitAssembly>> known = new();
 	double forgetAt;
 	int walked;
+	int shared;
 
 	// The builds holding a push for this tick. Apart from `known`, which may drop one before it is applied.
 	readonly List<CircuitAssembly> pushed = new();
@@ -267,6 +291,13 @@ public sealed class CircuitBuilds
 	public CircuitAssembly Of( CircuitComponent component, Rigidbody start )
 	{
 		var now = Time.NowDouble;
+		// A share was given or taken back: every walk is made again.
+		var revision = CircuitShares.Revision();
+		if ( revision != shared )
+		{
+			shared = revision;
+			known.Clear();
+		}
 		if ( now > forgetAt )
 		{
 			known.Clear();
@@ -296,6 +327,48 @@ public sealed class CircuitBuilds
 
 		found.Holds( now );
 		return found;
+	}
+}
+
+/// <summary>
+/// One of build protection's answers about one player's parts and another's build, kept for half a second so a part
+/// may ask every tick. Safeguard publishes the question, which sends no notice, and a number it raises when a share is
+/// given or taken back.
+/// </summary>
+public sealed class CircuitShares
+{
+	const double Fresh = 0.5;
+
+	readonly string question;
+	readonly Dictionary<Guid, Dictionary<GameObject, bool>> answers = new();
+	double until;
+	int revision;
+
+	public CircuitShares( string question ) => this.question = question;
+
+	public static int Revision() => Game.Scripting.Globals.Get<int>( "buildkit.safeguard.v1.sharing", 0 );
+
+	/// <summary>Null when nobody publishes the question.</summary>
+	public bool? Allows( Connection caller, GameObject root )
+	{
+		var now = Time.NowDouble;
+		var latest = Revision();
+		if ( now > until || latest != revision )
+		{
+			answers.Clear();
+			until = now + Fresh;
+			revision = latest;
+		}
+
+		if ( !answers.TryGetValue( caller.Id, out var here ) ) answers[caller.Id] = here = new Dictionary<GameObject, bool>();
+		if ( here.TryGetValue( root, out var known ) ) return known;
+
+		// Fetched each time: a script reload replaces it.
+		var ask = Game.Scripting.Globals.Get<System.Func<Connection, GameObject, bool>>( question, null );
+		if ( ask is null ) return null;
+		// One that can't be answered refuses, and is asked again next time.
+		try { return here[root] = ask( caller, root ); }
+		catch ( Exception ) { return false; }
 	}
 }
 

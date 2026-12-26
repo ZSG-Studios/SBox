@@ -98,7 +98,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 	{
 		if ( Plug is not null && (!Plug.IsValid() || !Plug.Active || Plug.Socket != this || Bool( "Eject" ) ||
 			Plug.Scene != Scene || Plug.WorldPosition.Distance( WorldPosition ) > Reach * 2 ||
-			!CircuitPhysics.MayTouch( this, Plug.GameObject )) ) Release();
+			!CircuitPhysics.MayPlug( this, Plug.GameObject )) ) Release();
 		if ( !Plug.IsValid() && !Bool( "Eject" ) )
 		{
 			var now = Time.NowDouble;
@@ -129,7 +129,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 
 			var distance = plug.WorldPosition.Distance( here );
 			if ( distance > bestDistance || plug.GameObject.Root == root ) continue;
-			if ( !CircuitPhysics.MayTouch( this, plug.GameObject ) ) continue;
+			if ( !CircuitPhysics.MayPlug( this, plug.GameObject ) ) continue;
 
 			bestDistance = distance;
 			best = plug;
@@ -145,7 +145,7 @@ public sealed class CircuitDataSocket : CircuitComponent
 	{
 		if ( !Networking.IsHost || !Active || Bool( "Eject" ) || Plug.IsValid() || !plug.IsValid() || !plug.Active ||
 			plug.Socket.IsValid() || plug.Scene != Scene || plug.GameObject.Root == GameObject.Root ||
-			plug.WorldPosition.Distance( WorldPosition ) > Reach || !CircuitPhysics.MayTouch( this, plug.GameObject ) ) return false;
+			plug.WorldPosition.Distance( WorldPosition ) > Reach || !CircuitPhysics.MayPlug( this, plug.GameObject ) ) return false;
 
 		Plug = plug;
 		plug.Socket = this;

@@ -29,6 +29,8 @@ var pad = Part( "input.keypad", "Joint keypad", new Vector3( 260, 150, 55 ), awa
 // A part spawned by hand raises no spawn event: without this Safeguard does not know whose it is.
 if ( pad is not null ) SafeguardHost.For( scene ).TrackSpawn( pad.GameObject, Connection.Local );
 var secret = Part( "input.constant", "Joint secret", new Vector3( 260, -150, 45 ), away ) as CircuitConstant;
+// A PIN is only taken from someone within reach of the pad, and nothing says so when they are not.
+if ( pad is not null ) Look( new Vector3( 180, 150, 0 ), pad.WorldPosition );
 if ( pad is not null ) CircuitKeypadHost.Hooks().Submit( new CircuitKeypadRequest { Pad = pad, Caller = me, Action = CircuitKeypad.Configure, Entry = 14821 } );
 if ( secret is not null ) { secret.Value = 73912; if ( !secret.MakeSecret() ) problems.Add( "the Constant did not turn secret" ); secret.RunEvaluate(); }
 Look( new Vector3( -150, 0, 0 ), new Vector3( 220, 0, 40 ) );
@@ -203,7 +205,14 @@ for ( var i = 0; i < 10; i++ )
 	body.GetComponent<PlayerController>().EyeAngles = Rotation.LookAt( key - eye ).Angles();
 	await Task.Delay( 60, cancellationToken );
 }
-var aimed = Game.Scripting.Run<string>( "var p = Game.ActiveScene.GetAllComponents<CircuitKeypad>().First(); var key = p.AimedKey( Player.FindLocalPlayer() ); p.Submit( CircuitKeypad.Enter, 0 ); return key.ToString();" );
+var aimed = Game.Scripting.Run<string>( "var p = Game.ActiveScene.GetAllComponents<CircuitKeypad>().First(); var key = p.AimedKey( Player.FindLocalPlayer() ); return key.ToString();" );
+// Pressed once the host is already watching: the grant lasts half a second.
+async Task Press()
+{
+	await Task.Delay( 500 );
+	Game.Scripting.Run<string>( "Game.ActiveScene.GetAllComponents<CircuitKeypad>().First().Submit( CircuitKeypad.Enter, 0 ); return \"\";" );
+}
+_ = Press();
 return new { text = aimed == "11" ? "on OK" : "on key " + aimed };
 '@
 
@@ -251,8 +260,84 @@ function Test-Keypad( [string] $Phase, [bool] $Allowed ) {
 	# The grant lasts half a second.
 	$grant = $false
 	$limit = [Diagnostics.Stopwatch]::StartNew()
-	while ( -not $grant -and $limit.Elapsed.TotalSeconds -lt 1 ) { $grant = ( Get-HostState ).Grant }
+	while ( -not $grant -and $limit.Elapsed.TotalSeconds -lt 2.5 ) { $grant = ( Get-HostState ).Grant }
 	Judge $Phase "the guest's OK press without a PIN $(if ( $Allowed ) { 'opens the keypad' } else { 'is refused' }) ($said)" ( $grant -eq $Allowed -and $said -eq 'on OK' )
+}
+
+# The guest's thruster, forcer, magnet, latch and socket, a prop of the host's welded to the guest's and one that
+# nobody owns. With prop protection off, only build protection stands between them and the host's prop.
+$forceStage = @'
+foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
+	if ( old.IsValid() ) old.DestroyImmediate();
+var guest = Connection.All.First( x => !x.IsHost );
+var ledger = SafeguardHost.For( scene );
+GameObject Prop( string name, Vector3 at, Connection owner )
+{
+	var go = Box( name, at, new Vector3( 40, 40, 16 ), Color.White );
+	if ( owner is null ) go.GetComponent<Ownable>().Destroy();
+	else { Ownable.Set( go, owner ); ledger.TrackSpawn( go, owner ); }
+	var body = go.GetComponent<Rigidbody>();
+	body.Gravity = false;
+	body.MotionEnabled = true;
+	return go;
+}
+var mine = Prop( "sf_guest", new Vector3( 260, 0, 200 ), guest );
+var theirs = Prop( "sf_host", new Vector3( 300, 0, 200 ), me );
+Prop( "sf_loose", new Vector3( 260, 200, 200 ), null );
+var anchor = new GameObject( theirs, false, "weld" ); anchor.Tags.Add( "constraint" );
+var holder = new GameObject( mine, false, "weld" ); holder.Tags.Add( "constraint" );
+var joint = holder.AddComponent<FixedJoint>();
+joint.Attachment = Sandbox.Joint.AttachmentMode.Auto;
+joint.Body = anchor;
+anchor.Enabled = true; holder.Enabled = true;
+var kinds = new[] { "physics.vector_thruster", "physics.forcer", "physics.magnet", "physics.latch", "comms.socket" };
+for ( var i = 0; i < kinds.Length; i++ )
+{
+	var part = Part( kinds[i], "sf_part" + i, new Vector3( 260, -200 - i * 30, 20 ), Vector3.Up );
+	if ( part is null ) return Done();
+	Ownable.Set( part.GameObject, guest );
+}
+var plug = Part( "comms.plug", "sf_plug", new Vector3( 340, -200, 20 ), Vector3.Up );
+if ( plug is not null ) ledger.TrackSpawn( plug.GameObject, me );
+return Done();
+'@
+
+# What each of the guest's parts may touch now, and whether the walk from the guest's prop takes in the host's.
+$forceAsk = @'
+var all = Game.ActiveScene.GetAllObjects( false ).ToList();
+GameObject At( string name ) => all.First( x => x.Name == name );
+var parts = Game.ActiveScene.GetAllComponents<CircuitComponent>().Where( x => x.WireLabel.StartsWith( "sf_part" ) ).OrderBy( x => x.WireLabel ).ToList();
+var plug = Game.ActiveScene.GetAllComponents<CircuitComponent>().First( x => x.WireLabel == "sf_plug" );
+var theirs = At( "sf_host" );
+// A latch welds and a socket plugs in; the others push.
+bool May( CircuitComponent x, GameObject target ) => x is CircuitWeldLatch ? CircuitPhysics.MayJoin( x, target ) :
+	x is CircuitDataSocket ? CircuitPhysics.MayPlug( x, target ) : CircuitPhysics.MayTouch( x, target );
+string Ask( GameObject target ) => string.Join( "", parts.Select( x => May( x, target ) ? "1" : "0" ) );
+var socket = parts.First( x => x is CircuitDataSocket );
+var walk = CircuitPhysics.Joined( parts.First( x => x is CircuitVectorThruster ), At( "sf_guest" ).GetComponent<Rigidbody>() );
+var joined = walk.Members.Contains( theirs.GetComponent<Rigidbody>() ) ? "1" : "0";
+var plugged = CircuitPhysics.MayPlug( socket, plug.GameObject ) ? "1" : "0";
+return $"{Ask( theirs )};{Ask( At( "sf_loose" ) )};{Ask( At( "sf_guest" ) )};{joined};{plugged}";
+'@
+
+function Test-Forces {
+	Invoke-HostStage $forceStage | Out-Null
+	Set-Sharing 'clear' '' 0
+	Start-Sleep -Seconds 1
+	foreach ( $step in @( @( 'not shared', $false ), @( 'shared', $true ), @( 'taken back', $false ) ) ) {
+		$name, $allowed = $step
+		if ( $name -eq 'shared' ) { Set-Sharing 'trust' 'build' 1 }
+		if ( $name -eq 'taken back' ) { Set-Sharing 'clear' '' 0 }
+		# Half a second is how long an answer may be kept.
+		Start-Sleep -Milliseconds 800
+		$theirs, $loose, $mine, $joined, $plugged = ( Invoke-Script $script:HostGame $forceAsk ).Split( ';' )
+		$want = if ( $allowed ) { '11111' } else { '00000' }
+		$verb = if ( $allowed ) { 'work on' } else { 'leave alone' }
+		Judge "force parts, $name" "the guest's thruster, forcer, magnet, latch and socket $verb the host's prop ($theirs)" ( $theirs -eq $want )
+		Judge "force parts, $name" "the walk from the guest's prop $(if ( $allowed ) { 'takes in' } else { 'stops at' }) the host's ($joined)" ( $joined -eq $want.Substring( 0, 1 ) )
+		Judge "force parts, $name" "the socket $(if ( $allowed ) { 'may take' } else { 'may not take' }) the host's plug ($plugged)" ( $plugged -eq $want.Substring( 0, 1 ) )
+		Judge "force parts, $name" "they touch an unowned prop and the guest's own ($loose, $mine)" ( $loose -eq '11111' -and $mine -eq '11111' )
+	}
 }
 
 function Restart-Session {
@@ -344,6 +429,8 @@ function Test-JointSharingGuest {
 				Start-Sleep -Seconds 3
 				Test-Keypad 'keypad share removed' $false
 				Set-Sharing 'clear' '' 0
+
+				Test-Forces
 
 			if ( $script:Restarts ) { Test-Restarts } else { Say 'NOT TESTED | sharing after a restart | runs only with -Restarts' }
 }
