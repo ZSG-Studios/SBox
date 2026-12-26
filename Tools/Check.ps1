@@ -35,6 +35,14 @@ if ($part -notmatch 'Body\(\) =>\s+GameObject\.Clone' -or $part -notmatch '"circ
 if ($part -match 'ResourceLibrary') { throw 'Steam scripts cannot use ResourceLibrary' }
 if ($part -notmatch 'new EntitySpawner\( "turret/kestrel\.sent" \)' -or $part -notmatch 'IsReady') { throw 'The kept spawner is not made or checked' }
 if ($part -match '\.Result\b|GetAwaiter|\.Wait\(') { throw 'Scripts may not block on a task' }
+# A spawner that keeps failing is tried less often, then only when asked, and says so once.
+if ($part -notmatch 'if \( !told \) Log\.Warning' -or $part -notmatch 'Spawner\( true \)') { throw 'A failed spawner must report once and retry when asked' }
+$retry = [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText($part).GetRoot().DescendantNodes() |
+    Where-Object { ($_ -is [Microsoft.CodeAnalysis.CSharp.Syntax.MethodDeclarationSyntax] -and $_.Identifier.Text -in 'Delay','Retry') -or ($_ -is [Microsoft.CodeAnalysis.CSharp.Syntax.FieldDeclarationSyntax] -and "$_" -match 'const int Tries') } | ForEach-Object ToString
+$back = Add-Type -TypeDefinition ("using System; public static class KestrelRetry {" + ($retry -join [Environment]::NewLine) + "}") -PassThru
+if (((1..9 | ForEach-Object { $back::Delay($_) }) -join ',') -ne '1,2,4,8,16,32,32,32,32') { throw 'The wait does not grow' }
+if ($back::Retry(1, 9, 10, $false) -or !$back::Retry(1, 10, 10, $false) -or $back::Retry(6, 100, 10, $false) -or !$back::Retry(6, 100, 10, $true) -or $back::Retry(6, 9, 10, $true)) { throw 'Retry rule' }
+"Spawner back-off passed"
 "Circuit-only placement OK"
 $refs=[System.Collections.Generic.List[Microsoft.CodeAnalysis.MetadataReference]]::new()
 foreach($file in Get-ChildItem "$PSHOME/ref/*.dll"){ $refs.Add([Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile($file.FullName)) }

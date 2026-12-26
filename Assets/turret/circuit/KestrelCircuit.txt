@@ -316,12 +316,47 @@ public sealed class KestrelPart : CircuitExtensionPart
     static bool Ready( EntitySpawner made ) =>
         made?.Loading is { IsCompletedSuccessfully: true } && made.IsReady && made.Prefab.IsValid();
 
-    // Sandbox's own spawner for the mount, kept once it has loaded. One that failed is made again.
-    public EntitySpawner Spawner()
+    // Loads on its own this many times, then only when someone places a mount.
+    public const int Tries = 6;
+
+    int failures;
+    bool counted;
+    bool told;
+    double nextTry;
+
+    // Seconds to wait after that many failures in a row: 1, 2, 4, 8, 16, then 32.
+    public static double Delay( int failures ) => 1 << Math.Clamp( failures - 1, 0, 5 );
+
+    public static bool Retry( int failures, double now, double next, bool asked ) => now >= next && (asked || failures < Tries);
+
+    // Sandbox's own spawner for the mount, kept once it has loaded. One that failed is made again, after a
+    // wait that grows; the game keeps what it has loaded, so this works once the mount's files are there.
+    public EntitySpawner Spawner( bool asked = false )
     {
-        if ( spawner is null || spawner.Loading is null || spawner.Loading.IsCompleted && !Ready( spawner ) )
-            spawner = new EntitySpawner( "turret/kestrel.sent" );
-        return spawner;
+        if ( spawner is null || spawner.Loading is null )
+            return spawner = new EntitySpawner( "turret/kestrel.sent" );
+        if ( !spawner.Loading.IsCompleted ) return spawner;
+        if ( Ready( spawner ) )
+        {
+            failures = 0;
+            counted = false;
+            told = false;
+            return spawner;
+        }
+        if ( !counted )
+        {
+            counted = true;
+            failures++;
+            nextTry = Time.NowDouble + Delay( failures );
+            // Reading the error also keeps the engine from printing it again for every try.
+            var reason = spawner.Loading.IsFaulted ? spawner.Loading.Exception.GetBaseException().ToString()
+                : "Sandbox could not load turret/kestrel.sent or its prefab.";
+            if ( !told ) Log.Warning( $"Kestrel: the mount did not load, so none can be placed yet. {reason}" );
+            told = true;
+        }
+        if ( !Retry( failures, Time.NowDouble, nextTry, asked ) ) return spawner;
+        counted = false;
+        return spawner = new EntitySpawner( "turret/kestrel.sent" );
     }
 
     // Sandbox asks this before every entity spawn: its limits and permissions, and any game's spawn rules, answer it.
@@ -330,11 +365,11 @@ public sealed class KestrelPart : CircuitExtensionPart
         var player = Rpc.Caller;
         var scene = Game.ActiveScene;
         if ( player is null || scene is null ) return false;
-        var ready = Spawner();
+        var ready = Spawner( true );
         // A game's rules drop a spawner that is still loading without saying why, so say it here.
         if ( !Ready( ready ) )
         {
-            Sandbox.UI.Notices.SendNotice( player, "block", Color.Red, "The Kestrel turret is still loading. Try again.", 3 );
+            Sandbox.UI.Notices.SendNotice( player, "block", Color.Red, failures > 0 ? "The Kestrel turret did not load. Try again in a while." : "The Kestrel turret is still loading. Try again.", 3 );
             return false;
         }
         var at = root.WorldTransform;
