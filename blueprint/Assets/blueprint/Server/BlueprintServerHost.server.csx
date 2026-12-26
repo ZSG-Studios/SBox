@@ -95,7 +95,7 @@ public static class BlueprintServerHost
 		}
 
 		var objects = request.Area
-			? BlueprintSelector.Area( Game.ActiveScene, box, request.AreaConnected, Mine, cap, links, Blocked, Unowned )
+			? BlueprintSelector.Area( Game.ActiveScene, box, request.AreaConnected, Mine, cap, links, Blocked, Unowned, driver.Reach )
 			: BlueprintSelector.Connected( request.Target, Mine, cap, links, Blocked );
 
 		// Without "connected", what is bolted onto a taken prop still comes along, and the rest is named.

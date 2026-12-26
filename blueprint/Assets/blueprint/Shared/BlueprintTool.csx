@@ -366,7 +366,8 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 
 	// The box as the host will place it, and an outline on each object it touches. What is joined to those
 	// but outside the box is added by the host when "connected" is on.
-	readonly List<GameObject> touched = new();
+	readonly List<BBox> touched = new();
+	readonly BlueprintReach reach = new();
 	double touchedAt;
 
 	void DrawArea( SelectionPoint select )
@@ -382,13 +383,12 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 			foreach ( var root in Scene.Children )
 			{
 				if ( touched.Count >= 256 ) break;
-				if ( BlueprintArea.IsSpawned( root ) && !root.Tags.Has( "player" ) && BlueprintArea.Touches( box, root ) &&
-					OwnableExtensions.HasAccess( root, Connection.Local ) ) touched.Add( root );
+				if ( BlueprintArea.IsSpawned( root ) && !root.Tags.Has( "player" ) && reach.Touches( box, root, RealTime.Now ) &&
+					OwnableExtensions.HasAccess( root, Connection.Local ) && BlueprintArea.Bounds( root ) is { } bounds ) touched.Add( bounds );
 			}
 		}
 
-		foreach ( var root in touched )
-			if ( root.IsValid() && BlueprintArea.Bounds( root ) is { } bounds ) DebugOverlay.Box( bounds, BlueprintLook.Accent );
+		foreach ( var bounds in touched ) DebugOverlay.Box( bounds, BlueprintLook.Accent );
 	}
 
 	float EyeYaw() => Player.IsValid() ? Player.EyeTransform.Rotation.Angles().yaw : 0f;

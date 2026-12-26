@@ -46,6 +46,9 @@ public sealed class BlueprintPasteDriver : Component
 	/// </summary>
 	public const int RemovingNotice = 32;
 
+	/// <summary>How far each object reaches, kept from one area copy to the next.</summary>
+	public readonly BlueprintReach Reach = new();
+
 	readonly List<BlueprintPasteJob> waiting = new();
 	readonly object runnerToken = new();
 	readonly List<BlueprintPasteJob> running = new();

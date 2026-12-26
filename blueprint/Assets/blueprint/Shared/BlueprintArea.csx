@@ -91,3 +91,53 @@ public static class BlueprintArea
 		return BBox.FromBoxes( boxes );
 	}
 }
+
+/// <summary>
+/// The area box's test for a whole scene, asked again and again: how far each object reaches from its origin is kept,
+/// so one that is far from the box is passed over without measuring its colliders and models. An object is measured
+/// again when its model, scale or children change, and in any case every few seconds.
+/// </summary>
+public sealed class BlueprintReach
+{
+	/// <summary>About how long a measurement is kept. Spread out, so they don't all run out together.</summary>
+	public const float KeptSeconds = 10f;
+	// For what moves inside an object between two measurements.
+	const float Slack = 32f;
+
+	sealed class Entry
+	{
+		public float Radius;
+		public Vector3 Scale;
+		public Model Model;
+		public int Children;
+		public double Until;
+	}
+
+	readonly Dictionary<GameObject, Entry> kept = new();
+	int spread;
+
+	/// <summary>How many times an object was measured.</summary>
+	public int Measured { get; private set; }
+
+	/// <summary><see cref="BlueprintArea.Touches"/> at <paramref name="now"/> seconds.</summary>
+	public bool Touches( BBox box, GameObject root, double now )
+	{
+		var at = root.WorldPosition;
+		if ( box.Contains( at ) ) return true;
+		var scale = root.WorldScale;
+		var model = root.GetComponent<ModelRenderer>()?.Model;
+		var children = root.Children.Count;
+		if ( kept.TryGetValue( root, out var entry ) && now < entry.Until && entry.Scale == scale && entry.Model == model &&
+			entry.Children == children && box.ClosestPoint( at ).Distance( at ) > entry.Radius + Slack ) return false;
+
+		Measured++;
+		if ( BlueprintArea.Bounds( root ) is not { } bounds ) return false;
+		if ( kept.Count >= 8192 ) kept.Clear();
+		var far = new Vector3( Math.Max( Math.Abs( bounds.Mins.x - at.x ), Math.Abs( bounds.Maxs.x - at.x ) ),
+			Math.Max( Math.Abs( bounds.Mins.y - at.y ), Math.Abs( bounds.Maxs.y - at.y ) ),
+			Math.Max( Math.Abs( bounds.Mins.z - at.z ), Math.Abs( bounds.Maxs.z - at.z ) ) );
+		kept[root] = new Entry { Radius = far.Length, Scale = scale, Model = model, Children = children,
+			Until = now + KeptSeconds * (0.5 + spread++ % 16 / 16.0) };
+		return box.Overlaps( bounds );
+	}
+}

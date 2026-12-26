@@ -38,6 +38,17 @@ public static class BlueprintAreaTests
 			BlueprintSelector.Attached( chosen, links, all, 1, beyond );
 			check.True( chosen.Count == 1 && beyond.Count == 2, "with no room left, both are named" );
 
+			// The kept reach passes a far object over without measuring it again, until it is resized or the time is up.
+			var reach = new BlueprintReach();
+			var away = world.Prop( new Vector3( 0f, 900f, 0f ) );
+			check.True( !reach.Touches( box, away, 0 ) && !reach.Touches( box, away, 1 ) && reach.Measured == 1, "a far object is measured once" );
+			check.True( reach.Touches( box, wall, 1 ), "a long wall is still touched" );
+			away.WorldScale = new Vector3( 1f, 40f, 1f );
+			check.True( reach.Touches( box, away, 2 ) && reach.Measured == 3, "a resized one is measured again" );
+			away.WorldScale = Vector3.One;
+			reach.Touches( box, away, 3 );
+			check.True( !reach.Touches( box, away, 100 ) && reach.Measured == 5, "and so is one measured long ago" );
+
 			var floor = BlueprintArea.Center( world.Base, Vector3.Up, 200f );
 			check.Near( world.Base.z + 96f, floor.z, 0.01f, "on a floor the box stands on the surface" );
 			check.Near( world.Base.z - 96f, BlueprintArea.Center( world.Base, Vector3.Down, 200f ).z, 0.01f, "under a ceiling it hangs" );

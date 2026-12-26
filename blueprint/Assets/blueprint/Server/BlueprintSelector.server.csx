@@ -32,10 +32,12 @@ public static class BlueprintSelector
 	/// growing once it holds more than <paramref name="cap"/> objects (0 for no cap). <paramref name="links"/>
 	/// is a shared joint index, or null to build one.
 	/// </summary>
-	public static List<GameObject> Area( Scene scene, BBox box, bool connected, System.Func<GameObject, bool> canAccess, int cap = 0, Dictionary<GameObject, List<GameObject>> links = null, System.Action<GameObject> blocked = null, System.Action<GameObject> unowned = null )
+	public static List<GameObject> Area( Scene scene, BBox box, bool connected, System.Func<GameObject, bool> canAccess, int cap = 0, Dictionary<GameObject, List<GameObject>> links = null, System.Action<GameObject> blocked = null, System.Action<GameObject> unowned = null, BlueprintReach reach = null )
 	{
 		var builder = new LinkedGameObjectBuilder();
 		if ( !scene.IsValid() ) return new List<GameObject>();
+
+		bool Touched( GameObject root ) => reach?.Touches( box, root, RealTime.Now ) ?? BlueprintArea.Touches( box, root );
 
 		// The cheap test first: most of a busy server's roots have no owner record.
 		foreach ( var root in scene.Children )
@@ -44,11 +46,11 @@ public static class BlueprintSelector
 			if ( !BlueprintArea.IsSpawned( root ) )
 			{
 				// A loose prop in the box with no owner isn't taken, and the player should hear about it.
-				if ( unowned is not null && !ToolMode.IsWorldObject( root ) && root.GetComponent<Prop>( true ).IsValid() && BlueprintArea.Touches( box, root ) )
+				if ( unowned is not null && !ToolMode.IsWorldObject( root ) && root.GetComponent<Prop>( true ).IsValid() && Touched( root ) )
 					unowned( root );
 				continue;
 			}
-			if ( !BlueprintArea.Touches( box, root ) || !canAccess( root ) ) continue;
+			if ( !Touched( root ) || !canAccess( root ) ) continue;
 
 			if ( connected ) builder.AddConnected( root );
 			else builder.Add( root );
