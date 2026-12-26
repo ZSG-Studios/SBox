@@ -102,7 +102,77 @@ function Measure-Force( [string] $Part, [int] $Count, [hashtable] $Feeds ) {
 	return [pscustomobject]@{ X = $n[0]; Y = $n[1]; Z = $n[2]; Said = $n[3]; Mass = $n[4]; Up = $n[5] }
 }
 
+# For the Servo (asked by its owner): a bare hinge made as Sandbox's Motor tool makes it, on a frozen base with a free
+# 100 kg arm, axis upright so weight does not load it. The joint's Angle is read at a fixed interval.
+$hingeTrial = @'
+foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
+	if ( old.IsValid() ) old.DestroyImmediate();
+var frame = Box( "jf_base", new Vector3( 300, 600, 300 ), new Vector3( 24, 24, 24 ), Color.White );
+var arm = Box( "jf_arm", new Vector3( 350, 600, 322 ), new Vector3( 100, 20, 10 ), Color.Green );
+arm.GetComponent<Rigidbody>().MassOverride = 100;
+var first = new GameObject( false, "motor_a" );
+first.Parent = frame;
+first.WorldPosition = new Vector3( 300, 600, 322 );
+first.WorldRotation = Rotation.Identity;
+first.Tags.Add( "constraint" );
+var second = new GameObject( false, "motor_b" );
+second.Parent = arm;
+second.WorldTransform = first.WorldTransform;
+second.Tags.Add( "constraint" );
+var joint = first.AddComponent<HingeJoint>();
+joint.Attachment = Joint.AttachmentMode.Auto;
+joint.Body = second;
+joint.EnableCollision = false;
+second.Enabled = true;
+first.Enabled = true;
+arm.GetComponent<Rigidbody>().MotionEnabled = true;
+Game.Scripting.Globals.Set( "joint.hinge", "" );
+var token = new GameObject( true, "joint_hinge" );
+var started = -1.0;
+var next = 0.0;
+var read = new List<string>();
+var c = System.Globalization.CultureInfo.InvariantCulture;
+Action step = () =>
+{
+	if ( !token.IsValid() ) return;
+	var now = Time.NowDouble;
+	if ( started < 0 )
+	{
+		started = now;
+		joint.MaxTorque = __TORQUE__f;
+		joint.Motor = HingeJoint.MotorMode.__MODE__;
+		joint.TargetVelocity = 90;
+		joint.TargetAngle = 90;
+	}
+	if ( now - started < next ) return;
+	read.Add( (now - started).ToString( "0.00", c ) + "s " + joint.Angle.ToString( "0", c ) );
+	next += __EVERY__f;
+	if ( next <= __SECONDS__f + 0.001 ) return;
+	Game.Scripting.Globals.Set( "joint.hinge", string.Join( ", ", read ) );
+	arm.GetComponent<Rigidbody>().MotionEnabled = false;
+	token.Destroy();
+};
+scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "hinge" );
+return Done();
+'@
+
+function Measure-Hinge( [string] $Mode, [double] $Torque, [double] $Seconds, [double] $Every ) {
+	$n = [Globalization.CultureInfo]::InvariantCulture
+	Invoke-HostStage $hingeTrial.Replace( '__MODE__', $Mode ).Replace( '__TORQUE__', $Torque.ToString( $n ) ).Replace( '__SECONDS__', $Seconds.ToString( $n ) ).Replace( '__EVERY__', $Every.ToString( $n ) ) | Out-Null
+	$read = @{ got = '' }
+	Wait-State -What "the hinge read ($Mode)" -Seconds ($Seconds + 8) { $read.got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.hinge", "" );'; $read.got }
+	return $read.got
+}
+
+function Test-JointHinge {
+	Say "HINGE | TargetVelocity +90, torque 100000 | $( Measure-Hinge 'TargetVelocity' 100000 0.5 0.25 )"
+	Say "HINGE | TargetAngle 90, torque 1 | $( Measure-Hinge 'TargetAngle' 1 2 0.1 )"
+	Say "HINGE | TargetAngle 90, torque 200000 | $( Measure-Hinge 'TargetAngle' 200000 2 0.1 )"
+	Say "HINGE | TargetVelocity +90 for 5 s | $( Measure-Hinge 'TargetVelocity' 100000 5 0.5 )"
+}
+
 function Test-JointForces {
+	Test-JointHinge
 	$trials = @(
 		@{ Part = 'physics.vector_thruster'; Label = 'thruster, unwired'; Feeds = @{} }
 		@{ Part = 'physics.vector_thruster'; Label = 'thruster, On 1'; Feeds = @{ On = 1 } }
