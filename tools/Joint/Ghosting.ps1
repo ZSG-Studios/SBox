@@ -396,10 +396,11 @@ function Send-Actors( [string] $Commands ) {
 		Invoke-Rig $actor.On $text.Replace( '__E__', $actor.End ) | Out-Null
 	}
 }
-# Waits until the block is true of both, given what their own rig reads and their letter.
-function Wait-Actors( [string] $What, [scriptblock] $Is, [int] $Seconds = 10 ) {
+# Waits until the block is true of both, given what their own rig reads and their letter. Not named $Is: Wait-State's own
+# block has that name, and it is what a block run inside it would see.
+function Wait-Actors( [string] $What, [scriptblock] $ActorIs, [int] $Seconds = 10 ) {
 	foreach ( $actor in Get-GhostActors ) {
-		Wait-State -What "$( $actor.Who ): $What" -Seconds $Seconds { [bool]( & $Is ( Read-Rig $actor.On ) $actor.End ) }
+		Wait-State -What "$( $actor.Who ): $What" -Seconds $Seconds { [bool]( & $ActorIs ( Read-Rig $actor.On ) $actor.End ) }
 	}
 }
 # Both games watch the props of both actors.
