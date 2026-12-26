@@ -14,7 +14,7 @@ public sealed class CircuitHydraulicController : CircuitForcePart
 	readonly Dictionary<LengthConstraintEntity, float> starts = new();
 
 	/// <summary>How fast it moves, in units per second; 0 sets the length at once.</summary>
-	[Property, ClientEditable, Title( "#circuit.setting.move_speed" ), Range( 0, 10000 )]
+	[Property, ClientEditable, Title( "#circuit.setting.ram_speed" ), Range( 0, 10000 )]
 	public float Speed
 	{
 		get => speed;
