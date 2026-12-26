@@ -140,7 +140,7 @@ public static class SafeguardMotionTests
 				Clear();
 			}
 
-			// A build leaving its frozen base counts again at once. Within the part limit it flies; over it, it freezes.
+			// A build leaving its frozen base counts again at once, with nobody aboard yet. It flies, whatever its size.
 			foreach ( var size in new[] { 60, 200 } )
 			{
 				var craft = Props( size, true, true );
@@ -152,7 +152,7 @@ public static class SafeguardMotionTests
 				deck.MotionEnabled = true;
 				guards = new SafeguardMotionGuards();
 				guards.Guard( craft, rules );
-				check.Equal( size > rules.MaxUnfrozenBodiesPerPlayer ? size : 0, Frozen( craft ), $"{size} parts as the base is let go" );
+				check.Equal( 0, Frozen( craft ), $"{size} parts fly as the base is let go" );
 				Clear();
 			}
 			var roped = Props( 2, false, true );
@@ -175,7 +175,24 @@ public static class SafeguardMotionTests
 			new GameObject( heap[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
 			guards = new SafeguardMotionGuards();
 			guards.Guard( heap, new SafeguardPhysicsRules { MaxUnfrozenBodiesPerPlayer = 5 } );
-			check.Equal( 8, Frozen( heap ), "one too big for the part limit is not spared" );
+			check.Equal( 0, Frozen( heap ), "the one build in use is kept whatever its size" );
+			guards = new SafeguardMotionGuards();
+			guards.Guard( heap, new SafeguardPhysicsRules { MaxUnfrozenBodiesPerPlayer = 5, MaxUnfrozenTotal = 5 } );
+			check.Equal( 8, Frozen( heap ), "but not past the server's total" );
+			Clear();
+
+			var scattered = Props( 200, false, true );
+			guards = new SafeguardMotionGuards();
+			guards.Guard( scattered, rules );
+			check.Equal( 160, Frozen( scattered ), "200 loose props are still frozen down to the limit" );
+			Clear();
+
+			var first = Props( 160, true, true );
+			var second = Props( 160, true, true );
+			guards = new SafeguardMotionGuards();
+			guards.Guard( first.Concat( second ).ToList(), rules );
+			check.True( Frozen( first ) + Frozen( second ) == 160 && (Frozen( first ) == 0 || Frozen( second ) == 0),
+				"of two big builds one player keeps one" );
 			Clear();
 
 			// Letting go of something aboard a craft is no throw.
@@ -467,6 +484,19 @@ public static class SafeguardMotionTests
 			check.True( wall[0].Ghosted != flying, flying ? "a wall keeping pace with cargo stays solid" : "a wall rushing at someone on resting cargo ghosts" );
 			Done( both );
 		}
+
+		// Standing up from a seat on a moving build: they still ride it.
+		var bus = props( 2, true, false );
+		bus[0].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 30;
+		bus[1].GameObject.WorldPosition = beside;
+		foreach ( var part in bus ) Body( part ).Velocity = Vector3.Backward * 400;
+		var rising = new SafeguardGhosting();
+		rising.Seated( player, bus[0].GameObject );
+		rising.NewTick();
+		rising.Meet( bus[1].GameObject, player, false, false );
+		Judge( rising, bus );
+		check.True( !bus[1].Ghosted && Body( bus[1] ).Velocity.Length > 399, "standing up from a seat on a moving build ghosts nothing" );
+		Done( bus );
 
 		// Two on a held plate do not cover for each other.
 		var lifted = props( 1, false, false );

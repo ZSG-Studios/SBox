@@ -256,7 +256,7 @@
     "en": "Unfrozen parts per player"
   },
   "rule.maxunfrozenbodiesperplayer_tip": {
-    "en": "Freeze whole builds beyond this many unfrozen parts of one player, however they are joined. One build in use is spared if it fits this limit. Zero disables this limit."
+    "en": "Freeze a player's other props and builds beyond this many unfrozen parts. One build per player, the one in use, else the biggest, is kept whatever its size, up to the server total. Zero disables this limit."
   },
   "rule.maxunfrozentotal": {
     "en": "Unfrozen total"
@@ -440,10 +440,10 @@
     "en": "Enable unfrozen prop limits and the slow-frame response."
   },
   "rule.maxunfrozenperplayer_tip": {
-    "en": "Freeze the newest beyond this many unfrozen props and builds of one player. A joined build counts once and freezes whole. One build in use is spared if it fits the part limit; parts welded to something frozen are not counted. Zero disables this limit."
+    "en": "Freeze the newest beyond this many unfrozen props and builds of one player. A joined build counts once and freezes whole. One build per player is kept: the one in use, else the biggest. Parts welded to something frozen are not counted. Zero disables this limit."
   },
   "rule.maxunfrozentotal_tip": {
-    "en": "Freeze beyond this many unfrozen parts across the server, taking whole builds from whoever has the most. Zero disables the server limit."
+    "en": "Freeze beyond this many unfrozen parts across the server, taking whole builds from whoever has the most, the build they keep last. A build in use that fits the part limit is left alone. Zero disables the server limit."
   },
   "rule.lagframems_tip": {
     "en": "Frame duration in milliseconds that counts as slow. Zero disables the slow-frame response."

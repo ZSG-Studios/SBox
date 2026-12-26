@@ -54,7 +54,8 @@ public sealed class SafeguardGhosting
 			// Neither a seated nor a noclipping player can be pushed.
 			if ( !Collides( player ) )
 			{
-				floorWas.Remove( player );
+				var chair = player.GameObject.Components.Get<BaseChair>( FindMode.EverythingInSelfAndAncestors );
+				Seated( player, chair.IsValid() ? chair.GameObject.Root : null );
 				continue;
 			}
 			players.Add( player );
@@ -67,6 +68,14 @@ public sealed class SafeguardGhosting
 			if ( ground.Root.Components.Get<SafeguardPropSafety>() is not null ) Stand( ground.Root, player );
 			else floorWas.Remove( player );
 		}
+	}
+
+	/// <summary>Someone seated or noclipping stands on nothing. A seat on a prop is remembered as their floor, so
+	/// that standing up on a moving build is measured against it. <see cref="Collect"/> does this; tests say it directly.</summary>
+	public void Seated( Player player, GameObject seat )
+	{
+		if ( seat.IsValid() && seat.Components.Get<SafeguardPropSafety>() is not null ) floorWas[player] = new SafeguardFloor { Root = seat, Since = 0 };
+		else floorWas.Remove( player );
 	}
 
 	/// <summary>Forget where players are, keeping what each last stood on. <see cref="Collect"/> does this; tests

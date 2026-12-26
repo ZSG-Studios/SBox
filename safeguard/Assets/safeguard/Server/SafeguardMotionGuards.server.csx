@@ -216,11 +216,14 @@ public sealed class SafeguardMotionGuards
 		var all = Units( loose );
 		var froze = false;
 
-		// Each owner keeps one build in use, the biggest that fits the part limit.
+		// Each owner keeps one build whatever its size: the one in use, else the biggest. Nothing is in use yet in
+		// the moment a physgun's reload lets a base go, so use alone would freeze a craft as it takes off.
 		var spared = new Dictionary<Guid, Unit>();
-		foreach ( var unit in all.Where( x => x.Used && (bodies <= 0 || x.Roots <= bodies) ) )
-			if ( !spared.TryGetValue( unit.Owner, out var best ) || unit.Parts.Count > best.Parts.Count ) spared[unit.Owner] = unit;
-		var free = all.Where( x => !spared.TryGetValue( x.Owner, out var kept ) || kept != x ).ToList();
+		foreach ( var unit in all.Where( x => x.Used || x.Parts.Count > 1 ) )
+			if ( !spared.TryGetValue( unit.Owner, out var best ) ||
+				(unit.Used == best.Used ? unit.Parts.Count > best.Parts.Count : unit.Used) ) spared[unit.Owner] = unit;
+		bool Kept( Unit unit ) => spared.TryGetValue( unit.Owner, out var kept ) && kept == unit;
+		var free = all.Where( x => !Kept( x ) ).ToList();
 		var mine = new Dictionary<Guid, int>();
 		foreach ( var safety in loose )
 			if ( SafeguardUse.Owner( safety.GameObject ) is { } owner ) mine[owner.Id] = mine.GetValueOrDefault( owner.Id ) + 1;
@@ -246,8 +249,10 @@ public sealed class SafeguardMotionGuards
 			{
 				while ( left > current.MaxUnfrozenTotal )
 				{
-					// Whoever has the most pays first, with what they are not using before what they are.
-					var next = free.Where( x => !x.Frozen ).OrderByDescending( x => mine.GetValueOrDefault( x.Owner ) )
+					// Whoever has the most pays first, with the build they keep last and what they are not using before
+					// what they are. A kept build in use that fits the part limit is left alone here too.
+					var next = all.Where( x => !x.Frozen && !(Kept( x ) && x.Used && (bodies <= 0 || x.Roots <= bodies)) )
+						.OrderByDescending( x => mine.GetValueOrDefault( x.Owner ) ).ThenBy( x => Kept( x ) ? 1 : 0 )
 						.ThenBy( x => x.Used ? 1 : 0 ).FirstOrDefault();
 					if ( next is null ) break;
 					froze |= Take( next, mine );
