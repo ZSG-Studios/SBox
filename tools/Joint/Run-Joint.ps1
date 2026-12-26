@@ -11,6 +11,10 @@ addon settings are put back, also after a failure. Logs and pictures go to Expor
 A case file is tools/Joint/<name>.ps1: first line "# Covers: <folders>", only definitions, and a function
 Test-Joint<Name> and/or Test-Joint<Name>Guest. It opens no editor and joins nobody. A file without these is not run.
 
+The smoke phase always runs first and stops the whole run when either engine log has a script exception. Later, an
+exception from one of our addons skips the phases that depend on it: every phase for Safeguard, which acts in every
+scene, else the phases whose files cover that addon.
+
 -Changed runs only phases whose covered folders differ from -Since (the live commit), committed or not.
 -Again runs what failed last time and what changed since that run.
 -Only names phases (turret, mount, parts, blueprint, alignstack, extras, ghosting, guards, menu, page, sharing, protect, turretguest, tests).
@@ -46,6 +50,9 @@ $script:Restarts = [bool]$Restarts
 $script:Refusal = $Refusal
 $script:HostGame = 0
 $script:GuestGame = 0
+# Addon -> the phase in which one of its scripts threw.
+$script:Thrown = @{}
+$script:Exceptions = 0
 
 # What the case files are given.
 function Judge( [string] $Case, [string] $What, [bool] $Ok ) {
@@ -138,23 +145,38 @@ if ( Get-HarnessProcess ) { throw 'Buildkit Play is already open. Close it first
 # A script that throws in the engine fails no case by itself, so each phase reads what the editor logged meanwhile.
 function Add-ScriptErrors( [string] $Name, [datetime] $From ) {
 	$stamp = $From.ToString( 'yyyy/MM/dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture )
-	foreach ( $log in 'sbox-dev.log', 'sbox.log' ) {
-		$file = Join-Path $engineLogs $log
+	foreach ( $log in 'sbox-dev.log', 'sbox.log' ) {		$file = Join-Path $engineLogs $log
 		if ( -not ( Test-Path -LiteralPath $file ) ) { $summary.Add( "NOT CHECKED | $Name | no $log in $engineLogs" ); continue }
-		$seen = @( Select-String -LiteralPath $file -Pattern "^(\S+ \d\d:\d\d:\d\d)\S*\s.*(Exception when calling .*|Breen\.ScriptException.*)$" |
+		$seen = @( Select-String -LiteralPath $file -Pattern "^(\S+ \d\d:\d\d:\d\d)\S*\s.*?(Exception when calling .*|Breen\.ScriptException.*)$" |
 			Where-Object { $_.Matches[0].Groups[1].Value -ge $stamp } | ForEach-Object { $_.Matches[0].Groups[2].Value.Trim() } )
 		foreach ( $group in $seen | Group-Object ) { $summary.Add( "FAIL | $Name | $log logged $( $group.Count ) times: $( $group.Name )" ) }
-		if ( $seen.Count ) {
-			New-Item -ItemType Directory -Force ( Join-Path $out $Name ) | Out-Null
+		$script:Exceptions += $seen.Count
+		foreach ( $one in $seen ) {
+			if ( $one -match 'on (Safeguard|Circuit|Blueprint|Sign|Surface|Align|Stack|Access|Kestrel)\w*' ) {
+				$addon = if ( $Matches[1] -eq 'Kestrel' ) { 'circuit_turret' } else { $Matches[1].ToLowerInvariant() }
+				if ( -not $script:Thrown[$addon] ) { $script:Thrown[$addon] = $Name }
+			}
+		}
+		if ( $seen.Count ) {			New-Item -ItemType Directory -Force ( Join-Path $out $Name ) | Out-Null
 			Copy-Item -LiteralPath $file -Destination ( Join-Path $out "$Name\$log" ) -Force
 			if ( $broken -notcontains $Name ) { $broken.Add( $Name ) }
 		}
 	}
 }
 
+# The addon whose exception makes this phase not worth running, or nothing.
+function Get-Blocker( $Phase ) {
+	if ( $script:Thrown['safeguard'] ) { return 'safeguard' }
+	return @( $Phase.Covers | Where-Object { $script:Thrown[$_] } )[0]
+}
 # One phase's function, in a scope of its own, followed by the cleanup of the scene.
 function Invoke-Case( $Phase, [string] $Function ) {
 	$name = $Phase.Name
+	if ( $addon = Get-Blocker $Phase ) {
+		$summary.Add( "NOT RUN | $Function | $addon threw in $( $script:Thrown[$addon] )" )
+		if ( $broken -notcontains $name ) { $broken.Add( $name ) }
+		return
+	}
 	Write-Host "== $name ($Function)$( if ( $Phase.Files ) { ', covers ' + ( $Phase.Files -join ', ' ) } )"
 	$clock = [Diagnostics.Stopwatch]::StartNew()
 	$since = Get-Date
@@ -213,6 +235,8 @@ try {
 			if ( $plan.Count ) {
 				Invoke-PictureRun 'joint' {
 					$script:HostGame = $script:HarnessEditorId
+					Invoke-Case @{ Name = 'smoke'; Path = "$PSScriptRoot\Smoke.ps1"; Covers = @( 'safeguard' ) } 'Test-JointSmoke'
+					if ( $script:Exceptions ) { throw 'STOPPED: a script threw in the first few seconds. Nothing else was run.' }
 					foreach ( $phase in $plan | Where-Object { $_.Solo } ) { Invoke-Case $phase $phase.Solo }
 					$withGuest = @( $plan | Where-Object { $_.Guest } )
 					if ( -not $withGuest.Count ) { return }
@@ -236,7 +260,8 @@ try {
 				}
 				if ( $script:Edited ) { $summary.Add( "NOTE | scripts changed during the run | $( $script:Edited -join ', ' )" ) }
 			}
-			if ( $tests ) {
+			if ( $tests -and $script:Thrown.Count ) { $summary.Add( "NOT RUN | unit tests | $( $script:Thrown.Keys -join ', ' ) threw during the run" ); $broken.Add( 'tests' ) }
+			elseif ( $tests ) {
 				$clock = [Diagnostics.Stopwatch]::StartNew()
 				$since = Get-Date
 				& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\Test.ps1" -Changed -Commit $testsSince *>&1 | Tee-Object -FilePath ( Join-Path $out 'addon-tests.log' ) | Out-Host
