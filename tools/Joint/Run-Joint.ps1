@@ -207,6 +207,20 @@ function Invoke-Case( $Phase, [string] $Function ) {
 	$ended | Add-Content -LiteralPath ( Join-Path $out 'progress.txt' )
 }
 
+# A phase whose test script was at fault is asked for again while the run still has its editor: its name in
+# Exports/Joint/again.txt. The case file is read anew, so the fix is what runs.
+function Invoke-Again( $Plan, [string] $Kind ) {
+	$ask = Join-Path $out "again-$Kind.txt"
+	while ( Test-Path -LiteralPath $ask ) {
+		$names = @( Get-Content -LiteralPath $ask | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ } )
+		Remove-Item -LiteralPath $ask
+		foreach ( $phase in $Plan | Where-Object { $names -contains $_.Name -and $_.$Kind } ) {
+			Write-Host "AGAIN | $( $phase.$Kind )"
+			Invoke-Case $phase $phase.$Kind
+			if ( $Kind -eq 'Guest' -and $null -ne $script:Kept ) { Restore-Shares $script:Kept }
+		}
+	}
+}
 function Open-Editor { & powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\Open-Play.ps1"; if ( $LASTEXITCODE ) { throw 'Open-Play failed.' } }
 function Close-Editor {
 	$process = Get-HarnessProcess
@@ -244,7 +258,7 @@ try {
 				Invoke-PictureRun 'joint' {
 					$script:HostGame = $script:HarnessEditorId
 					Invoke-Case @{ Name = 'smoke'; Path = "$PSScriptRoot\Smoke.ps1"; Covers = @( 'safeguard' ) } 'Test-JointSmoke'
-					if ( $script:Exceptions ) { $summary.Add( 'NOTE | a script threw in the first few seconds; everything still runs, and each phase lists what was logged' ) }
+					if ( $script:Exceptions -or $script:Failed.Count ) { Write-Host 'STOPPED: the smoke phase failed.'; throw 'STOPPED: the smoke phase failed. Nothing else was run.' }
 					# Ghosting, guards and the aircraft are what the player complained of, so they run first: the aircraft alone, then
 					# everything with the second player in that order, and only then the rest with one player.
 					$first = 'ghosting', 'guards', 'riders', 'parts', 'forces', 'forcespull', 'forcesdrive', 'forcespaste'
@@ -259,10 +273,12 @@ try {
 						Start-JointGuest
 						$summary.Add( "TIME | the second player joining | $( [int]$clock.Elapsed.TotalSeconds ) s" )
 						$kept = Save-Shares
+						$script:Kept = $kept
 						foreach ( $phase in $withGuest ) {
 							Invoke-Case $phase $phase.Guest
 							Restore-Shares $kept
 						}
+						Invoke-Again $withGuest 'Guest'
 					}
 					catch {
 						$summary.Add( "FAIL | second player | $_" )
@@ -274,6 +290,7 @@ try {
 						Stop-JointGuest
 					}
 					foreach ( $phase in $rest ) { Invoke-Case $phase $phase.Solo }
+					Invoke-Again $ordered 'Solo'
 				}
 				if ( $script:Edited ) { $summary.Add( "NOTE | scripts changed during the run | $( $script:Edited -join ', ' )" ) }
 			}
