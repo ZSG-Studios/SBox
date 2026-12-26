@@ -17,9 +17,9 @@ foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.T
 # Two tinted boxes, both inside the player's limit while they are built.
 $tinted = @'
 SurfaceServerHost.Policy().Reset();
-foreach ( var (name, y) in new[] { ("js_a", -40f), ("js_b", 40f) } )
+foreach ( var name in new[] { "js_a", "js_b" } )
 {
-	var go = Box( name, new Vector3( 220, y, 20 ), new Vector3( 32, 32, 32 ), Color.White );
+	var go = Box( name, new Vector3( 220, name == "js_a" ? -40f : 40f, 20 ), new Vector3( 32, 32, 32 ), Color.White );
 	var look = go.AddComponent<SurfaceState>();
 	look.Look = "{\"all\":{\"tint\":\"1,0,0\"}}";
 	look.Refresh();
