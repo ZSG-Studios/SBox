@@ -29,13 +29,13 @@ public static class CircuitHoverballTests
 
 	static void Rules( CircuitCheck check )
 	{
-		check.Near( 18.5f, (float)CircuitHoverball.Lead( 100, 10, -850 ), 0.01f, "the lead at 100 units a second" );
-		check.Near( 18.5f, (float)CircuitHoverball.Lead( -100, 10, -850 ), 0.01f, "is the same going down" );
-		check.Equal( 105.0, CircuitHoverball.Ahead( 100, 105, 100, 10 ), "a free build is followed" );
-		check.Equal( 110.0, CircuitHoverball.Ahead( 105, 120, 100, 10 ), "a blocked one is led only so far" );
-		check.Equal( 130.0, CircuitHoverball.Ahead( 130, 135, 100, 10 ), "a target already past it waits" );
-		check.Equal( 120.0, CircuitHoverball.Ahead( 130, 120, 100, 10 ), "and may always come back" );
-		check.Equal( 90.0, CircuitHoverball.Ahead( 95, 80, 100, 10 ), "down is held back the same" );
+		check.Near( 52.5f, (float)CircuitHoverHold.Lead( 100, 10, -850 ), 0.01f, "the lead at 100 units a second" );
+		check.Near( 52.5f, (float)CircuitHoverHold.Lead( -100, 10, -850 ), 0.01f, "is the same going down" );
+		check.Equal( 105.0, CircuitHoverHold.Ahead( 100, 105, 100, 10 ), "a free build is followed" );
+		check.Equal( 110.0, CircuitHoverHold.Ahead( 105, 120, 100, 10 ), "a blocked one is led only so far" );
+		check.Equal( 130.0, CircuitHoverHold.Ahead( 130, 135, 100, 10 ), "a target already past it waits" );
+		check.Equal( 120.0, CircuitHoverHold.Ahead( 130, 120, 100, 10 ), "and may always come back" );
+		check.Equal( 90.0, CircuitHoverHold.Ahead( 95, 80, 100, 10 ), "down is held back the same" );
 	}
 
 	static void Defaults( CircuitCheck check, CircuitTestRig rig )
@@ -68,11 +68,18 @@ public static class CircuitHoverballTests
 			rig.Feed( ball, "On", true );
 			rig.Feed( ball, "Up", true );
 			rig.Run( 100, 0.05f );
-			var lead = CircuitHoverball.Lead( 100, ball.Strength, CircuitPhysics.Gravity( ball.Scene ).z );
+			var lead = CircuitHoverHold.Lead( 100, ball.Strength, CircuitPhysics.Gravity( ball.Scene ).z );
 			check.Near( z + (float)lead, (float)ball.Target, 0.1f, name + ": a blocked ball's target waits" );
 			rig.Feed( ball, "Up", false );
 			rig.Run( 1, 0.05f );
 			check.Near( z, (float)ball.Target, 0.01f, name + ": let go, it stays where it got to" );
+			// Hanging under a load it can't lift, a tap leaves the target alone.
+			ball.WorldPosition += Vector3.Down * 500;
+			rig.Feed( ball, "Up", true );
+			rig.Run( 1, 0.05f );
+			rig.Feed( ball, "Up", false );
+			rig.Run( 1, 0.05f );
+			check.Near( z, (float)ball.Target, 0.01f, name + ": a tap under a heavy load doesn't lower it" );
 		}
 	}
 
@@ -148,6 +155,10 @@ public static class CircuitHoverballTests
 			if ( made ) check.True( ball.LastForce.z > first * 1.05f, "held down, a new ball leans into it" );
 			else check.Near( first, ball.LastForce.z, 0.1f, "an old one gives the same push" );
 			check.True( ball.PushNow.Length > 850, "the arrow shows the push" );
+			if ( !made ) continue;
+			ball.NewPush = false;
+			rig.Run( 1, 0.05f );
+			check.True( ball.LastForce.z <= first + 0.1f, "back on the old rules it forgets what it learned" );
 		}
 
 		var light = Ball( rig, true );

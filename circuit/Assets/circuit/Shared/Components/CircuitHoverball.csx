@@ -7,22 +7,19 @@
 [Title( "#circuit.component.hoverball" ), Icon( "flight" )]
 public sealed class CircuitHoverball : CircuitForcePart
 {
-	// A new ball's correction for a load adds up to this many units of stretched spring, and at most the map's gravity.
-	const double MaxLoadStretch = 20;
-
 	float strength = 5;
 	float speed = 100;
 	bool wasOn;
-	double target;
-	// Where it switched on, how fast the target really moved this tick, and the climb its own inputs ask for.
+	readonly CircuitHoverHold hold = new();
+	// Where it switched on, and the climb its own inputs ask for.
 	double start;
-	double rate;
 	double asked;
-	// The push it has learned a load needs, and how many balls shared the build then.
-	double load;
+	// How many balls shared the build when it learned its load.
 	int sharers;
-	bool blocked;
 	bool carried;
+	// The other balls on the build, and the walk they were found in.
+	readonly List<CircuitHoverball> others = new();
+	CircuitAssembly found;
 	double age;
 	double raised;
 
@@ -86,7 +83,7 @@ public sealed class CircuitHoverball : CircuitForcePart
 	/// <summary>
 	/// The height it holds now.
 	/// </summary>
-	public double Target => target;
+	public double Target => hold.Target;
 
 	/// <summary>
 	/// The force applied last tick. Host only.
@@ -146,13 +143,13 @@ public sealed class CircuitHoverball : CircuitForcePart
 		carried = !frozen && NewPush && InHand( body );
 		if ( (frozen || carried) && (NewPush || !IsWired( "Height" )) )
 		{
-			target = Height();
-			Settle();
+			hold.Start( Height() );
+			asked = 0;
 		}
 		else Move( delta );
 
-		raised = target - start;
-		Set( "TargetZ", target );
+		raised = hold.Target - start;
+		Set( "TargetZ", hold.Target );
 		if ( frozen )
 		{
 			LastForce = Vector3.Zero;
@@ -177,27 +174,19 @@ public sealed class CircuitHoverball : CircuitForcePart
 			if ( wasOn )
 			{
 				raised = 0;
-				Settle();
+				asked = 0;
 			}
 		}
 		else if ( !wasOn )
 		{
-			target = Height();
-			start = target - raised;
-			Settle();
-			Set( "TargetZ", target );
+			hold.Start( Height() );
+			asked = 0;
+			start = hold.Target - raised;
+			Set( "TargetZ", hold.Target );
 		}
 
 		wasOn = on;
 		Set( "Active", on );
-	}
-
-	void Settle()
-	{
-		rate = 0;
-		asked = 0;
-		load = 0;
-		blocked = false;
 	}
 
 	double Stiffness() => Clean( SettingNumber( "Strength", Strength ), 1, 20, 5 );
@@ -229,61 +218,33 @@ public sealed class CircuitHoverball : CircuitForcePart
 			var goal = toHeight ? Number( "Height" ) : start + Number( "Offset" );
 			var pace = toHeight && !NewPush ? max : step;
 			climb = 0;
-			if ( Math.Abs( goal - target ) < 0.001 ) target = goal;
-			else if ( delta > 0 ) climb = Math.Clamp( (goal - target) / delta, -pace, pace );
+			if ( Math.Abs( goal - hold.Target ) < 0.001 ) hold.Target = goal;
+			else if ( delta > 0 ) climb = Math.Clamp( (goal - hold.Target) / delta, -pace, pace );
 		}
 
 		asked = climb;
 		// A ball with nothing to do goes along with the others on its build, or they would pull against each other.
 		if ( climb == 0 && NewPush && !toHeight && !toOffset ) climb = Others();
 
-		var z = Height();
-		// Held back until now, it stays where it got to instead of leaping there once it's free.
-		if ( climb == 0 && blocked ) target = z;
-
-		var before = target;
-		var next = target + climb * delta;
-		var lead = Lead( climb, Stiffness(), CircuitPhysics.Gravity( Scene ).z );
-		target = Ahead( before, next, z, lead );
-		blocked = climb != 0 && target != next;
-		rate = delta > 0 ? (target - before) / delta : 0;
-
-		if ( !NewPush || climb != 0 ) return;
-		// Leans slowly towards what a load needs, so somebody standing on it doesn't leave it low.
-		var k = Stiffness();
-		var most = Math.Min( Math.Abs( CircuitPhysics.Gravity( Scene ).z ), MaxLoadStretch * k * k );
-		load = Math.Clamp( load + k * k * k / 8 * (target - z) * delta, -most, most );
-	}
-
-	/// <summary>
-	/// How far a target moving at <paramref name="climb"/> may lead the build: what the spring needs at that speed,
-	/// and to lift the build's own weight again standing on it.
-	/// </summary>
-	public static double Lead( double climb, double stiffness, double gravity ) =>
-		Math.Abs( climb ) / stiffness + Math.Abs( gravity ) / (stiffness * stiffness);
-
-	/// <summary>
-	/// The target after a move to <paramref name="next"/>, stopped where it would lead <paramref name="z"/> by more
-	/// than <paramref name="lead"/>. It is never pulled back.
-	/// </summary>
-	public static double Ahead( double target, double next, double z, double lead )
-	{
-		if ( next > target ) return Math.Max( target, Math.Min( next, z + lead ) );
-		if ( next < target ) return Math.Min( target, Math.Max( next, z - lead ) );
-		return target;
+		hold.Move( climb, Height(), Stiffness(), CircuitPhysics.Gravity( Scene ).z, delta, NewPush );
 	}
 
 	// The fastest climb asked of another ball on the build.
 	double Others()
 	{
-		var most = 0.0;
-		foreach ( var member in CircuitPhysics.Joined( this, CircuitPhysics.Body( this ) ).Members )
+		// The build is walked again a few times a second, and the balls on it are looked up only then.
+		var build = CircuitPhysics.Joined( this, CircuitPhysics.Body( this ) );
+		if ( build != found )
 		{
-			if ( !member.IsValid() ) continue;
-			foreach ( var ball in member.GameObject.Components.GetAll<CircuitHoverball>( FindMode.EverythingInSelf ) )
-				if ( ball != this && ball.wasOn && Math.Abs( ball.asked ) > Math.Abs( most ) ) most = ball.asked;
+			found = build;
+			others.Clear();
+			foreach ( var member in build.Members )
+				if ( member.IsValid() ) others.AddRange( member.GameObject.Components.GetAll<CircuitHoverball>( FindMode.EverythingInSelf ) );
 		}
 
+		var most = 0.0;
+		foreach ( var ball in others )
+			if ( ball.IsValid() && ball != this && ball.wasOn && Math.Abs( ball.asked ) > Math.Abs( most ) ) most = ball.asked;
 		return most;
 	}
 
@@ -317,19 +278,19 @@ public sealed class CircuitHoverball : CircuitForcePart
 		var build = CircuitPhysics.Joined( this, body );
 		// A ball with no body of its own holds its prop without being one of them.
 		var sharing = Math.Max( 1, build.Lifting + (build.Members.Any( x => x.IsValid() && x.GameObject == GameObject ) ? 0 : 1) );
-		if ( sharing != sharers ) load = 0;
+		if ( sharing != sharers ) hold.Load = 0;
 		sharers = sharing;
 
-		// Height and speed at the same point, and braking against the target's own speed, so it neither lags nor drifts on.
-		var k = Stiffness();
+		// Height and speed at the same point.
 		var moving = (double)body.GetVelocityAtPoint( body.WorldPosition ).z;
 		// In the hand it only carries its weight.
-		var spring = carried ? 0 : k * k * (target - z) - 2 * k * (moving - rate) + load;
+		var spring = carried ? 0 : hold.Spring( z, moving, Stiffness() );
 		foreach ( var part in build.Bodies )
 			LastForce += CircuitPhysics.Push( part, Vector3.Up * (float)((Weight( part ) + spring) / sharing) );
 
 		ShowPush( CircuitPhysics.Cap( Vector3.Up * (float)((Weight( body ) + spring) / sharing) ), Vector3.Zero );
 	}
+
 	double Height()
 	{
 		var body = CircuitPhysics.Body( this );
