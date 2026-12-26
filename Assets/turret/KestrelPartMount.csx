@@ -48,10 +48,12 @@ public static class KestrelPartMount
 
 	/// <summary>
 	/// Removes the part's own welds that have no other end, which would hold it to the world. A
-	/// disabled one is left alone: a running paste holds its welds back on purpose.
+	/// disabled one is left alone: a running paste holds its welds back on purpose. With no other
+	/// weld left the part is frozen where it is, not dropped.
 	/// </summary>
 	public static void DropDead( GameObject part )
 	{
+		var removed = false;
 		foreach ( var joint in part.Components.GetAll<FixedJoint>( FindMode.EverythingInSelfAndDescendants ).ToList() )
 		{
 			if ( !joint.IsValid() || !joint.Active || joint.Body.IsValid() ) continue;
@@ -59,8 +61,13 @@ public static class KestrelPartMount
 			if ( holder == part ) joint.Destroy();
 			else if ( holder.Parent == part && holder.Name == "weld" && !holder.Flags.HasFlag( GameObjectFlags.NotSaved ) ) holder.Destroy();
 			else continue;
-			part.Network.Refresh();
+			removed = true;
 		}
+		if ( !removed ) return;
+
+		var body = part.Components.Get<Rigidbody>( FindMode.EverythingInSelf );
+		if ( body.IsValid() && Neighbours( body ).Count == 0 ) body.MotionEnabled = false;
+		part.Network.Refresh();
 	}
 
 	/// <summary>The physgun took hold. A part on a build that can't move comes free of it.</summary>
