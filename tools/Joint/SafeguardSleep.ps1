@@ -84,7 +84,7 @@ after = Game.ActiveScene.AddHook( GameObjectSystem.Stage.FinishFixedUpdate, 2000
 }, "doze", "doze" );
 // Sandbox's own blast with its grenade's numbers, far enough from the player not to reach them.
 if ( kind == "explosion" )
-	Explosion.Spawn( new ExplosionEvent { Position = from + new Vector3( 40, 0, -10 ), Radius = 256, ForceScale = 1, Damage = 125 } );
+	Explosion.Spawn( new ExplosionEvent { Position = from + new Vector3( 40, 0, 14 ), Radius = 256, ForceScale = 1, Damage = 125 } );
 if ( kind == "impulse" ) body.ApplyImpulse( new Vector3( body.Mass * 300, 0, body.Mass * 200 ) );
 if ( kind == "velocity" ) body.Velocity = new Vector3( 300, 0, 100 );
 if ( kind == "support removed" ) floor.Destroy();

@@ -586,7 +586,8 @@ public static class SafeguardMotionTests
 			var bus = props( 2, true, false );
 			bus[part].GameObject.WorldPosition = beside;
 			bus[1 - part].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 300;
-			foreach ( var piece in bus ) Body( piece ).Velocity = Vector3.Backward * 100;
+			// Fast enough to reach them within the moment a prop is looked ahead by, so that staying solid says something.
+			foreach ( var piece in bus ) Body( piece ).Velocity = Vector3.Backward * 400;
 			if ( kind == 4 ) new GameObject( bus[1].GameObject, true, "pilot" ).Components.Create<Player>( false );
 			if ( kind == 3 )
 			{

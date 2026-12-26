@@ -4,6 +4,8 @@
 # and where the player ends up.
 # Only definitions: Run-Joint.ps1 calls Test-JointSeatLeaveGuest.
 
+# The guest is not moved for this: the host's game drags a player who is moved on their own machine back. The craft is
+# built around where the guest stands, and a moving one is lifted with them already in the seat.
 $slBuild = @'
 var speed = __SPEED__f;
 foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Root == x && x.Name.StartsWith( "sl_" ) ).ToArray() ) old.DestroyImmediate();
@@ -20,10 +22,13 @@ GameObject Make( string name, Vector3 at, Vector3 size, Color tint, bool frozen 
 	return go;
 }
 var parked = speed == 0;
-var high = parked ? new Vector3( -400, 400, 8 ) : new Vector3( -1500, 600, 600 );
+var guest = Connection.All.First( x => !x.IsHost );
+var feet = scene.GetAllComponents<Player>().First( x => x.Network.Owner == guest ).WorldPosition;
+// Its top just under their feet, the seat a step behind them.
+var high = feet + new Vector3( -40, 0, -5 );
 var deck = Make( "sl_deck", high, new Vector3( 220, 96, 8 ), Color.Gray, parked );
-var wall = Make( "sl_wall", high + new Vector3( -60, 0, 44 ), new Vector3( 8, 96, 80 ), Color.Red, parked );
-var chair = GameObject.Clone( "entities/sents/chairs/plastic-chair.prefab", new CloneConfig { Transform = new Transform( high + new Vector3( -20, 0, 6 ) ), StartEnabled = true } );
+var wall = Make( "sl_wall", high + new Vector3( -50, 0, 44 ), new Vector3( 8, 96, 80 ), Color.Red, parked );
+var chair = GameObject.Clone( "entities/sents/chairs/plastic-chair.prefab", new CloneConfig { Transform = new Transform( high + new Vector3( 0, 0, 5 ) ), StartEnabled = true } );
 chair.Name = "sl_chair";
 Own( chair );
 foreach ( var body in chair.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) ) { body.MassOverride = 10; body.Gravity = false; body.MotionEnabled = !parked; }
@@ -35,7 +40,6 @@ return Done();
 $slSit = @'
 var chair = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "sl_chair" );
 var me = Player.FindLocalPlayer();
-me.WorldPosition = chair.WorldPosition + new Vector3( 20, 0, 2 );
 var seat = chair.GetComponentInChildren<BaseChair>();
 return seat.IsValid() && seat.Press( new Component.IPressable.Event( me.Controller ) ) ? "" : "could not sit";
 '@
@@ -50,7 +54,7 @@ return who.IsSeated ? "yes" : "no";
 $slFly = @'
 var scene = Game.ActiveScene;
 var bodies = scene.GetAllObjects( false ).Where( x => x.Root == x && x.Name.StartsWith( "sl_" ) ).SelectMany( x => x.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) ).ToArray();
-foreach ( var body in bodies ) body.Velocity = new Vector3( __SPEED__f, 0, 0 );
+foreach ( var body in bodies ) body.Velocity = new Vector3( __SPEED__f, 0, __UP__f );
 return "";
 '@
 
@@ -103,13 +107,22 @@ function Test-JointSeatLeaveGuest {
 	try {
 		foreach ( $speed in 0, 100, 800 ) {
 			$case = if ( $speed ) { "standing up at $speed" } else { 'standing up from a parked chair by a wall' }
+			# Whoever fell out of the last one has landed, or come back, by now.
+			Start-Sleep -Seconds 5
 			Invoke-HostStage $slBuild.Replace( '__SPEED__', "$speed" ) | Out-Null
 			Start-Sleep -Seconds 3
 			$sat = Invoke-Script $script:GuestGame $slSit
-			Start-Sleep -Seconds 2
-			if ( "$sat" -or ( Invoke-Script $script:HostGame $slSeated ) -ne 'yes' ) { Judge $case "the guest sits ($sat)" $false; continue }
+			$seated = ''
+			for ( $i = 0; $i -lt 10 -and $seated -ne 'yes'; $i++ ) { Start-Sleep -Milliseconds 500; $seated = Invoke-Script $script:HostGame $slSeated }
+			if ( $seated -ne 'yes' ) { Judge $case "the guest sits (press: '$sat', the host sees them seated: $seated)" $false; continue }
+			if ( $speed ) {
+				Invoke-Script $script:HostGame $slFly.Replace( '__SPEED__', '0' ).Replace( '__UP__', '300' ) | Out-Null
+				Start-Sleep -Seconds 2
+				Invoke-Script $script:HostGame $slFly.Replace( '__SPEED__', '0' ).Replace( '__UP__', '0' ) | Out-Null
+				Start-Sleep -Seconds 1
+			}
 			foreach ( $on in $script:HostGame, $script:GuestGame ) { Invoke-Script $on $slRecord | Out-Null }
-			if ( $speed ) { Invoke-Script $script:HostGame $slFly.Replace( '__SPEED__', "$speed" ) | Out-Null; Start-Sleep -Milliseconds 800 }
+			if ( $speed ) { Invoke-Script $script:HostGame $slFly.Replace( '__SPEED__', "$speed" ).Replace( '__UP__', '0' ) | Out-Null; Start-Sleep -Milliseconds 800 }
 			Invoke-Script $script:GuestGame $slLeave | Out-Null
 			foreach ( $side in @( @{ On = $script:HostGame; Name = 'host' }, @{ On = $script:GuestGame; Name = 'guest' } ) ) {
 				$got = ''
