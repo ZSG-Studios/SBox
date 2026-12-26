@@ -6,6 +6,33 @@
 public class CircuitForcePart : CircuitComponent
 {
 	bool newPush;
+	bool madeNew;
+	bool stirred = true;
+	double lookAt;
+
+	/// <summary>A setting changed: the next tick looks at the part again, also while it is off.</summary>
+	protected void Stir() => stirred = true;
+
+	/// <summary>Whether an input, its wires or a setting changed since this was last asked.</summary>
+	protected bool Stirred()
+	{
+		var changed = InputsChanged() || stirred;
+		stirred = false;
+		return changed;
+	}
+
+	/// <summary>
+	/// Off, a part pushes nothing, so with nothing changed its body, its rights and its arrow are looked at only
+	/// about four times a second. Apart, so a row of them does not look on one tick.
+	/// </summary>
+	protected void Rest( bool off ) => lookAt = off ? Time.NowDouble + 0.2 + (GameObject.Id.GetHashCode() & 7) * 0.0125 : 0;
+
+	/// <summary>Whether it is off and not due to be looked at. The clock may have gone back.</summary>
+	protected bool Resting()
+	{
+		var left = lookAt - Time.NowDouble;
+		return left > 0 && left < 1;
+	}
 
 	/// <summary>
 	/// Whether it follows the new rules. Saved, and carried by copies, so an owner can switch an old part
@@ -16,7 +43,12 @@ public class CircuitForcePart : CircuitComponent
 	{
 		get => newPush;
 		// Rpc.Calling is already false inside a received call's body, so only the caller says who asks.
-		set { if ( MaySwitch( Rpc.Caller ) ) newPush = value; }
+		set
+		{
+			if ( !MaySwitch( Rpc.Caller ) ) return;
+			newPush = value;
+			Stir();
+		}
 	}
 
 	/// <summary>Whether <paramref name="caller"/> may change <see cref="NewPush"/>: the owner or the host.</summary>
@@ -26,7 +58,16 @@ public class CircuitForcePart : CircuitComponent
 	/// Whether the catalogue made it under the new rules. False on one placed before them, also once its
 	/// owner switches it over: that one keeps what it needs to go on working.
 	/// </summary>
-	[Property, Hide] public bool MadeNew { get; set; }
+	[Property, Hide]
+	public bool MadeNew
+	{
+		get => madeNew;
+		set
+		{
+			madeNew = value;
+			Stir();
+		}
+	}
 
 	/// <summary>
 	/// Run after copied settings go onto a part: they arrive by ClientEditable properties only, which
@@ -61,6 +102,7 @@ public class CircuitForcePart : CircuitComponent
 		newPush = true;
 		MadeNew = true;
 		OnFresh();
+		Stir();
 	}
 
 	/// <summary>Defaults that differ on a new part. Never in a field initialiser: an old save would load them.</summary>

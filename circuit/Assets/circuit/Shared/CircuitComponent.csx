@@ -570,6 +570,28 @@ public class CircuitComponent : Component, IPhysgunEvent
 		if ( !Networking.IsHost ) Readout = text;
 	}
 
+	int seenChanges = -1;
+	int seenCount;
+	List<CircuitWire> seenWires;
+	string seenWired;
+
+	/// <summary>
+	/// Whether an input was given a value, or another set of inputs is wired, since this was last asked. For a
+	/// part that thinks every tick and would read the same inputs each time. Host only.
+	/// </summary>
+	protected bool InputsChanged()
+	{
+		var changes = Ports.Changes;
+		var wires = Wires;
+		var wired = WiredInputs;
+		if ( changes == seenChanges && wires.Count == seenCount && object.ReferenceEquals( wires, seenWires ) && wired == seenWired ) return false;
+		seenChanges = changes;
+		seenCount = wires.Count;
+		seenWires = wires;
+		seenWired = wired;
+		return true;
+	}
+
 	/// <summary>
 	/// An input as a number (Bool inputs read 1 or 0).
 	/// </summary>

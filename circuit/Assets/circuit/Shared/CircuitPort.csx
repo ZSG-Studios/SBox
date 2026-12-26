@@ -72,7 +72,19 @@ public sealed class CircuitPort
 	/// <summary>
 	/// The value the port holds now. Always of <see cref="Type"/>.
 	/// </summary>
-	public CircuitValue Value { get; set; }
+	public CircuitValue Value
+	{
+		get => held;
+		set
+		{
+			held = value;
+			if ( Ports is not null ) Ports.Changes++;
+		}
+	}
+	CircuitValue held;
+
+	/// <summary>Inputs only: the list it was declared in, which counts its changes.</summary>
+	public CircuitPorts Ports { get; set; }
 
 	/// <summary>
 	/// "Id (Kind)", for hints.

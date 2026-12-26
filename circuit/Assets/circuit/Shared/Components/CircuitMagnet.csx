@@ -14,11 +14,29 @@ public sealed class CircuitMagnet : CircuitForcePart
 	[Property, ClientEditable, Range( 1, 8 ), Title( "#circuit.setting.pickup_limit" )] public int Limit { get => ownLimit; set { if ( MayEditSettings( Rpc.Caller ) ) ownLimit = value; } }
 	[Property, ClientEditable, Range( 1, 512 ), Title( "#circuit.setting.range" )] public float Range { get => ownRange; set { if ( MayEditSettings( Rpc.Caller ) ) ownRange = value; } }
 	float ownStrength = 2000;
-	[Property, ClientEditable, Range( 0, 10000 ), Title( "#circuit.setting.pull" )] public float Strength { get => ownStrength; set { if ( MayEditSettings( Rpc.Caller ) ) ownStrength = value; } }
+	[Property, ClientEditable, Range( 0, 10000 ), Title( "#circuit.setting.pull" )] public float Strength
+	{
+		get => ownStrength;
+		set
+		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
+			ownStrength = value;
+			Stir();
+		}
+	}
 	[Property, ClientEditable, Range( 0, 4000 ), Title( "#circuit.setting.throw_speed" )] public float ThrowSpeed { get => ownThrowSpeed; set { if ( MayEditSettings( Rpc.Caller ) ) ownThrowSpeed = value; } }
 	/// <summary>Whether a press on On switches it on and the next one off, instead of holding.</summary>
 	[Property, ClientEditable, Title( "#circuit.setting.toggle" )]
-	public bool ToggleOn { get => ownToggleOn; set { if ( MayEditSettings( Rpc.Caller ) ) ownToggleOn = value; } }
+	public bool ToggleOn
+	{
+		get => ownToggleOn;
+		set
+		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
+			ownToggleOn = value;
+			Stir();
+		}
+	}
 	readonly CircuitSwitch power = new();
 
 	bool throwHeld;
@@ -161,7 +179,7 @@ public sealed class CircuitMagnet : CircuitForcePart
 
 	protected override void Think( float delta )
 	{
-		if ( !Networking.IsHost ) return;
+		if ( !Networking.IsHost || (!Stirred() && Resting()) ) return;
 		var reach = Reach;
 		var strength = Clean( SettingNumber( "Strength", Strength ), 0,
 			Math.Clamp( CircuitHost.Limits().MaxAcceleration, 0, 10000 ), 0 );
@@ -170,6 +188,7 @@ public sealed class CircuitMagnet : CircuitForcePart
 		var on = power.Read( Bool( "On" ), ToggleOn );
 		// A new magnet with nothing on On: Reverse alone switches it on, pushing away.
 		if ( NewPush && !IsWired( "On" ) && !Bool( "On" ) && Bool( "Reverse" ) ) on = true;
+		Rest( !on );
 		Fling();
 		Powered = on && !Bool( "Release" ) && owner is not null && strength > 0 && reach > 0 && Connection.All.Any( c => c.Id == owner.Id );
 		var pulling = Vector3.Zero;

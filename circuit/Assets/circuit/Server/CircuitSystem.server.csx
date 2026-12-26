@@ -201,6 +201,7 @@ public static class CircuitSystem
 	{
 		if ( source is null || port is null ) return;
 
+		CircuitMechanism.Forget();
 		if ( port.Any && state.Entries.TryGetValue( source, out var record ) )
 		{
 			// A gate set to another kind can gain an open output after it attached.
@@ -863,20 +864,25 @@ public static class CircuitSystem
 
 		var buffer = state.Buffer;
 		thinkers.Slice( (int)(state.Tick % total), total, buffer );
-		for ( var i = 0; i < buffer.Count; i++ )
+		CircuitMechanism.Begin();
+		try
 		{
-			var component = buffer[i];
-			if ( !component.IsValid() || !state.Entries.ContainsKey( component ) ) continue;
+			for ( var i = 0; i < buffer.Count; i++ )
+			{
+				var component = buffer[i];
+				if ( !component.IsValid() || !state.Entries.ContainsKey( component ) ) continue;
 
-			try
-			{
-				component.RunThink( delta );
-			}
-			catch ( Exception exception )
-			{
-				Log.Warning( $"Circuit component {component.GameObject?.Name} failed to think: {exception.Message}" );
+				try
+				{
+					component.RunThink( delta );
+				}
+				catch ( Exception exception )
+				{
+					Log.Warning( $"Circuit component {component.GameObject?.Name} failed to think: {exception.Message}" );
+				}
 			}
 		}
+		finally { CircuitMechanism.End(); }
 
 		buffer.Clear();
 		CircuitPhysics.ApplyPushes();

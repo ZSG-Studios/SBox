@@ -7,6 +7,9 @@ public sealed class CircuitPorts
 	readonly List<CircuitPort> inputs = new();
 	readonly List<CircuitPort> outputs = new();
 
+	/// <summary>Goes up whenever an input is given a value.</summary>
+	public int Changes { get; set; }
+
 	/// <summary>
 	/// The inputs, in declaration order.
 	/// </summary>
@@ -22,7 +25,7 @@ public sealed class CircuitPorts
 	/// </summary>
 	public CircuitPort Input( string id, CircuitType type )
 	{
-		var port = new CircuitPort( id, type, true, false );
+		var port = new CircuitPort( id, type, true, false ) { Ports = this };
 		inputs.Add( port );
 		return port;
 	}

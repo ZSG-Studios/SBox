@@ -17,7 +17,16 @@ public sealed class CircuitForcer : CircuitForcePart
 	bool ownToggleOn;
 	/// <summary>Whether a press on On switches it on and the next one off, instead of holding.</summary>
 	[Property, ClientEditable, Title( "#circuit.setting.toggle" )]
-	public bool ToggleOn { get => ownToggleOn; set { if ( MayEditSettings( Rpc.Caller ) ) ownToggleOn = value; } }
+	public bool ToggleOn
+	{
+		get => ownToggleOn;
+		set
+		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
+			ownToggleOn = value;
+			Stir();
+		}
+	}
 
 	readonly CircuitSwitch power = new();
 
@@ -29,7 +38,12 @@ public sealed class CircuitForcer : CircuitForcePart
 	public float Length
 	{
 		get => length;
-		set { if ( MayEditSettings( Rpc.Caller ) ) length = Clean( value, 1, 4096, 100 ); }
+		set
+		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
+			length = Clean( value, 1, 4096, 100 );
+			Stir();
+		}
 	}
 
 	/// <summary>
@@ -40,7 +54,12 @@ public sealed class CircuitForcer : CircuitForcePart
 	public float Strength
 	{
 		get => strength;
-		set { if ( MayEditSettings( Rpc.Caller ) ) strength = Clean( value, 1, 10000, 1000 ); }
+		set
+		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
+			strength = Clean( value, 1, 10000, 1000 );
+			Stir();
+		}
 	}
 
 	/// <summary>
@@ -137,8 +156,13 @@ public sealed class CircuitForcer : CircuitForcePart
 
 	protected override void Think( float delta )
 	{
+		if ( !Stirred() && Resting() ) return;
 		// Clear stale contact without spending a trace when switched off.
-		if ( Wanted() == 0 || Reach <= 0 || MayQuery() ) Gather();
+		var wanted = Wanted();
+		var off = wanted == 0 || Reach <= 0;
+		// Reverse alone waits on a stock link, and a reach of 0 on the server's limit: no input tells of either.
+		Rest( wanted == 0 && !Bool( "Reverse" ) );
+		if ( off || MayQuery() ) Gather();
 		// Out of traces for this tick: a new beam goes on pushing what it just hit.
 		else if ( NewPush && Time.NowDouble < keptUntil ) Apply( kept, Wanted() );
 	}

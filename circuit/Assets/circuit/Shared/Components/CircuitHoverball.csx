@@ -48,7 +48,16 @@ public sealed class CircuitHoverball : CircuitForcePart
 	bool ownToggleOn;
 	/// <summary>Whether a press on On switches it on and the next one off, instead of holding.</summary>
 	[Property, ClientEditable, Title( "#circuit.setting.toggle" )]
-	public bool ToggleOn { get => ownToggleOn; set { if ( MayEditSettings( Rpc.Caller ) ) ownToggleOn = value; } }
+	public bool ToggleOn
+	{
+		get => ownToggleOn;
+		set
+		{
+			if ( !MayEditSettings( Rpc.Caller ) ) return;
+			ownToggleOn = value;
+			Stir();
+		}
+	}
 
 	readonly CircuitSwitch power = new();
 
@@ -126,10 +135,19 @@ public sealed class CircuitHoverball : CircuitForcePart
 	protected override void Think( float delta )
 	{
 		if ( !float.IsFinite( delta ) || delta < 0 ) delta = 0;
+		if ( !Stirred() && !wasOn && Resting() )
+		{
+			age += delta;
+			if ( age > 2 ) raised = 0;
+			Set( "Z", Height() );
+			return;
+		}
 		Arm();
 		var body = CircuitPhysics.Body( this );
 		if ( !wasOn )
 		{
+			// Switched on but not allowed to push, it goes on asking every tick.
+			Rest( !Wants() );
 			// After a load the wires take a moment to switch it on again.
 			age += delta;
 			if ( age > 2 ) raised = 0;
@@ -286,7 +304,7 @@ public sealed class CircuitHoverball : CircuitForcePart
 		LastForce = Vector3.Zero;
 		if ( !Networking.IsHost || !wasOn || !body.IsValid() || !CircuitMechanism.Allowed( this, body.GameObject ) ) return;
 
-		var build = CircuitPhysics.Joined( this, body );
+		var build = CircuitMechanism.Build( this, body );
 		// A ball with no body of its own holds its prop without being one of them.
 		var sharing = Math.Max( 1, build.Lifting + (build.Members.Any( x => x.IsValid() && x.GameObject == GameObject ) ? 0 : 1) );
 		if ( sharing != sharers ) hold.Load = 0;
