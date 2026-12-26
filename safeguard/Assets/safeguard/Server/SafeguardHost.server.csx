@@ -457,6 +457,12 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	// Tell each guest whose things their machine should not refuse: owners, and single roots.
 	void Tell()
 	{
+		if ( !Connection.All.Any( x => !x.IsHost && Live( x ) ) )
+		{
+			told.Clear();
+			loans.Trim( RealTime.Now );
+			return;
+		}
 		var mixed = Mixed();
 		if ( !buddies.Any && !mixed && told.Count == 0 ) return;
 		if ( RealTime.Now >= retell )
@@ -487,7 +493,9 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 			var wire = string.Join( ",", open.OrderBy( x => x ) );
 			told.TryGetValue( guest, out var last );
 			if ( wire == (last ?? "") && !(told.ContainsKey( guest ) && last == null) ) continue;
-			told[guest] = wire;
+			// With nothing open any more they are told once, then there is nothing to keep up to date.
+			if ( wire == "" ) told.Remove( guest );
+			else told[guest] = wire;
 			SafeguardOpen.Send( guest, wire );
 		}
 	}
