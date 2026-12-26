@@ -101,9 +101,8 @@ for ( var row = 0; row < 32; row++ )
 	}
 	if ( row == 0 ) Seat( "jd_pile_chair", new Vector3( 281, 260, 1 ), last, guest );
 }
-var late = Put( "jd_late", new Vector3( -700, 0, 35 ), new Vector3( 36, 36, 70 ), false, 0, Color.Yellow );
 Finish();
-Announce( late, me );
+Arrive( "jd_late", new Vector3( -700, 0, 35 ), new Vector3( 36, 36, 70 ), me );
 return Done();
 '@
 # Loose props of the guest; groups of the pile that are half frozen; the host's craft; the server's loose props; the limits.

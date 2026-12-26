@@ -559,6 +559,32 @@ void Announce( GameObject go, Connection by )
 	var data = new Global.ISpawnEvents.PostSpawnData { Player = by, Objects = new List<GameObject> { go } };
 	scene.RunEvent<Global.ISpawnEvents>( ( Global.ISpawnEvents x ) => x.OnPostSpawn( data ) );
 }
+// Box by box in the order of Sandbox's spawn menu: made switched off, given its owner, sent, announced at once.
+// Sandbox: PropSpawner.SpawnAt and SpawnWithPhysics (Code/Spawner/PropSpawner.cs) send it with NetworkSpawn, and
+// GameManager.Spawn (Code/GameLoop/GameManager.Spawn.cs) announces it with OnPostSpawn straight after. Until then a
+// guest inside it is pushed. Unlike there these are frozen and named, so that they stay and the rig finds them.
+var slowest = 0.0;
+void Arrive( string name, Vector3 centre, Vector3 size, Connection owner )
+{
+	var began = DateTime.UtcNow;
+	var model = Model.Load( "models/dev/box.vmdl" );
+	var go = new GameObject( false, name );
+	go.Tags.Add( "removable" );
+	go.Tags.Add( Mark );
+	go.Tags.Add( name );
+	go.WorldTransform = new Transform( centre, Rotation.Identity, size / 50f );
+	go.AddComponent<Prop>().Model = model;
+	Ownable.Set( go, owner );
+	var box = go.AddComponent<BoxCollider>();
+	box.Scale = model.Bounds.Size;
+	box.Center = model.Bounds.Center;
+	go.AddComponent<Rigidbody>().MotionEnabled = false;
+	foreach ( var body in go.GetComponentsInChildren<Rigidbody>( true ) ) body.MotionEnabled = false;
+	go.NetworkSpawn( true, null );
+	Announce( go, owner );
+	made.Add( go );
+	slowest = Math.Max( slowest, (DateTime.UtcNow - began).TotalMilliseconds );
+}
 string Finish( Vector3[] flat = null )
 {
 	foreach ( var go in made )
@@ -926,13 +952,12 @@ foreach ( var end in new[] { "h", "g" } )
 {
 	var x = end == "h" ? -700f : -900f;
 	var owner = end == "h" ? guest : me;
-	Put( "js_under_" + end, new Vector3( x, 0, 2 ), new Vector3( 60, 60, 4 ), false, 0, Color.Magenta, owner );
-	Put( "js_beside_" + end, new Vector3( x + 33, 0, 30 ), new Vector3( 40, 40, 60 ), false, 0, Color.Magenta, owner );
-	Put( "js_around_" + end, new Vector3( x, 0, 35 ), new Vector3( 36, 36, 70 ), false, 0, Color.Magenta, owner );
+	Arrive( "js_under_" + end, new Vector3( x, 0, 2 ), new Vector3( 60, 60, 4 ), owner );
+	Arrive( "js_beside_" + end, new Vector3( x + 33, 0, 30 ), new Vector3( 40, 40, 60 ), owner );
+	Arrive( "js_around_" + end, new Vector3( x, 0, 35 ), new Vector3( 36, 36, 70 ), owner );
 }
-Finish();
-foreach ( var go in made ) Announce( go, go.Name.EndsWith( "_h" ) ? guest : me );
-return Done();
+var said = Finish();
+return said.StartsWith( "FAILED" ) ? said : slowest.ToString( "0.#", System.Globalization.CultureInfo.InvariantCulture );
 '@
 
 # All of it the guest's but the deck, which is the host's. The craft floats at 700 units with free air along x.
@@ -1273,7 +1298,8 @@ function Test-JointGhostingGuest {
 			foreach ( $side in $sides ) { Set-GhostRoles $side.By; Set-GhostVictim "$( $side.X ) 0 1" }
 			Start-GhostAttack @( foreach ( $side in $sides ) { foreach ( $kind in $kinds ) { "js_${kind}_$( $side.End )" } } ) 'expect'
 			# The part of the head that clears old props must not run again.
-			Invoke-HostStage ( $script:GhostPut.Substring( $script:GhostPut.IndexOf( 'var guest' ) ) + "`n" + $script:GhostSpawnStage ) | Out-Null
+			$took = Invoke-HostStage ( $script:GhostPut.Substring( $script:GhostPut.IndexOf( 'var guest' ) ) + "`n" + $script:GhostSpawnStage )
+			Say "NOTE | Spawn at a player | the host took up to $took ms from making a box to announcing it"
 			Wait-State -What 'both games saw them for a second' -Seconds 10 {
 				$seen = @( foreach ( $on in $script:HostGame, $script:GuestGame ) { ( Read-Rig $on ).Props.Values } )
 				$seen.Count -eq 12 -and -not @( $seen | Where-Object { $_.Ticks -lt 50 } )

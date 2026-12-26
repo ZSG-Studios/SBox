@@ -152,6 +152,56 @@ function Test-RiderSolid( [string] $Case, [string[]] $Props ) {
 	}
 }
 
+# The old rules press as hard as a Hoverball saved before the new ones may.
+$script:RiderHoverRules = @'
+var ball = Game.ActiveScene.GetAllComponents<CircuitHoverball>().First( x => x.WireLabel == "jd_ball" );
+ball.NewPush = __NEW__;
+return ball.NewPush == __NEW__ ? "" : "the rules did not change";
+'@
+# Sandbox's own hoverball on the plate itself, ours off: raised as its own Up raises it, at 80 units a second.
+$script:RiderStock = @'
+var plate = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jd_hov" && x.Root == x );
+var on = Game.ActiveScene.GetAllComponents<CircuitConstant>().First( x => x.WireLabel == "jd_on" );
+on.Value = 0; on.RunEvaluate();
+var body = plate.GetComponent<Rigidbody>();
+var stock = plate.AddComponent<HoverballEntity>();
+var ticks = 0;
+var from = 0f;
+Game.Scripting.Globals.Set( "joint.stock", "" );
+IDisposable hook = null;
+hook = Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -2000, () =>
+{
+	if ( !stock.IsValid() || !plate.IsValid() ) { hook?.Dispose(); return; }
+	ticks++;
+	if ( ticks == 25 ) from = plate.WorldPosition.z;
+	if ( ticks > 25 && ticks <= 190 ) stock.UpSignal( 0.8f );
+	if ( ticks < 190 ) return;
+	Game.Scripting.Globals.Set( "joint.stock", (plate.WorldPosition.z - from).ToString( "0.#", System.Globalization.CultureInfo.InvariantCulture ) );
+	stock.Destroy();
+	body.Gravity = true;
+	body.Velocity = Vector3.Zero;
+	on.Value = 1; on.RunEvaluate();
+	hook?.Dispose();
+}, "joint", "stock hoverball" );
+return "";
+'@
+# A seat welded on beside the guest's place, once everything judged is over.
+$script:RiderSeat = @'
+var plate = scene.GetAllObjects( false ).First( x => x.Name == "jd_hov" && x.Root == x );
+Seat( "jd_ride_chair", plate.WorldPosition + new Vector3( 60, -50, 6.5f ), plate );
+return Finish();
+'@
+function Show-RiderStock( [string] $Case, [string] $Who ) {
+	Invoke-Script $script:HostGame $script:RiderStock | Out-Null
+	$box = @{}
+	Wait-State -What 'Sandbox''s own hoverball has climbed' -Seconds 15 { $box.rise = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get( "joint.stock", "" );'; $box.rise }
+	Say "NOTE | $Case | Sandbox's own hoverball, raised at 80 with $Who`: $( $box.rise ) units in 3.3 s"
+	Start-Sleep -Seconds 1
+}
+function Set-RiderRules( [string] $New ) {
+	$said = Invoke-Script $script:HostGame $script:RiderHoverRules.Replace( '__NEW__', $New )
+	if ( $said ) { throw $said }
+}
 function Get-RiderHeight { [double]::Parse( ( Invoke-Script $script:HostGame $script:RiderHoverZ ), [cultureinfo]::InvariantCulture ) }
 # How far the same platform climbs in three seconds of Up, told and not judged.
 function Show-RiderClimb( [string] $Case, [string] $Who ) {
@@ -191,12 +241,34 @@ function Test-RiderHover {
 		# What holds a climb back: the load, anybody aboard, or a guest aboard.
 		try {
 			Show-RiderClimb $case 'the guest and the load'
+			Set-RiderRules 'false'
+			try { Show-RiderClimb $case 'the guest and the load, by the old rules' } finally { Set-RiderRules 'true' }
+			Say "NOTE | $case | the guest is on '$( ( Read-Rig $script:GuestGame ).Ground )'"
+			Show-RiderStock $case 'the guest and the load'
 			Invoke-Rig $script:GuestGame 'place -300 -60 1' | Out-Null
 			Wait-Placed
 			Show-RiderClimb $case 'only the load'
+			Show-RiderStock $case 'only the load'
 			Invoke-Rig $script:HostGame "place -640 0 $( ( ( Get-RiderHeight ) + 7 ).ToString( '0.#', [cultureinfo]::InvariantCulture ) )" | Out-Null
 			Wait-State -What 'the host is on the platform' { ( Read-Rig $script:HostGame ).Ground -eq 'jd_hov' }
 			Show-RiderClimb $case 'the host and the load'
+			# What players are told to do about it: the guest sits.
+			Invoke-Rig $script:HostGame 'place 0 0 1' | Out-Null
+			Wait-Placed
+			Invoke-HostStage ( $script:GhostPut.Substring( $script:GhostPut.IndexOf( 'var guest' ) ) + "`n" + $script:RiderSeat ) | Out-Null
+			Invoke-Rig $script:GuestGame "place -640 10 $( ( ( Get-RiderHeight ) + 7 ).ToString( '0.#', [cultureinfo]::InvariantCulture ) )" | Out-Null
+			Wait-Placed
+			Wait-State -What 'the guest is on the platform again' { ( Read-Rig $script:GuestGame ).Ground -eq 'jd_hov' }
+			Invoke-Rig $script:GuestGame 'sit jd_ride_chair' | Out-Null
+			Wait-State -What 'the guest sits' { ( Read-Rig $script:GuestGame ).Seated }
+			try {
+				Show-RiderClimb $case 'the guest in a seat and the load'
+				Say "NOTE | $case | the guest is still seated: $( ( Read-Rig $script:GuestGame ).Seated )"
+			}
+			finally {
+				Invoke-Rig $script:GuestGame 'leave jd_ride_chair' | Out-Null
+				Wait-State -What 'the guest is up' { -not ( Read-Rig $script:GuestGame ).Seated }
+			}
 		}
 		catch { Say "NOTE | $case | the climbs could not be compared: $_" }
 	}
