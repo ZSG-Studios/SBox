@@ -16,7 +16,7 @@ void Make( string name, Vector3 at, Color tint )
 	go.Network.AssignOwnership( guest );
 }
 Make( "gp_rest", new Vector3( 500, 0, 20 ), Color.Red );
-Make( "gp_knock", new Vector3( 500, -200, 20 ), Color.Blue );
+Make( "gp_knock", new Vector3( 500, -80, 20 ), Color.Blue );
 return Done();
 '@
 
@@ -52,7 +52,7 @@ return "";
 $gpKnock = @'
 var go = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "gp_knock" );
 var at = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "gp_rest" ).WorldPosition;
-go.GetComponent<Rigidbody>().Velocity = (at - go.WorldPosition).WithZ( 0 ).Normal * 500;
+go.GetComponent<Rigidbody>().Velocity = (at - go.WorldPosition).WithZ( 0 ).Normal * 900;
 return $"{go.IsProxy}";
 '@
 
