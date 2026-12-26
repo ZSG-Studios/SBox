@@ -15,8 +15,12 @@ public class CircuitForcePart : CircuitComponent
 	public bool NewPush
 	{
 		get => newPush;
-		set { if ( MayEditSettings( Rpc.Caller ) && (!Rpc.Calling || OwnerOrHost( Rpc.Caller )) ) newPush = value; }
+		// Rpc.Calling is already false inside a received call's body, so only the caller says who asks.
+		set { if ( MaySwitch( Rpc.Caller ) ) newPush = value; }
 	}
+
+	/// <summary>Whether <paramref name="caller"/> may change <see cref="NewPush"/>: the owner or the host.</summary>
+	public bool MaySwitch( Connection caller ) => MayEditSettings( caller ) && OwnerOrHost( caller );
 
 	/// <summary>The push it gives now, in units/s², signed by direction, in <see cref="PushFrame"/>.</summary>
 	[Sync( SyncFlags.FromHost )] public Vector3 PushNow { get; set; }

@@ -141,6 +141,32 @@ public static class CircuitBasicControlTests
 			limits.MaxAcceleration = max;
 		}
 
+		// On a frozen prop a new one moves nothing, what hangs loose on it included.
+		thruster.NewPush = true;
+		Send( rig, amount, 100 );
+		body.MotionEnabled = false;
+		thruster.Push();
+		check.True( thruster.LastForce == Vector3.Zero && !CircuitTestRig.Bool( thruster, "Active" ), "a frozen prop is not pushed" );
+		body.MotionEnabled = true;
+		thruster.NewPush = false;
+
+		// Past the walk's limit it is the light parts that are left out, not the props.
+		var post = rig.Object( "bk_limit_post", new Vector3( -2000, -3600, 2000 ) );
+		post.AddComponent<Rigidbody>().MassOverride = 100;
+		for ( var i = 0; i < CircuitPhysics.MaxJoined; i++ )
+		{
+			var small = rig.Spawn( "input.constant", post.WorldPosition + Vector3.Up * (20 + i) ).GameObject;
+			small.GetOrAddComponent<Rigidbody>();
+			post.AddComponent<FixedJoint>().Body = small;
+		}
+		var far = rig.Object( "bk_limit_prop", post.WorldPosition + Vector3.Left * 100 );
+		far.AddComponent<Rigidbody>().MassOverride = 100;
+		post.AddComponent<FixedJoint>().Body = far;
+		CircuitPhysics.Forget();
+		var big = CircuitPhysics.Joined( thruster, post.GetComponent<Rigidbody>() );
+		check.True( big.Members.Count == CircuitPhysics.MaxJoined && big.Members.Contains( far.GetComponent<Rigidbody>() ),
+			$"a prop joined after {CircuitPhysics.MaxJoined} parts is still taken: {big.Members.Count} members" );
+
 		var bare = (CircuitVectorThruster)rig.Spawn( "physics.vector_thruster", new Vector3( -2000, -3300, 2000 ) );
 		var alone = Source( check, rig, bare, "Reverse", 1 );
 		bare.Push();

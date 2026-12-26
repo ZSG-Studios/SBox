@@ -177,6 +177,9 @@ public sealed class CircuitVectorThruster : CircuitForcePart
 	// Returns the acceleration.
 	Vector3 PushBuild( Rigidbody body )
 	{
+		// On a frozen prop nothing moves, the loose things jointed to it included.
+		if ( !body.MotionEnabled ) return Vector3.Zero;
+
 		var build = CircuitPhysics.Joined( this, body );
 		if ( !SettingBool( "AtMount", AtMount ) )
 		{

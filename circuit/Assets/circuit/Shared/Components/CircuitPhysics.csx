@@ -284,7 +284,8 @@ public sealed class CircuitBuilds
 		found = new CircuitAssembly { Owner = owner, Until = now + Fresh + (walked++ % 8) * 0.0125 };
 		found.Walk( component, start );
 		here.RemoveAll( x => x.Owner == owner );
-		foreach ( var member in found.Members )
+		// A walk from a frozen body reaches what only hangs on it, so the others walk for themselves.
+		foreach ( var member in start.MotionEnabled ? found.Members : new List<Rigidbody> { start } )
 		{
 			if ( !known.TryGetValue( member, out var list ) ) known[member] = list = new List<CircuitAssembly>();
 			list.RemoveAll( x => x.Owner == owner );
@@ -327,9 +328,19 @@ public sealed class CircuitAssembly
 		if ( !May( component, start ) ) return;
 
 		var seen = new HashSet<Rigidbody> { start };
+		// Mounted parts weigh next to nothing and each prop may carry hundreds, so they are taken after
+		// the bodies that carry the mass: at the limit it is parts that are left out.
+		var waiting = new List<Rigidbody>();
+		var next = 0;
 		Members.Add( start );
-		for ( var i = 0; i < Members.Count; i++ )
+		for ( var i = 0; ; i++ )
 		{
+			if ( i >= Members.Count )
+			{
+				if ( next >= waiting.Count || Members.Count >= CircuitPhysics.MaxJoined ) break;
+				Members.Add( waiting[next++] );
+			}
+
 			var count = 0;
 			foreach ( var joint in Members[i].Joints )
 			{
@@ -339,8 +350,9 @@ public sealed class CircuitAssembly
 				{
 					var go = end == 0 ? joint.Object1 : joint.Object2;
 					var other = go.IsValid() ? go.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ) : null;
-					if ( !other.IsValid() || !other.MotionEnabled || Members.Count >= CircuitPhysics.MaxJoined || !seen.Add( other ) ) continue;
-					if ( May( component, other ) ) Members.Add( other );
+					if ( !other.IsValid() || !other.MotionEnabled || !seen.Add( other ) || !May( component, other ) ) continue;
+					if ( other.GameObject.Components.Get<CircuitComponent>( FindMode.EverythingInSelf ) is { } light && light.MountedMass > 0 ) waiting.Add( other );
+					else if ( Members.Count < CircuitPhysics.MaxJoined ) Members.Add( other );
 				}
 			}
 			joints.Add( count );

@@ -77,6 +77,9 @@ public static class CircuitOwnerOnlyTests
 			check.True( !free.FeedsPin && !other.FeedsPin && !pad.FeedsPin, "no other part is" );
 			check.True( !join.MayEditSettings( guest ) && join.MayEditSettings( Connection.Local ), "only the owner or host sets a part that feeds a PIN" );
 			check.True( free.MayEditSettings( guest ) && free.MayRewire( guest, "A" ), "a part that feeds no PIN behaves as before" );
+			var jet = (CircuitForcePart)Own( rig, "physics.vector_thruster" );
+			check.True( jet.MayEditSettings( guest ) && !jet.MaySwitch( guest ) && jet.MaySwitch( Connection.Local ),
+				"only the owner or host switches a force part between its old and new rules" );
 			check.True( !pad.MayRewire( guest, "PIN" ) && !join.MayRewire( guest, "A" ), "nor do its wires take another player" );
 
 			check.Equal( NotYours, CircuitWiring.Unlink( guest, pad, "PIN" ), "a second player cannot cut the PIN's wire" );

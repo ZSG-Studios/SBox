@@ -345,6 +345,20 @@ public sealed class CircuitWheelTests
 		var cap = mass * CircuitHost.Limits().MaxAcceleration * wheel.Radius / 40;
 		check.True( wheel.Joint.MaxSpinTorque <= cap * 1.01f, $"a huge torque stays under the server's cap, {wheel.Joint.MaxSpinTorque:0} over {cap:0}" );
 		wheel.Torque = 0;
+
+		// One weighing serves the build's wheels.
+		check.True( wheel.Weight is not null && wheels.All( w => w.Weight == wheel.Weight ), "the four wheels share one weighing" );
+
+		// An older wheel with 0 in its brake torque hardly brakes, as before; a new one works it out.
+		wheel.NewPush = false;
+		wheel.BrakeTorque = 0;
+		Set( brake, 1 );
+		rig.Run( 2, Step );
+		check.True( wheel.Joint.MaxSpinTorque <= 1.01f, $"an old wheel's 0 brake torque stays 1, got {wheel.Joint.MaxSpinTorque:0}" );
+		wheel.NewPush = true;
+		rig.Run( 1, Step );
+		check.True( wheel.Joint.MaxSpinTorque > 1000, $"a new wheel's 0 is automatic, got {wheel.Joint.MaxSpinTorque:0}" );
+		Set( brake, 0 );
 	}
 
 	void Drive()

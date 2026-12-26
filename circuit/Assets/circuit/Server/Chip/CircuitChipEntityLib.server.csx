@@ -108,6 +108,7 @@ public static class CircuitChipEntityLib
 
 		var limit = runtime.Policy.MaxAcceleration;
 		if ( acceleration.Length > limit ) acceleration = acceleration.Normal * limit;
+		if ( !body.MotionEnabled ) return null;
 		var build = CircuitPhysics.Joined( runtime.Chip, body );
 		runtime.Spend( build.Bodies.Count );
 		runtime.LastForce = CircuitPhysics.PushAll( build, acceleration ) * build.Mass;

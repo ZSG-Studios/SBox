@@ -23,11 +23,8 @@ public sealed class CircuitWheel : CircuitForcePart
 	// The engine multiplies a joint's torque by this.
 	const float EngineTorqueScale = 40f;
 
-	TimeSince _weighed;
-	float _carried;
-	int _wheels = 1;
-	int _driven = 1;
-	int _braking = 1;
+	// One weighing for every wheel on a build.
+	CircuitWheelWeight _weight;
 
 	float ownTopSpeed = 500;
 	[Property, ClientEditable, Range( 0, 3000 ), Title( "#circuit.setting.top_speed" )]
@@ -250,49 +247,63 @@ public sealed class CircuitWheel : CircuitForcePart
 	static GameObject Carrier( GameObject end ) =>
 		end.IsValid() ? end.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors )?.GameObject ?? end : null;
 
-	// Everything joined to the prop and the wheels on it, counted again once a second.
-	void Weigh( GameObject chassis )
+	/// <summary>The last weighing of the build this wheel is on.</summary>
+	public CircuitWheelWeight Weight => _weight;
+
+	// Everything joined to the prop and the wheels on it, counted for all of them at once: again after a
+	// second while one drives or brakes, and after ten while the build stands.
+	void Weigh( GameObject chassis, bool working )
 	{
-		if ( _carried > 0 && _weighed <= 1 ) return;
+		if ( _weight is not null && _weight.Carried > 0 && Time.NowDouble - _weight.At <= (working ? 1 : 10) ) return;
 
 		var linked = new LinkedGameObjectBuilder();
 		linked.AddConnected( chassis );
-		_carried = 0;
+		var carried = 0f;
 		var wheels = new List<CircuitWheel>();
 		foreach ( var obj in linked.Objects )
 		{
 			if ( !obj.IsValid() ) continue;
 			// The walk gives root objects; a body or a wheel may sit on a child. A seated player's body is off.
-			_carried += obj.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ).Sum( x => x.Mass );
+			carried += obj.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ).Sum( x => x.Mass );
 			wheels.AddRange( obj.Components.GetAll<CircuitWheel>( FindMode.EnabledInSelfAndDescendants ) );
 		}
-		_wheels = Math.Max( 1, wheels.Count );
-		_driven = Math.Max( 1, wheels.Count( x => x.IsWired( "Throttle" ) || x.IsWired( "On" ) || x.IsWired( "Reverse" ) ) );
-		_braking = Math.Max( 1, wheels.Count( x => x.IsWired( "Brake" ) ) );
-		_weighed = 0;
+		// A few ticks apart, so builds weighed together don't all come due on one tick.
+		_weight = new CircuitWheelWeight
+		{
+			Carried = carried,
+			Wheels = Math.Max( 1, wheels.Count ),
+			Driven = Math.Max( 1, wheels.Count( x => x.IsWired( "Throttle" ) || x.IsWired( "On" ) || x.IsWired( "Reverse" ) ) ),
+			Braking = Math.Max( 1, wheels.Count( x => x.IsWired( "Brake" ) ) ),
+			At = Time.NowDouble + (Id.GetHashCode() & 7) * 0.0125
+		};
+		foreach ( var wheel in wheels ) wheel._weight = _weight;
 	}
 
 	// The torque that gives the build this acceleration when `wheels` of its wheels share the work.
 	float Share( float acceleration, int wheels, float radius ) =>
-		Math.Max( 1, _carried * acceleration * radius / (EngineTorqueScale * wheels) );
+		Math.Max( 1, _weight.Carried * acceleration * radius / (EngineTorqueScale * wheels) );
 
 	// The motor's torque. An older wheel shares 500 with every wheel on the build.
 	float Motor( float radius, float cap )
 	{
 		var torque = Clean( SettingNumber( "Torque", Torque ), 0, 1000000, 0 );
 		if ( torque > 0 ) return Math.Min( torque, cap );
-		if ( !NewPush ) return Math.Min( Share( AutoAcceleration, _wheels, radius ), cap );
+		if ( !NewPush ) return Math.Min( Share( AutoAcceleration, _weight.Wheels, radius ), cap );
 
 		var pull = Clean( SettingNumber( "Pull", Pull ), 0, 3000, 0 );
-		return Math.Min( Share( pull, _driven, radius ), Share( CircuitHost.Limits().MaxAcceleration, _driven, radius ) );
+		return Math.Min( Share( pull, _weight.Driven, radius ), Share( CircuitHost.Limits().MaxAcceleration, _weight.Driven, radius ) );
 	}
 
-	float Braking( float radius, float cap )
+	// The brake's torque at this much Brake.
+	float Braking( float radius, float cap, float brake )
 	{
+		// An older wheel, as it always was: at least 1, so a wired 0 hardly brakes.
+		if ( !NewPush ) return Math.Min( Clean( SettingNumber( "BrakeTorque", BrakeTorque ), 1, 1000000, 1 ) * brake, cap );
+
 		var torque = Clean( SettingNumber( "BrakeTorque", BrakeTorque ), 0, 1000000, 0 );
-		if ( torque >= 1 ) return Math.Min( torque, cap );
-		if ( !NewPush ) return Math.Min( 500000, cap );
-		return Math.Min( Share( BrakeAcceleration, _braking, radius ), Share( CircuitHost.Limits().MaxAcceleration, _braking, radius ) );
+		torque = torque >= 1 ? Math.Min( torque, cap )
+			: Math.Min( Share( BrakeAcceleration, _weight.Braking, radius ), Share( CircuitHost.Limits().MaxAcceleration, _weight.Braking, radius ) );
+		return Math.Max( 1, torque * brake );
 	}
 
 	void Fit( WheelJoint joint )
@@ -347,11 +358,11 @@ public sealed class CircuitWheel : CircuitForcePart
 		var mass = (body?.Mass ?? 0) + (chassis.GetComponent<Rigidbody>()?.Mass ?? 0);
 		var cap = Math.Max( 1, mass * CircuitHost.Limits().MaxAcceleration * radius / EngineTorqueScale );
 
-		Weigh( chassis );
+		Weigh( chassis, brake > 0 || MathF.Abs( throttle ) > 0.01f );
 		if ( brake > 0 )
 		{
 			joint.SpinMotorSpeed = 0;
-			joint.MaxSpinTorque = Math.Max( 1, Braking( radius, cap ) * brake );
+			joint.MaxSpinTorque = Braking( radius, cap, brake );
 			joint.EnableSpinMotor = true;
 		}
 		else if ( MathF.Abs( throttle ) > 0.01f )
@@ -366,7 +377,7 @@ public sealed class CircuitWheel : CircuitForcePart
 		var active = brake <= 0 && MathF.Abs( throttle ) > 0.01f;
 		Set( "Active", active );
 		// The arrow: the build's gain from all the driving wheels together, the way this one drives.
-		var gain = allowed && _carried > 0 ? Motor( radius, cap ) * EngineTorqueScale * _driven / (_carried * radius) : 0;
+		var gain = allowed && _weight.Carried > 0 ? Motor( radius, cap ) * EngineTorqueScale * _weight.Driven / (_weight.Carried * radius) : 0;
 		var way = active ? MathF.Sign( throttle ) : (Reversed ? -1 : 1) * (Bool( "Reverse" ) ? -1 : 1);
 		ShowPush( active ? forward * (way * gain) : Vector3.Zero, active ? Vector3.Zero : forward * (way * gain) );
 		var limit = Clean( SettingNumber( "MaxSteer", MaxSteer ), 0, 60, 0 );
@@ -395,4 +406,14 @@ public sealed class CircuitWheel : CircuitForcePart
 			Set( "Grounded", ground.Hit );
 		}
 	}
+}
+
+/// <summary>What the wheels of one build share: its mass and how many of them drive and brake.</summary>
+public sealed class CircuitWheelWeight
+{
+	public float Carried { get; set; }
+	public int Wheels { get; set; }
+	public int Driven { get; set; }
+	public int Braking { get; set; }
+	public double At { get; set; }
 }
