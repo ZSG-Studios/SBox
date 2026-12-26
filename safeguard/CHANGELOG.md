@@ -2,8 +2,9 @@
 
 ## 26 December 2026
 
-- Fixed: props ghosting when you sat on, walked on, held or lightly bumped them. Only the part coming at or lifting a player now turns passable, never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers. Known issues: a tray set down on a moving deck can briefly turn passable, something spawned on or right beside another player can nudge them a little, and adding a loose map prop to a copy with Run makes it impossible to paste. A floor you stand on stays solid whatever is held elsewhere in the build.
+- Fixed: props ghosting when you sat on, walked on, held or lightly bumped them. Only the part coming at or lifting a player now turns passable, never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers. Known issues: a tray set down on a moving deck can briefly turn passable, and adding a loose map prop to a copy with Run makes it impossible to paste. A floor you stand on stays solid whatever is held elsewhere in the build.
 - Fixed: parts of your own builds freezing or moving wrong. Builds freeze whole. One build of each player stays loose: the one in use, else the one with the most loose parts. What you hold, sit in or drive is never frozen by your own limit. Parts welded to something frozen are not counted (on springy welds only while they hardly move), and the throw limit acts only for a moment after release. New: Unfrozen parts per player. Freeze-on-throw is now off by default.
+- Fixed: something spawned on another player no longer pushes them aside.
 - Another player's Duplicator copy leaves out builds that aren't shared with them, also when wired together, and says so, and adding to a copy drops what was closed since.
 - A guest's copy now asks the host first, so a left click in that short moment does nothing.
 - With Circuit, force parts, latches and plugs leave other players' protected builds alone.

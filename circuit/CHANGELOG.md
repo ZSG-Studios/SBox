@@ -7,14 +7,14 @@
 - **Parts you saved before keep the old rules.** Tick **Use the new direction and power** on a part to switch it, then check which way it pushes.
 - **Vector Thruster, Force Beam, Magnet, Hoverball and Wheel** show a red arrow for the way they push: before you place them, and while you hold the **Wire** tool. It is bright while the part pushes and faint for what **On** would do.
 - **Chip:** `entity:accelerate(vector)` pushes everything joined to an object, in units/s², whatever it weighs.
-- **Hoverball:** holds under a load, stops where you release it and no longer leaps after being blocked. New inputs **Climb** and **Offset**. Holding **Up** on a new hoverball lifts a heavy load, and no press lowers it. New hoverballs start at Stiffness 10 and also switch on from ZVelocity.
+- **Hoverball:** holds under a load, stops where you release it and no longer leaps after being blocked. New inputs **Climb** and **Offset**. Holding **Up** on a new hoverball lifts a heavy load, and no press lowers it. New hoverballs start at Stiffness 10 and also switch on from ZVelocity. Another player standing on a hoverball platform now stays on it.
 - **Gyroscope and Motion Sensor:** new ones read the prop they are attached to, so Pitch, Yaw and Roll make sense on top of a deck. Ones you saved before still read themselves.
 - **Thruster:** new thrusters push into what they sit on, like Sandbox's, move everything joined to them, start at Thrust 1500 and wait for a wire. **Push at mount point** is now **Turns the build (pushes where it sits)**. Thrusters you saved before keep pushing out of their face.
 - **Wheel:** new setting **Pull**, shared by the wheels that drive. Brake torque 0 is automatic, **Reversed** is now **Swap forward and back**, and Reverse alone drives back.
 - **Servo and Hydraulic Controller:** Servos now link to hinges made with Sandbox's Motor tool (Start Active off). Copies of a Servo or Hydraulic Controller return to where the first one started. A hinge copied without its Servo is let go, so another Servo can take it. **Reverse** goes to the other end of the travel, and a wired **Speed** of 0 stops. Parts you saved before keep the old rules: Reverse alone does nothing, a limited Servo turns to minus Angle, and a wired Speed of 0 is slow on a Servo and instant on a hydraulic.
 - **Force Beam and Magnet:** **Strength** is now called **Push** and **Pull**, in units/s². New beams push the whole joined build, never their own, and Reverse alone pulls. New magnets lift the whole joined load and hold the nearest point of a prop. A throw adds the magnet's own speed. New magnets count a joined build as one load, and magnets on one load share its weight.
 - A new **Servo** holds its angle without swinging past, though a very long arm still does.
-- Known issue: a hoverball platform may climb slowly with another player aboard.
+- Known issue: a hoverball platform climbs slowly while another player stands on it; let them sit in a seat.
 - Force parts that are switched off cost next to nothing.
 - With Safeguard on, force parts, **Weld Latch** and **Data Socket** plugs leave other players' protected builds alone.
 - **Seat Controller:** new outputs **Drive**, **Turn** and **Climb** give -1, 0 or 1 from two opposite keys, ready for Throttle, Steer and Power. Your old wires stay as they are.
