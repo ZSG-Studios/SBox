@@ -34,6 +34,8 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 	public readonly CircuitFixedPressure Pressure = new();
 	double publishReachAt;
 	double publishServicesAt;
+	readonly CircuitLeftHinges leftHinges = new();
+	double freeHingesAt;
 
 	protected override void OnEnabled()
 	{
@@ -52,6 +54,7 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 		if ( !Networking.IsHost ) return;
 
 		PublishIfDue( Time.NowDouble );
+		FreeHingesIfDue( Time.NowDouble );
 		CircuitPartTurns.Shared().Step();
 
 		// The meter times Circuit's whole step and spots catch-up steps (the engine running a second
@@ -85,6 +88,25 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 		new CircuitDoorKeys().Publish();
 		new CircuitDoorService().Publish();
 		new CircuitFilterService().Publish();
+	}
+
+	/// <summary>
+	/// Once a second, frees hinges pasted without the Servo that held them. Here and not in the Servo, as
+	/// there may be none on the server. A fault in it must not stop Circuit's tick.
+	/// </summary>
+	public void FreeHingesIfDue( double now )
+	{
+		if ( now < freeHingesAt ) return;
+
+		freeHingesAt = now + 1;
+		try
+		{
+			leftHinges.Sweep( Scene );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"Circuit: copied hinges were not checked: {e.Message}" );
+		}
 	}
 
 	/// <summary>

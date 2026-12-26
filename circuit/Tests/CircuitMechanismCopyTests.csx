@@ -10,6 +10,7 @@ public static class CircuitMechanismCopyTests
 			var at = new Vector3( 5200, -3400, 4500 );
 			Hinge( check, rig, at );
 			Slider( check, rig, at + Vector3.Up * 200 );
+			Alone( check, rig, at + Vector3.Up * 400 );
 		}
 		finally { rig.Dispose(); }
 		return check.Result();
@@ -73,6 +74,29 @@ public static class CircuitMechanismCopyTests
 		check.True( joint.Motor == HingeJoint.MotorMode.TargetAngle && servo.Targets.Contains( joint ), "the first one stays held" );
 		check.True( foreign.Motor == HingeJoint.MotorMode.TargetAngle, "a hinge without Sandbox's motor is not ours to change" );
 		check.True( second.Toggle( other ), "another Servo can take the copy" );
+	}
+
+	// Pasted where nobody has a Servo: the scene's runner frees it.
+	static void Alone( CircuitCheck check, CircuitTestRig rig, Vector3 at )
+	{
+		var root = rig.Object( "pasted door", at );
+		var arm = Body( root, "pasted arm", at + Vector3.Left * 10, true );
+		var joint = arm.AddComponent<HingeJoint>();
+		joint.Body = new GameObject( Body( root, "pasted base", at, false ), true, "pasted end" );
+		joint.Motor = HingeJoint.MotorMode.TargetAngle;
+		joint.MaxTorque = 100000;
+		var motor = arm.AddComponent<MotorEntity>( false );
+		motor.Joint = joint;
+		motor.StartActive = false;
+		motor.Enabled = true;
+
+		var runner = CircuitTickRunner.Ensure( root.Scene );
+		var now = Time.NowDouble;
+		runner.FreeHingesIfDue( now + 2 );
+		runner.FreeHingesIfDue( now + 2.5 );
+		check.True( joint.Motor == HingeJoint.MotorMode.TargetAngle, "a pasted hinge waits a second for its Servo" );
+		runner.FreeHingesIfDue( now + 4 );
+		check.True( joint.Motor == HingeJoint.MotorMode.Disabled, "and is let go without any Servo" );
 	}
 
 	static void Slider( CircuitCheck check, CircuitTestRig rig, Vector3 at )

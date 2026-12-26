@@ -203,7 +203,6 @@ public sealed class CircuitServo : CircuitForcePart
 	protected override void Think( float delta )
 	{
 		if ( !Networking.IsHost ) return;
-		CircuitLeftHinges.Step( Scene );
 		if ( Targets.Count > 0 || Time.NowDouble > setupUntil ) Selected = true;
 		var previous = Targets.Count;
 		if ( !Selected )
