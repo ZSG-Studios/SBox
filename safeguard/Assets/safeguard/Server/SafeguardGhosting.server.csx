@@ -68,8 +68,11 @@ public sealed class SafeguardGhosting
 			}
 			players.Add( player );
 
-			foreach ( var root in PropsIn( scene, PlayerBox( player, 32 ), player ) ) Note( near, root, player );
-			foreach ( var root in PropsIn( scene, Body( player ), player ) ) Note( stuck, root, player );
+			var around = PropsIn( scene, PlayerBox( player, 32 ), player );
+			foreach ( var root in around ) Note( near, root, player );
+			// What is in them is in that box too: nothing around them, nothing in them.
+			if ( around.Count > 0 )
+				foreach ( var root in PropsIn( scene, Body( player ), player ) ) Note( stuck, root, player );
 
 			var ground = player.Controller?.GroundObject;
 			if ( !ground.IsValid() ) continue;
@@ -364,34 +367,38 @@ public sealed class SafeguardGhosting
 	void Watch( SafeguardPropSafety safety, SafeguardPhysicsRules current )
 	{
 		var root = safety.GameObject;
-		safety.ForgetStaleHolders();
+		if ( safety.Holders > 0 ) safety.ForgetStaleHolders();
 		if ( !safety.Sampled ) safety.Sample();
 		var movable = safety.Moves;
 		var moving = movable && (safety.Speed > Handled || safety.Spin > 0.1f);
 		// A real grab unfreezes; pointing the beam at a frozen prop holds nothing.
 		safety.HeldBySync = movable && heldRoots.Contains( root );
-		safety.ByHand = safety.Held && holders.ContainsKey( root );
+		var held = safety.Holders > 0 || safety.HeldBySync;
+		safety.ByHand = held && holders.ContainsKey( root );
 		if ( moving ) safety.SinceMoving = 0;
 
-		if ( safety.Held && holders.TryGetValue( root, out var by ) && by[0].Network.Owner is { } holder ) safety.LastHolder = holder;
-		var floor = holders.TryGetValue( root, out var hand ) ? hand[0].Controller?.GroundVelocity ?? Vector3.Zero : Vector3.Zero;
-		if ( !safety.WasHeld && safety.Held )
+		if ( held || safety.WasHeld )
 		{
-			safety.Carrier = floor;
-			safety.Thrown = false;
+			if ( held && holders.TryGetValue( root, out var by ) && by[0].Network.Owner is { } holder ) safety.LastHolder = holder;
+			var floor = holders.TryGetValue( root, out var hand ) ? hand[0].Controller?.GroundVelocity ?? Vector3.Zero : Vector3.Zero;
+			if ( !safety.WasHeld && held )
+			{
+				safety.Carrier = floor;
+				safety.Thrown = false;
+			}
+			if ( held ) safety.LetGo = floor;
+			else safety.SinceReleased = 0;
+			safety.WasHeld = held;
 		}
-		if ( safety.Held ) safety.LetGo = floor;
-		if ( safety.WasHeld && !safety.Held ) safety.SinceReleased = 0;
-		safety.WasHeld = safety.Held;
-		// A throw's or a launch's push comes just after the hold ends. Falling from the hand is neither.
-		if ( !safety.Held && safety.SinceReleased <= Throwing && Against( safety, safety.LetGo, false ) > current.SurfSpeed )
-			safety.Thrown = true;
-		// The throw is over once it has stayed slow for a moment. One slow tick is also the top of its flight.
-		// Only a throw, or what may yet become one, is timed: every other prop is spared the look.
-		if ( safety.Thrown || safety.SinceReleased <= Throwing )
+		var since = (float)safety.SinceReleased;
+		// A throw's or a launch's push comes just after the hold ends. Falling from the hand is neither. The throw is
+		// over once it has stayed slow for a moment, one slow tick being also the top of its flight. Only a throw, or
+		// what may yet become one, is timed.
+		if ( safety.Thrown || since <= Throwing )
 		{
+			if ( !held && since <= Throwing && Against( safety, safety.LetGo, false ) > current.SurfSpeed ) safety.Thrown = true;
 			if ( Against( safety, safety.LetGo, true ) > current.SurfSpeed * 0.5f ) safety.SinceFast = 0;
-			else if ( !safety.Held && safety.SinceReleased > Throwing && safety.SinceFast > Throwing ) safety.Thrown = false;
+			else if ( !held && since > Throwing && safety.SinceFast > Throwing ) safety.Thrown = false;
 		}
 
 		// Set down somewhere by position, as Drive without physics and Align do: judged like a spawn.
@@ -400,7 +407,7 @@ public sealed class SafeguardGhosting
 			safety.SpawnCheck = true;
 		safety.LastPosition = root.WorldPosition;
 		safety.WasNoclip = noclip;
-		safety.Settled = !safety.Ghosted && !safety.Held && !safety.Thrown && safety.SinceReleased > Throwing && safety.SinceAdopted >= 1;
+		safety.Settled = !safety.Ghosted && !held && !safety.Thrown && since > Throwing && safety.SinceAdopted >= 1;
 	}
 
 	// The fastest of its moving bodies, seen from a floor moving like this.

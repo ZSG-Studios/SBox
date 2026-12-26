@@ -162,7 +162,8 @@ public sealed class SafeguardPhysics
 		ghosting.Collect( Scene, tracked, fixtures, current );
 		ghosting.Evaluate( tracked, current, guards.Bodies );
 		if ( current.ThrowOn )
-			foreach ( var safety in ghosting.Busy ) guards.LimitThrow( safety, current );
+			foreach ( var safety in ghosting.Busy )
+				if ( safety.SinceReleased <= SafeguardMotionGuards.ThrowWindow ) guards.LimitThrow( safety, current );
 		Cost?.Mark( "throw" );
 		if ( current.GuardsOn ) guards.Guard( tracked, current, beat == period * 2 / 3 );
 		Cost?.Mark( "guard" );

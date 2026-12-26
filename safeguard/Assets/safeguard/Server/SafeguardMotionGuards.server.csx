@@ -19,7 +19,7 @@ public sealed class SafeguardMotionGuards
 	public int Told => notices.Told;
 
 	/// <summary>Seconds after a release, throw or punt in which the speed limit applies.</summary>
-	const float ThrowWindow = 0.25f;
+	public const float ThrowWindow = 0.25f;
 
 	/// <summary>Host: for a moment after a player lets go of a build, hold all of it to the throw speed by one
 	/// factor. What gravity, thrusters or wheels add afterwards is no throw.</summary>
