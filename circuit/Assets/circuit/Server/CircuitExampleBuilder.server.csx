@@ -366,8 +366,9 @@ Odd = Count % 2
 		if ( platform is null ) return;
 		var thruster = Part( build, "physics.vector_thruster", Top( build, platform, 0, 0 ), platform, "Lift thruster" ) as CircuitVectorThruster;
 		if ( thruster is null ) return;
-		// Out of its face, which is up here. Gravity is normally 850.
-		thruster.Thrust = 1100;
+		// The platform sits too low to take it underneath. On top, minus pushes out of its face, which is up.
+		// Gravity is normally 850.
+		thruster.Thrust = -1100;
 		Wire( build, button, "Out", thruster, "On" );
 	}
 

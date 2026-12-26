@@ -226,7 +226,7 @@ public static class CircuitSheetPhrase
             case "#circuit.setting.activation": label.Text = "Activation"; return;
             case "#circuit.setting.auto_open": label.Text = "Open ports by aiming"; return;
             case "#circuit.setting.b": label.Text = "B"; return;
-            case "#circuit.setting.brake_torque": label.Text = "Brake torque"; return;
+            case "#circuit.setting.brake_torque": label.Text = "Brake torque (0 = automatic)"; return;
             case "#circuit.setting.c": label.Text = "C"; return;
             case "#circuit.setting.cast_light": label.Text = "Cast Light"; return;
             case "#circuit.setting.choose": label.Text = "Choose an option"; return;
@@ -260,7 +260,7 @@ public static class CircuitSheetPhrase
             case "#circuit.setting.push": label.Text = "Push (units/s², gravity is normally 850)"; return;
             case "#circuit.setting.ram_speed": label.Text = "Move speed (units/s, 0 = at once)"; return;
             case "#circuit.setting.reset_hint": label.Text = "Restore the placement defaults for this part. Existing devices stay unchanged."; return;
-            case "#circuit.setting.reversed": label.Text = "Reversed"; return;
+            case "#circuit.setting.reversed": label.Text = "Swap forward and back"; return;
             case "#circuit.setting.roll": label.Text = "Roll"; return;
             case "#circuit.setting.scale": label.Text = "Scale"; return;
             case "#circuit.setting.search": label.Text = "Search for"; return;
@@ -346,7 +346,7 @@ public static class CircuitSheetPhrase
             case "#circuit.tip.players": label.Text = "Include players when searching for targets within range."; return;
             case "#circuit.tip.props": label.Text = "Include props when searching for targets within range."; return;
             case "#circuit.tip.public": label.Text = "Share this radio channel with other players. Leave off for your own radios."; return;
-            case "#circuit.tip.pull": label.Text = "The hardest it may pull, as a speed gain each second."; return;
+            case "#circuit.tip.pull": label.Text = "The hardest it pulls, as a speed gain each second."; return;
             case "#circuit.tip.push": label.Text = "How hard a Force of 1 pushes, as a speed gain each second."; return;
             case "#circuit.tip.radius": label.Text = "Set how far the light reaches around the lamp."; return;
             case "#circuit.tip.ram_speed": label.Text = "How fast it moves to its length. 0 moves there at once."; return;
@@ -452,8 +452,8 @@ public static class CircuitSheetPhrase
         switch ( caption )
         {
             case "Activation": return Resolve( "#circuit.tip.activation" );
-            case "Push at mount point": return Resolve( "#circuit.tip.at_mount" );
-            case "Brake torque": return Resolve( "#circuit.tip.brake_torque" );
+            case "Turns the build (pushes where it sits)": return Resolve( "#circuit.tip.at_mount" );
+            case "Brake torque (0 = automatic)": return Resolve( "#circuit.tip.brake_torque" );
             case "Brightness": return Resolve( "#circuit.tip.brightness" );
             case "Cast Light": return Resolve( "#circuit.tip.cast_light" );
             case "Channel": return Resolve( "#circuit.tip.channel" );
@@ -491,7 +491,7 @@ public static class CircuitSheetPhrase
             case "Move speed (units/s, 0 = at once)": return Resolve( "#circuit.tip.ram_speed" );
             case "Range (units)": return Resolve( "#circuit.tip.range" );
             case "Pixels per side": return Resolve( "#circuit.tip.resolution" );
-            case "Reversed": return Resolve( "#circuit.tip.reversed" );
+            case "Swap forward and back": return Resolve( "#circuit.tip.reversed" );
             case "Delay (seconds)": return Resolve( "#circuit.tip.seconds" );
             case "Speed (degrees/s)": return Resolve( "#circuit.tip.speed" );
             case "Step": return Resolve( "#circuit.tip.step" );

@@ -119,17 +119,17 @@ public static class CircuitHelpTextWorld
 			.Wire( "input.button", "Out", "physics.forcer", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.vector_thruster",
-			"Pushes the prop it is welded to, out of its own face. Wire a button to On and it flies: the push is the Thrust setting, or 1500 while that is 0. Power scales it. Force is for experts and pushes any way you like; Relative to itself (on by default) reads it relative to the part. Push at mount point pushes where the thruster sits, so it can turn the build. With Toggle, one press on On starts it and the next stops it. On the bare world it moves nothing.",
+			"Pushes into what it sits on, away from its nozzle, and moves everything joined to it the same. Wire a button to On and it flies: Thrust starts at 1500, and 0 is no push. It waits until On, Power, Reverse, Force or Thrust is wired. Power scales it, and Reverse alone runs it backwards. Force is for experts and pushes any way you like; Relative to itself (on by default) reads it relative to the part. \"Turns the build\" pushes where the thruster sits; off, it moves the build straight. With Toggle, one press on On starts it and the next stops it. On the bare world it moves nothing. An older thruster keeps the old rules: it pushes out of its face. Not yet checked in game.",
 			"One button makes it fly." )
-			.Port( "Force", true, CircuitType.Vector, false, "acceleration in units per second squared, capped by the server", "unwired: the Thrust setting, -10000 to 10000, default 0", "Direction and strength of the push. Unwired, Thrust pushes out of the face, negative into it. With Relative to itself on, X is out of the face, Y left and Z up along the part; off, they are the world's and Z is up. Gravity is normally 850." )
+			.Port( "Force", true, CircuitType.Vector, false, "acceleration in units per second squared, capped by the server", "unwired: the Thrust setting, -10000 to 10000, default 1500", "Direction and strength of the push. Unwired, Thrust pushes into what the thruster sits on, negative out of its face. With Relative to itself on, X is out of the face, Y left and Z up along the part; off, they are the world's and Z is up. Gravity is normally 850." )
 			.Port( "Multiplier", true, CircuitType.Number, false, "any number", "1", "Scales the push. Once wired, 0 means off and a negative number reverses it." )
-			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "Pushes while on. Unwired it is always on." )
-			.Port( "Power", true, CircuitType.Number, false, "1 is full, -1 the same backwards", "1", "How much of the push to use." )
+			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Pushes while on." )
+			.Port( "Power", true, CircuitType.Number, false, "-1 to 1", "1", "How much of the push to use. 1 is full, -1 the same backwards." )
 			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "Pushes the other way." )
 			.Port( "Thrust", true, CircuitType.Number, false, "-10000 to 10000", "the Thrust setting", "Replaces the setting while wired. Gravity is normally 850." )
-			.Port( "AtMount", true, CircuitType.Bool, false, "on/off", "the Push at mount point setting", "Replaces the setting while wired." )
+			.Port( "AtMount", true, CircuitType.Bool, false, "on/off", "the \"Turns the build\" setting", "Replaces the setting while wired." )
 			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it pushes." )
-			.Port( "Thrust", false, CircuitType.Number, false, "units per second squared", "0", "How hard it pushes out of its face now." )
+			.Port( "Thrust", false, CircuitType.Number, false, "units per second squared", "0", "The push now. Plus is into what the thruster sits on. Older thrusters: plus is out of the face." )
 			.Wire( "input.button", "Out", "physics.vector_thruster", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.hoverball",
@@ -295,7 +295,7 @@ public static class CircuitHelpTextWorld
 			.Wire( "chip", "Count", "display.text_screen", "Value" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.wheel",
-			"A driven wheel. Place it on the side of a prop, or weld it on, and it hangs there on a suspended wheel joint. Settings: Top speed (0 to 3000, default 500), Torque limit (default 0: matched to the mass of the build, so it pulls away without lifting; a number sets it exactly, and a high one can flip a light build; a wheel saved with 150000, the old default, still does, so set it to 0), Brake torque (1 to 1000000, default 500000), Steering angle (0 to 60 degrees, default 30), Grip (0 to 4, default 1.5), Suspension travel (0 to 16, default 4), Suspension stiffness (1 to 30, default 6) and Reversed. Placed on the world it stays frozen.",
+			"A driven wheel. Place it on the side of a prop, or weld it on, and it hangs there on a suspended wheel joint. Settings: Top speed (0 to 3000, default 500), Torque limit (default 0: matched to the mass of the build, so it pulls away without lifting; a number sets it exactly, and a high one can flip a light build; a wheel saved with 150000, the old default, still does, so set it to 0), Pull (0 to 3000, default 500, shared by the wheels that drive), Brake torque (0 to 1000000, default 0: automatic), Steering angle (0 to 60 degrees, default 30), Grip (0 to 4, default 1.5), Suspension travel (0 to 16, default 4), Suspension stiffness (1 to 30, default 6) and \"Swap forward and back\". Reverse alone drives back. Wire Steer to the front wheels. Let go and it rolls; wire Brake to stop. Placed on the world it stays frozen. An older wheel keeps the old rules. Not yet checked in game.",
 			"One button drives the wheel, and a number sets its top speed." )
 			.Port( "Throttle", true, CircuitType.Number, false, "-1 to 1", "0", "Drives toward the prop's forward when positive and back when negative; a wheel on the front or back face drives toward its left." )
 			.Port( "Brake", true, CircuitType.Number, false, "0 to 1", "0", "Braking strength. Above 0 it overrides Throttle." )
@@ -304,10 +304,11 @@ public static class CircuitHelpTextWorld
 			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "Drives the other way." )
 			.Port( "TopSpeed", true, CircuitType.Number, false, "0 to 3000 units per second", "the Top speed setting", "Replaces the setting while wired." )
 			.Port( "Torque", true, CircuitType.Number, false, "0 to 1000000", "the Torque limit setting", "Replaces the setting while wired." )
-			.Port( "BrakeTorque", true, CircuitType.Number, false, "1 to 1000000", "the Brake torque setting", "Replaces the setting while wired." )
+			.Port( "BrakeTorque", true, CircuitType.Number, false, "0 to 1000000, 0 is automatic", "the Brake torque setting", "Replaces the setting while wired." )
 			.Port( "MaxSteer", true, CircuitType.Number, false, "0 to 60 degrees", "the Steering angle setting", "Replaces the setting while wired." )
 			.Port( "Grip", true, CircuitType.Number, false, "0 to 4", "the Grip setting", "Replaces the setting while wired." )
-			.Port( "Speed", false, CircuitType.Number, false, "units per second, signed", "0", "Speed along the drive direction." )
+			.Port( "Pull", true, CircuitType.Number, false, "0 to 3000 units per second squared", "the Pull setting", "Replaces the setting while wired." )
+			.Port( "Speed", false, CircuitType.Number, false, "units per second, signed", "0", "Speed along the drive direction. \"Swap forward and back\" turns it round." )
 			.Port( "Rpm", false, CircuitType.Number, false, "signed", "0", "How fast the wheel spins." )
 			.Port( "Grounded", false, CircuitType.Bool, false, "on/off", "off", "On while the wheel touches something below." )
 			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it drives and does not brake." )
