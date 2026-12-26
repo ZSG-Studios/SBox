@@ -420,7 +420,66 @@ function Test-DriveCost {
 	catch { $script:Failed.Add( "$case`: $_" ); Say "FAIL | $case | $_" }
 }
 
+# W, S, A, D, jump and duck from a real seated player: the input actions are held from a hook, as CircuitDroneRig does,
+# and the Seat Controller reads them itself.
+$seatKeys = @'
+foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
+	if ( old.IsValid() ) old.DestroyImmediate();
+var deck = Box( "jk_deck", new Vector3( 150, 0, 10 ), new Vector3( 100, 100, 12 ), Color.White );
+var chair = GameObject.Clone( "entities/sents/chairs/plastic-chair.prefab", new CloneConfig { Transform = new Transform( new Vector3( 150, 0, 16 ) ), StartEnabled = true } );
+var seat = chair.IsValid() ? chair.Components.Get<BaseChair>( FindMode.EverythingInSelfAndDescendants ) : null;
+if ( seat is null ) return "FAILED no chair";
+chair.Name = "jk_chair";
+Own( chair );
+foreach ( var body in chair.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) ) body.MotionEnabled = false;
+var anchor = new GameObject( deck, false, "weld" ); anchor.Tags.Add( "constraint" );
+var holder = new GameObject( chair, false, "weld" ); holder.Tags.Add( "constraint" );
+var joint = holder.AddComponent<FixedJoint>();
+joint.Attachment = Joint.AttachmentMode.Auto;
+joint.Body = anchor;
+anchor.Enabled = true; holder.Enabled = true;
+var pod = Part( "input.pod", "jk_pod", new Vector3( 115, 0, 16 ), Vector3.Up, deck ) as CircuitPodController;
+if ( pod is null ) return Done();
+seat.Sit( player.Controller );
+Game.Scripting.Globals.Set( "joint.keys", "" );
+var keys = new[] { "Forward", "Backward", "Left", "Right", "Jump", "Duck" };
+var steps = new[] { "", "Forward", "Backward", "Right", "Left", "Jump", "Duck", "" };
+var read = new List<string>();
+var token = new GameObject( true, "joint_keys" );
+var began = Time.NowDouble;
+var at = 0;
+var c = System.Globalization.CultureInfo.InvariantCulture;
+Action step = () =>
+{
+	if ( !token.IsValid() ) return;
+	foreach ( var key in keys ) Input.SetAction( key, key == steps[at] );
+	if ( Time.NowDouble - began < 0.8 + at * 0.5 ) return;
+	read.Add( pod.Output( "Drive" ).Number.ToString( "0", c ) + " " + pod.Output( "Turn" ).Number.ToString( "0", c ) + " " + pod.Output( "Climb" ).Number.ToString( "0", c ) + " " + (seat.IsOccupied ? "1" : "0") );
+	at++;
+	if ( at < steps.Length ) return;
+	foreach ( var key in keys ) Input.SetAction( key, false );
+	if ( seat.IsOccupied ) seat.Eject( player.Controller );
+	Game.Scripting.Globals.Set( "joint.keys", string.Join( ";", read ) );
+	token.Destroy();
+};
+scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "keys" );
+return Done();
+'@
+
+function Test-SeatKeys {
+	Invoke-HostStage $seatKeys | Out-Null
+	$read = @{ got = '' }
+	Wait-State -What 'the seat keys read' -Seconds 25 { $read.got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.keys", "" );'; $read.got }
+	$rows = @( $read.got -split ';' )
+	# Drive, Turn, Climb and whether still seated.
+	$want = @( @( 'nothing held', '0 0 0 1' ), @( 'W', '1 0 0 1' ), @( 'S', '-1 0 0 1' ), @( 'D', '0 1 0 1' ), @( 'A', '0 -1 0 1' ), @( 'jump', '0 0 1 1' ), @( 'duck', '0 0 -1 1' ), @( 'released', '0 0 0 1' ) )
+	for ( $i = 0; $i -lt $want.Count; $i++ ) {
+		Judge "seat keys, $($want[$i][0])" "Drive Turn Climb seated: $($rows[$i]) (expected $($want[$i][1]))" ( $rows[$i] -eq $want[$i][1] )
+	}
+}
+
 function Test-JointForcesDrive {
+	try { Test-SeatKeys } catch { $script:Failed.Add( "seat keys: $_" ); Say "FAIL | seat keys | $_" }
 	Test-DriveWheels
 	Test-DriveRam
 	Test-DriveCost

@@ -201,6 +201,10 @@ function Invoke-Case( $Phase, [string] $Function ) {
 	# The smoke phase reads from before the editor opened: the engine logs a repeated error five times and then mutes it,
 	# so one that starts as Play starts would be over before the phase begins.
 	Add-ScriptErrors $name $( if ( $name -eq 'smoke' ) { $script:Opened } else { $since } )
+	# Said as the phase ends, so it can be read while the run goes on.
+	$ended = @( $summary | Where-Object { $_ -like "* | $Function | *" -or $_ -like "FAIL | $name | *" } )
+	$ended | ForEach-Object { Write-Host "ENDED | $_" }
+	$ended | Add-Content -LiteralPath ( Join-Path $out 'progress.txt' )
 }
 
 function Open-Editor { & powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\Open-Play.ps1"; if ( $LASTEXITCODE ) { throw 'Open-Play failed.' } }

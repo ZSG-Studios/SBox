@@ -164,6 +164,7 @@ beam.Strength = 500;
 beam.Length = 600;
 constant.Value = float.Parse( "__FORCE__", System.Globalization.CultureInfo.InvariantCulture );
 constant.RunEvaluate();
+if ( "__OLD__" == "true" ) beam.NewPush = false;
 Wire( constant, "Out", part, "Force" );
 if ( problems.Count > 0 ) return Done();
 if ( own ) bodies.Add( stand );
@@ -254,13 +255,70 @@ function Test-MagnetPull {
 	}
 }
 
+# A magnet from before the new rules: it aims the prop's origin at 5 units from itself and cancels no weight, so a
+# thin 100-mass prop under a frozen crane rests 8.5 units under that point (850 / 100), 13.5 under the magnet.
+$oldMagnet = @'
+foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
+	if ( old.IsValid() ) old.DestroyImmediate();
+var crane = Box( "jp_oldcrane", new Vector3( 300, 2400, 600 ), new Vector3( 24, 24, 24 ), Color.White );
+var part = Part( "physics.magnet", "jp_oldmagnet", new Vector3( 300, 2400, 588 ), Vector3.Down, crane );
+var constant = Part( "input.constant", "jp_oldon", new Vector3( 300, -380, 20 ), Vector3.Up ) as CircuitConstant;
+var magnet = part as CircuitMagnet;
+if ( magnet is null || constant is null ) return Done();
+magnet.NewPush = false;
+var load = Box( "jp_oldload", new Vector3( 300, 2400, part.WorldPosition.z - 30 ), new Vector3( 16, 16, 4 ), Color.Green );
+load.GetComponent<Rigidbody>().MassOverride = 100;
+constant.Value = 1;
+constant.RunEvaluate();
+Wire( constant, "Out", part, "On" );
+if ( problems.Count > 0 ) return Done();
+var body = load.GetComponent<Rigidbody>();
+body.Gravity = true;
+body.MotionEnabled = true;
+Game.Scripting.Globals.Set( "joint.oldmagnet", "" );
+var token = new GameObject( true, "joint_oldmagnet" );
+var began = Time.NowDouble;
+var c = System.Globalization.CultureInfo.InvariantCulture;
+Action step = () =>
+{
+	if ( !token.IsValid() || Time.NowDouble - began < 3 ) return;
+	var under = part.WorldPosition.z - load.WorldPosition.z;
+	Game.Scripting.Globals.Set( "joint.oldmagnet", under.ToString( "0.0", c ) + ";" + body.Velocity.Length.ToString( "0", c ) );
+	body.MotionEnabled = false;
+	token.Destroy();
+};
+scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "oldmagnet" );
+return Done();
+'@
+
+function Test-OldPull {
+	try {
+		Invoke-HostStage $oldMagnet | Out-Null
+		$n = Read-Pull 'oldmagnet'
+		Say "FORCE | old magnet | the prop's origin rests $($n[0]) under the magnet, speed $($n[1])"
+		Judge 'old magnet' "rests about 13.5 under it, as in 6d647f8 ($($n[0]))" ( [math]::Abs( $n[0] - 13.5 ) -le 2.5 )
+	}
+	catch { $script:Failed.Add( "old magnet: $_" ); Say "FAIL | old magnet | $_" }
+	# The old beam: Force is not clamped, and only the prop it hits is pushed, by that prop's mass.
+	foreach ( $trial in @( @{ Count = 1; Force = 2; Want = 1000 }, @{ Count = 10; Force = 1; Want = 50 } ) ) {
+		$case = "old beam, Force $($trial.Force), $($trial.Count) prop(s)"
+		try {
+			Invoke-HostStage $beamTrial.Replace( '__COUNT__', "$($trial.Count)" ).Replace( '__FORCE__', "$($trial.Force)" ).Replace( '__OWN__', 'false' ).Replace( '__OLD__', 'true' ) | Out-Null
+			$n = Read-Pull 'beam'
+			Say "FORCE | $case | push x $($n[0]) to $($n[1]) units/s2"
+			Judge $case "as in 6d647f8, about $($trial.Want) on each (x $($n[0]) to $($n[1]))" ( [math]::Abs( $n[0] - $trial.Want ) -le [math]::Max( 20, 0.1 * $trial.Want ) -and [math]::Abs( $n[1] - $trial.Want ) -le [math]::Max( 20, 0.1 * $trial.Want ) )
+		}
+		catch { $script:Failed.Add( "$case`: $_" ); Say "FAIL | $case | $_" }
+	}
+}
+
 function Test-BeamPush {
 	foreach ( $own in $false, $true ) {
 		foreach ( $count in 1, 10 ) {
 			foreach ( $force in 1, 0, -1, 5 ) {
 				$case = "beam, Force $force, $count prop(s)$( if ( $own ) { ', its own build' } )"
 				try {
-					Invoke-HostStage $beamTrial.Replace( '__COUNT__', "$count" ).Replace( '__FORCE__', "$force" ).Replace( '__OWN__', "$own".ToLowerInvariant() ) | Out-Null
+					Invoke-HostStage $beamTrial.Replace( '__COUNT__', "$count" ).Replace( '__FORCE__', "$force" ).Replace( '__OWN__', "$own".ToLowerInvariant() ).Replace( '__OLD__', 'false' ) | Out-Null
 					# Least and most push along x over the bodies, most push across, what the part says, Hit, aimed.
 					$n = Read-Pull 'beam'
 					Say "FORCE | $case | push x $($n[0]) to $($n[1]) units/s2 | across $($n[2]) | part says x $($n[3]) | hit $($n[4]) | looks at the first prop $($n[5])"
@@ -282,6 +340,7 @@ function Test-BeamPush {
 }
 
 function Test-JointForcesPull {
+	Test-OldPull
 	Test-MagnetPull
 	Test-BeamPush
 }
