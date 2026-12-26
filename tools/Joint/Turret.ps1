@@ -178,7 +178,7 @@ var tick = 0; var lockedAt = -1; var launched = 0;
 var lost = 0; var lostRocket = 0; var hiddenRun = 0; var longest = 0; var through = 0;
 var was = false; float pan = 0, tilt = 0, panStep = 0, tiltStep = 0, jerk = 0; var said = "";
 var still = new List<float>(); var steady = new List<float>();
-var wasCovered = false; var coverChanged = -10; var coveredAt = -10f; var lostCovered = 0;
+var wasCovered = false; var coverChanged = -10; var tipped = false;
 var rocketsAt = new Dictionary<Guid, Vector3>();
 var done = false;
 // Why there is no lock: what the turret asks before it turns and locks, printed at every change. It repeats the
@@ -262,14 +262,12 @@ void Step()
 	var tiltNow = nowTilt - tilt;
 	// The change of the turning speed from one tick to the next, from the moment the turret starts to turn onto the target.
 	if ( covered != wasCovered ) { coverChanged = tick; wasCovered = covered; }
-	if ( covered ) coveredAt = time;
 	var steps = mode == "track" && (MathF.Abs( time - 2f ) < 0.07f || MathF.Abs( time - 5f ) < 0.07f || MathF.Abs( time - 8f ) < 0.07f || tick - coverChanged <= 2);
 	if ( tick > 2 && !steps && (lockedAt >= 0 || locked) ) jerk = MathF.Max( jerk, MathF.Max( MathF.Abs( panNow - panStep ), MathF.Abs( tiltNow - tiltStep ) ) );
 	panStep = tick > 1 ? panNow : 0f; tiltStep = tick > 1 ? tiltNow : 0f;
 	if ( lockedAt >= 0 && was && !locked )
 	{
 		lost++;
-		if ( covered ) lostCovered++;
 		if ( alive > 0 ) lostRocket++;
 	}
 	if ( mode == "track" && locked )
@@ -277,13 +275,16 @@ void Step()
 		var moving = time - 2f;
 		if ( time > 1.4f && moving < 0f ) still.Add( trail );
 		// Past the start and the turn back, where any turret has to speed up.
-		else if ( time - coveredAt > 0.8f && ((moving > 0.6f && moving < 3f) || (moving > 3.6f && moving < 6f)) ) steady.Add( trail );
+		else if ( (moving > 0.6f && moving < 3f) || (moving > 3.6f && moving < 6f) ) steady.Add( trail );
 	}
 	if ( locked && lockedAt < 0 ) lockedAt = tick;
 	was = locked; pan = nowPan; tilt = nowTilt;
 	frames.Add( FormattableString.Invariant( $"{tick},{time:0.00},{nowPan:0.###},{nowTilt:0.###},{(locked ? 1 : 0)},{alive},{(shooting ? 1 : 0)},{(covered ? 1 : 0)},{trail:0.###},{clip},{reserve}" ) );
 	// The turret has already run this tick, with the target where it stood: it moves on for the next one.
 	npc.WorldPosition = Place();
+	// A blast can tip the target over, and its body then lies below the point aimed at: stand it up, and say so.
+	if ( !tipped && npc.WorldRotation.Up.z < 0.99f ) { tipped = true; notes.Add( $"{time:0.00} s the target was tipped over, up {npc.WorldRotation.Up}" ); }
+	npc.WorldRotation = Rotation.Identity;
 }
 var seconds = mode == "track" ? 8.0 : 20.0;
 using ( var hook = Game.ActiveScene.AddHook( GameObjectSystem.Stage.FinishFixedUpdate, 1000, Step, "joint", "turret" ) )
@@ -303,7 +304,7 @@ if ( mode == "track" )
 	var most = steady.Count > 0 ? steady.Max() - rest : 999f;
 	Check( mean <= 1f && most <= 2f, $"no lag behind a target at 60 degrees a second (over its {rest:0.##} degrees standing still: {mean:0.##} on average, {most:0.##} at worst)" );
 	Check( jerk <= 0.6f, $"the turning speed never jumps (largest change in one tick {jerk:0.##} degrees)" );
-	Check( longest > 0 && longest <= 25 && lostCovered == 0, $"the lock held while the target was behind the post ({longest} ticks covered, lost {lostCovered} times covered, {lost} times in all)" );
+	Check( longest > 0 && longest <= 25 && lost == 0, $"the lock held behind the post ({longest} ticks covered, lost {lost} times)" );
 	Check( through == 0, $"it did not fire while the post was in the way ({through} ticks)" );
 }
 if ( rockets )

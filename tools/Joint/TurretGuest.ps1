@@ -44,9 +44,24 @@ Vector3 Place() => Rotation.FromYaw( -90f + 12f * time ) * Vector3.Forward * 900
 npc.WorldPosition = Place();
 npc.NetworkSpawn();
 var brain = npc.GetComponentsInChildren<Component>( true ).First( x => x.GetType().Name == "CombatNpc" );
+// The host's own turn, to tell a stall in the guest's view from the turret stopping.
+var rows = new List<string> { "seconds,pan,locked,sight" };
 Action step = () =>
 {
 	if ( !npc.IsValid() ) return;
+	var turret = Game.ActiveScene.GetAllComponents<Component>().FirstOrDefault( x => x.GetType().Name == "KestrelTurret" );
+	if ( turret is not null && rows.Count <= 600 )
+	{
+		var mount = turret.GameObject.Children.First( x => x.Name == "Yaw" ).Children.First( x => x.Name == "Cradle" ).Children.First( x => x.Name == "Mount" );
+		var gun = turret.GetType().GetProperty( "Gun" ).GetValue( turret ) as Component;
+		var aim = (Vector3)brain.GetType().GetProperty( "EyePosition" ).GetValue( brain ) - Vector3.Up * 10f;
+		var ray = Game.ActiveScene.Trace.Ray( mount.WorldPosition, aim ).WithoutTags( "projectile" ).IgnoreGameObjectHierarchy( turret.GameObject );
+		if ( gun is not null ) ray = ray.IgnoreGameObjectHierarchy( gun.GameObject );
+		var hit = ray.Run();
+		var sight = !hit.Hit ? "nothing" : hit.GameObject?.Root == npc ? "target" : hit.GameObject?.Root.Name;
+		rows.Add( FormattableString.Invariant( $"{time:0.00},{(float)turret.GetType().GetProperty( "Pan" ).GetValue( turret ):0.###},{((bool)turret.GetType().GetProperty( "Tracking" ).GetValue( turret ) ? 1 : 0)},{sight}" ) );
+		if ( rows.Count % 25 == 0 ) System.IO.File.WriteAllLines( @"__OUT__/host-turn.csv", rows );
+	}
 	time += Time.Delta;
 	npc.WorldPosition = Place();
 	brain.GetType().GetProperty( "Health" )?.SetValue( brain, Convert.ChangeType( 1000000f, brain.GetType().GetProperty( "Health" ).PropertyType ) );
@@ -91,7 +106,7 @@ function Test-JointTurretGuest {
 	Invoke-HostStage $stage | Out-Null
 	$seenUse = @{ got = '' }
 	Wait-State -What 'the turret armed by Use' { $seenUse.got = Invoke-HostStage $use; $seenUse.got -eq 'armed' }
-	Invoke-Code $script:HostGame $circle | Out-Null
+	Invoke-Code $script:HostGame $circle @{ OUT = $script:PictureFolder.Replace( '\', '/' ) } | Out-Null
 	$seen = Invoke-Code $script:GuestGame $watch @{ OUT = $script:PictureFolder.Replace( '\', '/' ) }
 	if ( $seen.problem ) { throw $seen.problem }
 	Say "NOTE | guest | $( $seen.frames ) frames; largest step in one frame $( $seen.worst ) degrees"

@@ -53,6 +53,16 @@ turret.Operate( false, false );
 return turret.Gun.IsValid() ? "mounted" : "nothing";
 '@
 
+# The drag is nothing without the Physgun in hand.
+$physgun = @'
+var inventory = player.GetComponent<PlayerInventory>();
+if ( inventory.ActiveWeapon is Physgun ) return "held";
+var tool = inventory.GetWeapon<Physgun>();
+if ( !tool.IsValid() ) { inventory.Pickup( "weapons/physgun/physgun.prefab", false ); return "picking it up"; }
+inventory.SwitchWeapon( tool );
+return $"switching, holds {inventory.ActiveWeapon?.GameObject.Name}";
+'@
+
 # Where the mount is on the deck, what holds it, the gun on it, and the point the Physgun aims at.
 $state = @'
 var scene = Game.ActiveScene;
@@ -118,6 +128,8 @@ function Test-JointTurretMount {
 			Invoke-HostStage $build.Replace( '__CIRCUIT__', "$circuit".ToLower() ).Replace( '__LOOSE__', "$loose".ToLower() ) | Out-Null
 			$seen = @{ got = '' }
 			Wait-State -What 'the gun mounted by Use' { $seen.got = Invoke-HostStage $mount; $seen.got -eq 'mounted' }
+			$hand = @{ got = '' }
+			Wait-State -What 'the Physgun in hand' { $hand.got = Invoke-HostStage $physgun; $hand.got -eq 'held' }
 			$was = Get-Mount
 			Use-Hands 'drag' $was.Aim ( Get-Target $was.Aim )
 			# A mount that is never welded is judged below, so running out of time here is not the failure.
