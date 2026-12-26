@@ -190,6 +190,8 @@ public static class KestrelSight {
 # The pace kept behind cover is the target's own, not the aim point's, which jumps between head and body.
 if ($turretText -notmatch 'var stands = target\.WorldPosition;' -or $turretText -notmatch '\(stands - stoodAt\) / Time\.Delta') { throw 'The pace must come from where the target stands' }
 "Head or body sight passed"
+# A change of aim point is not movement: with no feed-forward the follow keeps within its acceleration.
+if ($turretText -notmatch 'if \( fresh \) \{ lastYawGoal = yaw; lastTiltGoal = pitch; \}' -or $turretText -notmatch 'RequiredTilt\( point \), fresh \)') { throw 'A change of aim point must not be fed forward' }
 "Turning, patience and sight rules passed"
 "Control checks passed, 32 firing states and 4 aim steps"
 # Who counts as a player target, and what a wired input asks for under easy wiring.

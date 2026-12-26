@@ -82,6 +82,7 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
     Vector3 stoodAt;
     GameObject middleOf;
     double middleUntil;
+    int aimedAt;
     double paceAt;
 
     public bool IsMounted => Gun.IsValid();
@@ -126,7 +127,8 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
         Forget();
     }
 
-    void Slew( float yaw, float pitch )
+    // Fresh: the goal is another point than last tick, so the step to it is not the target's movement.
+    void Slew( float yaw, float pitch, bool fresh = false )
     {
         // Start from rest after any tick that did not turn.
         if ( Time.NowDouble - lastSlew > Time.Delta * 1.5 )
@@ -135,6 +137,7 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
             lastYawGoal = yaw; lastTiltGoal = pitch;
         }
         lastSlew = Time.NowDouble;
+        if ( fresh ) { lastYawGoal = yaw; lastTiltGoal = pitch; }
         panSpeed = Track( Turn( 0f, yaw - Pan, 360f ), Turn( 0f, yaw - lastYawGoal, 360f ), panSpeed, 160f, 720f, Time.Delta );
         lastYawGoal = yaw;
         Pan = Turn( Pan, Pan + panSpeed * Time.Delta, 360f );
@@ -356,6 +359,7 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
         targetPace = Vector3.Zero;
         paceAt = 0;
         middleOf = null;
+        aimedAt = 0;
         alignedSince = 0;
         hiddenSince = 0;
         brokenSince = 0;
@@ -455,7 +459,18 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
     {
         var human = subject.GetComponent<Player>();
         if ( human.IsValid() ) return human.EyeTransform.Position - Vector3.Up * 10f;
+        if ( Hips( subject ) is { } hips ) return hips.WorldPosition;
         return subject.GetComponent<Sandbox.Npcs.CombatNpc.CombatNpc>().EyePosition - Vector3.Up * 10f;
+    }
+
+    // Knocked down, an NPC is a ragdoll lying away from where it was hit, while its eyes stay over that spot.
+    // The ragdoll's first body is the hips. Nothing once it stands again.
+    static Rigidbody Hips( GameObject subject )
+    {
+        var ragdoll = subject.GetComponentInChildren<ModelPhysics>();
+        if ( !ragdoll.IsValid() || ragdoll.Bodies.Count == 0 ) return null;
+        var hips = ragdoll.Bodies[0].Component;
+        return hips.IsValid() ? hips : null;
     }
 
     // Account for the bore sitting above the trunnion. Measuring from the
@@ -707,8 +722,13 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
             if ( !target.IsValid() ) return;
         }
         var seen = Look( target, out var at );
+        var fresh = false;
         if ( seen )
         {
+            // Head, middle of the body or a knocked down body's hips.
+            var aimed = at != AimPoint( target ) ? 1 : Hips( target ).IsValid() ? 2 : 0;
+            fresh = aimed != aimedAt;
+            aimedAt = aimed;
             // The target's pace, from where it stood a tick apart, so a change between head and body is not movement.
             // A jump no target makes is not a pace.
             var stands = target.WorldPosition;
@@ -729,7 +749,7 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
         var point = desiredPoint;
         var local = WorldRotation.Inverse * (point - Gun.AimRay.Position).Normal;
         var bearing = Rotation.LookAt( local, Vector3.Up ).Angles();
-        Slew( bearing.yaw, RequiredTilt( point ) );
+        Slew( bearing.yaw, RequiredTilt( point ), fresh );
         var muzzle = Gun.AimRay;
         var forward = muzzle.Forward;
         var obstruction = Scene.Trace.Ray( mount.WorldPosition, muzzle.Position ).WithoutTags( "projectile" )
