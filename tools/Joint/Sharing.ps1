@@ -199,7 +199,8 @@ return new { text = "sent" };
 '@
 
 # Move, tool and wire one block with the guest's hands; judged on the host.
-function Test-Hands( [string] $Phase, [bool] $Allowed, [string] $Block = 'joint_block_a' ) {
+# $Others is what the spare block and the wire should do: a share of one build does not reach them, as neither is joined to it.
+function Test-Hands( [string] $Phase, [bool] $Allowed, [string] $Block = 'joint_block_a', [bool] $Others = $Allowed ) {
 	Invoke-HostStage $build | Out-Null
 	if ( $script:Before ) { & $script:Before }
 	Wait-State -What 'the build on the guest' { ( Invoke-Code $script:GuestGame 'return new { text = Game.ActiveScene.GetAllObjects( false ).Any( x => x.Name == "joint_block_a" ).ToString() };' ).text -eq 'True' }
@@ -292,7 +293,7 @@ function Test-JointSharingGuest {
 				Test-Hands 'removed' $false
 
 				$script:Before = { Set-Sharing 'clear' '' 0; Set-Sharing 'prop' 'build' 1 'joint_block_a' }
-				Test-Hands 'one build shared: that build' $true 'joint_block_a'
+				Test-Hands 'one build shared: that build' $true 'joint_block_a' $false
 				Invoke-HostStage $build | Out-Null
 				Set-Sharing 'clear' '' 0
 				Set-Sharing 'prop' 'build' 1 'joint_block_a'
