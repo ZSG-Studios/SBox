@@ -50,6 +50,7 @@ public static class CircuitSheetSettingsTests
 			check.Equal( 1, Count( live, "wire-dot" ), "with the wire's colour beside it" );
 			// Settings whose title is not the input's name must still be found.
 			Wired( check, rig, root, number, "physics.magnet", "Strength" );
+			Wired( check, rig, root, number, "physics.hoverball", "Strength" );
 			Wired( check, rig, root, number, "physics.hydraulic", "Speed" );
 			// Every basic physics control offers its hold-or-toggle choice before placing.
 			foreach ( var id in new[] { "vector_thruster", "forcer", "hoverball", "hydraulic", "servo", "magnet", "weight", "latch", "wheel", "prop_control" } )

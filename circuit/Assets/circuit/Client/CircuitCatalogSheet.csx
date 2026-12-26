@@ -665,7 +665,7 @@ public sealed class CircuitCatalogSheet : CircuitClickPanel
 		if ( port == "Min" ) keys.Add( "minimum" );
 		if ( port == "Max" ) keys.Add( "maximum" );
 		if ( port == "Speed" ) keys.AddRange( new[] { "move_speed", "ram_speed" } );
-		if ( port == "Strength" ) keys.AddRange( new[] { "push", "pull" } );
+		if ( port == "Strength" ) keys.AddRange( new[] { "push", "pull", "hold_stiffness" } );
 		if ( port == "Torque" ) keys.Add( "wheel_torque" );
 		if ( port == "Limit" ) keys.Add( "pickup_limit" );
 		return keys;
