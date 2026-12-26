@@ -1,5 +1,9 @@
 # Safeguard changelog
 
+## 26 December 2026
+
+- Added: **Build and wire** under Sharing. Pick a player and they can use the physgun, carry, tools and wiring on one of your builds or all of them, including removing and copying, until you revoke it. Keypad entry stays its own switch and paid builds stay yours. (not yet checked with a second player)
+
 ## 25 December 2026
 
 - Removed: the Axis locks and Collisions choices under Sharing, which changed nothing in Sandbox. Game makers can still grant and check them.

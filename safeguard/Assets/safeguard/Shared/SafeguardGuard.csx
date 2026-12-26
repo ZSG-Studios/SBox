@@ -66,6 +66,7 @@ public sealed class SafeguardProtection
 			// What a seated player carries is theirs, not part of the build.
 			if ( item.Owner is not { } owner || owner == caller ||
 				item.GameObject.Components.Get<Player>( FindMode.EverythingInSelfAndAncestors ) is not null ) continue;
+			if ( caller == Connection.Local && (SafeguardOpen.Has( owner.Id ) || SafeguardOpen.Has( item.GameObject.Root.Id )) ) continue;
 			// The tool gun asks while merely aiming, so say it only on a click, or when this is the pick-up itself.
 			// Use alone also presses buttons and keypads, which anyone may.
 			if ( caller == Connection.Local && (use || Input.Down( "attack1" ) || Input.Down( "attack2" )) ) Tell( caller );

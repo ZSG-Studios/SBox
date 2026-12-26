@@ -6,6 +6,8 @@ Enable one edition per session. Install the same edition on all peers.
 
 Open **Utilities → Safeguard → Sharing** to choose another player. Aim at an owned, unpaid prop and refresh the selection. Share **Keypad** for that prop, or trust the player across eligible builds. It starts off and lets a guest use automatic code entry on compatible devices. To end access, revoke Keypad in every scope where you granted it. Revoke each permission separately or clear both scopes with **Revoke all**. Admins can edit grant limits, lock picking, ghosting, damage, movement and pickup rules in **Utilities → Safeguard → Server**. Review the slow-frame action before selecting Remove, which can destroy builds.
 
+**Build and wire** lets that player use the physgun, carry, tools and wiring on the prop and what is joined to it, or on all your builds. That includes removing and copying. It has no timer: it lasts until you revoke it, through a rejoin, until the map changes or the server restarts. **Revoke all** also removes players who have left. Keypad entry stays its own switch, paid builds are never shared and server rules still apply. With Sandbox's Prop Protection on, Sandbox refuses other players first and this has no effect.
+
 Your game may provide its own controls and hide either section. If neither section is available to you, Safeguard disappears from Utilities. Existing grants still expire normally, and physics protections continue to run. Game authors can [configure the available sections](Api.md#game-specific-utilities).
 
 See the [Safeguard API](Api.md) and [architecture guide](Docs/Architecture.md) for integration.

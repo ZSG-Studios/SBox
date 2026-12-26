@@ -100,6 +100,8 @@ public static class SafeguardUtilitiesTests
 			SafeguardMenu.Valid( "trust", empty, actor, "keypad", 0 ) &&
 			!SafeguardMenu.Valid( "trust", root, actor, "keypad", 1 ) &&
 			!SafeguardMenu.Valid( "prop", root, actor, "keypad", 2 ), "Keypad scopes and values" );
+		check.True( SafeguardMenu.Valid( "prop", root, actor, "build", 1 ) && SafeguardMenu.Valid( "trust", empty, actor, "build", 0 ),
+			"Build and wire scopes" );
 		check.True( !SafeguardMenu.Valid( "prop", empty, actor, "keypad", 1 ) &&
 			!SafeguardMenu.Valid( "prop", root, empty, "keypad", 1 ) &&
 			!SafeguardMenu.Valid( "trust", root, actor, "keypad", 1 ) &&

@@ -49,7 +49,7 @@
     "en": "Choose a builder"
   },
   "page.scope": {
-    "en": "Sharing Keypad allows automatic code entry without revealing the code."
+    "en": "Build and wire lets them move, use tools on, wire, copy and remove your builds until you revoke it. Keypad lets them enter without seeing the code."
   },
   "page.solo": {
     "en": "Another player must join before you can share."
@@ -70,7 +70,7 @@
     "en": "Revoke access"
   },
   "page.clearhint": {
-    "en": "Remove all prop grants and trusted builders for your builds."
+    "en": "Remove everything you shared, with every player, including those who have left."
   },
   "page.confirm": {
     "en": "Confirm revoke all"
@@ -80,6 +80,15 @@
   },
   "page.cancel": {
     "en": "Cancel"
+  },
+  "page.build": {
+    "en": "Build and wire"
+  },
+  "page.build_tip": {
+    "en": "Allow physgun, carry, tools and wiring, which includes removing and copying. Lasts until you revoke it."
+  },
+  "page.checks": {
+    "en": "Sandbox Prop Protection is on. It refuses other players first, so Build and wire has no effect until the server turns it off."
   },
   "page.keypad": {
     "en": "Keypad"
@@ -300,7 +309,7 @@
     "en": "Over the limit, older pickups can disappear. Zero disables a limit or the area check."
   },
   "page.sharing_tip": {
-    "en": "Choose a builder, then grant individual permissions for one prop or all your eligible builds."
+    "en": "Choose a builder, then share one build or all of your builds."
   },
   "page.server_tip": {
     "en": "Manage server-wide sharing and physics rules. Changing a rule affects everyone in this session."
@@ -309,7 +318,7 @@
     "en": "Aim at your own unpaid prop within 512 units. Refresh checks the target again and reloads current permissions and settings."
   },
   "page.grants_tip": {
-    "en": "Set how long permissions last and how many builders can hold them at once."
+    "en": "Set how long keypad grants last and how many players a sharing list can hold."
   },
   "page.motion_tip": {
     "en": "Control when players can pass through props and prevent pushing, surfing and climbing."
@@ -330,7 +339,7 @@
     "en": "Review the option to revoke every permission you granted to every builder."
   },
   "page.confirm_tip": {
-    "en": "Immediately revoke all your individual prop grants and trusted builder permissions."
+    "en": "Immediately revoke everything you shared on your builds."
   },
   "page.cancel_tip": {
     "en": "Keep all current permissions and close the confirmation."
@@ -339,7 +348,7 @@
     "en": "Allow automatic entry on supported keypads without showing the code."
   },
   "page.prop_tip": {
-    "en": "Only the aimed prop is affected. Keep aiming at it until the server responds."
+    "en": "Only the aimed build and what is joined to it. Keep aiming at it until the server responds."
   },
   "page.trust_tip": {
     "en": "Covers all your eligible builds, including future ones."
@@ -348,7 +357,7 @@
     "en": "Remove this grant. The other scope can still allow access."
   },
   "rule.seconds_tip": {
-    "en": "How long new or renewed grants last, in seconds. Existing deadlines stay unchanged."
+    "en": "How long new or renewed keypad grants last, in seconds. Existing deadlines stay unchanged. Build and wire lasts until revoked."
   },
   "rule.limit_tip": {
     "en": "Maximum builders per prop or trust list. Lowering this trims existing grants immediately. Zero clears them."

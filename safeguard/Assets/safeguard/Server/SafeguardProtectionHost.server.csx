@@ -3,12 +3,6 @@ new SafeguardProtectionHost().Bind();
 /// <summary>Decides on the host who may move, tool or carry a build.</summary>
 public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 {
-	// Walking the scene for welds and ropes is too dear for every physics step.
-	readonly List<GameObject> from = new();
-	readonly List<GameObject> to = new();
-	Scene linked;
-	double linksUntil;
-
 	public void Bind() => SafeguardProtection.State().Host = this;
 
 	/// <summary>Everything joined to the root must be the caller's, or open to them.</summary>
@@ -16,16 +10,15 @@ public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 	{
 		var ledger = SafeguardHost.For( root.Scene );
 		if ( !ledger.IsValid() || !ledger.Protection ) return true;
-		if ( root.Scene != linked || RealTime.Now >= linksUntil )
+		var mine = root.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner == caller;
+		foreach ( var part in ledger.Assembly( root ) )
 		{
-			linked = root.Scene;
-			linksUntil = RealTime.Now + 0.5;
-			from.Clear();
-			to.Clear();
-			SafeguardLinks.Collect( linked, from, to );
+			if ( Owns( ledger, caller, part ) ) continue;
+			// What the caller's buddy joined to the caller's build must not lock the caller out of it.
+			if ( mine && part != root && part.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner is { } other &&
+				ledger.Shared( caller, other, root ) ) continue;
+			return false;
 		}
-		foreach ( var part in SafeguardLinks.Assembly( from, to, root ) )
-			if ( !Owns( ledger, caller, part ) ) return false;
 		return true;
 	}
 
@@ -33,7 +26,8 @@ public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 	public static bool Owns( SafeguardHost ledger, Connection caller, GameObject root )
 	{
 		foreach ( var item in root.Components.GetAll<Ownable>( FindMode.EverythingInSelfAndDescendants ) )
-			if ( item.Owner is { } other && other != caller && item.GameObject.Components.Get<Player>( FindMode.EverythingInSelfAndAncestors ) is null )
+			if ( item.Owner is { } other && other != caller && item.GameObject.Components.Get<Player>( FindMode.EverythingInSelfAndAncestors ) is null &&
+				!ledger.Shared( other, caller, item.GameObject.Root ) )
 				return false;
 		if ( ledger.AllowsExisting( caller, root, SafeguardAction.Edit ) ) return true;
 		// The ledger cannot vouch for a build whose parts changed, such as a seat with someone in it. Its owner keeps it.

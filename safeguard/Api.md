@@ -96,7 +96,9 @@ if ( !ledger.Can( caller, target, SafeguardAction.Collisions ) ) return;
 | `AllowsExisting(caller, target, action)` | Add a veto to a tool that already checks stock permissions. A restored target with an owned `Ownable` is registered to that owner first. A build whose owner has left is forgotten. Other valid untracked targets remain subject to the original tool rules. A new parent cannot hide tracked descendants. |
 | `SetGrant(caller, target, recipient, action, allow)` | Grant or revoke one action on a tracked build. |
 | `Trust(caller, recipient, action, allow)` | Grant or revoke one action across eligible builds for the session. |
-| `RevokeAll(caller)` | Clear the owner's build grants and trusted builders. |
+| `RevokeAll(caller)` | Clear the owner's build grants, trusted builders and buddies. |
+| `SetBuddy(caller, target, recipient, allow)` | Build and wire on one owned, unpaid build, or on all when `target` is null. Lasts until removed, by Steam account. |
+| `Shared(owner, caller, root)` | Whether that sharing covers the root. It then passes `Edit`, `Delete`, `Duplicate` and the physical actions, never `Keypad`. |
 | `MarkPaid(target)` | Clear the build's direct grants and prevent delegation, deletion and duplication through the ledger. |
 | `Install(deny, allow, tool)` | Replace the host callbacks together. True from deny vetoes the action. Allow can grant only axis locks and collisions. The tool callback checks the tool and caller. Pass null for an unused callback. |
 | `Install(policy)` | The same three decisions as a `SafeguardHostPolicy` object with `Deny`, `Allow` and `Admit`. It survives a script reload; delegates keep running the old code or are dropped, and a dropped veto or tool check then refuses. |

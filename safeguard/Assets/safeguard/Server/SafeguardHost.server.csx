@@ -53,6 +53,14 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	readonly Dictionary<GameObject, SafeguardBuild> roots = new();
 	readonly Dictionary<GameObject, SafeguardBuild> members = new();
 	readonly Dictionary<Connection, SafeguardGrants> builders = new();
+	readonly SafeguardBuddies buddies = new();
+	// What each guest was last told is open to them.
+	readonly Dictionary<Connection, string> told = new();
+	double retell;
+	// Walking the scene for welds and ropes is too dear for every physics step.
+	readonly List<GameObject> linkFrom = new();
+	readonly List<GameObject> linkTo = new();
+	double linksUntil;
 	double sweep;
 	bool checking;
 	int revision;
@@ -229,6 +237,13 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		if ( builders.TryGetValue( caller, out var trusted ) ) trusted.Append( lines, "trust", now, Limit );
 		var build = Lookup( target );
 		if ( build != null && build.Owner == caller && !build.Paid ) build.Shares?.Append( lines, "prop", now, Limit );
+		foreach ( var other in Connection.All )
+		{
+			if ( other == caller ) continue;
+			if ( buddies.All( Account( caller ), Account( other ) ) ) lines.Add( $"trust.{other.Id:D}.build=1" );
+			if ( build != null && build.Owner == caller && !build.Paid && buddies.Has( Account( caller ), Account( other ), build.Root ) )
+				lines.Add( $"prop.{other.Id:D}.build=1" );
+		}
 	}
 
 	/// <summary>Trim now so raising the cap cannot revive entries before the periodic sweep.</summary>
@@ -240,6 +255,8 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		var now = RealTime.Now;
 		foreach ( var table in builders.Values ) table.Refresh( now, limit );
 		foreach ( var build in roots.Values ) build.Shares?.Refresh( now, limit );
+		buddies.Trim( limit );
+		Tell();
 	}
 
 	public bool MarkPaid( GameObject go )
@@ -282,6 +299,94 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		builders.Remove( caller );
 		foreach ( var build in roots.Values )
 			if ( build.Owner == caller ) build.Shares = null;
+		buddies.Clear( Account( caller ) );
+		Tell();
+	}
+
+	static string Account( Connection actor ) => actor.SteamId.ToString();
+
+	/// <summary>Let <paramref name="recipient"/> build and wire on the caller's things, or stop them: on the one
+	/// build holding <paramref name="target"/>, or on all of them when it is null. It lasts until removed.</summary>
+	public bool SetBuddy( Connection caller, GameObject target, Connection recipient, bool allow )
+	{
+		if ( !Live( caller ) || recipient is null || recipient == caller ) return false;
+		GameObject root = null;
+		if ( target is not null )
+		{
+			root = ShareTarget( caller, target );
+			if ( root is null ) return false;
+		}
+		revision++;
+		if ( !buddies.Set( Account( caller ), Account( recipient ), root, allow, Limit ) ) return false;
+		Tell();
+		return true;
+	}
+
+	/// <summary>Whether <paramref name="owner"/> lets <paramref name="caller"/> build and wire on this root.
+	/// Sharing one build covers what is joined to it. A paid build is never shared.</summary>
+	public bool Shared( Connection owner, Connection caller, GameObject root )
+	{
+		if ( !buddies.Any || owner is null || caller is null || owner == caller || !root.IsValid() ) return false;
+		if ( members.TryGetValue( root, out var build ) && build.Paid ) return false;
+		var from = Account( owner );
+		var to = Account( caller );
+		if ( buddies.All( from, to ) ) return true;
+		foreach ( var part in Assembly( root ) )
+			if ( buddies.Has( from, to, part ) ) return true;
+		return false;
+	}
+
+	/// <summary>A root and what is joined to it, as of the last half second.</summary>
+	public List<GameObject> Assembly( GameObject root )
+	{
+		if ( RealTime.Now >= linksUntil )
+		{
+			linksUntil = RealTime.Now + 0.5;
+			linkFrom.Clear();
+			linkTo.Clear();
+			SafeguardLinks.Collect( Scene, linkFrom, linkTo );
+		}
+		return SafeguardLinks.Assembly( linkFrom, linkTo, root );
+	}
+
+	static Connection OwnerOf( GameObject go ) => go.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner;
+
+	// Tell each guest whose things their machine should not refuse: owners, and single roots.
+	void Tell()
+	{
+		if ( !buddies.Any && told.Count == 0 ) return;
+		if ( RealTime.Now >= retell )
+		{
+			// Said again now and then, for a machine whose scripts reloaded.
+			retell = RealTime.Now + 10;
+			foreach ( var guest in told.Keys.ToArray() )
+				if ( !Live( guest ) ) told.Remove( guest );
+				else if ( told[guest].Length > 0 ) told[guest] = null;
+		}
+		foreach ( var guest in Connection.All )
+		{
+			if ( guest.IsHost || !Live( guest ) ) continue;
+			var open = new HashSet<Guid>();
+			foreach ( var owner in Connection.All )
+				if ( owner != guest && buddies.All( Account( owner ), Account( guest ) ) ) open.Add( owner.Id );
+			foreach ( var build in roots.Values )
+			{
+				if ( !build.Root.IsValid() || !Live( build.Owner ) ) continue;
+				if ( build.Owner != guest )
+				{
+					if ( Shared( build.Owner, guest, build.Root ) ) open.Add( build.Root.Id );
+					continue;
+				}
+				// What the guest's buddies joined to the guest's own build.
+				foreach ( var part in Assembly( build.Root ) )
+					if ( OwnerOf( part ) is { } other && Shared( guest, other, build.Root ) ) open.Add( part.Id );
+			}
+			var wire = string.Join( ",", open.OrderBy( x => x ) );
+			told.TryGetValue( guest, out var last );
+			if ( wire == (last ?? "") && !(told.ContainsKey( guest ) && last == null) ) continue;
+			told[guest] = wire;
+			SafeguardOpen.Send( guest, wire );
+		}
 	}
 
 	bool Granted( Connection caller, GameObject target, int action ) =>
@@ -331,14 +436,19 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 			if ( policy != null && policy.Deny( caller, target, (int)action ) ) return false;
 			if ( caller != build.Owner )
 			{
-				if ( build.Paid || !SafeguardGrants.Narrow( action ) ) return false;
-				var now = RealTime.Now;
-				var shared = build.Shares != null && build.Shares.Allows( caller, action, now, Limit );
-				if ( !shared && builders.TryGetValue( build.Owner, out var trusted ) )
-					shared = trusted.Allows( caller, action, now, Limit );
-				if ( !shared && (keypad || !Granted( caller, target, (int)action )) ) return false;
-				// Keypad input never grants physical access to the linked assembly.
-				if ( !keypad && !SafeguardLinks.Isolated( Scene, build.Root ) ) return false;
+				if ( build.Paid ) return false;
+				// Build and wire covers everything but the keypad, which is shared on its own.
+				if ( keypad || !Shared( build.Owner, caller, build.Root ) )
+				{
+					if ( !SafeguardGrants.Narrow( action ) ) return false;
+					var now = RealTime.Now;
+					var shared = build.Shares != null && build.Shares.Allows( caller, action, now, Limit );
+					if ( !shared && builders.TryGetValue( build.Owner, out var trusted ) )
+						shared = trusted.Allows( caller, action, now, Limit );
+					if ( !shared && (keypad || !Granted( caller, target, (int)action )) ) return false;
+					// Keypad input never grants physical access to the linked assembly.
+					if ( !keypad && !SafeguardLinks.Isolated( Scene, build.Root ) ) return false;
+				}
 			}
 			return revision == before && Live( caller ) && (!asked || Lookup( target ) == build) && (!keypad || Active && target.Active);
 		}
@@ -419,5 +529,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 			roots.Remove( build.Root );
 			build.Forget( members );
 		}
+		buddies.Trim( Limit );
+		Tell();
 	}
 }

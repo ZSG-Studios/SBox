@@ -3,6 +3,7 @@
 ## Change notes (release)
 
 ```text
+- New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on your builds, until you revoke it.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
 - Corrected a hint: tagged fixtures resist physgun grabs, and only tagged NPCs take no damage.
 ```
@@ -11,6 +12,7 @@
 
 ```text
 Development build.
+- New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on your builds, until you revoke it.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
 - Corrected a hint: tagged fixtures resist physgun grabs, and only tagged NPCs take no damage.
 ```
@@ -20,25 +22,26 @@ Development build.
 ```text
 [b]Safeguard • Release[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860503645]Try Safeguard DEV[/url]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862535585]Whole Buildkit collection[/url]
 
-Safeguard records who built what, lets you share keypad access with another builder and gives server admins physics and damage controls.
+Safeguard records who built what, lets you share your builds or keypad access with chosen players and gives server admins physics and damage controls.
 
 [h2]Your build is yours[/h2]
 Other players can't physgun it, pick it up, use the tool gun on it or weld to it. Props can't hurt you by default, but a vehicle someone is driving still can. The host and admins are exempt, and the server owner has one switch to turn the protection off.
 Safeguard covers the physgun and Sandbox's tools. Turn on Sandbox's own Prop Protection (sandbox.ownership.checks) to also stop the Inspector (delete, break, ignite) and Sandbox's own wires.
 
 [h2]Share one prop[/h2]
-Sharing never allows deletion or duplication. Sandbox ownership rules still apply.
+Nothing is shared until you choose it. Sandbox ownership rules still apply.
 [list]
 [*]Open [b]Utilities → Safeguard → Sharing[/b] and choose a connected builder.
-[*]Aim at an eligible, unpaid prop you own and select [b]Refresh[/b]. Under [b]Aimed prop[/b], select [b]Grant[/b] beside [b]Keypad[/b].
+[*]Aim at an eligible, unpaid prop you own and select [b]Refresh[/b]. Under [b]Aimed prop[/b], select [b]Grant[/b] beside [b]Build and wire[/b] or [b]Keypad[/b].
+[*][b]Build and wire[/b] lets that player use the physgun, carry, tools and wiring on it, including removing and copying, until you revoke it. Paid builds are never shared.
 [*][b]Keypad[/b] lets that builder use quick entry on a compatible Circuit keypad without learning your PIN.
 [*]When you switch props, aim at the new one and refresh before changing access.
 [/list]
 
 [h2]Build together[/h2]
 [list]
-[*]Use [b]Trusted builder[/b] to share keypad access across all your eligible props, including ones you build later.
-[*]Grants expire. To end access early, check both sections. Revoking a grant on one prop leaves trusted access intact.
+[*]Use [b]Trusted builder[/b] to share either one across all your eligible props, including ones you build later.
+[*]Keypad grants expire and Build and wire does not. To end access, check both sections. Revoking a grant on one prop leaves trusted access intact.
 [*]To clear every grant you’ve given, choose [b]Revoke all[/b] and confirm.
 [/list]
 
@@ -70,25 +73,26 @@ Include your build, map, whether you played solo or as host or guest, steps to r
 
 [b]Safeguard • DEV[/b]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3860503892]Get the release version[/url]  |  [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3862535472]Whole Buildkit DEV collection[/url]
 
-Safeguard records who built what, lets you share keypad access with another builder and gives server admins physics and damage controls.
+Safeguard records who built what, lets you share your builds or keypad access with chosen players and gives server admins physics and damage controls.
 
 [h2]Your build is yours[/h2]
 Other players can't physgun it, pick it up, use the tool gun on it or weld to it. Props can't hurt you by default, but a vehicle someone is driving still can. The host and admins are exempt, and the server owner has one switch to turn the protection off.
 Safeguard covers the physgun and Sandbox's tools. Turn on Sandbox's own Prop Protection (sandbox.ownership.checks) to also stop the Inspector (delete, break, ignite) and Sandbox's own wires.
 
 [h2]Share one prop[/h2]
-Sharing never allows deletion or duplication. Sandbox ownership rules still apply.
+Nothing is shared until you choose it. Sandbox ownership rules still apply.
 [list]
 [*]Open [b]Utilities → Safeguard → Sharing[/b] and choose a connected builder.
-[*]Aim at an eligible, unpaid prop you own and select [b]Refresh[/b]. Under [b]Aimed prop[/b], select [b]Grant[/b] beside [b]Keypad[/b].
+[*]Aim at an eligible, unpaid prop you own and select [b]Refresh[/b]. Under [b]Aimed prop[/b], select [b]Grant[/b] beside [b]Build and wire[/b] or [b]Keypad[/b].
+[*][b]Build and wire[/b] lets that player use the physgun, carry, tools and wiring on it, including removing and copying, until you revoke it. Paid builds are never shared.
 [*][b]Keypad[/b] lets that builder use quick entry on a compatible Circuit keypad without learning your PIN.
 [*]When you switch props, aim at the new one and refresh before changing access.
 [/list]
 
 [h2]Build together[/h2]
 [list]
-[*]Use [b]Trusted builder[/b] to share keypad access across all your eligible props, including ones you build later.
-[*]Grants expire. To end access early, check both sections. Revoking a grant on one prop leaves trusted access intact.
+[*]Use [b]Trusted builder[/b] to share either one across all your eligible props, including ones you build later.
+[*]Keypad grants expire and Build and wire does not. To end access, check both sections. Revoking a grant on one prop leaves trusted access intact.
 [*]To clear every grant you’ve given, choose [b]Revoke all[/b] and confirm.
 [/list]
 

@@ -226,6 +226,7 @@ public sealed class SafeguardUtilityPage : UtilityPage
 		peers = Connection.All.Count();
 		Section( "#safeguard.page.builders" );
 		Note( "#safeguard.page.scope" );
+		if ( Ownable.OwnershipChecks ) Note( "#safeguard.page.checks" );
 		var count = 0;
 		foreach ( var other in Connection.All )
 		{
@@ -258,6 +259,7 @@ public sealed class SafeguardUtilityPage : UtilityPage
 
 	void Permissions( string op )
 	{
+		Permission( op, "build", "#safeguard.page.build" );
 		Permission( op, "keypad", "#safeguard.page.keypad" );
 	}
 
@@ -268,7 +270,9 @@ public sealed class SafeguardUtilityPage : UtilityPage
 		line.AddChild<Label>( "sg-copy" ).Text = SafeguardPhrase.Resolve( title );
 		var tip = SafeguardPhrase.Resolve( title + "_tip" ) + " " + SafeguardPhrase.Resolve( "#safeguard.page." + op + "_tip" );
 		var active = false;
-		if ( data.TryGetValue( op + "." + player + "." + key, out var raw ) &&
+		// Build and wire has no deadline.
+		if ( key == "build" ) active = data.ContainsKey( op + "." + player + "." + key );
+		else if ( data.TryGetValue( op + "." + player + "." + key, out var raw ) &&
 			int.TryParse( raw, out var seconds ) && seconds > RealTime.Now - received )
 		{
 			active = true;
