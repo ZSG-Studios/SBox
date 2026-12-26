@@ -387,6 +387,8 @@ static class ScriptUses
 	static readonly System.Text.RegularExpressions.Regex Unknown = new( "__[A-Z][A-Z0-9_]*?__" );
 	static readonly System.Text.RegularExpressions.Regex Condition = new( @"(?<=\bif \( !?)__[A-Z][A-Z0-9_]*?__(?= \)| &&| \|\|)|(?<=(?:&&|\|\|) !?)__[A-Z][A-Z0-9_]*?__(?= \)| &&| \|\||;)" );
 
+	static readonly System.Text.RegularExpressions.Regex Kept = new( @"(\b(?:var|bool) (\w+) = )__[A-Z][A-Z0-9_]*?__;" );
+
 	public sealed record Snippet( string Name, string Text, Func<int, int> Place, SyntaxTree Tree );
 
 	/// <summary>The scripts PowerShell files send, for the checks above. The first line of each file says where it is from.</summary>
@@ -418,6 +420,8 @@ static class ScriptUses
 			{
 				// What stands where only a yes or no can is one. The rest is tried as each kind of value it could be.
 				var script = Condition.Replace( sent, "true" );
+				// So is one kept in a local that is asked as a yes or no further on.
+				script = Kept.Replace( script, x => System.Text.RegularExpressions.Regex.IsMatch( script, $@"(?:\bif \( !?|&& !?|\|\| !?|!){x.Groups[2].Value}(?= \)| &&| \|\||;)|\b{x.Groups[2].Value} \? " ) ? x.Groups[1].Value + "true;" : x.Value );
 				var lines = script.Split( '\n' );
 				// Where the line stands in the PowerShell file; the call itself when it was put together from pieces.
 				int Place( int line )
@@ -441,6 +445,16 @@ static class ScriptUses
 		return found;
 	}
 
+	// Each placeholder as a number or a yes in every mix, likeliest first, then all as nothing. A real refusal fails with any of them.
+	static IEnumerable<Dictionary<string, string>> Values( string script )
+	{
+		var names = Unknown.Matches( script ).Select( x => x.Value ).Distinct().ToArray();
+		for ( var mix = 0; mix < 1 << Math.Min( names.Length, 6 ); mix++ )
+			yield return names.Select( ( name, i ) => (name, i) ).ToDictionary( x => x.name, x => x.i < 6 && (mix >> x.i & 1) == 1 ? "true" : "1" );
+		if ( names.Length == 0 ) yield break;
+		foreach ( var value in new[] { "null", "" } ) yield return names.ToDictionary( x => x, _ => value );
+	}
+
 	/// <summary>Has the engine compile each of them, without running it.</summary>
 	public static bool Compile( List<Snippet> snippets )
 	{
@@ -450,9 +464,9 @@ static class ScriptUses
 			var lines = script.Split( '\n' );
 			Sandbox.Script asked = null;
 			var first = script;
-			foreach ( var value in Unknown.IsMatch( script ) ? new[] { "1", "null", "" } : new[] { "" } )
+			foreach ( var values in Values( script ) )
 			{
-				var tried = Unknown.Replace( script, value );
+				var tried = Unknown.Replace( script, x => values[x.Value] );
 				var one = Game.Scripting.CreateScript( tried );
 				if ( one.Compile() ) { asked = null; break; }
 				// The first try is the likeliest, so its error is the one to tell.
