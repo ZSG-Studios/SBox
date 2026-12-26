@@ -62,6 +62,19 @@ var target = Game.ActiveScene.GetAllObjects( false ).FirstOrDefault( x => x.Name
 if ( target is null ) return new { text = "no target" };
 for ( var i = 0; i < 20; i++ ) { controller.EyeAngles = Rotation.LookAt( target.WorldPosition - Game.ActiveScene.Camera.WorldPosition ).Angles(); await Task.Delay( 30, cancellationToken ); }
 var apart = Vector3.DistanceBetween( Game.ActiveScene.Camera.WorldPosition, body.WorldPosition );
+// A grab can only start once the Physgun hovers the prop: it is drawn, aimed, in reach and not still blocked from an
+// earlier grip. Wait for that, not for a time, and say how long it took.
+var hand = __SECONDS__ > 0.5;
+var hovers = "foreach ( var g in Game.ActiveScene.GetAllComponents<Physgun>() ) if ( g._stateHovered.Body is not null && g._stateHovered.Body.GameObject.Root.Name == \"__TARGET__\" ) return \"yes\"; return \"no\";";
+var asked = Time.NowDouble;
+var hovered = "no";
+while ( hand && hovered != "yes" && Time.NowDouble - asked < 5 )
+{
+	controller.EyeAngles = Rotation.LookAt( target.WorldPosition - Game.ActiveScene.Camera.WorldPosition ).Angles();
+	await Task.Delay( 50, cancellationToken );
+	hovered = Game.Scripting.Run<string>( hovers );
+}
+var waited = Time.NowDouble - asked;
 var token = new GameObject( true, "joint_smoke_hands" );
 var began = Time.NowDouble;
 Action step = () =>
@@ -73,10 +86,18 @@ Action step = () =>
 };
 Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "smoke hands" );
 Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", "smoke hands" );
-await Task.Delay( (int)(__SECONDS__ * 700), cancellationToken );
-var held = Game.Scripting.Run<string>( "var said = \"\"; foreach ( var g in Game.ActiveScene.GetAllComponents<Physgun>() ) if ( g._state.Active && g._state.GameObject is not null ) said += g._state.GameObject.Name + \" \"; return said.Trim();" );
+var holds = "var said = \"\"; foreach ( var g in Game.ActiveScene.GetAllComponents<Physgun>() ) if ( g._state.Active && g._state.Body is not null ) said += g._state.Body.GameObject.Root.Name + \" \"; return said.Trim();";
+var held = "";
+var ever = "";
+// Read through the hold, so a grip that started and was taken back is told apart from one that never started.
+while ( Time.NowDouble - began < __SECONDS__ * 0.7 )
+{
+	await Task.Delay( 40, cancellationToken );
+	held = Game.Scripting.Run<string>( holds );
+	if ( held.Length > 0 ) ever = held;
+}
 await Task.Delay( (int)(__SECONDS__ * 300) + 900, cancellationToken );
-return new { text = (int)apart + "|" + held };
+return new { text = (int)apart + "|" + held + "|" + hovered + "|" + waited.ToString( "0.0" ) + "|" + ever };
 '@
 
 function Test-SmokeHands( [int] $Game, [string] $Who ) {
@@ -87,6 +108,7 @@ function Test-SmokeHands( [int] $Game, [string] $Who ) {
 	foreach ( $hold in $holds ) {
 		$read = "$( ( Invoke-Code $Game $smokeHands @{ TAKE = $gun; TARGET = $hold[1]; SECONDS = '1.4' } ).text )".Split( '|' )
 		Judge "Smoke, $Who" "the camera is on the player ($($read[0]) units away)" ( [int]$read[0] -lt 150 )
+		Say "NOTE | Smoke, $Who | $($hold[0]): hovered the prop $($read[2]) after $($read[3]) s, held at any time '$($read[4])'"
 		Judge "Smoke, $Who" "$($hold[0]): the Physgun holds $($hold[1]) (holds '$($read[1])')" ( $read[1] -eq $hold[1] )
 	}
 	Invoke-Code $Game $smokeHands @{ TAKE = 'i.SetToolMode( \"remover\" );'; TARGET = 'sm_c'; SECONDS = '0.15' } | Out-Null
