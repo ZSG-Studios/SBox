@@ -31,10 +31,15 @@ public static class SafeguardPhysicsTags
 		changed[rank].Enqueue( root );
 	}
 
-	public static void Flush()
+	public static void Flush() => Send( changed.Length );
+
+	/// <summary>Sends new ghosts now, not with the next frame: until then a guest inside one is pushed out of it.</summary>
+	public static void SendGhosts() => Send( 1 );
+
+	static void Send( int ranks )
 	{
 		var sent = 0;
-		for ( var rank = 0; rank < changed.Length; rank++ )
+		for ( var rank = 0; rank < ranks; rank++ )
 			while ( sent < 8 && changed[rank].Count > 0 )
 			{
 				var root = changed[rank].Dequeue();

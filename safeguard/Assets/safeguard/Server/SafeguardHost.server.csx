@@ -611,6 +611,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 			TrackSpawn( go, e.Player );
 		}
 		SafeguardProtectionHost.Mark( Scene, Protection );
+		SafeguardPhysicsTags.SendGhosts();
 	}
 
 	public void OnToolAction( IToolActionEvents.ActionData e )
