@@ -80,6 +80,8 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
     Vector3 desiredPoint;
     Vector3 targetPace;
     Vector3 stoodAt;
+    GameObject middleOf;
+    double middleUntil;
     double paceAt;
 
     public bool IsMounted => Gun.IsValid();
@@ -353,6 +355,7 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
         desiredPoint = Vector3.Zero;
         targetPace = Vector3.Zero;
         paceAt = 0;
+        middleOf = null;
         alignedSince = 0;
         hiddenSince = 0;
         brokenSince = 0;
@@ -479,19 +482,29 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
     // Easy wiring: what a wired input asks for when no Mode is wired.
     public static int EasyMode( bool target, bool aim, bool angles ) => target ? 1 : aim ? 2 : angles ? 3 : 0;
 
-    bool Visible( GameObject subject ) => Eligible( subject ) && Sighted( subject, out _ );
+    bool Visible( GameObject subject ) => Eligible( subject ) && Sighted( subject, false, out _, out _ );
 
     // Its own rocket, or any other shot in flight, is not cover.
-    // The head if the mount can see it, else the middle of the body, which a target that is tipped over,
-    // ducked or half behind something still shows. That point is where it aims.
-    bool Sighted( GameObject subject, out Vector3 point )
+    // Where to aim: the head if the mount can see it, else the middle of the body, which a target that is
+    // tipped over, ducked or half behind something still shows. A change to the body is kept for half a
+    // second while it stays in sight, so an edge of cover does not swing the aim up and down every tick.
+    bool Look( GameObject subject, out Vector3 point )
     {
-        point = AimPoint( subject );
+        var held = subject == middleOf && Time.NowDouble < middleUntil;
+        var seen = Sighted( subject, held, out point, out var middle );
+        if ( seen && middle && !held ) { middleOf = subject; middleUntil = Time.NowDouble + 0.5; }
+        return seen;
+    }
+
+    // Two looks at most: the head and then the body, or the other way round.
+    bool Sighted( GameObject subject, bool middleFirst, out Vector3 point, out bool middle )
+    {
+        middle = middleFirst;
+        point = middle ? subject.GetBounds().Center : AimPoint( subject );
         if ( Clear( subject, point ) ) return true;
-        var middle = subject.GetBounds().Center;
-        if ( !Clear( subject, middle ) ) return false;
-        point = middle;
-        return true;
+        middle = !middle;
+        point = middle ? subject.GetBounds().Center : AimPoint( subject );
+        return Clear( subject, point );
     }
 
     bool Clear( GameObject subject, Vector3 point )
@@ -678,7 +691,7 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
             if ( !Eligible( specified ) ) { Forget(); return; }
             if ( !target.IsValid() )
             {
-                if ( !Sighted( specified, out _ ) ) return;
+                if ( !Sighted( specified, false, out _, out _ ) ) return;
                 target = specified;
             }
         }
@@ -693,7 +706,7 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
             Seek();
             if ( !target.IsValid() ) return;
         }
-        var seen = Sighted( target, out var at );
+        var seen = Look( target, out var at );
         if ( seen )
         {
             // The target's pace, from where it stood a tick apart, so a change between head and body is not movement.

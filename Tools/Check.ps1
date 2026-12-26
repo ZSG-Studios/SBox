@@ -148,30 +148,47 @@ if ([IO.File]::ReadAllText("$root/Assets/turret/TurretGun.csx") -notmatch '(?s)v
 if ($turretText -notmatch 'MathF\.Max\( Gun\.UsesPrimaryClip \? Gun\.Clip1 : Gun\.Ammo1, 1f \)') { throw 'A mounted gun must not report empty' }
 $coast = [regex]::Match($turretText, '(?s)if \( seen \).*?\r?\n        else\r?\n(.*?)var point = desiredPoint;').Groups[1].Value
 if ($coast -notmatch 'desiredPoint \+= targetPace \* Time\.Delta' -or $coast -match 'AimPoint|WorldPosition|EyePosition') { throw 'A hidden target must be followed by its last seen pace only' }
-# Head first, else the middle of the body, and never more than the two looks.
-$sighted = (($trees | Where-Object FilePath -eq KestrelTurret.csx).GetRoot().DescendantNodes() | Where-Object { $_ -is [Microsoft.CodeAnalysis.CSharp.Syntax.MethodDeclarationSyntax] -and $_.Identifier.Text -eq 'Sighted' }).ToString()
+# Head first, else the middle of the body, never more than two looks, and the body kept for a moment.
+$looking = (($trees | Where-Object FilePath -eq KestrelTurret.csx).GetRoot().DescendantNodes() |
+    Where-Object { $_ -is [Microsoft.CodeAnalysis.CSharp.Syntax.MethodDeclarationSyntax] -and $_.Identifier.Text -in 'Look','Sighted' } | ForEach-Object ToString) -join "`n"
 Add-Type -TypeDefinition @"
 using System;
 public static class KestrelSight {
     public record struct Vector3(int At);
     public class Box { public Vector3 Center = new(2); }
     public class GameObject { public Box GetBounds() => new(); }
+    static class Time { public static double NowDouble; }
     public class Turret {
         public int Open, Looks;
+        GameObject middleOf;
+        double middleUntil;
         Vector3 AimPoint( GameObject subject ) => new(1);
         bool Clear( GameObject subject, Vector3 point ) { Looks++; return (Open & point.At) != 0; }
-        public $sighted
+        public $looking
+    }
+    static void Expect( Turret turret, GameObject target, double now, int open, int at, int looks, string what ) {
+        Time.NowDouble = now; turret.Open = open; turret.Looks = 0;
+        var seen = turret.Look( target, out var point );
+        if ( seen != (at != 0) || (seen && point.At != at) || turret.Looks != looks ) throw new Exception( what );
     }
     public static void Run() {
-        for ( var open = 0; open < 4; open++ ) {
-            var turret = new Turret { Open = open };
-            var seen = turret.Sighted( new GameObject(), out var point );
-            if ( seen != (open != 0) || turret.Looks != ((open & 1) != 0 ? 1 : 2) || (seen && point.At != ((open & 1) != 0 ? 1 : 2)) ) throw new Exception( "Sight " + open );
-        }
+        var target = new GameObject(); var turret = new Turret();
+        Expect( turret, target, 10.0, 3, 1, 1, "Head in sight" );
+        Expect( turret, target, 10.1, 2, 2, 2, "Head hidden" );
+        // The head flickers back at an edge: the aim stays on the body, at one look.
+        Expect( turret, target, 10.12, 3, 2, 1, "Body kept" );
+        Expect( turret, target, 10.59, 3, 2, 1, "Body kept for half a second" );
+        Expect( turret, target, 10.61, 3, 1, 1, "Head again" );
+        Expect( turret, target, 11.0, 2, 2, 2, "Head hidden again" );
+        Expect( turret, target, 11.1, 1, 1, 2, "Body lost while kept" );
+        Expect( turret, target, 11.2, 0, 0, 2, "Nothing in sight" );
+        Expect( turret, new GameObject(), 11.3, 3, 1, 1, "Another target starts at its head" );
     }
 }
 "@
 [KestrelSight]::Run()
+# The pace kept behind cover is the target's own, not the aim point's, which jumps between head and body.
+if ($turretText -notmatch 'var stands = target\.WorldPosition;' -or $turretText -notmatch '\(stands - stoodAt\) / Time\.Delta') { throw 'The pace must come from where the target stands' }
 "Head or body sight passed"
 "Turning, patience and sight rules passed"
 "Control checks passed, 32 firing states and 4 aim steps"
