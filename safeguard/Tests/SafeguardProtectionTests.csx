@@ -13,6 +13,7 @@ public static class SafeguardProtectionTests
 			Joins( check, made );
 			Makers( check, made, actor );
 			Stretch( check, made, actor );
+			Moving( check, made, actor );
 			Tools( check, made );
 			Pointer( check, actor );
 			Mounted( check, made, null, actor, false );
@@ -232,6 +233,61 @@ public static class SafeguardProtectionTests
 		check.True( Reaches( closed ), "and so is the owner's part on it" );
 	}
 
+	// Picking up a part undoes its weld. Whoever has it by a share of its build may finish the move.
+	static void Moving( SafeguardCheck check, List<GameObject> made, Connection actor )
+	{
+		var scene = Game.ActiveScene;
+		var guest = Guid.NewGuid();
+		var hull = Block( made, actor );
+		var part = Block( made, actor );
+		var lamp = Block( made, actor );
+		var other = Block( made, actor );
+		var weld = Weld( part, hull, actor );
+		Weld( lamp, part, actor );
+		var groups = new SafeguardGroups();
+		groups.Read( scene );
+		var loans = new SafeguardLoans();
+		var stands = true;
+		var now = 100.0;
+		void Give() => loans.Give( part, guest, actor.Id, hull, groups.Of( part, actor.Id ), now );
+		List<GameObject> Take( GameObject root, Guid who ) => loans.Take( root, who, groups, x => stands, now );
+		bool Told()
+		{
+			var open = new HashSet<Guid>();
+			loans.Open( guest, groups, x => stands, now, open );
+			return open.Contains( part.Id ) && open.Count == 1;
+		}
+
+		check.True( Take( part, guest ) is null, "nothing without a grab" );
+		Give();
+		weld.DestroyImmediate();
+		groups.Read( scene );
+		check.True( Take( part, guest ) is { Count: 2 } with && with.Contains( lamp ) && Told(), "the part and what is on it stay in hand" );
+		check.True( Take( lamp, guest ) is null && Take( hull, guest ) is null && Take( other, guest ) is null &&
+			Take( part, Guid.NewGuid() ) is null, "nothing else does, nor for anyone else" );
+		now += SafeguardLoans.Seconds - 1;
+		check.True( Take( part, guest ) is not null, "it can be picked up again" );
+		now += SafeguardLoans.Seconds - 1;
+		check.True( Take( part, guest ) is not null, "a hold keeps it going" );
+		now += SafeguardLoans.Seconds + 1;
+		check.True( !Told() && Take( part, guest ) is null, "a while after the hold it ends" );
+		Give();
+		stands = false;
+		check.True( Take( part, guest ) is null, "taking the share back ends it" );
+		stands = true;
+		check.True( Take( part, guest ) is null, "for good" );
+
+		// The owner puts it on another of their builds.
+		weld = Weld( part, hull, actor );
+		groups.Read( scene );
+		Give();
+		weld.DestroyImmediate();
+		var elsewhere = Weld( part, other, actor );
+		groups.Read( scene );
+		check.True( !Told() && Take( part, guest ) is null, "it ends when the part is joined to something else" );
+		elsewhere.DestroyImmediate();
+	}
+
 	// A physgun standing in the world, owned by one player, on a prop of another's.
 	static void Mounted( SafeguardCheck check, List<GameObject> made, Connection owner, Connection victim, bool may )
 	{
@@ -372,6 +428,33 @@ public static class SafeguardProtectionTests
 					"a wire from the shared build opens nothing and locks nobody out" );
 				wire.DestroyImmediate();
 			}
+			// Taking hold of a part of it undoes the part's weld, as Circuit's own parts do.
+			var held = Block( made, actor );
+			held.Tags.Add( SafeguardProtection.Tag );
+			var mount = Weld( held, lent, actor );
+			check.True( May( ledger, guest, held, SafeguardTouch.Grab ), "a part of the shared build can be taken" );
+			mount.DestroyImmediate();
+			check.True( May( ledger, guest, held, SafeguardTouch.Grab ) && !May( ledger, guest, held, SafeguardTouch.Tool ) &&
+				!May( ledger, guest, held, SafeguardTouch.Undo ) && !May( ledger, guest, held, SafeguardTouch.Join ) &&
+				None( ledger, guest, kept ), "and moved to the end, but nothing more" );
+			var stretch = Weld( held, kept, guest );
+			SafeguardProtectionHost.Unjoin( guest, new List<GameObject> { stretch } );
+			check.True( !stretch.IsValid() || stretch.IsDestroyed, "a guest cannot join it to another build" );
+			if ( stretch.IsValid() ) stretch.DestroyImmediate();
+			mount = Weld( held, lent, actor );
+			check.True( Every( ledger, guest, held ), "back on the build it is covered as before" );
+			mount.DestroyImmediate();
+			check.True( May( ledger, guest, held, SafeguardTouch.Grab ), "taken off again" );
+			mount = Weld( held, kept, actor );
+			check.True( None( ledger, guest, held ) && None( ledger, guest, kept ), "on the owner's other build it is closed, and so is that build" );
+			mount.DestroyImmediate();
+			mount = Weld( held, lent, actor );
+			check.True( May( ledger, guest, held, SafeguardTouch.Grab ), "taken once more" );
+			mount.DestroyImmediate();
+			ledger.SetBuddy( actor, lent, guest, false );
+			check.True( None( ledger, guest, held ), "revoking ends it at once" );
+			ledger.SetBuddy( actor, lent, guest, true );
+
 			var within = Weld( lent, ofLent, guest );
 			SafeguardProtectionHost.Unjoin( guest, new List<GameObject> { within } );
 			check.True( within.IsValid() && !within.IsDestroyed, "a weld inside the shared build stays" );

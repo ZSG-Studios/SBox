@@ -363,6 +363,30 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		return buddies.Covers( from, to, owner.Id, root, physics.Groups );
 	}
 
+	readonly SafeguardLoans loans = new();
+
+	/// <summary>The caller takes hold of a root they may grab. If only a share of one build lets them, they may finish
+	/// moving it when that undoes its weld.</summary>
+	public void Lend( Connection caller, GameObject root )
+	{
+		if ( !buddies.Any || caller is null || OwnerOf( root ) is not { } owner || owner == caller || Sold( root ) ) return;
+		physics.Groups.Refresh( Scene );
+		var from = buddies.From( Account( owner ), Account( caller ), owner.Id, root, physics.Groups );
+		if ( from is not null && from != root )
+			loans.Give( root, caller.Id, owner.Id, from, physics.Groups.Of( root, owner.Id ), RealTime.Now );
+	}
+
+	/// <summary>A part the caller is still moving, with what is on it, or null.</summary>
+	public List<GameObject> Lent( Connection caller, GameObject root )
+	{
+		if ( !buddies.Any || caller is null ) return null;
+		physics.Groups.Refresh( Scene );
+		return loans.Take( root, caller.Id, physics.Groups, x => Stands( x ), RealTime.Now );
+	}
+
+	bool Stands( SafeguardLoan loan ) => OwnerOf( loan.Part ) is { } owner && owner.Id == loan.Owner && !Sold( loan.Part ) &&
+		Connection.Find( loan.Guest ) is { } guest && buddies.Has( Account( owner ), Account( guest ), loan.From );
+
 	/// <summary>Read the links as they were before a tool made these. A tool may also name something that was there
 	/// already, which the ledger knows; that keeps its links.</summary>
 	public void ReadBefore( List<GameObject> created )
@@ -432,6 +456,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		foreach ( var build in roots.Values )
 			if ( build.Paid && build.Root.IsValid() ) paid.Add( build.Root );
 		var joined = new Dictionary<Guid, HashSet<Guid>>();
+		loans.Trim( RealTime.Now );
 		physics.Groups.Refresh( Scene );
 		if ( mixed ) physics.Groups.Joins.Open( go => paid.Contains( go ) ? Guid.Empty : IdOf( go ), joined );
 		foreach ( var guest in Connection.All )
@@ -441,6 +466,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 			buddies.Open( Account( guest ), online, paid, physics.Groups,
 				part => OwnerOf( part ) is { } other ? Account( other ) : null, open );
 			if ( joined.TryGetValue( guest.Id, out var parts ) ) open.UnionWith( parts );
+			loans.Open( guest.Id, physics.Groups, x => Stands( x ), RealTime.Now, open );
 			var wire = string.Join( ",", open.OrderBy( x => x ) );
 			told.TryGetValue( guest, out var last );
 			if ( wire == (last ?? "") && !(told.ContainsKey( guest ) && last == null) ) continue;

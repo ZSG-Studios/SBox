@@ -52,11 +52,17 @@ public sealed class SafeguardBuddies
 	{
 		var entry = Find( owner, guest );
 		if ( entry == null ) return false;
-		if ( entry.All ) return true;
-		if ( entry.Roots.Count == 0 ) return false;
+		return entry.All || From( owner, guest, ownerId, root, groups ) is not null;
+	}
+
+	/// <summary>The build shared on its own that covers this root, if any.</summary>
+	public GameObject From( string owner, string guest, Guid ownerId, GameObject root, SafeguardGroups groups )
+	{
+		var entry = Find( owner, guest );
+		if ( entry == null || entry.Roots.Count == 0 ) return null;
 		foreach ( var part in groups.Of( root, ownerId ) )
-			if ( entry.Roots.Contains( part ) ) return true;
-		return false;
+			if ( entry.Roots.Contains( part ) ) return part;
+		return null;
 	}
 
 	/// <summary>What this guest's own machine should not refuse early: owners' connection ids and single object

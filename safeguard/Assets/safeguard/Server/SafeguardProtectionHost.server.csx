@@ -37,25 +37,42 @@ public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 
 	static bool Mounted( Physgun gun ) => gun.IsValid() && !gun.HasOwner && gun.Network.Owner is null;
 
-	// Someone has to answer for the gun, or it would open every build.
-	static bool MayHold( Physgun gun, GameObject root ) => !root.Tags.Has( SafeguardProtection.Tag ) ||
-		gun.Components.Get<Ownable>( FindMode.EverythingInSelfAndAncestors )?.Owner is { } owner &&
-		SafeguardProtection.Allows( owner, root, SafeguardTouch.Grab );
+	// Someone has to answer for the gun, or it would open every build. It finishes no move: a part it lets go of
+	// counts as put down by the part's own owner, who may weld it to any of their builds.
+	static bool MayHold( Physgun gun, GameObject root )
+	{
+		if ( !root.Tags.Has( SafeguardProtection.Tag ) ) return true;
+		if ( gun.Components.Get<Ownable>( FindMode.EverythingInSelfAndAncestors )?.Owner is not { } owner ) return false;
+		if ( SafeguardProtection.Exempt( owner ) || Judge( owner, root, SafeguardTouch.Grab, false ) ) return true;
+		SafeguardProtection.Tell( owner );
+		return false;
+	}
 
 	/// <summary>The root must be the caller's or open to them, and so must what they or its owner joined to it.
 	/// What others joined to a build never locks its owner out, and the owner may handle it.</summary>
-	public override bool Allows( Connection caller, GameObject root, SafeguardTouch touch = SafeguardTouch.Join )
+	public override bool Allows( Connection caller, GameObject root, SafeguardTouch touch = SafeguardTouch.Join ) =>
+		Judge( caller, root, touch, touch == SafeguardTouch.Grab );
+
+	// With move, whoever grabs a part of a build shared on its own may finish moving it.
+	static bool Judge( Connection caller, GameObject root, SafeguardTouch touch, bool move )
 	{
 		var ledger = SafeguardHost.For( root.Scene );
 		if ( !ledger.IsValid() || !ledger.Protection ) return true;
 		// By hand, anything its own owner joined to the caller's build, since it moves and holds that build. With a
 		// tool, only what is joined to it directly. To join more to it, its owner has to share.
+		List<GameObject> lent = null;
 		if ( !Owns( ledger, caller, root ) )
-			return touch != SafeguardTouch.Join && ledger.Attached( caller, root, far: touch == SafeguardTouch.Grab );
+		{
+			if ( touch != SafeguardTouch.Join && ledger.Attached( caller, root, far: touch == SafeguardTouch.Grab ) ) return true;
+			lent = move ? ledger.Lent( caller, root ) : null;
+			if ( lent is null ) return false;
+		}
 		// The way out when a weld of the caller's own reaches a build that is no longer shared with them.
 		if ( touch == SafeguardTouch.Undo && root.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner == caller ) return true;
 		foreach ( var part in ledger.Counted( caller, root ) )
-			if ( part != root && !Owns( ledger, caller, part ) && !ledger.Attached( caller, part, far: true ) ) return false;
+			if ( part != root && !(lent is not null && lent.Contains( part )) && !Owns( ledger, caller, part ) &&
+				!ledger.Attached( caller, part, far: true ) ) return false;
+		if ( move && lent is null ) ledger.Lend( caller, root );
 		return true;
 	}
 
