@@ -122,8 +122,24 @@ public static class SafeguardMotionTests
 			new GameObject( heap[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
 			new GameObject( small[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
 			guards = new SafeguardMotionGuards();
-			guards.Guard( heap.Concat( small ).ToList(), new SafeguardPhysicsRules { MaxUnfrozenBodiesPerPlayer = 5 } );
+			guards.Guard( heap.Concat( small ).ToList(), new SafeguardPhysicsRules { MaxUnfrozenBodiesPerPlayer = 9 } );
 			check.True( Frozen( heap ) == 0 && Frozen( small ) == 2, "one build in use is spared, not any number" );
+			Clear();
+			heap = Props( 8, true, true );
+			new GameObject( heap[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
+			guards = new SafeguardMotionGuards();
+			guards.Guard( heap, new SafeguardPhysicsRules { MaxUnfrozenBodiesPerPlayer = 5 } );
+			check.Equal( 8, Frozen( heap ), "one too big for the part limit is not spared" );
+			Clear();
+
+			// Letting go of something aboard a craft is no throw.
+			var cargo = Props( 1, false, true );
+			Launch( cargo, 1000 );
+			cargo[0].Carrier = new Vector3( 1000, 0, 0 );
+			cargo[0].SinceReleased = 0;
+			guards = new SafeguardMotionGuards();
+			guards.LimitThrow( cargo[0], rules );
+			check.True( cargo[0].GameObject.Components.Get<Rigidbody>().Velocity.Length > 999, "cargo keeps the speed of the floor it was let go on" );
 			Clear();
 
 			// The lag guard spares what is in use once.
@@ -135,6 +151,7 @@ public static class SafeguardMotionTests
 			Clear();
 
 			Ghosts( check, player, new SafeguardPhysicsRules { GhostHeldRadius = 0 }, Props, Clear );
+			Riders( check, player, Props, Clear );
 		}
 		finally { Clear(); }
 		return check.Result();
@@ -247,5 +264,156 @@ public static class SafeguardMotionTests
 		walkedIn.Evaluate( prop, rules, new SafeguardBodyGroups() );
 		check.True( !safety.Ghosted, "someone who walks in later does not keep it a ghost" );
 		clear();
+	}
+
+	// Floors, hands and fast props. The local player owns what is "owned"; the bystander is nobody's friend.
+	static void Riders( SafeguardCheck check, Player player,
+		System.Func<int, bool, bool, List<SafeguardPropSafety>> props, System.Action clear )
+	{
+		var rules = new SafeguardPhysicsRules();
+		var bystander = new GameObject( true, "stranger" );
+		var victim = bystander.Components.Create<Player>( false );
+		var beside = player.WorldPosition + Vector3.Up * 36 + Vector3.Forward * 60;
+
+		Rigidbody Body( SafeguardPropSafety safety ) => safety.GameObject.Components.Get<Rigidbody>();
+		void Hold( SafeguardPropSafety safety )
+		{
+			safety.Holders = 1;
+			DamageBlame.Blame( safety.GameObject, player );
+		}
+		void Judge( SafeguardGhosting ghosting, List<SafeguardPropSafety> build ) =>
+			ghosting.Evaluate( build, rules, new SafeguardBodyGroups() );
+		void Done( List<SafeguardPropSafety> build )
+		{
+			foreach ( var part in build ) SafeguardGhosting.SetGhost( part, false, null );
+			clear();
+		}
+
+		// Landing on a platform that rises by itself is not being hit; one someone lifts is.
+		foreach ( var held in new[] { false, true } )
+		{
+			var plate = props( 1, false, false );
+			bystander.WorldPosition = plate[0].GameObject.WorldPosition + Vector3.Up * 30;
+			Body( plate[0] ).Velocity = Vector3.Up * 100;
+			if ( held ) Hold( plate[0] );
+			var ghosting = new SafeguardGhosting();
+			ghosting.Meet( plate[0].GameObject, victim, false, false );
+			Judge( ghosting, plate );
+			check.True( plate[0].Ghosted == held, held ? "a plate lifted into someone ghosts" : "landing on a rising platform is safe" );
+			Done( plate );
+		}
+
+		// Standing on one part gives up nothing against the others; what moves with the floor is at rest.
+		foreach ( var together in new[] { false, true } )
+		{
+			var ship = props( 2, true, false );
+			ship[1].GameObject.WorldPosition = beside;
+			Body( ship[1] ).Velocity = Vector3.Backward * 400;
+			if ( together ) Body( ship[0] ).Velocity = Vector3.Backward * 400;
+			var ghosting = new SafeguardGhosting();
+			ghosting.Meet( ship[0].GameObject, player, true, false );
+			ghosting.Meet( ship[1].GameObject, player, false, false );
+			Judge( ghosting, ship );
+			check.True( ship[1].Ghosted != together && !ship[0].Ghosted,
+				together ? "a wall moving with the floor stays solid" : "a wall rushing someone on the floor ghosts" );
+			Done( ship );
+		}
+
+		// Two on a held plate do not cover for each other.
+		var lifted = props( 1, false, false );
+		Hold( lifted[0] );
+		var two = new SafeguardGhosting();
+		two.Meet( lifted[0].GameObject, player, true, false );
+		two.Meet( lifted[0].GameObject, victim, true, false );
+		Judge( two, lifted );
+		check.True( lifted[0].Ghosted, "a held plate drops both who stand on it" );
+		Done( lifted );
+
+		// A floor that can't move lifts nobody, whatever else of the build is held.
+		var house = props( 2, true, false );
+		Body( house[0] ).MotionEnabled = false;
+		Hold( house[1] );
+		var door = new SafeguardGhosting();
+		door.Meet( house[0].GameObject, player, true, false );
+		Judge( door, house );
+		check.True( !house[0].Ghosted, "a frozen floor stays while the door is held" );
+		Done( house );
+
+		// Thrown under a rider counts only while nobody sits in it.
+		foreach ( var seated in new[] { false, true } )
+		{
+			var sled = props( 2, true, false );
+			if ( seated ) new GameObject( sled[1].GameObject, true, "pilot" ).Components.Create<Player>( false );
+			Body( sled[0] ).Velocity = Vector3.Forward * 200;
+			DamageBlame.Blame( sled[0].GameObject, player );
+			var ghosting = new SafeguardGhosting();
+			ghosting.Meet( sled[0].GameObject, player, true, false );
+			Judge( ghosting, sled );
+			check.True( sled[0].Ghosted != seated, seated ? "a touched craft keeps its passenger at take-off" : "a platform thrown under someone ghosts" );
+			Done( sled );
+		}
+
+		// Held by their own hand a prop is safe for them; by a physgun with nobody behind it, it is not.
+		foreach ( var mounted in new[] { false, true } )
+		{
+			var own = props( 1, false, true );
+			own[0].GameObject.WorldPosition = beside;
+			Body( own[0] ).Velocity = Vector3.Backward * 100;
+			var ghosting = new SafeguardGhosting();
+			ghosting.Grip( own[0].GameObject, mounted ? null : player );
+			ghosting.Meet( own[0].GameObject, player, false, false );
+			Judge( ghosting, own );
+			check.True( own[0].Ghosted == mounted, mounted ? "an unmanned physgun makes nobody safe" : "your own held prop is solid to you" );
+			Done( own );
+		}
+
+		// Beyond the held radius a held prop is left alone.
+		var far = props( 1, false, false );
+		far[0].GameObject.WorldPosition = bystander.WorldPosition + new Vector3( 1000, 0, 36 );
+		Body( far[0] ).Velocity = new Vector3( -100, 0, 0 );
+		Hold( far[0] );
+		var distant = new SafeguardGhosting();
+		distant.Meet( new GameObject( bystander, true, "elsewhere" ), victim, false, false );
+		Judge( distant, far );
+		check.True( !far[0].Ghosted, "a prop held far from everyone stays solid" );
+		Done( far );
+
+		// A fast prop finds the player ahead of it without anyone's query growing.
+		var shot = props( 1, false, false );
+		shot[0].GameObject.WorldPosition = bystander.WorldPosition + new Vector3( 200, 0, 36 );
+		Body( shot[0] ).Velocity = new Vector3( -4000, 0, 0 );
+		var ahead = new SafeguardGhosting();
+		ahead.Meet( new GameObject( bystander, true, "elsewhere" ), victim, false, false );
+		ahead.Reach( shot );
+		Judge( ahead, shot );
+		check.True( shot[0].Ghosted, "a fast prop is seen from far enough" );
+		Done( shot );
+
+		// Turning on the spot is moving.
+		var blade = props( 1, false, false );
+		Body( blade[0] ).AngularVelocity = new Vector3( 0, 0, 6 );
+		Judge( new SafeguardGhosting(), blade );
+		check.True( blade[0].SinceMoving < 0.5f, "a spinning prop is judged" );
+		Done( blade );
+
+		// Driven out of noclip inside someone, with physics on again in the same moment.
+		var driven = props( 1, false, false );
+		driven[0].WasNoclip = true;
+		var landing = new SafeguardGhosting();
+		landing.Meet( driven[0].GameObject, player, false, true );
+		Judge( landing, driven );
+		check.True( driven[0].Ghosted, "switching noclip off inside someone ghosts it" );
+		Done( driven );
+
+		// Having held something once is forgotten, and never stands in for the owner.
+		var once = props( 1, false, false );
+		var roots = once.Select( x => x.GameObject ).ToList();
+		once[0].LastHolder = Connection.Local;
+		once[0].SinceReleased = 0;
+		check.Equal( 1, SafeguardUse.Movers( roots, new List<Connection>() ).Count, "who just let go is a mover" );
+		once[0].SinceReleased = 100;
+		check.Equal( 0, SafeguardUse.Movers( roots, new List<Connection>() ).Count, "and is not for good" );
+		clear();
+		bystander.DestroyImmediate();
 	}
 }

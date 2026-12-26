@@ -30,25 +30,31 @@ public static class SafeguardUse
 		part.Components.Get<DrivenProp>( FindMode.EverythingInSelfAndDescendants )?.Driver?.Network.Owner;
 
 	/// <summary>
-	/// Who moves this build: those holding it; else who drives it; else who sits in it; else who held it
-	/// last; else its owners. Empty when nobody can be named.
+	/// Who moves this build: those holding it; else who drives it; else who sits in it; else its owners,
+	/// together with whoever let go of it just now. Each once. Empty when nobody can be named.
 	/// </summary>
 	public static List<Connection> Movers( List<GameObject> group, List<Connection> holders )
 	{
-		var movers = holders.Distinct().ToList();
+		var movers = new List<Connection>();
+		void Add( Connection who )
+		{
+			if ( who is not null && !movers.Contains( who ) ) movers.Add( who );
+		}
+		foreach ( var holder in holders ) Add( holder );
 		if ( movers.Count > 0 ) return movers;
-		foreach ( var part in group )
-			if ( Driver( part ) is { } driver ) movers.Add( driver );
+		foreach ( var part in group ) Add( Driver( part ) );
 		if ( movers.Count > 0 ) return movers;
 		foreach ( var part in group )
 			foreach ( var player in part.Components.GetAll<Player>( FindMode.EverythingInSelfAndDescendants ) )
-				if ( player.Network.Owner is { } seated ) movers.Add( seated );
+				Add( player.Network.Owner );
 		if ( movers.Count > 0 ) return movers;
 		foreach ( var part in group )
-			if ( part.Components.Get<SafeguardPropSafety>()?.LastHolder is { } last ) movers.Add( last );
-		if ( movers.Count > 0 ) return movers;
-		foreach ( var part in group )
-			if ( Owner( part ) is { } owner ) movers.Add( owner );
+		{
+			// Never instead of the owner: having touched something once makes nobody safe from it.
+			Add( Owner( part ) );
+			if ( part.Components.Get<SafeguardPropSafety>() is { LastHolder: { } last } safety &&
+				safety.SinceReleased < DamageBlame.ThrowMemory && SafeguardGrants.Online( last ) ) Add( last );
+		}
 		return movers;
 	}
 

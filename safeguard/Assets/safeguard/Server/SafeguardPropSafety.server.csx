@@ -20,6 +20,9 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 	public Connection LastHolder;
 	public bool WasHeld;
 	public bool WasNoclip;
+	/// <summary>How fast the floor under its holder moved when the hold began: letting go of something aboard a
+	/// craft is no throw.</summary>
+	public Vector3 Carrier;
 	public Vector3? LastPosition;
 	/// <summary>Who was inside it, or about to be hit, when it became a ghost.</summary>
 	public readonly List<Player> Caught = new();

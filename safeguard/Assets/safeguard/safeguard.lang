@@ -256,7 +256,7 @@
     "en": "Unfrozen parts per player"
   },
   "rule.maxunfrozenbodiesperplayer_tip": {
-    "en": "Freeze whole builds beyond this many unfrozen parts of one player, however they are joined. One build in use is spared. Zero disables this limit."
+    "en": "Freeze whole builds beyond this many unfrozen parts of one player, however they are joined. One build in use is spared if it fits this limit. Zero disables this limit."
   },
   "rule.maxunfrozentotal": {
     "en": "Unfrozen total"
@@ -269,7 +269,7 @@
     "en": "Safeguard froze {count} of your props or builds, such as {name}: it was colliding too often. The server sets that rate."
   },
   "page.frozen_limit": {
-    "en": "Safeguard froze {count} of your props or builds, such as {name}: you had more unfrozen than \"Unfrozen per player\" allows. A joined build counts as one."
+    "en": "Safeguard froze {count} of your props or builds, such as {name}: you had more unfrozen than \"Unfrozen per player\" (builds) or \"Unfrozen parts per player\" allows."
   },
   "page.frozen_total": {
     "en": "Safeguard froze {count} of your props or builds, such as {name}: the server had more unfrozen than \"Unfrozen total\" allows."
@@ -440,7 +440,7 @@
     "en": "Enable unfrozen prop limits and the slow-frame response."
   },
   "rule.maxunfrozenperplayer_tip": {
-    "en": "Freeze the newest beyond this many unfrozen props and builds of one player. A joined build counts once and freezes whole. One build in use is spared; parts welded to something frozen are not counted. Zero disables this limit."
+    "en": "Freeze the newest beyond this many unfrozen props and builds of one player. A joined build counts once and freezes whole. One build in use is spared if it fits the part limit; parts welded to something frozen are not counted. Zero disables this limit."
   },
   "rule.maxunfrozentotal_tip": {
     "en": "Freeze beyond this many unfrozen parts across the server, taking whole builds from whoever has the most. Zero disables the server limit."

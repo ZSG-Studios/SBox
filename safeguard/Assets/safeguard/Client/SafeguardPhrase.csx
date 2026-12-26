@@ -29,7 +29,7 @@ public static class SafeguardPhrase
             case "#safeguard.page.freeze": return "Freeze";
             case "#safeguard.page.frozen_collisions": return "Safeguard froze {count} of your props or builds, such as {name}: it was colliding too often. The server sets that rate.";
             case "#safeguard.page.frozen_lag": return "Safeguard froze {count} of your props or builds, such as {name}: the server was lagging. See \"Frame threshold (ms)\" and \"Guard action\".";
-            case "#safeguard.page.frozen_limit": return "Safeguard froze {count} of your props or builds, such as {name}: you had more unfrozen than \"Unfrozen per player\" allows. A joined build counts as one.";
+            case "#safeguard.page.frozen_limit": return "Safeguard froze {count} of your props or builds, such as {name}: you had more unfrozen than \"Unfrozen per player\" (builds) or \"Unfrozen parts per player\" allows.";
             case "#safeguard.page.frozen_throw": return "Safeguard froze {name}: it was thrown faster than \"Freeze above (units/s)\" allows.";
             case "#safeguard.page.frozen_total": return "Safeguard froze {count} of your props or builds, such as {name}: the server had more unfrozen than \"Unfrozen total\" allows.";
             case "#safeguard.page.grant": return "Grant";
@@ -132,9 +132,9 @@ public static class SafeguardPhrase
             case "#safeguard.rule.maxthrowspeed": return "Speed cap (units/s)";
             case "#safeguard.rule.maxthrowspeed_tip": return "Maximum release speed in units per second. Raise the freeze threshold first if needed.";
             case "#safeguard.rule.maxunfrozenbodiesperplayer": return "Unfrozen parts per player";
-            case "#safeguard.rule.maxunfrozenbodiesperplayer_tip": return "Freeze whole builds beyond this many unfrozen parts of one player, however they are joined. One build in use is spared. Zero disables this limit.";
+            case "#safeguard.rule.maxunfrozenbodiesperplayer_tip": return "Freeze whole builds beyond this many unfrozen parts of one player, however they are joined. One build in use is spared if it fits this limit. Zero disables this limit.";
             case "#safeguard.rule.maxunfrozenperplayer": return "Unfrozen per player";
-            case "#safeguard.rule.maxunfrozenperplayer_tip": return "Freeze the newest beyond this many unfrozen props and builds of one player. A joined build counts once and freezes whole. One build in use is spared; parts welded to something frozen are not counted. Zero disables this limit.";
+            case "#safeguard.rule.maxunfrozenperplayer_tip": return "Freeze the newest beyond this many unfrozen props and builds of one player. A joined build counts once and freezes whole. One build in use is spared if it fits the part limit; parts welded to something frozen are not counted. Zero disables this limit.";
             case "#safeguard.rule.maxunfrozentotal": return "Unfrozen total";
             case "#safeguard.rule.maxunfrozentotal_tip": return "Freeze beyond this many unfrozen parts across the server, taking whole builds from whoever has the most. Zero disables the server limit.";
             case "#safeguard.rule.pickuparearadius": return "Area radius (units)";

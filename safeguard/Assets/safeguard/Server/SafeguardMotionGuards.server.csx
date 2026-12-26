@@ -30,7 +30,12 @@ public sealed class SafeguardMotionGuards
 		groups.Refresh( root.Scene );
 		var group = groups.Of( root );
 		var max = (float)current.MaxThrowSpeed;
-		var speed = group.Max( x => SafeguardBodies.Speed( x ) );
+		// Only what is above the floor it was let go on was thrown.
+		var carrier = safety.Carrier;
+		var speed = 0f;
+		foreach ( var part in group )
+			foreach ( var body in part.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) )
+				if ( body.MotionEnabled ) speed = MathF.Max( speed, (body.Velocity - carrier).Length );
 		if ( speed <= max || SafeguardUse.Held( group ) ) return;
 
 		if ( current.FreezeThrowAbove > 0 && speed > current.FreezeThrowAbove && !SafeguardUse.InUse( group ) )
@@ -49,7 +54,7 @@ public sealed class SafeguardMotionGuards
 			foreach ( var body in part.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) )
 			{
 				if ( !body.MotionEnabled ) continue;
-				body.Velocity *= scale;
+				body.Velocity = carrier + (body.Velocity - carrier) * scale;
 				body.AngularVelocity *= scale;
 			}
 	}
@@ -211,9 +216,9 @@ public sealed class SafeguardMotionGuards
 		var all = Units( loose );
 		var froze = false;
 
-		// Each owner keeps one build in use, the biggest, whatever the counts.
+		// Each owner keeps one build in use, the biggest that fits the part limit.
 		var spared = new Dictionary<Guid, Unit>();
-		foreach ( var unit in all.Where( x => x.Used ) )
+		foreach ( var unit in all.Where( x => x.Used && (bodies <= 0 || x.Roots <= bodies) ) )
 			if ( !spared.TryGetValue( unit.Owner, out var best ) || unit.Parts.Count > best.Parts.Count ) spared[unit.Owner] = unit;
 		var free = all.Where( x => !spared.TryGetValue( x.Owner, out var kept ) || kept != x ).ToList();
 		var mine = new Dictionary<Guid, int>();
@@ -238,8 +243,9 @@ public sealed class SafeguardMotionGuards
 			var left = all.Where( x => !x.Frozen ).Sum( x => x.Roots );
 			while ( left > current.MaxUnfrozenTotal )
 			{
-				var next = free.Where( x => !x.Frozen ).OrderBy( x => x.Used ? 1 : 0 )
-					.ThenByDescending( x => mine.GetValueOrDefault( x.Owner ) ).FirstOrDefault();
+				// Whoever has the most pays first, with what they are not using before what they are.
+				var next = free.Where( x => !x.Frozen ).OrderByDescending( x => mine.GetValueOrDefault( x.Owner ) )
+					.ThenBy( x => x.Used ? 1 : 0 ).FirstOrDefault();
 				if ( next is null ) break;
 				froze |= Take( next, mine );
 				left -= next.Roots;

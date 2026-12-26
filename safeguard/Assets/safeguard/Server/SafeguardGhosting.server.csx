@@ -20,16 +20,14 @@ public sealed class SafeguardGhosting
 	private readonly List<Player> players = new();
 	private readonly HashSet<GameObject> fixtureContacts = new();
 	private readonly HashSet<GameObject> heldRoots = new();
-	private float margin = 32;
+	// Who shared all their builds with whom, asked once and kept a moment.
+	private readonly Dictionary<Connection, Dictionary<Connection, bool>> shares = new();
+	private RealTimeSince sinceShares;
 
 	public void Collect( Scene scene, List<SafeguardPropSafety> tracked, SafeguardFixtures fixtures, SafeguardPhysicsRules current )
 	{
-		// The faster something moves, the further out it has to be seen.
-		var fastest = 0f;
-		foreach ( var safety in tracked )
-			if ( safety.IsValid() ) fastest = MathF.Max( fastest, SafeguardBodies.Speed( safety.GameObject ) );
-		margin = Math.Clamp( fastest * Ahead + 4, 32, 420 );
 		CollectPlayers( scene );
+		Reach( tracked );
 		CollectHeld( scene );
 		if ( current.FixturesOn && current.AntiPush ) fixtures.CollectFixtureContacts( scene, fixtureContacts );
 		else fixtureContacts.Clear();
@@ -49,12 +47,38 @@ public sealed class SafeguardGhosting
 			if ( !Collides( player ) ) continue;
 			players.Add( player );
 
-			foreach ( var root in PropsIn( scene, PlayerBox( player, margin ), player ) ) Note( near, root, player );
+			foreach ( var root in PropsIn( scene, PlayerBox( player, 32 ), player ) ) Note( near, root, player );
 			foreach ( var root in PropsIn( scene, Body( player ), player ) ) Note( stuck, root, player );
 
 			var ground = player.Controller?.GroundObject;
 			if ( ground.IsValid() && ground.Root.Components.Get<SafeguardPropSafety>() is not null )
 				Note( standing, ground.Root, player );
+		}
+	}
+
+	/// <summary>Note the players a fast prop could reach within a moment. Each such prop is looked further out by
+	/// itself, so one of them widens nobody's physics query.</summary>
+	public void Reach( List<SafeguardPropSafety> tracked )
+	{
+		foreach ( var safety in tracked )
+		{
+			if ( !safety.IsValid() ) continue;
+			var root = safety.GameObject;
+			var speed = 0f;
+			var spin = 0f;
+			foreach ( var body in root.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) )
+			{
+				if ( !body.MotionEnabled ) continue;
+				speed = MathF.Max( speed, body.Velocity.Length );
+				spin = MathF.Max( spin, body.AngularVelocity.Length );
+			}
+			if ( spin <= 0.1f && speed * Ahead + 4 <= 32 ) continue;
+			var bounds = root.GetBounds();
+			var grow = MathF.Min( (speed + spin * bounds.Size.Length * 0.5f) * Ahead + 4, 420 );
+			if ( grow <= 32 ) continue;
+			var reached = new BBox( bounds.Mins - new Vector3( grow, grow, grow ), bounds.Maxs + new Vector3( grow, grow, grow ) );
+			foreach ( var player in players )
+				if ( reached.Overlaps( PlayerBox( player, 0 ) ) ) Note( near, root, player );
 		}
 	}
 
@@ -113,10 +137,15 @@ public sealed class SafeguardGhosting
 		}
 	}
 
-	void Holds( Component tool, GameObject root )
+	void Holds( Component tool, GameObject root ) =>
+		Grip( root, tool.GameObject.Components.Get<Player>( FindMode.EverythingInSelfAndAncestors ) );
+
+	/// <summary>A root is held, by a player or by a tool with none, such as a physgun mounted in the world.
+	/// What <see cref="Collect"/> finds; tests say it directly.</summary>
+	public void Grip( GameObject root, Player by )
 	{
 		heldRoots.Add( root );
-		if ( tool.GameObject.Components.Get<Player>( FindMode.EverythingInSelfAndAncestors ) is { } player ) Note( holders, root, player );
+		if ( by.IsValid() ) Note( holders, root, by );
 	}
 
 	public static BBox PlayerBox( Player player, float margin )
@@ -161,7 +190,7 @@ public sealed class SafeguardGhosting
 			groups.Refresh( root.Scene );
 			var group = groups.Of( root );
 			foreach ( var part in group ) judged.Add( part );
-			Judge( group, current );
+			Judge( group, current, groups );
 		}
 
 		foreach ( var safety in tracked ) Apply( safety );
@@ -178,19 +207,21 @@ public sealed class SafeguardGhosting
 		{
 			if ( !body.MotionEnabled ) continue;
 			movable = true;
-			moving |= body.Velocity.Length > Handled;
+			moving |= body.Velocity.Length > Handled || body.AngularVelocity.Length > 0.1f;
 		}
 		// A real grab unfreezes; pointing the beam at a frozen prop holds nothing.
 		safety.HeldBySync = movable && heldRoots.Contains( root );
 		if ( moving ) safety.SinceMoving = 0;
 
 		if ( safety.Held && holders.TryGetValue( root, out var by ) && by[0].Network.Owner is { } holder ) safety.LastHolder = holder;
+		if ( !safety.WasHeld && safety.Held )
+			safety.Carrier = holders.TryGetValue( root, out var hand ) ? hand[0].Controller?.GroundVelocity ?? Vector3.Zero : Vector3.Zero;
 		if ( safety.WasHeld && !safety.Held ) safety.SinceReleased = 0;
 		safety.WasHeld = safety.Held;
 
 		// Set down somewhere by position, as Drive without physics and Align do: judged like a spawn.
 		var noclip = root.Tags.Has( "noclip" );
-		if ( !movable && safety.LastPosition is { } last && (root.WorldPosition.Distance( last ) > 1 || safety.WasNoclip && !noclip) )
+		if ( safety.WasNoclip && !noclip || !movable && safety.LastPosition is { } last && root.WorldPosition.Distance( last ) > 1 )
 			safety.SpawnCheck = true;
 		safety.LastPosition = root.WorldPosition;
 		safety.WasNoclip = noclip;
@@ -206,73 +237,124 @@ public sealed class SafeguardGhosting
 		return safety.SinceMoving < 0.5f || stuck.ContainsKey( root ) && SafeguardUse.Driver( root ) is not null;
 	}
 
-	void Judge( List<GameObject> group, SafeguardPhysicsRules current )
+	static bool Movable( GameObject root ) =>
+		root.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ).Any( x => x.MotionEnabled );
+
+	void Judge( List<GameObject> group, SafeguardPhysicsRules current, SafeguardBodyGroups groups )
 	{
 		var parts = group.Select( x => x.Components.Get<SafeguardPropSafety>() ).Where( x => x.IsValid() ).ToList();
-		var holding = group.SelectMany( x => holders.TryGetValue( x, out var by ) ? by : new List<Player>() ).ToList();
+		var holding = group.SelectMany( x => holders.TryGetValue( x, out var by ) ? by : new List<Player>() ).Distinct().ToList();
+		// Gripped by something with no player behind it: nobody is known to be moving it, so nobody is safe.
+		var unnamed = group.Any( x => heldRoots.Contains( x ) && !holders.ContainsKey( x ) );
 		var held = parts.Any( x => x.Held );
 		var driven = group.Any( x => SafeguardUse.Driver( x ) is not null );
-		var movers = SafeguardUse.Movers( group, holding.Where( x => x.Network.Owner is not null ).Select( x => x.Network.Owner ).ToList() );
+		var reach = held && current.Ghosting && current.GhostHeld;
+
+		// Only players this build could matter to: those at or on a part, and those within the held radius.
+		var candidates = new HashSet<Player>();
+		var floors = new Dictionary<Player, Rigidbody>();
+		foreach ( var part in group )
+		{
+			if ( near.TryGetValue( part, out var close ) ) candidates.UnionWith( close );
+			if ( stuck.TryGetValue( part, out var within ) ) candidates.UnionWith( within );
+			if ( !standing.TryGetValue( part, out var on ) ) continue;
+			candidates.UnionWith( on );
+			foreach ( var rider in on ) floors[rider] = part.Components.Get<Rigidbody>( FindMode.EnabledInSelfAndDescendants );
+		}
+		var boxes = new Dictionary<GameObject, BBox>();
+		if ( reach && current.GhostHeldRadius > 0 )
+		{
+			var radius = (float)current.GhostHeldRadius;
+			foreach ( var part in group )
+			{
+				var bounds = part.GetBounds();
+				var box = new BBox( bounds.Mins - new Vector3( radius, radius, radius ), bounds.Maxs + new Vector3( radius, radius, radius ) );
+				boxes[part] = box;
+				foreach ( var player in players )
+					if ( box.Overlaps( PlayerBox( player, 0 ) ) ) candidates.Add( player );
+			}
+		}
+		else if ( reach ) candidates.UnionWith( players );
+		if ( candidates.Count == 0 && fixtureContacts.Count == 0 ) return;
+
+		var movers = unnamed ? new List<Connection>()
+			: SafeguardUse.Movers( group, holding.Where( x => x.Network.Owner is not null ).Select( x => x.Network.Owner ).ToList() );
 		var host = SafeguardHost.For( group[0].Scene );
 		// Safe: the one who moves it, or a player who shared all their builds with every mover. Never the
 		// other way round, or an attacker would only have to share with their victim.
-		bool Safe( Player player ) => holding.Count == 1 && holding[0] == player || movers.Count > 0 &&
-			player.Network.Owner is { } who && movers.All( x => x == who || host.IsValid() && host.SharesAll( who, x ) );
+		bool Safe( Player player ) => !unnamed && holding.Count == 1 && holding[0] == player || movers.Count > 0 &&
+			player.Network.Owner is { } who && movers.All( x => x == who || Shared( host, who, x ) );
 		bool Ridden( GameObject part, Player except ) => standing.TryGetValue( part, out var on ) && on.Any( x => x != except );
-		// Once per build, not once per part.
-		var exposed = players.Where( x => !Safe( x ) ).ToList();
-		var riders = new HashSet<Player>();
-		foreach ( var part in group )
-			if ( standing.TryGetValue( part, out var on ) )
-				foreach ( var rider in on ) riders.Add( rider );
+		var exposed = candidates.Where( x => !Safe( x ) ).ToList();
 
 		var handled = held && current.GhostHeld || driven;
 		var floor = handled ? Handled : current.PushSpeed;
+		var occupied = SafeguardUse.Occupied( group );
+		var brakes = new Dictionary<Player, SafeguardApproach>();
 		foreach ( var safety in parts )
 		{
 			var root = safety.GameObject;
 			// A driven vehicle may hit players where the server allows it.
 			if ( current.AllowVehicleDamage && SafeguardBodies.DrivenVehicle( root ) ) continue;
+			var movable = Movable( root );
 
 			foreach ( var player in exposed )
 			{
-				if ( riders.Contains( player ) )
+				if ( standing.TryGetValue( root, out var on ) && on.Contains( player ) )
 				{
-					// Lifting: the floor gives way at once when someone holds or drives it, or threw it.
-					if ( !standing.TryGetValue( root, out var on ) || !on.Contains( player ) ) continue;
-					var lift = current.AntiClimb && (held || driven) ? "held under a player"
-						: current.AntiSurf && DamageBlame.GetThrownVelocity( root ) is not null && SafeguardBodies.Speed( root ) > current.SurfSpeed
-							? "thrown under a player" : null;
-					if ( lift is not null && !Ridden( root, player ) ) Threaten( root, lift, player );
+					// Lifting: the floor gives way at once when someone holds or drives it, or threw it, also with
+					// others on it. A floor that can't move lifts nobody, and a seated build was not thrown.
+					var lift = !movable || groups.Pinned( root ) ? null
+						: current.AntiClimb && (held || driven) ? "held under a player"
+						: current.AntiSurf && !occupied && DamageBlame.GetThrownVelocity( root ) is not null &&
+							SafeguardBodies.Speed( root ) > current.SurfSpeed ? "thrown under a player" : null;
+					if ( lift is not null ) Threaten( root, lift, player );
 					continue;
 				}
 
 				var close = near.TryGetValue( root, out var list ) && list.Contains( player );
-				var reach = held && current.Ghosting && current.GhostHeld;
-				if ( !close && !reach ) continue;
+				if ( !close && !(reach && (!boxes.TryGetValue( root, out var box ) || box.Overlaps( PlayerBox( player, 0 ) ))) ) continue;
 				if ( held && current.Ghosting && stuck.TryGetValue( root, out var caught ) && caught.Contains( player ) )
 				{
 					Threaten( root, "held into a player", player );
 					continue;
 				}
-				if ( !current.AntiPush && !reach ) continue;
+				if ( !movable || !current.AntiPush && !reach ) continue;
 
-				var coming = Approach( root, player );
+				// Someone on this build is measured against the floor under them, so what moves with it is at rest.
+				floors.TryGetValue( player, out var under );
+				var coming = Approach( root, player, under );
 				var width = (player.Controller?.BodyRadius ?? 16f) * 0.5f + 2;
 				var within = coming.Distance <= width + MathF.Max( 0, coming.Toward ) * Ahead ||
 					reach && (current.GhostHeldRadius <= 0 || coming.Distance <= current.GhostHeldRadius);
 				// A ghost stays one until the prop has clearly stopped coming.
 				var speed = safety.Ghosted ? floor * 0.5f : floor;
 				if ( !within || coming.Toward <= speed || !held && !driven && coming.Relative <= speed ) continue;
+				// Landing on a floor nobody handles, as after a jump on a rising platform, is not being hit by it.
+				if ( !held && !driven && player.Controller?.GroundObject.IsValid() != true && coming.Direction.z > 0.7f ) continue;
 
 				// Ridden by someone else: slow the whole build towards this player instead of dropping the rider.
-				if ( riders.Count > (riders.Contains( player ) ? 1 : 0) ) Brake( group, coming.Direction, current.PushSpeed * 0.5f );
+				if ( floors.Count > (floors.ContainsKey( player ) ? 1 : 0) &&
+					(!brakes.TryGetValue( player, out var worst ) || coming.Toward > worst.Toward) ) brakes[player] = coming;
 				if ( !Ridden( root, player ) ) Threaten( root, "pushing a player", player );
 			}
 
 			if ( current.AntiPush && fixtureContacts.Contains( root ) && !standing.ContainsKey( root ) &&
 				SafeguardBodies.HorizontalSpeed( root ) > current.PushSpeed ) Threaten( root, "pushing a city fixture", null );
 		}
+		if ( brakes.Count > 0 ) Brake( group, brakes.Values.ToList(), current.PushSpeed * 0.5f );
+	}
+
+	bool Shared( SafeguardHost host, Connection player, Connection mover )
+	{
+		if ( !host.IsValid() ) return false;
+		if ( sinceShares > 0.5f )
+		{
+			shares.Clear();
+			sinceShares = 0;
+		}
+		if ( !shares.TryGetValue( player, out var with ) ) shares[player] = with = new();
+		return with.TryGetValue( mover, out var known ) ? known : with[mover] = host.SharesAll( player, mover );
 	}
 
 	void Threaten( GameObject root, string reason, Player player )
@@ -282,16 +364,20 @@ public sealed class SafeguardGhosting
 		if ( player.IsValid() ) list.Add( player );
 	}
 
-	static void Brake( List<GameObject> group, Vector3 direction, float keep )
+	// One walk over the build, whoever it has to slow down for.
+	static void Brake( List<GameObject> group, List<SafeguardApproach> towards, float keep )
 	{
 		foreach ( var part in group )
 			foreach ( var body in part.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) )
 			{
 				if ( !body.MotionEnabled ) continue;
-				var toward = Vector3.Dot( body.Velocity, direction );
-				if ( toward <= keep ) continue;
-				body.Velocity -= direction * (toward - keep);
-				body.AngularVelocity *= 0.5f;
+				foreach ( var coming in towards )
+				{
+					var excess = Vector3.Dot( body.Velocity - coming.Carrier, coming.Direction ) - keep;
+					if ( excess <= 0 ) continue;
+					body.Velocity -= coming.Direction * excess;
+					body.AngularVelocity *= 0.5f;
+				}
 			}
 	}
 
@@ -332,11 +418,12 @@ public sealed class SafeguardGhosting
 
 	// How far the prop is from the player's body, how fast it comes at them, and how fast counting their own
 	// movement. A prop the player walked into moves away from them, so it never comes at them.
-	static SafeguardApproach Approach( GameObject root, Player player )
+	static SafeguardApproach Approach( GameObject root, Player player, Rigidbody under )
 	{
 		var origin = player.WorldPosition;
 		var height = player.Controller?.CurrentHeight ?? 72f;
-		var own = player.Controller?.Velocity ?? Vector3.Zero;
+		// The controller's velocity leaves out what the floor under the player does.
+		var own = player.Controller is { } controller ? controller.Velocity + controller.GroundVelocity : Vector3.Zero;
 		var found = new SafeguardApproach { Distance = float.MaxValue };
 		foreach ( var body in root.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) )
 		{
@@ -347,11 +434,13 @@ public sealed class SafeguardGhosting
 			found.Distance = MathF.Min( found.Distance, away.Length );
 			if ( !body.MotionEnabled ) continue;
 			var velocity = body.GetVelocityAtPoint( point );
-			var coming = Vector3.Dot( velocity, direction );
+			var carrier = under.IsValid() ? under.GetVelocityAtPoint( point ) : Vector3.Zero;
+			var coming = Vector3.Dot( velocity - carrier, direction );
 			if ( coming <= found.Toward ) continue;
 			found.Toward = coming;
 			found.Relative = Vector3.Dot( velocity - own, direction );
 			found.Direction = direction;
+			found.Carrier = carrier;
 		}
 		return found;
 	}
@@ -390,4 +479,6 @@ public sealed class SafeguardApproach
 	public float Relative;
 	/// <summary>From the prop towards the player.</summary>
 	public Vector3 Direction;
+	/// <summary>The velocity it is measured against: that of the floor the player stands on.</summary>
+	public Vector3 Carrier;
 }
