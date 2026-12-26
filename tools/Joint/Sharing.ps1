@@ -7,8 +7,9 @@ tool and wire it with their own tools and real input, before being chosen, while
 Needs the Buildkit Play editor open on Steam's s&box, stopped and saved. Hosts Play privately, joins one guest
 window and judges every try on the host. Also: removal while the guest holds a block, sharing one build only,
 Keypad sharing as before, and that a Secret Constant and a PIN never reach the guest.
-A local guest may share the host's Steam account. Safeguard keeps buddies by account, so then nobody can be chosen:
-the run says so, and reports those cases as NOT TESTED, never as passed.
+Then it restarts Play twice: an unchosen guest stays refused, and the owner's remembered list keeps and forgets a
+stand-in account. A chosen local guest cannot be remembered, since it has the owner's Steam account, so that one
+case is listed as NOT TESTED.
 Results go to Exports/Joint/sharing.
 #>
 $ErrorActionPreference = 'Stop'
@@ -46,7 +47,15 @@ var target = "__ON__".Length > 0 ? Game.ActiveScene.GetAllObjects( false ).First
 SafeguardMenu.Request( "__OP__", target, "__OP__" == "clear" ? Guid.Empty : guest.Id, "__KEY__", __VALUE__ );
 return SafeguardMenu.State().Reply ?? "";
 '@
+# The host only takes a one-build share for what its owner is looking at.
+$aim = @'
+var target = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "__ON__" );
+var player = Player.FindLocalPlayer();
+player.Controller.EyeAngles = Rotation.LookAt( target.WorldPosition - player.EyeTransform.Position ).Angles();
+return "";
+'@
 function Set-Sharing( [string] $Op, [string] $Key, [int] $Value, [string] $On = '' ) {
+	if ( $On ) { Invoke-Script $script:HostGame $aim.Replace( '__ON__', $On ) | Out-Null; Start-Sleep -Milliseconds 600 }
 	$reply = Invoke-Script $script:HostGame $ask.Replace( '__OP__', $Op ).Replace( '__KEY__', $Key ).Replace( '__VALUE__', "$Value" ).Replace( '__ON__', $On )
 	if ( $reply -match 'result=(denied|busy|missing)' ) { throw "Safeguard refused $Op $Key $Value`: $reply" }
 	Start-Sleep -Milliseconds 700
@@ -224,23 +233,60 @@ function Test-Keypad( [string] $Phase, [bool] $Allowed ) {
 	Judge $Phase "the guest's PIN entry is $(if ( $Allowed ) { 'accepted' } else { 'refused' })" ( $grant -eq $Allowed )
 }
 
+function Restart-Session {
+	Stop-JointGuest
+	Invoke-HarnessTool 'play_stop' | Out-Null
+	Start-Sleep -Seconds 3
+	Invoke-HarnessTool 'play_start' | Out-Null
+	Wait-HarnessPlay
+	Invoke-PictureScript 'view.cs' @{ COMMAND = 'force' } | Out-Null
+	Invoke-PictureScene 'quiet' | Out-Null
+	Start-JointGuest
+	# Past the moment the owner's machine offers its remembered players to the host.
+	Start-Sleep -Seconds 5
+}
+function Get-Remembered { return Invoke-Script $script:HostGame 'return string.Join( "|", SafeguardRemember.List().Keys );' }
+$standIn = '76561190000000001'
+$page = @'
+var menu = Game.ActiveScene.Children.FirstOrDefault( x => x.Name == "workshop_menu" )?.GetComponent<ScreenPanel>().GetPanel();
+return new { text = menu is not null && menu.Descendants.OfType<Sandbox.UI.Label>().Any( x => x.Text == "Stand-in" ) ? "listed" : "not listed" };
+'@
+function Test-Restarts {
+	Say "NOT TESTED | a chosen player is still shared after a restart, without a click | the local guest has the owner's Steam account, which Safeguard never remembers"
+	Invoke-Script $script:HostGame "SafeguardRemember.Add( `"$standIn`", `"Stand-in`" ); return `"`";" | Out-Null
+	Restart-Session
+	Judge 'after a restart' "the owner's machine still remembers the stand-in account" ( ( Get-Remembered ) -match $standIn )
+	Show-PictureMenu 'safeguard'
+	Start-Sleep -Seconds 2
+	Judge 'after a restart' 'the page lists the remembered player who is not here' ( ( Invoke-Code $script:HostGame $page ).text -eq 'listed' )
+	Save-Picture 'sharing-remembered'
+	Hide-PictureMenu
+	$script:Before = $null
+	Test-Hands 'not chosen, after a restart' $false
+	Invoke-Script $script:HostGame "SafeguardMenu.Request( `"drop`", Guid.Empty, Guid.Empty, `"$standIn`", 0 ); return `"`";" | Out-Null
+	Start-Sleep -Seconds 1
+	Restart-Session
+	Judge 'revoked, after another restart' 'the stand-in account is gone' ( -not ( ( Get-Remembered ) -match $standIn ) )
+	Test-Hands 'revoked, after another restart' $false
+}
+# Sharing is remembered in this file; the test puts back what was there.
+$keep = 'return FileSystem.Data.FileExists( SafeguardRemember.File() ) ? FileSystem.Data.ReadAllText( SafeguardRemember.File() ) : "";'
+
 $failure = $null
 try {
 	Invoke-PictureSession 'joint-sharing' {
 		$script:Lines.Clear()
+		$kept = $null
 		try {
 			Start-JointGuest
-			$same = Invoke-Script $script:HostGame 'return (Connection.All.First( x => !x.IsHost ).SteamId == Connection.Local.SteamId).ToString();'
+			$kept = Invoke-Script $script:HostGame $keep
+			$plain = Invoke-Script $script:HostGame 'var guest = Connection.All.First( x => !x.IsHost ); return (!Permissions.Has( guest, Permissions.Admin ) && !Ownable.OwnershipChecks).ToString();'
+			if ( $plain -ne 'True' ) { throw 'The guest is an admin, or sandbox.ownership.checks is on: sharing would not be what refuses. NOT PLAYED.' }
 			$script:Before = $null
 
 			Test-Hands 'not chosen' $false
 			Test-Keypad 'not chosen' $false
 
-			if ( $same -eq 'True' ) {
-				Say "NOT TESTED | chosen, removed, one build only, keypad sharing | the local guest has the host's Steam account, and Safeguard keeps buddies by account"
-				$script:Failed.Add( 'sharing with a chosen player was not tested: the local guest shares the host account' )
-			}
-			else {
 				$script:Before = { Set-Sharing 'trust' 'build' 1 }
 				Test-Hands 'chosen' $true
 				Test-Keypad 'chosen for building, not for the keypad' $false
@@ -284,10 +330,15 @@ try {
 				Start-Sleep -Seconds 3
 				Test-Keypad 'keypad share removed' $false
 				Set-Sharing 'clear' '' 0
-			}
+
+				Test-Restarts
 		}
 		catch { $script:Failed.Add( "$_" ); Say "FAIL | run | $_" }
 		finally {
+			if ( $null -ne $kept ) {
+				$back = if ( $kept ) { 'FileSystem.Data.WriteAllText( SafeguardRemember.File(), @"' + $kept.Replace( '"', '""' ) + '" ); return "";' } else { 'if ( FileSystem.Data.FileExists( SafeguardRemember.File() ) ) FileSystem.Data.DeleteFile( SafeguardRemember.File() ); return "";' }
+				try { Invoke-Script $script:HostGame $back | Out-Null } catch { $script:Failed.Add( "Putting back the shared players: $_" ) }
+			}
 			Stop-JointGuest
 			Invoke-PictureScene 'clear' | Out-Null
 		}

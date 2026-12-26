@@ -3,15 +3,15 @@
 The joint QA run of Safeguard's player sharing and the Kestrel turret fixes, from a closed editor to a closed editor.
 
 .DESCRIPTION
-Turns the eight released Workshop addons off, then: the turret recorder on the old turret code (d095711, exported to a
-folder of its own and linked in its place), the recorder on the current turret, the two-player sharing proof, the
+Turns the eight released Workshop addons off, then: the turret cases on the old turret code (d095711, exported to a
+folder of its own and linked in its place), the cases on the current turret, its two-player checks, the sharing proof, the
 Sharing page pictures, and the normal tests of safeguard and circuit. Closes the editor it opened and puts the addon
 settings and the turret link back, also after a failure. Steam's game is left alone. The turret's own
 Tools/Check.ps1 is run last. Logs go to Exports/Joint.
 
--Only picks phases: old, turret, sharing, pages, tests.
+-Only picks phases: old, turret, guest, sharing, pages, tests.
 #>
-param( [string] $Only = 'old,turret,sharing,pages,tests' )
+param( [string] $Only = 'old,turret,guest,sharing,pages,tests' )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
 . "$root\tools\Harness.ps1"
@@ -56,12 +56,13 @@ try {
 		if ( $LASTEXITCODE ) { throw 'Could not export d095711.' }
 		Expand-Archive -LiteralPath $zip -DestinationPath $oldCopy
 		New-Item -ItemType Junction -Path $link -Target ( Join-Path $oldCopy 'Assets\turret' ) | Out-Null
-		try { Open-Editor; Invoke-Phase 'turret-old' @( "$PSScriptRoot\Turret.ps1", '-Label', 'old' ) }
+		try { Open-Editor; Invoke-Phase 'turret-old' @( "$PSScriptRoot\Turret.ps1", '-Label', 'old', '-Cases', 'post,cross,empty,byhand' ) }
 		finally { Close-Editor; Remove-TurretLink }
 	}
 	Open-Editor
 	try {
 		if ( $phases -contains 'turret' ) { Invoke-Phase 'turret-new' @( "$PSScriptRoot\Turret.ps1", '-Label', 'new' ) }
+		if ( $phases -contains 'guest' ) { Invoke-Phase 'turret-guest' @( "$PSScriptRoot\TurretGuest.ps1" ) }
 		if ( $phases -contains 'sharing' ) { Invoke-Phase 'sharing' @( "$PSScriptRoot\Sharing.ps1" ) }
 		if ( $phases -contains 'pages' ) { Invoke-Phase 'sharing-pages' @( "$PSScriptRoot\SharingPage.ps1" ) }
 		if ( $phases -contains 'tests' ) { Invoke-Phase 'addon-tests' @( "$root\tools\Test.ps1", '-Only', 'safeguard,circuit' ) }
