@@ -365,7 +365,9 @@ public sealed class SafeguardGhosting
 		SetTag( root, ghost );
 		foreach ( var collider in root.Components.GetAll<Collider>( FindMode.EverythingInSelfAndDescendants ) )
 		{
-			if ( collider.GameObject != root ) SetTag( collider.GameObject, ghost );
+			// Never onto a seated player, who would keep it after getting up.
+			if ( collider.GameObject == root || ghost && collider.Components.Get<Player>( FindMode.EverythingInSelfAndAncestors ).IsValid() ) continue;
+			SetTag( collider.GameObject, ghost );
 		}
 	}
 
