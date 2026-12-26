@@ -167,6 +167,7 @@ string Where()
 // Scripts cannot call the toggle, so its key is pressed until the game has done it. 1: until it is on, 2: held where they were
 // while the host's game hears of it, 3: held at the new place likewise, 4: until it is off again.
 var placeStage = 0; var placeBegan = 0.0; var placeFrom = Vector3.Zero; var placeAt = Vector3.Zero; var placeRefused = false;
+bool Flying( Player who ) => who.Controller.GameObject.Tags.Has( "noclip" ) || who.Controller.ColliderObject.IsValid() && who.Controller.ColliderObject.Tags.Has( "noclip" );
 void Place( Player who )
 {
 	if ( placeStage == 0 ) return;
@@ -176,7 +177,8 @@ void Place( Player who )
 	// Pressed anew each fifth of a second: a press while they still count as seated does nothing.
 	Input.SetAction( "noclip", wrong && (int)(past * 10) % 2 == 0 );
 	if ( past > 3 ) { placeRefused = true; placeStage = 0; Input.SetAction( "noclip", false ); return; }
-	if ( placeStage == 4 && !wrong ) { placeStage = 0; return; }
+	// The body keeps its noclip tag until the game has changed the way it moves.
+	if ( placeStage == 4 && !wrong && !Flying( who ) ) { placeStage = 0; return; }
 	if ( placeStage == 1 && !wrong || (placeStage == 2 || placeStage == 3) && past >= 0.3 )
 	{
 		placeStage++;
@@ -291,7 +293,8 @@ void Record()
 		row[0]++;
 		if ( !go.IsValid() ) { row[2]++; why[name] = "the prop is gone"; continue; }
 		var ghost = go.Tags.Has( ghostTag ) || go.GetComponentsInChildren<Collider>().Any( x => x.Tags.Has( ghostTag ) );
-		var passable = Passes( go, who.Controller.GameObject.Tags.TryGetAll() ) || Passes( go, who.Controller.ColliderObject.Tags.TryGetAll() );
+		// While the rig itself has them in noclip nothing stops them, which says nothing about the prop.
+		var passable = placeStage == 0 && (Passes( go, who.Controller.GameObject.Tags.TryGetAll() ) || Passes( go, who.Controller.ColliderObject.Tags.TryGetAll() ));
 		var state = (ghost ? 1 : 0) + (passable ? 2 : 0);
 		if ( row[4] < 0 ) row[13] = state;
 		else if ( row[4] != state ) row[3]++;
@@ -470,7 +473,7 @@ string Do( string command )
 			return "";
 		case "read": return Read();
 		case "where": return Where();
-		case "placing": return placeStage > 0 ? "yes" : "no";
+		case "placing": return placeStage > 0 || scene.GetAllComponents<Player>().Any( x => x.IsValid() && Flying( x ) ) ? "yes" : "no";
 		case "after": return after.ContainsKey( words[1] ) ? after[words[1]] : "nothing";
 		case "end":
 			names.Clear(); pending.Clear(); rides.Clear(); flown.Clear(); walking = false; aiming = false;
@@ -677,7 +680,12 @@ function Show-Where( [string] $What ) {
 	}
 }
 # Both games watch the props of both actors.
+# Nobody is in noclip any more, on both games.
+function Wait-Placed {
+	foreach ( $on in $script:HostGame, $script:GuestGame ) { Wait-State -What 'both players are out of noclip' -Seconds 5 { ( Invoke-Rig $on 'placing' ) -eq 'no' } }
+}
 function Start-GhostWatch( [string[]] $Props ) {
+	Wait-Placed
 	$all = @( foreach ( $prop in $Props ) { "jg_${prop}_h"; "jg_${prop}_g" } ) -join ' '
 	foreach ( $on in $script:HostGame, $script:GuestGame ) { Invoke-Rig $on "begin $all" | Out-Null }
 }
@@ -769,6 +777,7 @@ function Set-GhostVictim( [string] $At ) {
 	Wait-Rig $script:GhostTo 'stands' { param( $r ) $r.OnGround }
 }
 function Start-GhostAttack( [string[]] $Props, [string] $How = 'begin' ) {
+	Wait-Placed
 	foreach ( $on in $script:HostGame, $script:GuestGame ) { Invoke-Rig $on "$How $( $Props -join ' ' )" | Out-Null }
 }
 # The victim was reached, and neither moved nor hurt.

@@ -42,6 +42,13 @@ var all = Game.ActiveScene.GetAllObjects( false ).Where( x => x.Root == x && (x.
 all.Add( ball.GameObject.Root );
 foreach ( var go in all )
 	foreach ( var body in go.GetComponentsInChildren<Rigidbody>() ) { body.Gravity = true; body.MotionEnabled = true; }
+// A Hoverball lifts everything alike and keeps nothing level, in every version so far. The load and the guest stand off the
+// plate's middle, so it would tip over. That is not what this case asks.
+var plate = all.First( x => x.Name == "jd_hov" ).GetComponent<Rigidbody>();
+var level = plate.Locking;
+level.Pitch = true;
+level.Roll = true;
+plate.Locking = level;
 return "";
 '@
 # Where the plate and its one hoverball are, to tell a sinking or tipping platform from one that lifts.
@@ -152,6 +159,7 @@ function Test-RiderHover {
 		Wait-State -What 'the guest is on the platform' { ( Read-Rig $script:GuestGame ).Ground -eq 'jd_hov' }
 		Start-GhostAttack 'jd_hov', 'jd_load'
 		Invoke-Script $script:HostGame $script:RiderHoverGo | Out-Null
+		Say "NOTE | $case | known gap, not judged: a Hoverball does not keep an uneven build level, so the plate is kept from tipping here"
 		Wait-State -What 'it holds for a second and a half' { ( Read-Rig $script:HostGame ).Props['jd_hov'].Ticks -ge 75 }
 		Say "NOTE | $case | held, before Up: $( Invoke-Script $script:HostGame $script:RiderHoverSay )"
 		Invoke-Script $script:HostGame $script:RiderHoverUp.Replace( '__UP__', '1' ) | Out-Null
