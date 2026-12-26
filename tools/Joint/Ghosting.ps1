@@ -98,11 +98,12 @@ BBox Bounds( GameObject go )
 	return all;
 }
 // Swept down through the prop with the rules of a player's tags and nothing else, as the player's own walking trace is.
+// Wider than the prop: its body lags behind what is seen by a tick or more, on the guest's game most.
 bool Hits( GameObject go, IEnumerable<string> tags )
 {
 	var box = Bounds( go );
 	var up = Vector3.Up * (box.Size.z + 10f);
-	return scene.Trace.Box( box.Size * 0.4f, box.Center + up, box.Center - up ).WithCollisionRules( tags ).RunAll().Any( x => x.Hit && x.GameObject.IsValid() && x.GameObject.Root == go );
+	return scene.Trace.Box( (box.Size + 60f).WithZ( 4f ), box.Center + up, box.Center - up ).WithCollisionRules( tags ).RunAll().Any( x => x.Hit && x.GameObject.IsValid() && x.GameObject.Root == go );
 }
 string At( Vector3 v ) => v.x.ToString( "0.0", culture ) + " " + v.y.ToString( "0.0", culture ) + " " + v.z.ToString( "0.0", culture );
 // Where a walk went: a line each quarter second.
@@ -389,7 +390,7 @@ string Do( string command )
 		case "fly":
 			flown.Clear();
 			foreach ( var name in words.Skip( 5 ) )
-				if ( Named( name )?.GetComponent<Rigidbody>() is { } body ) flown.Add( body ); else return "no body on " + name;
+				if ( Named( name )?.GetComponent<Rigidbody>() is { } body ) { flown.Add( body ); body.LinearDamping = 0; } else return "no body on " + name;
 			flyFrom = flown[0].Velocity; flyTo = V( 1 ); flyFor = F( 4 ); flyBegan = Time.NowDouble;
 			return "";
 		// Jumps once when this near to where it walks.
@@ -603,6 +604,7 @@ function Wait-Actors( [string] $What, [scriptblock] $ActorIs, [int] $Seconds = 1
 }
 # What both games know, when something did not happen.
 function Show-Where( [string] $What ) {
+	$script:GhostShown = $true
 	foreach ( $on in $script:HostGame, $script:GuestGame ) {
 		$said = try { Invoke-Rig $on 'where' } catch { "$_" }
 		Say "WHERE | $What | $( if ( $on -eq $script:HostGame ) { 'host' } else { 'guest' } )'s game: $said"
@@ -639,8 +641,9 @@ function Test-Solid( [string] $Case, [string[]] $Props, [string] $DidWhat, [scri
 # One case: timed, a case that cannot be steered fails by itself, and no key or motion is left for the next.
 function Invoke-GhostCase( [string] $Case, [scriptblock] $Body ) {
 	$clock = [Diagnostics.Stopwatch]::StartNew()
+	$script:GhostShown = $false
 	try { & $Body }
-	catch { Judge $Case "played to its end: $_" $false }
+	catch { $why = $_; if ( -not $script:GhostShown ) { Show-Where $Case }; Judge $Case "played to its end: $why" $false }
 	finally {
 		foreach ( $on in $script:HostGame, $script:GuestGame ) {
 			try { Invoke-Rig $on 'stop;release attack1;release attack2;release jump;release run;drop;park' | Out-Null } catch { Judge $Case "the keys are let go: $_" $false }
@@ -831,8 +834,8 @@ return Finish();
 $script:GhostRideStage = @'
 var high = new Vector3( -1300, 0, 700 );
 var deck = Put( "jr_deck", high, new Vector3( 400, 160, 12 ), true, 3000, Color.Blue, guest, false );
-CircuitPhysics.Join( Put( "jr_rear", high + new Vector3( -194, 0, 76 ), new Vector3( 10, 160, 140 ), true, 500, Color.Blue, guest, false ), deck, true );
-CircuitPhysics.Join( Put( "jr_roof", high + new Vector3( 0, 0, 152 ), new Vector3( 400, 160, 12 ), true, 500, Color.Blue, guest, false ), deck, true );
+CircuitPhysics.Join( Put( "jr_rear", high + new Vector3( -194, 0, 76 ), new Vector3( 10, 160, 140 ), true, 3000, Color.Blue, guest, false ), deck, true );
+CircuitPhysics.Join( Put( "jr_roof", high + new Vector3( 0, 0, 152 ), new Vector3( 400, 160, 12 ), true, 3000, Color.Blue, guest, false ), deck, true );
 Seat( "jr_chair", high + new Vector3( 160, 0, 6.5f ), deck, guest );
 if ( scene.Trace.Box( new Vector3( 400, 160, 160 ), high + new Vector3( 0, 0, 76 ), new Vector3( 1900, 0, 500 ) ).WithoutTags( Mark, "player" ).Run().Hit ) problems.Add( "no free air for the craft" );
 
