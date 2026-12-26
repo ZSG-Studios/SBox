@@ -603,8 +603,9 @@ function Test-SolidAgain( [string] $Case, [string[]] $Props, [string] $Away, [in
 		$r = Read-Rig $on
 		foreach ( $prop in $Props ) {
 			$row = $r.Props[$prop]
-			# Safeguard settles for 0.5 s and the audit allows 1; the guest hears of it a moment later.
-			$limit = if ( $side -eq 'host' ) { 1 } else { 1.3 }
+			# Safeguard settles for 0.5 s, or up to 2 when the prop became a ghost a second time; the audit allows 1. The guest hears
+			# of it a moment later.
+			$limit = ( $( if ( $row.Changes -gt 2 ) { 2.3 } else { 1 } ) ) + ( $( if ( $side -eq 'host' ) { 0 } else { 0.3 } ) )
 			Judge $Case "$prop is solid again once free, on the $side's game ($( $row.Overdue ) of $limit s, now $( if ( $late ) { 'still a ghost' } else { 'solid' } ); $( Format-Ghost $row ), $MostChanges changes allowed)" (
 				-not $late -and $row.Now -eq 0 -and $row.Overdue -le $limit -and $row.Changes -le $MostChanges )
 		}
