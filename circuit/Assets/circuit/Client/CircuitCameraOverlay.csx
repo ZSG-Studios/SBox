@@ -82,8 +82,7 @@ public sealed class CircuitCameraOverlay : Panel
 		if ( view is null ) return;
 		var player = Player.FindLocalPlayer();
 		var inventory = player.IsValid() ? player.GetComponent<PlayerInventory>() : null;
-		var gun = inventory.IsValid() ? inventory.ActiveWeapon as Toolgun : null;
-		if ( !view.Active || !gun.IsValid() || gun.GetCurrentMode() is not CircuitSpawnTool )
+		if ( !view.Active || CircuitTab.HeldTool( inventory ) is not CircuitSpawnTool )
 			view.End();
 	}
 

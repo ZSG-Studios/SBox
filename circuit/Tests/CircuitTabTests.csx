@@ -11,7 +11,10 @@ public static class CircuitTabTests
 		var panel = new CircuitCatalogSheet( part, true );
 		try
 		{
+			// A dead player has no inventory. Asked first: the script engine trips on a null only before it has seen a tool here.
+			check.True( CircuitTab.HeldTool( null ) is null, "no tool without a player" );
 			CheckTab( check, tab );
+			check.True( CircuitTab.HeldTool( null ) is null, "nor after the tab has run" );
 			check.Equal( 0, panel.Descendants.OfType<Panel>().Count( p => p.HasClass( "circuit-list" ) ), "no duplicate catalogue" );
 			check.Equal( 1, panel.Descendants.OfType<UISheet>().Count( x => x.HasClass( "part-fields" ) ), "one button settings sheet" );
 			check.Equal( 1, panel.Descendants.OfType<UISheet>().Count( x => x.HasClass( "part-tag" ) ), "one tag colour row" );

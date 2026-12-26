@@ -14,19 +14,49 @@ public class CircuitComponent : Component, IPhysgunEvent
 {
 	string wireLabel = "";
 
-	CircuitPartMount.Lifted lifted;
+	CircuitPartLift lifted;
 
 	/// <summary>The host's reach for the range guide (<see cref="CircuitRangeSync"/>).</summary>
 	[Sync( SyncFlags.FromHost )] public float GuideReach { get; set; }
 
-	/// <summary>The physgun took hold: a part welded to a frozen support comes free.</summary>
-	public void OnPhysgunPickup() => lifted = CircuitPartMount.Release( this );
+	/// <summary>The physgun took hold: a part on a build that can't move comes free of it.</summary>
+	public void OnPhysgunPickup() => lifted = Mountable ? CircuitPartMount.Lift( GameObject ) : null;
 
-	/// <summary>The physgun let go: a part that was never moved goes back on its weld.</summary>
+	/// <summary>The physgun let go: a moved part is welded to what it touches, else it goes back.</summary>
 	public void OnPhysgunDrop()
 	{
-		CircuitPartMount.Restore( this, lifted );
+		CircuitPartMount.Drop( GameObject, lifted, MayMountOn );
 		lifted = null;
+	}
+
+	// Door lock hardware stays where it is put, and a fading door is the player's own prop.
+	bool Mountable => this is not (CircuitDoorDevice or CircuitFadingDoor);
+
+	bool MayMountOn( GameObject target ) =>
+		!target.Root.Tags.Has( "player" ) && OwnableExtensions.FindPlayer( target ) is null &&
+		!ToolMode.IsWorldObject( target ) && CircuitPhysics.MayTouch( this, target );
+
+	readonly CircuitPartFollow follow = new();
+	TimeUntil nextFollow;
+
+	protected override void OnFixedUpdate()
+	{
+		if ( IsProxy || nextFollow > 0 ) return;
+
+		nextFollow = 0.1f;
+		FollowBuild();
+	}
+
+	/// <summary>
+	/// Keeps this part from holding back the build it is on. A welded part weighs next to nothing,
+	/// except a weight, a wheel and an extension's own body. Host only.
+	/// </summary>
+	public void FollowBuild()
+	{
+		if ( !Mountable ) return;
+
+		var own = this is CircuitWeight or CircuitWheel || CircuitCatalog.Find( CatalogId )?.IsExtension == true;
+		follow.Step( GameObject, own ? 0 : 1 );
 	}
 
 	/// <summary>Optional device name, independent of Chip source and wire topology.</summary>

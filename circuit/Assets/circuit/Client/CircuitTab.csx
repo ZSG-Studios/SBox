@@ -250,6 +250,14 @@ public sealed class CircuitTab : CircuitClickPanel, IUtilityTab
 		return true;
 	}
 
+	/// <summary>The tool in the tool gun of <paramref name="inventory"/>'s player, or null: they are dead, or hold something else.</summary>
+	public static ToolMode HeldTool( PlayerInventory inventory )
+	{
+		// The type is written out: a script does not know it for var with "x ? y as T : null", and then IsValid() on a null throws.
+		Toolgun gun = inventory.IsValid() ? inventory.ActiveWeapon as Toolgun : null;
+		return gun.IsValid() ? gun.GetCurrentMode() : null;
+	}
+
 	public override void Tick()
 	{
 		base.Tick();
@@ -264,8 +272,7 @@ public sealed class CircuitTab : CircuitClickPanel, IUtilityTab
 		}
 		var player = Player.FindLocalPlayer();
 		var inventory = player.IsValid() ? player.GetComponent<PlayerInventory>() : null;
-		var gun = inventory.IsValid() ? inventory.ActiveWeapon as Toolgun : null;
-		var mode = gun.IsValid() ? gun.GetCurrentMode() : null;
+		var mode = HeldTool( inventory );
 		var title = ToolTitle( mode );
 		if ( title is null ) mode = null;
 

@@ -1,5 +1,11 @@
 # Circuit changelog
 
+## Parts on moving builds
+
+- A part you move with the physgun onto or along a build is welded where you let go, also on a frozen build. (not yet checked in game)
+- A frozen part unfreezes when something welded to it starts to move, so buttons, screens and thrusters no longer hold an aircraft to the world. A part you freeze on the world stays put. (not yet checked in game)
+- A welded part weighs next to nothing and doesn't collide with its own build. An Adjustable Weight and a Wheel keep their mass. (not yet checked in game)
+
 ## 26 December 2026, second update
 
 - The **Wire** port panel no longer snaps to a new place while you walk. It stays in its spot, turns smoothly to face you and stays readable from far away.
@@ -8,6 +14,7 @@
 - You can select what you see: a part on a **Fading Door**, on another part or right beside one is picked before what is behind it, and **middle mouse** or **L** steps through everything under the crosshair from front to back.
 - **Constant:** **Secret** can be switched off and on without losing the value, and shows it as stars. Saves and copies keep it on the same server.
 - **Secret** also holds for players you share your build with: they can't wire a secret value onward, or change the parts it goes through. They see stars there. What you show on a screen or send on a public radio channel can still be read. (not yet checked in game)
+- The **Circuit** tab no longer logs errors while you are dead with the spawn menu open.
 - Connecting a wire does less work in large builds and in the open Wire settings.
 - A **Wire** started from an input can end on a Sandbox button.
 
