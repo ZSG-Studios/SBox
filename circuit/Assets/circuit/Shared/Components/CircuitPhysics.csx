@@ -213,9 +213,15 @@ public static class CircuitPhysics
 	public static bool MayJoin( CircuitComponent component, GameObject target )
 	{
 		if ( !MayTouch( component, target ) ) return false;
-		// On a protected prop the Tool Gun's question would send its owner a notice each time a latch asks.
 		if ( component.Owner is { } owner )
-			return (target.Root.Tags.Has( "safeguard_guard" ) ? joins.Allows( owner, target.Root ) : null) ?? CircuitToolSelect.Allows( owner, target );
+		{
+			// On a protected prop a refused Tool Gun question sends a notice, each time a latch asks. So the silent
+			// question goes first, and fresh: after a weld made within the half second a kept yes could be stale.
+			// After a yes the Tool Gun is asked too, for every other addon's say.
+			try { if ( target.Root.Tags.Has( "safeguard_guard" ) && joins.Ask( owner, target.Root ) == false ) return false; }
+			catch ( Exception ) { return false; }
+			return CircuitToolSelect.Allows( owner, target );
+		}
 		return !component.GameObject.Components.Get<Ownable>( FindMode.EverythingInSelfAndAncestors ).IsValid();
 	}
 }
@@ -363,12 +369,23 @@ public sealed class CircuitShares
 		if ( !answers.TryGetValue( caller.Id, out var here ) ) answers[caller.Id] = here = new Dictionary<GameObject, bool>();
 		if ( here.TryGetValue( root, out var known ) ) return known;
 
+		// One that can't be answered refuses, and is asked again next time.
+		try
+		{
+			var answer = Ask( caller, root );
+			if ( answer is { } given ) here[root] = given;
+			return answer;
+		}
+		catch ( Exception ) { return false; }
+	}
+
+	/// <summary>Asked now, past what is kept. Null when nobody publishes the question. Throws when it can't be answered.</summary>
+	public bool? Ask( Connection caller, GameObject root )
+	{
 		// Fetched each time: a script reload replaces it.
 		var ask = Game.Scripting.Globals.Get<System.Func<Connection, GameObject, bool>>( question, null );
 		if ( ask is null ) return null;
-		// One that can't be answered refuses, and is asked again next time.
-		try { return here[root] = ask( caller, root ); }
-		catch ( Exception ) { return false; }
+		return ask( caller, root );
 	}
 }
 
