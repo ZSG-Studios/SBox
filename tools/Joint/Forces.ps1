@@ -306,7 +306,8 @@ var part = Part( "physics.servo", "jf_servo", new Vector3( 300, -600, 312 ), Vec
 var on = Part( "input.constant", "jf_on", new Vector3( 300, -300, 20 ), Vector3.Up ) as CircuitConstant;
 var servo = part as CircuitServo;
 if ( servo is null || on is null ) return Done();
-if ( !servo.Toggle( joint ) ) return "REFUSED";
+if ( !servo.Targets.Contains( joint ) ) servo.Toggle( joint );
+if ( !servo.Targets.Contains( joint ) ) return "REFUSED";
 on.Value = 0; on.RunEvaluate(); Wire( on, "Out", part, "On" );
 if ( problems.Count > 0 ) return Done();
 var seated = "__SEATED__" == "true";
@@ -366,7 +367,9 @@ var on = Part( "input.constant", "jf_on", new Vector3( 300, -300, 20 ), Vector3.
 var control = part as CircuitHydraulicController;
 if ( control is null || on is null ) return Done();
 control.Speed = 50;
-if ( !control.Toggle( ram ) ) return "REFUSED";
+// It has taken the only ram of its build already, and Toggle would let it go again.
+if ( !control.Linked.Contains( ram ) ) control.Toggle( ram );
+if ( !control.Linked.Contains( ram ) ) return "REFUSED";
 on.Value = 0; on.RunEvaluate(); Wire( on, "Out", part, "On" );
 if ( problems.Count > 0 ) return Done();
 Game.Scripting.Globals.Set( "joint.ram", "" );

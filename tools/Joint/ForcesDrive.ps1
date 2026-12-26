@@ -179,7 +179,9 @@ var control = Part( "physics.hydraulic", "jf_hydraulic", new Vector3( 312, -900,
 if ( control is null ) return Done();
 var wanted = float.Parse( "__SPEED__", c );
 if ( wanted >= 0 ) control.Speed = wanted;
-if ( !control.Toggle( ram ) ) return "FAILED the ram could not be linked";
+// It has taken the only ram of its build already, and Toggle would let it go again.
+if ( !control.Linked.Contains( ram ) ) control.Toggle( ram );
+if ( !control.Linked.Contains( ram ) ) return "FAILED the ram could not be linked";
 CircuitConstant Feed( string input, float value, int slot )
 {
 	var constant = Part( "input.constant", "jf_" + input, new Vector3( 300, -300 - 20 * slot, 20 ), Vector3.Up ) as CircuitConstant;
@@ -259,6 +261,37 @@ return Done();
 '@
 
 # Thrusters __FROM__ to before __TO__, in a grid of twenty by ten on the slab. Each asks for 1 unit/s2, down into the slab.
+$costEmpty = @'
+foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
+	if ( old.IsValid() ) old.DestroyImmediate();
+Game.Scripting.Globals.Set( "joint.empty", "" );
+var token = new GameObject( true, "joint_empty" );
+var began = Time.NowDouble;
+var watch = System.Diagnostics.Stopwatch.StartNew();
+var open = false;
+var ticks = 0;
+var sum = 0.0;
+var most = 0.0;
+var c = System.Globalization.CultureInfo.InvariantCulture;
+Action start = () => { if ( !token.IsValid() ) return; open = true; watch.Restart(); };
+Action finish = () =>
+{
+	if ( !token.IsValid() || !open ) return;
+	var ms = watch.Elapsed.TotalMilliseconds;
+	open = false;
+	if ( Time.NowDouble - began < 2 ) return;
+	ticks++;
+	sum += ms;
+	most = Math.Max( most, ms );
+	if ( ticks < 150 ) return;
+	Game.Scripting.Globals.Set( "joint.empty", (sum / ticks).ToString( "0.000", c ) + ";" + most.ToString( "0.000", c ) );
+	token.Destroy();
+};
+scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -20000, start, "joint", "empty start" );
+scene.AddHook( GameObjectSystem.Stage.FinishFixedUpdate, 20000, finish, "joint", "empty finish" );
+return Done();
+'@
+
 $costParts = @'
 var all = scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) ).ToList();
 var hull = all.First( x => x.Name == "jf_cost_hull" );
@@ -317,6 +350,7 @@ Action finish = () =>
 	results.Add( sum / ticks );
 	results.Add( most );
 	results.Add( thrusters.Count( x => x.Output( "Active" ).IsOn ) );
+	if ( stage == 1 ) Game.Scripting.Globals.Set( "joint.costwhy", thrusters.Count( x => x.IsWired( "On" ) ) + " wired, " + thrusters.Count( x => x.Running() ) + " running, " + thrusters.Count( x => !x.LastForce.IsNearZeroLength ) + " with a force, hull free " + base_.MotionEnabled + ", constant " + on.Value );
 	ticks = 0; sum = 0; most = 0;
 	if ( stage == 0 )
 	{
@@ -406,6 +440,10 @@ function Test-DriveRam {
 function Test-DriveCost {
 	$case = 'cost of 200 thrusters'
 	try {
+		# The same tick before any part is there: the editor, the map and Safeguard alone.
+		Invoke-HostStage $costEmpty | Out-Null
+		$empty = Read-Drive 'empty' 60
+		Say "FORCE | $case | no parts at all | $($empty[0]) ms per tick, longest $($empty[1]) ms"
 		Invoke-HostStage $costBase | Out-Null
 		foreach ( $from in 0, 50, 100, 150 ) {
 			Invoke-HostStage $costParts.Replace( '__FROM__', "$from" ).Replace( '__TO__', "$($from + 50)" ) | Out-Null
@@ -415,6 +453,8 @@ function Test-DriveCost {
 		$n = Read-Drive 'cost' 90
 		Say "FORCE | $case | off | $($n[1]) ms per tick, longest $($n[2]) ms, over $($n[0]) ticks, $($n[3]) Active"
 		Say "FORCE | $case | on | $($n[5]) ms per tick, longest $($n[6]) ms, over $($n[4]) ticks, $($n[7]) Active of $($n[8])"
+		Say "FORCE | $case | why | $( Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.costwhy", "" );' )"
+		Judge $case "all 200 thrusters are Active while on ($($n[7]))" ( $n[7] -eq 200 )
 		Judge $case "a fixed tick was timed off and on with 200 thrusters ($($n[1]) and $($n[5]) ms)" ( $n[8] -eq 200 -and $n[0] -gt 0 -and $n[4] -gt 0 -and $n[1] -gt 0 -and $n[5] -gt 0 )
 	}
 	catch { $script:Failed.Add( "$case`: $_" ); Say "FAIL | $case | $_" }
