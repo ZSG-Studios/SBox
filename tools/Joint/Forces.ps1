@@ -185,12 +185,13 @@ function Test-JointHinge {
 }
 
 # The Hoverball's two cases from its owner: 100 kg prop, Strength 10, Speed 100. Heights are the prop's, above H.
+# The ball is on the underside: on top it would be caught between the prop and the block, which then presses the build down.
 $hoverTrial = @'
 foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
 	if ( old.IsValid() ) old.DestroyImmediate();
 var prop = Box( "jf_hover", new Vector3( 300, 900, 200 ), new Vector3( 60, 60, 16 ), Color.White );
 prop.GetComponent<Rigidbody>().MassOverride = 100;
-var part = Part( "physics.hoverball", "jf_ball", new Vector3( 300, 900, 208 ), Vector3.Up, prop );
+var part = Part( "physics.hoverball", "jf_ball", new Vector3( 300, 900, 192 ), Vector3.Down, prop );
 var on = Part( "input.constant", "jf_on", new Vector3( 300, -300, 20 ), Vector3.Up ) as CircuitConstant;
 var up = Part( "input.constant", "jf_up", new Vector3( 300, -340, 20 ), Vector3.Up ) as CircuitConstant;
 if ( part is null || on is null || up is null ) return Done();
@@ -211,12 +212,16 @@ var stage = 0;
 var held = 0f;
 var at = 0f;
 var peak = -10000f;
+var pressed = 0f;
+var aims = 0f;
+var after = -10000f;
 Action step = () =>
 {
 	if ( !token.IsValid() ) return;
 	var t = Time.NowDouble - began;
 	var z = prop.WorldPosition.z;
 	if ( stage > 0 ) peak = MathF.Max( peak, z - held );
+	if ( stage == 3 ) after = MathF.Max( after, z - held );
 	if ( stage == 0 && t > 1 )
 	{
 		held = z;
@@ -226,13 +231,16 @@ Action step = () =>
 	else if ( stage == 1 && t > 4 ) { at = z - held; up.Value = 0; up.RunEvaluate(); stage = 2; }
 	else if ( stage == 2 && t > 6 )
 	{
+		pressed = z - held;
+		aims = (float)ball.Target - held;
 		if ( block.IsValid() ) block.Destroy();
 		stage = 3;
 	}
 	else if ( stage == 3 && t > (blocked ? 9 : 7) )
 	{
 		var c = System.Globalization.CultureInfo.InvariantCulture;
-		Game.Scripting.Globals.Set( "joint.hover", at.ToString( "0", c ) + ";" + peak.ToString( "0", c ) + ";" + (z - held).ToString( "0", c ) );
+		Game.Scripting.Globals.Set( "joint.hover", at.ToString( "0", c ) + ";" + peak.ToString( "0", c ) + ";" + (z - held).ToString( "0", c )
+			+ ";" + pressed.ToString( "0.0", c ) + ";" + aims.ToString( "0.0", c ) + ";" + after.ToString( "0.0", c ) );
 		foreach ( var go in new[] { prop, part.GameObject } ) { var b = go.GetComponent<Rigidbody>(); if ( b.IsValid() ) b.MotionEnabled = false; }
 		token.Destroy();
 	}
@@ -247,11 +255,11 @@ function Test-Hover {
 		$read = @{ got = '' }
 		Wait-State -What "the hoverball read" -Seconds 20 { $read.got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.hover", "" );'; $read.got }
 		$n = @( $read.got -split ';' | ForEach-Object { [double] $_ } )
-		Say "FORCE | hoverball, Up 3 s, blocked $blocked | at release H+$($n[0]) | highest H+$($n[1]) | at the end H+$($n[2])"
+		Say "FORCE | hoverball, Up 3 s, blocked $blocked | at release H+$($n[0]) | highest H+$($n[1]) | at the end H+$($n[2]) | before it is freed H+$($n[3]), holds H+$($n[4]), highest after H+$($n[5])"
 		if ( $blocked -eq 'false' ) {
 			Judge 'hoverball up and release' "about H+303 at release, never above H+310, H+300 after (release $($n[0]), highest $($n[1]), end $($n[2]))" ( [math]::Abs( $n[0] - 303 ) -le 15 -and $n[1] -le 310 -and [math]::Abs( $n[2] - 300 ) -le 2 )
 		}
-		else { Judge 'hoverball blocked then freed' "it stays within 5 units of where it was (highest H+$($n[1]))" ( [math]::Abs( $n[1] ) -le 5 ) }
+		else { Judge 'hoverball blocked then freed' "Up carries it the 14 units to the block, and freed it stays within 5 units of there (before H+$($n[3]), highest after H+$($n[5]), end H+$($n[2]))" ( [math]::Abs( $n[3] - 14 ) -le 3 -and $n[5] - $n[3] -le 5 -and [math]::Abs( $n[2] - $n[3] ) -le 5 ) }
 	}
 }
 
