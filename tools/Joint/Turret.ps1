@@ -60,15 +60,18 @@ return turret.IsValid() && turret.Active && turret.Health > 0 && held.IsValid() 
 $byHand = @'
 var rpg = player.GetComponent<PlayerInventory>().Weapons.OfType<RpgWeapon>().First();
 rpg.IsTrackedAim = false;
+// The case before may have left the launcher empty.
+rpg.Clip1 = 1;
 player.Controller.EyeAngles = new Angles( -30, 90, 0 );
 var token = new GameObject( true, "joint_hand" );
 var began = Time.NowDouble;
 Action step = () =>
 {
 	if ( !token.IsValid() ) return;
-	var down = Time.NowDouble - began > 0.3 && Time.NowDouble - began < 0.45;
+	// Held until a rocket leaves, as the launcher may still be coming up.
+	var down = Time.NowDouble - began > 0.3 && Time.NowDouble - began < 6;
 	Input.SetAction( "attack1", down );
-	if ( Game.ActiveScene.GetAllComponents<RpgProjectile>().Any() ) { Input.SetAction( "attack1", false ); token.Destroy(); }
+	if ( Game.ActiveScene.GetAllComponents<RpgProjectile>().Any() || Time.NowDouble - began > 6 ) { Input.SetAction( "attack1", false ); token.Destroy(); }
 };
 Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", "hand" );
 Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "hand" );
