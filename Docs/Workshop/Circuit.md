@@ -8,6 +8,7 @@
 - A Target Finder wired to a Speaker plays it every time someone comes back. It no longer counts its own build and the parts wired to it.
 - You can now select a part placed on a Fading Door or on another part. Middle mouse steps through everything under the crosshair.
 - Constant: switch Secret off and on without losing the value. It shows as stars.
+- Players you share your build with can't wire a secret value onward or change the parts it goes through.
 ```
 
 ## Change notes (DEV)
@@ -19,6 +20,7 @@ Development build.
 - A Target Finder wired to a Speaker plays it every time someone comes back. It no longer counts its own build and the parts wired to it.
 - You can now select a part placed on a Fading Door or on another part. Middle mouse steps through everything under the crosshair.
 - Constant: switch Secret off and on without losing the value. It shows as stars.
+- Players you share your build with can't wire a secret value onward or change the parts it goes through.
 ```
 
 ## Page description (release)

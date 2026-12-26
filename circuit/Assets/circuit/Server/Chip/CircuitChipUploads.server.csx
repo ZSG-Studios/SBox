@@ -34,6 +34,8 @@ public static class CircuitChipUploads
 			if ( !request.Target.IsValid() ) return CircuitChipResult.Refuse( "circuit.refuse.no_target" );
 
 			if ( !CircuitServerAdapter.CanBuild( request.Caller, request.Target.GameObject ) ) return CircuitChipResult.Refuse( "circuit.refuse.not_yours" );
+			// The new program could print what the chip is sent.
+			if ( CircuitSecrets.Keeps( request.Target, request.Caller ) ) return CircuitChipResult.Refuse( CircuitSecrets.OwnerOnly );
 			var chipTarget = request.Target;
 			var limit = CircuitChipPolicy.Current().MaxChipsPerPlayer;
 			var owner = CircuitSystem.OwnerOf( chipTarget );

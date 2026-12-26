@@ -38,6 +38,7 @@ public static class CircuitSandboxWire
 		if ( port is null || !target.IsValid() || !Inputs( target ).Contains( input ) ) return "circuit.refuse.unavailable";
 		// A lamp that follows a secret value would give it away.
 		if ( CircuitSecrets.Hidden( source, port ) ) return "circuit.refuse.secret";
+		if ( CircuitSecrets.Keeps( source, Rpc.Caller ) ) return CircuitSecrets.OwnerOnly;
 		var wanted = Port( target, input );
 		if ( CircuitWireFit.Kind( port, wanted ) == CircuitWireFitKind.Refused ) return "circuit.refuse.type_mismatch";
 		if ( source.GameObject.Root == target.GameObject.Root ) return "circuit.refuse.unavailable";
@@ -54,6 +55,7 @@ public static class CircuitSandboxWire
 	{
 		link = null;
 		if ( !button.IsValid() || !target.IsValid() || target.Ports.FindInput( input ) is null ) return "circuit.refuse.unavailable";
+		if ( CircuitSecrets.Keeps( target, Rpc.Caller ) ) return CircuitSecrets.OwnerOnly;
 		if ( !target.MayRewire( Rpc.Caller, input ) ) return "circuit.refuse.not_yours";
 		var port = target.Ports.FindInput( input );
 		var on = new CircuitPort( ButtonOutput, CircuitType.Bool, false, false );

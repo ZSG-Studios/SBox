@@ -601,7 +601,7 @@ public static class CircuitSystem
 			// Recheck watched Pulses at the normal readout cadence, then deduplicate below.
 			if ( watch.Last is not null && target is not CircuitPulseGate && !state.Readouts.Contains( target ) ) continue;
 
-			var text = state.Inert.Contains( target ) ? InertText : target.Describe();
+			var text = state.Inert.Contains( target ) ? InertText : target.DescribeFor( watch.Viewer );
 			if ( max > 0 && text.Length > max ) text = text.Substring( 0, Math.Max( 0, max - 1 ) ) + "…";
 			if ( text == watch.Last ) continue;
 

@@ -252,6 +252,7 @@
   "refuse.no_wire": { "en": "That input isn't wired" },
   "refuse.type_mismatch": { "en": "Those ports carry different kinds of value" },
   "refuse.secret": { "en": "A secret value can't drive a Sandbox part: it would show it." },
+  "refuse.secret_owner": { "en": "A secret value goes through here. Only its owner can wire or change this." },
   "monitor.too_many": { "en": "Too many cameras on screens here" },
   "notice.pin_secret": { "en": "This Constant is now secret, because it sets a PIN" },
   "notice.pin_secret_readable": { "en": "This Constant is now secret, because it sets a PIN. Others could read it before, so a new PIN is safer." },

@@ -241,14 +241,17 @@ public class CircuitComponent : Component, IPhysgunEvent
 
 	/// <summary>
 	/// Whether <paramref name="caller"/> may change this part's settings. Sandbox lets whoever has access to
-	/// an object edit them, so while the part feeds a PIN the host also asks who it is.
+	/// an object edit them, so while the part feeds a PIN, or a secret of somebody else's reaches it, the host
+	/// also asks who it is. A part the host has not counted yet is still loading, and takes its saved settings.
 	/// </summary>
-	public bool MayEditSettings( Connection caller ) => !FeedsPin || OwnerOrHost( caller );
+	public bool MayEditSettings( Connection caller ) =>
+		(!FeedsPin || OwnerOrHost( caller )) && (PinWireKey is null || !CircuitSecrets.Keeps( this, caller ));
 
 	/// <summary>Whether <paramref name="caller"/> may change the wires of <paramref name="input"/>: a PIN, or any
-	/// input of a part that feeds one, takes them from the owner or the server host only.</summary>
+	/// input of a part that feeds one, takes them from the owner or the server host only. So does a part that a
+	/// secret of somebody else's reaches.</summary>
 	public bool MayRewire( Connection caller, string input ) =>
-		(!FeedsPin && !CircuitSecrets.IsPin( this, input )) || OwnerOrHost( caller );
+		((!FeedsPin && !CircuitSecrets.IsPin( this, input )) || OwnerOrHost( caller )) && !CircuitSecrets.Keeps( this, caller );
 
 	/// <summary>Someone has owned this part. Sandbox names no owner while that player is away, and gives the
 	/// part back when they return, so until then only the host changes it. Synced so that a saved game keeps it.</summary>
@@ -496,6 +499,16 @@ public class CircuitComponent : Component, IPhysgunEvent
 		if ( outputs.Length == 0 ) return inputs;
 
 		return inputs + " → " + outputs;
+	}
+
+	/// <summary><see cref="Describe"/> for <paramref name="viewer"/>: all stars while the part holds a secret
+	/// they may not read. Host only.</summary>
+	public string DescribeFor( Connection viewer )
+	{
+		if ( !CircuitSecrets.Keeps( this, viewer ) ) return Describe();
+		var inputs = string.Join( ", ", Ports.Inputs.Select( x => x.Id + " = " + CircuitSecrets.Stars ) );
+		var outputs = string.Join( ", ", Ports.Outputs.Select( x => x.Id + " = " + CircuitSecrets.Stars ) );
+		return inputs.Length == 0 ? outputs : outputs.Length == 0 ? inputs : inputs + " → " + outputs;
 	}
 
 	/// <summary>

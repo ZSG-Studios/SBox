@@ -259,6 +259,10 @@ Change the text and all three doors take the new PIN. The wire replaces the PIN 
 
 If you wire a Constant into a **PIN** without **Secret**, the wire turns it on and tells you. Undoing the wire puts the old setting back. If players could read the value before, choose a new PIN. You can turn **Secret** off again; players can then read the PIN. Builds you saved earlier are not changed, so turn it on there yourself. **Secret** doesn’t hide a value you also send to a screen, radio or chip. (not yet checked in game)
 
+**When you share your build.** A player you let build and wire, with **Safeguard** for example, can’t get at a secret value through your parts. They can’t wire from the Constant or from any part its value reaches, and they can’t change that part’s settings, wires or chip program. This covers wires, a plugged-in **Data Connector** and your own radio channels, also when the part only works something out from the value. Their Wire panel shows stars for such a part. The rest of your build stays open to them, and a keypad whose PIN comes from the Constant can still be wired onward.
+
+What they can still read is what you send out yourself: a value on a **Screen**, on a **public** radio channel, into a part of theirs, or into a **Data Connector** of theirs that you let plug in. Sandbox’s own link tool isn’t covered either: it can link a number or on/off output of a part that the secret reaches, though not the Constant itself. (not yet checked in game)
+
 ### Turn a prop or blockout into a fading door
 
 Parts and props attached to the door stay on while it is open.

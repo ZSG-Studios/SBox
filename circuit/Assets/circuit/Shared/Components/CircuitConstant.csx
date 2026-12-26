@@ -296,6 +296,50 @@ public static class CircuitSecrets
 	public static bool IsPin( CircuitComponent part, string input ) =>
 		(part is CircuitKeypad || part is CircuitDoorDevice) && string.Equals( input, "PIN", StringComparison.OrdinalIgnoreCase );
 
+	public const string OwnerOnly = "circuit.refuse.secret_owner";
+
+	/// <summary>
+	/// The secret Constant whose value reaches <paramref name="part"/> and that <paramref name="caller"/> may not
+	/// change, or null. Walks back over wires, a plugged-in Data Connector and the owner's own radio channels, each
+	/// part once. It stops at a part of the caller's own: what its owner sent there is theirs to use. A PIN
+	/// input is passed over, since a keypad's outputs don't tell its PIN. Host only; without a caller every secret counts.
+	/// </summary>
+	public static CircuitConstant Within( CircuitComponent part, Connection caller )
+	{
+		var seen = new HashSet<CircuitComponent>();
+		var heard = new HashSet<Guid>();
+		var next = new Stack<CircuitComponent>();
+		next.Push( part );
+		while ( next.Count > 0 )
+		{
+			var at = next.Pop();
+			if ( !at.IsValid() || !seen.Add( at ) ) continue;
+			if ( at is CircuitConstant constant )
+			{
+				if ( constant.Secret && (caller is null || !constant.MayChange( caller )) ) return constant;
+				continue;
+			}
+			var owner = at.Owner;
+			if ( caller is not null && owner == caller ) continue;
+
+			foreach ( var wire in at.Wires )
+				if ( wire?.Source is CircuitComponent source && !IsPin( at, wire.Input ) ) next.Push( source );
+			if ( at is CircuitDataPlug plug ) next.Push( plug.Socket );
+			else if ( at is CircuitDataSocket socket ) next.Push( socket.Plug );
+			// Every radio of that owner, whatever its number: a radio can be moved to another channel after it
+			// was wired. The public channels are everyone's to hear.
+			else if ( at is CircuitWirelessRadio && owner is not null && heard.Add( owner.Id ) )
+				foreach ( var radio in at.Scene.GetAllComponents<CircuitWirelessRadio>() )
+					if ( radio.Owner == owner && radio.Joined?.StartsWith( "radio:*" ) != true ) next.Push( radio );
+		}
+		return null;
+	}
+
+	/// <summary>Whether <paramref name="part"/> holds a secret that <paramref name="caller"/> may not read. The server
+	/// host, and the host itself outside a request, may read all of them.</summary>
+	public static bool Keeps( CircuitComponent part, Connection caller ) =>
+		Networking.IsHost && caller is not null && !caller.IsHost && part.IsValid() && Within( part, caller ) is not null;
+
 	/// <summary>The value as a player may read it.</summary>
 	public static string Shown( CircuitComponent part, CircuitPort port ) =>
 		Hidden( part, port ) ? Stars : port?.Value?.ToString();

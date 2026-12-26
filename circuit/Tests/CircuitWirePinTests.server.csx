@@ -19,6 +19,7 @@ public static class CircuitWirePinTests
 			Keypads( check, rig );
 			Wiring( check, rig );
 			Store( check, rig, scratch );
+			Within( check, rig );
 		}
 		finally
 		{
@@ -230,6 +231,61 @@ public static class CircuitWirePinTests
 		rig.Wire( shown, "Text", store, "A" );
 		CircuitSystem.Step( 0 );
 		check.True( !store.Describe().Contains( "0420" ), "an input fed by a secret reads as stars" );
+	}
+
+	// Which parts a secret reaches. Without a caller every secret counts, so this needs no second player.
+	static void Within( CircuitCheck check, CircuitTestRig rig )
+	{
+		var constant = Constant( rig, "0420", true );
+		var direct = Own( rig, "gate.string_concat" );
+		var further = Own( rig, "gate.string_concat" );
+		var ring = Own( rig, "gate.string_concat" );
+		var free = Own( rig, "gate.string_concat" );
+		var pad = Spawned( rig );
+		var sender = Own( rig, "comms.radio" );
+		var hearer = Own( rig, "comms.radio" );
+		var open = (CircuitWirelessRadio)Own( rig, "comms.radio" );
+		var plug = (CircuitDataPlug)Own( rig, "comms.plug" );
+		var socket = (CircuitDataSocket)Own( rig, "comms.socket" );
+		open.Shared = true;
+		CircuitSystem.Step( 0 );
+		check.True( CircuitSecrets.Within( hearer, null ) is null, "no secret on the radios yet" );
+
+		check.Equal( null, rig.Wire( constant, "Text", direct, "A" ), "the owner wires it" );
+		check.Equal( null, rig.Wire( direct, "Out", further, "A" ), "and on" );
+		check.Equal( null, rig.Wire( further, "Out", ring, "A" ), "and round" );
+		check.Equal( null, rig.Wire( ring, "Out", further, "B" ), "in a ring" );
+		check.Equal( null, rig.Wire( constant, "Text", pad, "PIN" ), "and into a PIN" );
+		foreach ( var part in new CircuitComponent[] { constant, direct, further, ring } )
+			check.True( CircuitSecrets.Within( part, null ) == constant, "the secret is found in " + part.CatalogId );
+		check.True( CircuitSecrets.Within( free, null ) is null, "not in a part it does not reach" );
+		check.True( CircuitSecrets.Within( pad, null ) is null, "nor in a keypad, whose outputs do not tell the PIN" );
+
+		check.Equal( null, rig.Wire( further, "Out", sender, "A" ), "into a radio" );
+		CircuitSystem.Step( 0 );
+		check.True( CircuitSecrets.Within( hearer, null ) == constant, "the owner's other radios carry it, on any channel" );
+		// The walk takes only private radios as senders.
+		check.True( open.Joined?.StartsWith( "radio:*" ) == true, "the public radio is on a public channel" );
+
+		check.Equal( null, rig.Wire( direct, "Out", plug, "A" ), "into a plug" );
+		check.True( CircuitSecrets.Within( socket, null ) is null, "unplugged, the socket has nothing" );
+		plug.Socket = socket;
+		socket.Plug = plug;
+		check.True( CircuitSecrets.Within( socket, null ) == constant, "plugged in, it has" );
+		socket.Plug = null;
+		plug.Socket = null;
+
+		check.True( !CircuitSecrets.Keeps( further, Connection.Local ) && further.MayEditSettings( Connection.Local ) && further.MayRewire( Connection.Local, "A" ), "nothing changes for the owner" );
+		check.True( further.DescribeFor( Connection.Local ).Contains( "0420" ), "who still reads the value passed on" );
+		constant.Secret = false;
+		check.True( CircuitSecrets.Within( further, null ) is null, "no longer secret, nothing is held back" );
+	}
+
+	static CircuitComponent Own( CircuitTestRig rig, string id )
+	{
+		var part = rig.Spawn( id );
+		Ownable.Set( part.GameObject, Connection.Local );
+		return part;
 	}
 
 	static CircuitKeypad Spawned( CircuitTestRig rig )

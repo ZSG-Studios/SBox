@@ -13,6 +13,7 @@ public static class CircuitEdit
 		if ( !Networking.IsHost || !old.IsValid() || request.Caller is null || CircuitLimits.IsPendingTarget( old ) ||
 			!CircuitSystem.State().Live.Contains( old ) || !CircuitServerAdapter.CanBuild( request.Caller, old.GameObject ) )
 			return "circuit.refuse.not_yours";
+		if ( CircuitSecrets.Keeps( old, request.Caller ) ) return CircuitSecrets.OwnerOnly;
 		var entry = CircuitCatalog.Find( request.Entry );
 		var previous = CircuitCatalog.Find( old.CatalogId );
 		if ( entry is null || previous is null || !CircuitCatalog.Allowed( old ) || previous.IsGate != entry.IsGate ||

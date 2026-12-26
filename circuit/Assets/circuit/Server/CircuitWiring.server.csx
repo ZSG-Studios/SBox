@@ -147,6 +147,8 @@ public static class CircuitWiring
 	{
 		if ( caller is null || !origin.IsValid() || old is null || !old.IsLive || old.Source is not CircuitComponent prior ||
 			!origin.Wires.Contains( old ) || origin.Scene != Game.ActiveScene ) return Stale;
+		if ( CircuitSecrets.Keeps( source, caller ) || CircuitSecrets.Keeps( origin, caller ) ||
+			(target != origin && CircuitSecrets.Keeps( target, caller )) ) return CircuitSecrets.OwnerOnly;
 		var scene = origin.Scene;
 		if ( !EditableEnd( origin, scene, caller ) || !EditableEnd( prior, scene, caller ) ||
 			!EditableEnd( target, scene, caller ) || !EditableEnd( source, scene, caller ) ||
@@ -311,6 +313,7 @@ public static class CircuitWiring
 			return CircuitHostResult.Refuse( "circuit.refuse.stale_preview" );
 		if ( !CircuitServerAdapter.CanBuild( request.Caller, from.GameObject ) )
 			return CircuitHostResult.Refuse( "circuit.refuse.not_yours" );
+		if ( CircuitSecrets.Keeps( from, request.Caller ) ) return CircuitHostResult.Refuse( CircuitSecrets.OwnerOnly );
 
 		var policy = CircuitPolicy.Current();
 		var targets = new HashSet<GameObject>();
@@ -331,6 +334,7 @@ public static class CircuitWiring
 				return CircuitHostResult.Refuse( "circuit.refuse.stale_preview" );
 			if ( !CircuitServerAdapter.CanBuild( request.Caller, to.GameObject ) )
 				return CircuitHostResult.Refuse( "circuit.refuse.not_yours" );
+			if ( CircuitSecrets.Keeps( to, request.Caller ) ) return CircuitHostResult.Refuse( CircuitSecrets.OwnerOnly );
 
 			var preview = new CircuitBatch { Source = from };
 			preview.Preview( to, true );
@@ -420,6 +424,9 @@ public static class CircuitWiring
 
 		var reason = Check( source, outputId, target, inputId );
 		if ( reason is not null ) return CircuitHostResult.Refuse( reason );
+
+		if ( CircuitSecrets.Keeps( source, request.Caller ) || CircuitSecrets.Keeps( target, request.Caller ) )
+			return CircuitHostResult.Refuse( CircuitSecrets.OwnerOnly );
 
 		// Validate before replacing a working input, allocating an undo token or publishing.
 		var paint = request.WirePaint;

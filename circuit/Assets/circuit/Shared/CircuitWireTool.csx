@@ -1157,6 +1157,7 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		var port = fromInput ? picked.Ports.FindInput( id ) : picked.Ports.FindOutput( id );
 		if ( port is null ) return;
 		nextFitAnswer = Time.NowDouble + 0.2;
+		var hidden = CircuitSecrets.Keeps( picked, Rpc.Caller ) || CircuitSecrets.Keeps( target, Rpc.Caller );
 
 		var ids = new List<string>();
 		var holds = new List<string>();
@@ -1165,8 +1166,10 @@ public sealed class CircuitWireTool : ToolMode, ICustomSettingsSheet
 		{
 			var seen = fromInput ? CircuitWireFit.Preview( target, other, picked, port ) : CircuitWireFit.Preview( picked, port, target, other );
 			ids.Add( other.Id );
-			holds.Add( seen[0] );
-			becomes.Add( seen[1] );
+			// A refused pair stays empty.
+			var stars = hidden && seen[0].Length + seen[1].Length > 0;
+			holds.Add( stars ? CircuitSecrets.Stars : seen[0] );
+			becomes.Add( stars ? CircuitSecrets.Stars : seen[1] );
 		}
 		if ( Rpc.Caller == Connection.Local )
 		{

@@ -2,6 +2,7 @@
 public static class CircuitOwnerOnlyTests
 {
 	const string NotYours = "circuit.refuse.not_yours";
+	const string SecretOwner = "circuit.refuse.secret_owner";
 
 	public static string Run()
 	{
@@ -19,6 +20,7 @@ public static class CircuitOwnerOnlyTests
 			PinChain( check, guest, Ownable.OwnershipChecks );
 			Away( check, guest );
 			Cut( check );
+			Secret( check, guest );
 		}
 		finally
 		{
@@ -164,6 +166,70 @@ public static class CircuitOwnerOnlyTests
 			rig.Dispose();
 		}
 	}
+
+	// A player the owner shares the build with, who passes every build check, reads no secret through it.
+	static void Secret( CircuitCheck check, Connection guest )
+	{
+		var rig = new CircuitTestRig();
+		try
+		{
+			var constant = (CircuitConstant)Own( rig, "input.constant" );
+			var plain = (CircuitConstant)Own( rig, "input.constant" );
+			constant.Message = "0420";
+			constant.Secret = true;
+			plain.Message = "hello";
+			var gate = Own( rig, "gate.string_concat" );
+			var free = Own( rig, "gate.string_concat" );
+			var spare = Own( rig, "gate.string_concat" );
+			var chip = (CircuitChipComponent)Own( rig, "chip" );
+			var theirs = rig.Spawn( "gate.string_concat" );
+			Ownable.Set( theirs.GameObject, guest );
+			CircuitSystem.Step( 0 );
+			Wire( check, constant, "Text", gate, "A" );
+			Wire( check, plain, "Text", free, "A" );
+			CircuitSystem.Step( 0 );
+
+			check.Equal( SecretOwner, Try( guest, constant, theirs ), "the Constant wired into their part" );
+			check.Equal( SecretOwner, Try( guest, gate, theirs ), "a part that has the secret, wired on" );
+			check.Equal( SecretOwner, Try( guest, plain, gate ), "a wire of theirs into that part" );
+			check.True( theirs.Wires.Count == 0 && gate.Wires.Count == 1, "nothing was wired" );
+
+			var move = new CircuitRewireRequest { Caller = guest, OriginalTarget = free, OriginalSource = plain, OriginalOutput = "Text",
+				OriginalInput = "A", Snapshot = CircuitCableView.Snapshot( free ), Shape = CircuitWireTool.Shape( null ),
+				Source = constant, Output = "Text", Target = free, Input = "A", Group = 9310 };
+			check.Equal( SecretOwner, CircuitWiring.Rewire( move ).Reason, "an existing wire moved to the Constant" );
+			check.True( free.WireInto( "A" )?.Source == plain, "the wire is as it was" );
+
+			var many = new CircuitBatch { Source = gate };
+			many.Preview( spare, true );
+			check.Equal( SecretOwner, CircuitWiring.Batch( new CircuitLinkRequest { Caller = guest, Source = gate, Target = spare,
+				Inputs = new[] { "A" }, Preview = many.Ends, Group = 9311 } ).Reason, "matching names" );
+
+			constant.Secret = true;
+			check.True( !constant.MayChange( guest ) && !gate.MayEditSettings( guest ), "they change neither the Constant nor the part" );
+			check.Equal( NotYours, CircuitWiring.Unlink( guest, gate, "A" ), "nor unplug it" );
+			check.True( !gate.DescribeFor( guest ).Contains( "0420" ) && gate.DescribeFor( Connection.Local ).Contains( "0420" ), "the panel shows them stars, the owner the value" );
+
+			chip.Source = "@inputs A:string\n";
+			check.True( !CircuitSecrets.Keeps( chip, guest ), "a chip without the secret is open to them" );
+			chip.Wires.Add( new CircuitWire { Format = 1, Source = gate, Output = "Out", Input = "A" } );
+			check.True( CircuitSecrets.Keeps( chip, guest ), "one that is sent it takes no program of theirs" );
+			chip.Wires.Clear();
+
+			check.True( free.MayEditSettings( guest ) && free.MayRewire( guest, "A" ), "the rest of the build stays open" );
+			Wire( check, gate, "Out", theirs, "A" );
+			CircuitSystem.Step( 0 );
+			check.True( !CircuitSecrets.Keeps( theirs, guest ) && theirs.MayRewire( guest, "A" ), "what the owner sends to their part is theirs" );
+		}
+		finally
+		{
+			rig.Dispose();
+		}
+	}
+
+	static string Try( Connection caller, CircuitComponent source, CircuitComponent target ) =>
+		CircuitWiring.Link( new CircuitLinkRequest { Caller = caller, Source = source, Output = source is CircuitConstant ? "Text" : "Out",
+			Target = target, Input = "B", Group = 9309 } ).Reason;
 
 	static CircuitComponent Own( CircuitTestRig rig, string id )
 	{
