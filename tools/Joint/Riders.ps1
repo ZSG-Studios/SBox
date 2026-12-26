@@ -273,7 +273,7 @@ function Test-RiderSharing {
 			$got = Get-GuestCopy 'jd_c'; @{ Text = "light $( $got.Light ), $( $got.Length ) characters"; Ok = -not $got.Light }
 		}
 		Test-RiderTry $case 'wired, a copy of B does not bring C' {
-			$got = Get-GuestCopy 'jd_b'; @{ Text = "button $( $got.Button ), light $( $got.Light )"; Ok = -not $got.Light }
+			$got = Get-GuestCopy 'jd_b'; @{ Text = "button $( $got.Button ), light $( $got.Light )"; Ok = $got.Button -and -not $got.Light }
 		}
 		Test-RiderTry $case 'wired, the guest still grabs B' { $m = Get-GuestGrab 'jd_b' 60; @{ Text = "moved $m"; Ok = $m -gt 20 } }
 		Test-RiderTry $case 'the host grabs B' { $m = Get-HostGrab 'jd_b' 60; @{ Text = "moved $m"; Ok = $m -gt 20 } }
