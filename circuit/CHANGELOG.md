@@ -3,7 +3,8 @@
 ## Direction and power
 
 - **Parts you saved before keep the old rules.** Tick **Use the new direction and power** on a part to switch it, then check which way it pushes. (not yet checked in game)
-- The Wire tool draws an arrow for every push, faint while idle. Chips get **entity:accelerate**, which pushes a whole build in units/s². (not yet checked in game)
+- **Vector Thruster, Force Beam, Magnet, Hoverball and Wheel** show a red arrow for the way they push: before you place them, and while you hold the **Wire** tool. It is bright while the part pushes and faint for what **On** would do. (not yet checked in game)
+- **Chip:** `entity:accelerate(vector)` pushes everything joined to an object, in units/s², whatever it weighs. (not yet checked in game)
 - **Hoverball:** holds under a load, stops where you release it and no longer leaps after being blocked. New inputs **Climb** and **Offset**. New hoverballs start at Stiffness 10 and also switch on from ZVelocity. (not yet checked in game)
 - **Gyroscope and Motion Sensor:** new ones read the prop they are attached to, so Pitch, Yaw and Roll make sense on top of a deck. Ones you saved before still read themselves. (not yet checked in game)
 - **Thruster:** new thrusters push into what they sit on, like Sandbox's, move everything joined to them, start at Thrust 1500 and wait for a wire. **Push at mount point** is now **Turns the build (pushes where it sits)**. Thrusters you saved before keep pushing out of their face. (not yet checked in game)

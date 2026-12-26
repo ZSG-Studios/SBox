@@ -228,7 +228,7 @@ Many settings are inputs as well, such as **Range**, **Speed**, **Colour** or **
 
 ### Direction and power
 
-Every push is a speed gain each second, in units/s². Gravity is normally 850, so 850 upwards holds a build and more lifts it. A part pushes everything joined to it, and two parts push twice as hard. (not yet checked in game)
+Every push is a speed gain each second, in units/s². Gravity is normally 850, so 850 upwards holds a build and more lifts it. A part pushes everything joined to it, and two parts push twice as hard. The red arrow shows which way the part pushes. For a Force Beam and a Magnet it is the way they push or pull a load; for a Wheel, the way it drives. (not yet checked in game)
 
 | Input | 1 | 0 | -1 | Nothing wired |
 | --- | --- | --- | --- | --- |
