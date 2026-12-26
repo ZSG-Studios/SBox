@@ -57,7 +57,6 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	// What each guest was last told is open to them.
 	readonly Dictionary<Connection, string> told = new();
 	double retell;
-	readonly SafeguardGroups groups = new();
 	double sweep;
 	bool checking;
 	int revision;
@@ -350,15 +349,15 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		var from = Account( owner );
 		var to = Account( caller );
 		if ( !buddies.Knows( from, to ) || members.TryGetValue( root, out var build ) && build.Paid ) return false;
-		groups.Refresh( Scene );
-		return buddies.Covers( from, to, root, groups );
+		physics.Groups.Refresh( Scene );
+		return buddies.Covers( from, to, root, physics.Groups );
 	}
 
 	/// <summary>A root and what is joined to it, as of the last half second.</summary>
 	public List<GameObject> Assembly( GameObject root )
 	{
-		groups.Refresh( Scene );
-		return groups.Of( root );
+		physics.Groups.Refresh( Scene );
+		return physics.Groups.Of( root );
 	}
 
 	static Connection OwnerOf( GameObject go ) => go.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner;
@@ -387,12 +386,12 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 			if ( !builds.TryGetValue( key, out var list ) ) builds[key] = list = new();
 			list.Add( build.Root );
 		}
-		groups.Refresh( Scene );
+		physics.Groups.Refresh( Scene );
 		foreach ( var guest in Connection.All )
 		{
 			if ( guest.IsHost || !Live( guest ) ) continue;
 			var open = new HashSet<Guid>();
-			buddies.Open( Account( guest ), builds, online, paid, groups,
+			buddies.Open( Account( guest ), builds, online, paid, physics.Groups,
 				part => OwnerOf( part ) is { } other ? Account( other ) : null, open );
 			var wire = string.Join( ",", open.OrderBy( x => x ) );
 			told.TryGetValue( guest, out var last );

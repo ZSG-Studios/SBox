@@ -2,7 +2,7 @@
 public sealed class SafeguardGhosting
 {
 	private readonly Dictionary<GameObject, List<Player>> touching = new();
-	private readonly Dictionary<GameObject, Player> standing = new();
+	private readonly Dictionary<GameObject, List<Player>> standing = new();
 	private readonly List<Player> players = new();
 	private readonly HashSet<GameObject> fixtureContacts = new();
 	private readonly HashSet<GameObject> heldRoots = new();
@@ -24,6 +24,8 @@ public sealed class SafeguardGhosting
 		{
 			if ( !player.IsValid() || player.GameObject.IsDestroyed || player.Health <= 0 ) continue;
 			players.Add( player );
+			// Someone in a seat is part of what they sit in: nothing pushes them, and they stand on nothing.
+			if ( player.GameObject.Components.Get<BaseChair>( FindMode.EverythingInSelfAndAncestors ).IsValid() ) continue;
 
 			foreach ( var go in scene.FindInPhysics( PlayerBox( player, 2f ) ) )
 			{
@@ -36,7 +38,10 @@ public sealed class SafeguardGhosting
 
 			var ground = player.Controller?.GroundObject;
 			if ( ground.IsValid() && ground.Root.Components.Get<SafeguardPropSafety>() is not null )
-				standing[ground.Root] = player;
+			{
+				if ( !standing.TryGetValue( ground.Root, out var on ) ) standing[ground.Root] = on = new List<Player>();
+				on.Add( player );
+			}
 		}
 	}
 
@@ -72,42 +77,96 @@ public sealed class SafeguardGhosting
 		return new BBox( origin + new Vector3( -radius, -radius, -margin ), origin + new Vector3( radius, radius, height ) );
 	}
 
-	public void Evaluate( SafeguardPropSafety safety, SafeguardPhysicsRules current )
+	/// <summary>Note that a player touches, or stands on, a prop this tick. What <see cref="Collect"/> finds by
+	/// physics; tests say it directly.</summary>
+	public void Meet( GameObject root, Player player, bool stands )
 	{
-		safety.ForgetStaleHolders();
-		safety.HeldBySync = heldRoots.Contains( safety.GameObject );
-		var root = safety.GameObject;
-		var inside = touching.ContainsKey( root );
-		var againstFixture = fixtureContacts.Contains( root );
-		var vehicle = SafeguardBodies.DrivenVehicle( root );
-		var speed = SafeguardBodies.Speed( root );
-		string reason = null;
+		if ( !touching.TryGetValue( root, out var list ) ) touching[root] = list = new List<Player>();
+		if ( !list.Contains( player ) ) list.Add( player );
+		if ( !stands ) return;
+		if ( !standing.TryGetValue( root, out var on ) ) standing[root] = on = new List<Player>();
+		on.Add( player );
+	}
 
-		if ( current.Ghosting && current.GhostOnSpawn && safety.SpawnCheck && inside ) reason = "spawned inside a player";
-		safety.SpawnCheck = false;
-
-		if ( reason is null && safety.Held && current.Ghosting && current.GhostHeld && NearPlayer( root, current.GhostHeldRadius ) )
-			reason = "held near a player";
-		if ( reason is null && !vehicle && current.AntiPush && inside && speed > current.PushSpeed )
-			reason = "pushing a player";
-		if ( reason is null && !vehicle && againstFixture && SafeguardBodies.HorizontalSpeed( root ) > current.PushSpeed )
-			reason = "pushing a city fixture";
-		if ( reason is null && standing.ContainsKey( root ) )
+	/// <summary>Ghost or unghost every tracked prop. A joined build is one thing: it ghosts whole, and never for
+	/// its owners' riding, or at all while someone sits in it or a player holds it.</summary>
+	public void Evaluate( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current, SafeguardGroups groups )
+	{
+		foreach ( var safety in tracked )
 		{
-			if ( current.AntiClimb && safety.Held ) reason = "held under a player";
-			else if ( !vehicle && current.AntiSurf && speed > current.SurfSpeed ) reason = "moving under a player";
+			safety.ForgetStaleHolders();
+			safety.HeldBySync = heldRoots.Contains( safety.GameObject );
 		}
 
-		if ( reason is not null )
+		var reasons = new Dictionary<GameObject, string>();
+		foreach ( var safety in tracked )
 		{
-			if ( !safety.Ghosted ) SetGhost( safety, true, reason );
-			else safety.SinceGhosted = 0;
-			return;
+			var root = safety.GameObject;
+			var inside = touching.ContainsKey( root );
+			// Judged alone: what was just spawned is not to take a build's deck away with it.
+			if ( current.Ghosting && current.GhostOnSpawn && safety.SpawnCheck && inside && !safety.Ghosted )
+				SetGhost( safety, true, "spawned inside a player" );
+			safety.SpawnCheck = false;
+
+			var vehicle = SafeguardBodies.DrivenVehicle( root );
+			var speed = SafeguardBodies.Speed( root );
+			var pushing = current.AntiPush && inside && speed > current.PushSpeed;
+			var fixture = current.AntiPush && fixtureContacts.Contains( root ) && SafeguardBodies.HorizontalSpeed( root ) > current.PushSpeed;
+			var stoodOn = standing.ContainsKey( root );
+			// Nothing to judge, and no links to read.
+			if ( !safety.Held && !pushing && !fixture && !(stoodOn && speed > current.SurfSpeed) ) continue;
+
+			groups.Refresh( root.Scene );
+			var group = groups.Of( root );
+			if ( SafeguardUse.Occupied( group ) || group.Count > 1 && SafeguardUse.Held( group ) ) continue;
+
+			string reason = null;
+			if ( safety.Held && current.Ghosting && current.GhostHeld && NearPlayer( root, current.GhostHeldRadius ) )
+				reason = "held near a player";
+
+			if ( reason is null && !vehicle )
+			{
+				var friends = Friends( group );
+				var aboard = group.Any( x => standing.TryGetValue( x, out var on ) && on.Any( friends ) );
+				if ( pushing && touching[root].Any( p => !friends( p ) && !(aboard && group.Any( x => standing.TryGetValue( x, out var on ) && on.Contains( p ) )) ) )
+					reason = "pushing a player";
+				else if ( stoodOn && current.AntiSurf && !aboard && speed > current.SurfSpeed )
+					reason = "moving under a player";
+			}
+			if ( reason is null && !vehicle && fixture ) reason = "pushing a city fixture";
+			if ( reason is null && stoodOn && current.AntiClimb && safety.Held ) reason = "held under a player";
+
+			if ( reason is null ) continue;
+			foreach ( var part in group ) reasons[part] = reason;
 		}
 
-		// Unghost only when nobody is inside it, never under a player, and not flickering.
-		if ( safety.Ghosted && !inside && !againstFixture && !standing.ContainsKey( root ) && safety.SinceGhosted > 0.3f )
-			SetGhost( safety, false, null );
+		foreach ( var safety in tracked )
+		{
+			var root = safety.GameObject;
+			if ( reasons.TryGetValue( root, out var reason ) )
+			{
+				if ( !safety.Ghosted ) SetGhost( safety, true, reason );
+				else safety.SinceGhosted = 0;
+				continue;
+			}
+			if ( !safety.Ghosted || safety.SinceGhosted <= 0.3f ) continue;
+
+			// Solid again only when nobody is inside or on any of it, so a build comes back whole.
+			groups.Refresh( root.Scene );
+			if ( !groups.Of( root ).Any( x => touching.ContainsKey( x ) || fixtureContacts.Contains( x ) || standing.ContainsKey( x ) ) )
+				SetGhost( safety, false, null );
+		}
+	}
+
+	// Whether a player is an owner of some part, or someone an owner lets build on it.
+	static System.Func<Player, bool> Friends( List<GameObject> group )
+	{
+		var owners = new Dictionary<Connection, GameObject>();
+		foreach ( var part in group )
+			if ( SafeguardUse.Owner( part ) is { } owner ) owners[owner] = part;
+		var host = SafeguardHost.For( group[0].Scene );
+		return player => player.Network.Owner is { } who &&
+			owners.Any( x => x.Key == who || host.IsValid() && host.Shared( x.Key, who, x.Value ) );
 	}
 
 	private bool NearPlayer( GameObject root, int radius )

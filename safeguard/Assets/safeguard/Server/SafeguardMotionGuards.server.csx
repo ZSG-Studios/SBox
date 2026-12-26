@@ -3,39 +3,61 @@ public sealed class SafeguardMotionGuards
 {
 	readonly SafeguardGuardLog log = new();
 	public SafeguardGuardLog LogState => log;
-	private readonly Dictionary<Guid, List<SafeguardPropSafety>> unfrozenByOwner = new();
 	private readonly List<SafeguardPropSafety> unfrozen = new();
 	private RealTimeSince sinceGuard = 10, sinceSpamWindow, sinceLagAction = 60;
 	private double lastFrame = double.NaN;
-	private int lagFrames;
-	/// <summary>How many owners the last collision pass told.</summary>
-	public int Told { get; private set; }
+	private int lagFrames, lagStage;
+	// The unfrozen props as last judged with nothing to freeze, so links are not read again for the same ones.
+	int quiet;
+	double quietUntil;
+	readonly SafeguardFreezeNotices notices = new();
+	SafeguardGroups groups = new();
+	/// <summary>The joined groups, shared with the host's sharing checks.</summary>
+	public SafeguardGroups Groups { get => groups; set => groups = value; }
+	/// <summary>How many owners the last guard told.</summary>
+	public int Told => notices.Told;
 
-	/// <summary>Host: slow (or freeze) a prop a player let go of, threw or punted, for as long as Sandbox counts it as thrown.</summary>
+	/// <summary>Host: slow (or freeze) a loose prop or unpowered build a player let go of, threw or punted, for
+	/// as long as Sandbox counts it as thrown. What drives itself, is sat in or is held is left alone.</summary>
 	public void LimitThrow( SafeguardPropSafety safety, SafeguardPhysicsRules current )
 	{
 		if ( safety.Held ) return;
 		var root = safety.GameObject;
-		if ( DamageBlame.GetThrownVelocity( root ) is null || SafeguardBodies.DrivenVehicle( root ) ) return;
+		if ( DamageBlame.GetThrownVelocity( root ) is null ) return;
 
 		var max = (float)current.MaxThrowSpeed;
 		var speed = SafeguardBodies.Speed( root );
 		if ( speed <= max ) return;
 
+		groups.Refresh( root.Scene );
+		var group = groups.Of( root );
+		if ( SafeguardUse.Occupied( group ) || SafeguardUse.Held( group ) || SafeguardUse.Driven( group ) ) return;
+
 		if ( current.FreezeThrowAbove > 0 && speed > current.FreezeThrowAbove )
 		{
-			SafeguardBodies.Freeze( root );
-			log.Report( $"throw:{OwnerKey( root )}", $"froze {Describe( root )}: thrown at {speed:0} u/s (limit {current.FreezeThrowAbove})" );
+			groups.Read( root.Scene );
+			group = groups.Of( root );
+			Freeze( group );
+			notices.Add( group );
+			notices.Send( "frozen_throw" );
+			log.Report( $"throw:{root.Id}", $"froze {Describe( root )}: thrown at {speed:0} u/s (limit {current.FreezeThrowAbove})" );
 			return;
 		}
 
+		// The whole build by one factor, so no part drags the rest.
 		var scale = max / speed;
-		foreach ( var body in root.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) )
-		{
-			if ( !body.MotionEnabled ) continue;
-			body.Velocity *= scale;
-			body.AngularVelocity *= scale;
-		}
+		foreach ( var part in group )
+			foreach ( var body in part.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) )
+			{
+				if ( !body.MotionEnabled ) continue;
+				body.Velocity *= scale;
+				body.AngularVelocity *= scale;
+			}
+	}
+
+	static void Freeze( List<GameObject> group )
+	{
+		foreach ( var part in group ) SafeguardBodies.Freeze( part );
 	}
 
 	public void Guard( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current )
@@ -92,37 +114,27 @@ public sealed class SafeguardMotionGuards
 			return order != 0 ? order : b.Order.CompareTo( a.Order );
 		} );
 		// The links are read once and each joined group is judged once: a pile can have hundreds of suspects.
-		List<GameObject> from = null;
-		List<GameObject> to = null;
-		var occupied = new Dictionary<GameObject, bool>();
-		// One notice for each owner, however many of their props froze.
-		var frozen = new Dictionary<Connection, int>();
+		var judged = new HashSet<GameObject>();
+		var read = false;
 		foreach ( var safety in suspects )
 		{
 			var root = safety.GameObject;
 			var count = safety.Collisions;
-			if ( !Unfrozen( root ) ) continue;
-			if ( from is null )
+			if ( judged.Contains( root ) || !Unfrozen( root ) ) continue;
+			if ( !read )
 			{
-				from = new List<GameObject>();
-				to = new List<GameObject>();
-				SafeguardLinks.Collect( root.Scene, from, to );
+				groups.Read( root.Scene );
+				read = true;
 			}
-			if ( !occupied.TryGetValue( root, out var taken ) )
-			{
-				var group = SafeguardLinks.Assembly( from, to, root );
-				taken = Occupied( group );
-				foreach ( var part in group ) occupied[part] = taken;
-			}
-			if ( taken ) continue;
-			SafeguardBodies.Freeze( root );
+			var group = groups.Of( root );
+			foreach ( var part in group ) judged.Add( part );
+			if ( SafeguardUse.Occupied( group ) || SafeguardUse.Held( group ) ) continue;
+			Freeze( group );
+			notices.Add( group );
 			var rate = count / window;
-			log.Report( $"spam:{OwnerKey( root )}", $"froze {Describe( root )}: {rate:0} collisions a second (limit {current.CollisionSpamPerSecond})" );
-			var owner = root.GetComponent<Ownable>( true )?.Owner;
-			if ( owner is not null ) frozen[owner] = frozen.GetValueOrDefault( owner ) + 1;
+			log.Report( $"spam:{root.Id}", $"froze {Describe( root )} and what is joined to it: {rate:0} collisions a second (limit {current.CollisionSpamPerSecond})" );
 		}
-		foreach ( var owner in frozen.Keys ) Explain( owner, frozen[owner] );
-		Told = frozen.Count;
+		notices.Send( "frozen_collisions" );
 		foreach ( var safety in tracked )
 		{
 			if ( !safety.IsValid() ) continue;
@@ -130,67 +142,118 @@ public sealed class SafeguardMotionGuards
 		}
 	}
 
-	// Someone sits in it, or in something joined to it.
-	static bool Occupied( List<GameObject> group )
+	// One loose prop or one joined build, as the limits count it.
+	sealed class Unit
 	{
-		foreach ( var part in group )
-		{
-			if ( SafeguardBodies.DrivenVehicle( part ) || part.Components.Get<Player>( FindMode.EverythingInSelfAndDescendants ).IsValid() ) return true;
-			foreach ( var seat in part.Components.GetAll<BaseChair>( FindMode.EverythingInSelfAndDescendants ) )
-				if ( seat.IsOccupied ) return true;
-		}
-		return false;
+		public List<GameObject> Parts;
+		public int Roots;
+		public long Order = long.MaxValue;
+		public Guid Owner;
+		public bool Spared;
+		public bool Frozen;
 	}
 
-	static void Explain( Connection owner, int count ) =>
-		Notices.SendLocalizedNotice( owner, "block", Color.Red,
-			count == 1 ? "#safeguard.page.frozen_collisions" : "#safeguard.page.frozen_collisions_many",
-			new Dictionary<string, string> { ["count"] = count.ToString() }, 6 );
+	// The unfrozen roots as whole groups: loose props before builds, newest first in each.
+	List<Unit> Units( List<SafeguardPropSafety> moving )
+	{
+		var units = new Dictionary<GameObject, Unit>();
+		var found = new List<Unit>();
+		var owned = new Dictionary<Unit, Dictionary<Guid, int>>();
+		foreach ( var safety in moving )
+		{
+			var root = safety.GameObject;
+			if ( !units.TryGetValue( root, out var unit ) )
+			{
+				unit = new Unit { Parts = groups.Of( root ) };
+				unit.Spared = SafeguardUse.Occupied( unit.Parts ) || SafeguardUse.Held( unit.Parts );
+				foreach ( var part in unit.Parts ) units[part] = unit;
+				units[root] = unit;
+				found.Add( unit );
+				owned[unit] = new();
+			}
+			unit.Roots++;
+			unit.Order = Math.Min( unit.Order, safety.Order );
+			if ( SafeguardUse.Owner( root ) is { } owner ) owned[unit][owner.Id] = owned[unit].GetValueOrDefault( owner.Id ) + 1;
+		}
+		// A build counts for whoever has the most of it.
+		foreach ( var unit in found )
+			if ( owned[unit].Count > 0 ) unit.Owner = owned[unit].OrderByDescending( x => x.Value ).First().Key;
+		return found.OrderBy( x => x.Parts.Count > 1 ? 1 : 0 ).ThenByDescending( x => x.Order ).ToList();
+	}
 
 	private void UnfrozenGuard( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current )
 	{
-		unfrozenByOwner.Clear();
 		unfrozen.Clear();
+		var perOwner = new Dictionary<Guid, int>();
+		var over = false;
+		var signature = current.MaxUnfrozenPerPlayer * 397 ^ current.MaxUnfrozenTotal;
 		foreach ( var safety in tracked )
 		{
 			if ( !safety.IsValid() ) continue;
 			var root = safety.GameObject;
-			if ( safety.Held || SafeguardBodies.DrivenVehicle( root ) || !Unfrozen( root ) ) continue;
+			if ( !Unfrozen( root ) ) continue;
 			unfrozen.Add( safety );
-			var owner = root.GetComponent<Ownable>( true )?.Owner?.Id ?? Guid.Empty;
+			signature = signature * 31 + root.Id.GetHashCode();
+			foreach ( var body in root.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) )
+				signature = signature * 31 + body.Joints.Count();
+			var owner = SafeguardUse.Owner( root )?.Id ?? Guid.Empty;
 			if ( owner == Guid.Empty ) continue;
-			if ( !unfrozenByOwner.TryGetValue( owner, out var list ) ) unfrozenByOwner[owner] = list = new List<SafeguardPropSafety>();
-			list.Add( safety );
+			var count = perOwner.GetValueOrDefault( owner ) + 1;
+			perOwner[owner] = count;
+			over |= current.MaxUnfrozenPerPlayer > 0 && count > current.MaxUnfrozenPerPlayer;
 		}
+		over |= current.MaxUnfrozenTotal > 0 && unfrozen.Count > current.MaxUnfrozenTotal;
+		if ( !over || signature == quiet && RealTime.Now < quietUntil ) return;
+
+		groups.Read( unfrozen[0].GameObject.Scene );
+		var units = Units( unfrozen );
+		var froze = false;
 
 		if ( current.MaxUnfrozenPerPlayer > 0 )
 		{
-			foreach ( var owner in unfrozenByOwner.Keys )
+			foreach ( var owner in perOwner.Keys )
 			{
-				var list = unfrozenByOwner[owner];
-				var excess = list.Count - current.MaxUnfrozenPerPlayer;
-				if ( excess <= 0 ) continue;
-				FreezeNewest( list, excess );
-				log.Report( $"cap:{owner}", $"froze {excess} of {Name( Connection.Find( owner ) )}'s props: {list.Count} unfrozen (limit {current.MaxUnfrozenPerPlayer})" );
+				var mine = units.Where( x => x.Owner == owner && !SafeguardUse.Held( x.Parts ) ).ToList();
+				var excess = mine.Count - current.MaxUnfrozenPerPlayer;
+				foreach ( var unit in mine )
+				{
+					if ( excess <= 0 ) break;
+					if ( unit.Spared ) continue;
+					froze |= Take( unit );
+					excess--;
+				}
 			}
+			notices.Send( "frozen_limit" );
 		}
 
+		// The server's limit still counts every root, so no welded heap gets past it.
 		if ( current.MaxUnfrozenTotal > 0 )
 		{
-			unfrozen.RemoveAll( x => !x.IsValid() || !Unfrozen( x.GameObject ) );
-			var excess = unfrozen.Count - current.MaxUnfrozenTotal;
-			if ( excess > 0 )
+			var left = units.Where( x => !x.Frozen ).Sum( x => x.Roots );
+			foreach ( var unit in units )
 			{
-				FreezeNewest( unfrozen, excess );
-				log.Report( "cap:total", $"froze the {excess} newest unfrozen props: {unfrozen.Count} on the server (limit {current.MaxUnfrozenTotal})" );
+				if ( left <= current.MaxUnfrozenTotal ) break;
+				if ( unit.Spared || unit.Frozen ) continue;
+				froze |= Take( unit );
+				left -= unit.Roots;
 			}
+			notices.Send( "frozen_total" );
+		}
+
+		if ( froze ) log.Report( "cap", $"froze props and builds over the unfrozen limits: {unfrozen.Count} unfrozen roots" );
+		else
+		{
+			quiet = signature;
+			quietUntil = RealTime.Now + 5;
 		}
 	}
 
-	private static void FreezeNewest( List<SafeguardPropSafety> list, int count )
+	bool Take( Unit unit )
 	{
-		list.Sort( ( a, b ) => b.Order.CompareTo( a.Order ) );
-		for ( var i = 0; i < count && i < list.Count; i++ ) SafeguardBodies.Freeze( list[i].GameObject );
+		Freeze( unit.Parts );
+		unit.Frozen = true;
+		notices.Add( unit.Parts );
+		return true;
 	}
 
 	public void LagGuard( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current )
@@ -203,21 +266,38 @@ public sealed class SafeguardMotionGuards
 		lagFrames = frameMs > current.LagFrameMs ? lagFrames + 1 : 0;
 		if ( lagFrames < Math.Max( 1, current.LagFrames ) || sinceLagAction < 10f ) return;
 		lagFrames = 0;
-		sinceLagAction = 0;
+		var acted = LagSpike( tracked, current );
+		if ( acted > 0 ) Log.Warning( $"[safeguard.physics] lag guard acted on {acted} props and builds after {current.LagFrames} frames over {current.LagFrameMs} ms (last {frameMs:0} ms)." );
+	}
 
-		var acted = 0;
-		foreach ( var safety in tracked )
+	/// <summary>One lag spike's answer: loose props first; if the lag comes back within a minute, builds that
+	/// stand on their own, then ones that drive themselves. Returns how many props and builds it took.</summary>
+	public int LagSpike( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current )
+	{
+		if ( sinceLagAction > 60f ) lagStage = 0;
+		sinceLagAction = 0;
+		var moving = tracked.Where( x => x.IsValid() && x.GameObject.IsValid() && !x.GameObject.IsDestroyed && Awake( x.GameObject ) ).ToList();
+		if ( moving.Count == 0 ) return 0;
+		groups.Read( moving[0].GameObject.Scene );
+		var units = Units( moving ).Where( x => !x.Spared ).ToList();
+		int Kind( Unit unit ) => SafeguardUse.Driven( unit.Parts ) ? 2 : unit.Parts.Count > 1 ? 1 : 0;
+
+		var taken = new List<Unit>();
+		for ( ; lagStage <= 2 && taken.Count == 0; lagStage++ )
+			taken = units.Where( x => Kind( x ) <= lagStage ).ToList();
+		// Everything was taken once already: whatever moves again.
+		if ( taken.Count == 0 ) taken = units;
+
+		var remove = current.LagAction == SafeguardLagAction.Remove;
+		foreach ( var unit in taken )
 		{
-			if ( !safety.IsValid() ) continue;
-			var root = safety.GameObject;
-			if ( !root.IsValid() || root.IsDestroyed || safety.Held || SafeguardBodies.DrivenVehicle( root ) || !Awake( root ) ) continue;
-			acted++;
-			if ( current.LagAction == SafeguardLagAction.Remove ) root.Destroy();
-			else SafeguardBodies.Freeze( root );
+			notices.Add( unit.Parts );
+			if ( !remove ) Freeze( unit.Parts );
+			else
+				foreach ( var part in unit.Parts.ToArray() ) part.Destroy();
 		}
-		if ( acted == 0 ) return;
-		var verb = current.LagAction == SafeguardLagAction.Remove ? "removed" : "froze";
-		Log.Warning( $"[safeguard.physics] lag guard {verb} {acted} moving props after {current.LagFrames} frames over {current.LagFrameMs} ms (last {frameMs:0} ms)." );
+		notices.Send( remove ? "removed_lag" : "frozen_lag" );
+		return taken.Count;
 	}
 
 	private static bool Unfrozen( GameObject root )
@@ -234,7 +314,5 @@ public sealed class SafeguardMotionGuards
 		return false;
 	}
 
-	private static string OwnerKey( GameObject root ) => (root.GetComponent<Ownable>( true )?.Owner?.Id ?? Guid.Empty).ToString();
-	static string Name( Connection owner ) => owner == null ? "unowned" : owner.DisplayName;
 	static string Describe( GameObject root ) => root.Name;
 }

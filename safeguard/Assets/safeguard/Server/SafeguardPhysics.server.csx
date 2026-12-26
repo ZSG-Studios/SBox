@@ -4,6 +4,7 @@ public sealed class SafeguardPhysics
 	readonly SafeguardGhosting ghosting = new();
 	readonly SafeguardFixtures fixtures = new();
 	readonly SafeguardMotionGuards guards = new();
+	public SafeguardGroups Groups => guards.Groups;
 	private readonly List<SafeguardPropSafety> tracked = new();
 	RealTimeSince sinceAdopt = 10;
 	long order;
@@ -138,11 +139,9 @@ public sealed class SafeguardPhysics
 		}
 
 		ghosting.Collect( Scene, tracked, fixtures, current );
-		foreach ( var safety in tracked )
-		{
-			ghosting.Evaluate( safety, current );
-			if ( current.ThrowOn ) guards.LimitThrow( safety, current );
-		}
+		ghosting.Evaluate( tracked, current, guards.Groups );
+		if ( current.ThrowOn )
+			foreach ( var safety in tracked ) guards.LimitThrow( safety, current );
 		if ( current.GuardsOn ) guards.Guard( tracked, current );
 	}
 

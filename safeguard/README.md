@@ -60,6 +60,14 @@ The listener observes post-spawn and post-tool created roots. A custom spawner o
 
 The collision guard works only for a host game that hears collisions itself and calls `SafeguardPropSafety.RecordCollision()` once per start; Sandbox addons cannot hear them. It freezes a player-made prop over the limit, 80 a second by default, and tells its owner. The world, players, and anything joined to a seat or vehicle someone is using are never frozen.
 
+### Builds that move
+
+The guards treat what is welded, roped or otherwise joined together as one build. It counts once against **Unfrozen per player** and is frozen whole or not at all. **Unfrozen total** still counts every part, so a welded heap cannot get past it, and takes loose props before builds.
+
+A build with someone in any seat is never frozen, slowed or ghosted, and neither is a joined build a player holds. A thrown build with its own thrusters, wheels, hoverballs or vehicle is not slowed. A moving build does not ghost because its owners or their **Build and wire** players stand on it; it still ghosts to avoid pushing somebody else. A loose prop you hold still ghosts near players.
+
+On lag the guard takes loose props first. If the lag returns within a minute it takes parked builds, then self-driven ones. Whenever something of yours is frozen or removed, a notice says why and names the rule. A frozen build you unfreeze is frozen again only if the reason still holds. (none of this has been checked in game)
+
 ### Server rules
 
 Rules the server owner changes in Utilities are saved on the host, in `safeguard/rules.txt` in the game's data folder, and applied again after every restart, map change and load. Change the rule back to undo it, or delete the file. Changes by other admins last until the next of those. (not yet checked in game)

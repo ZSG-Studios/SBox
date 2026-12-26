@@ -130,6 +130,13 @@ public sealed class SafeguardGroups
 		SafeguardLinks.Collect( scene, from, to );
 	}
 
+	/// <summary>Read the links anew, for a decision that must not rest on half a second ago.</summary>
+	public void Read( Scene scene )
+	{
+		until = 0;
+		Refresh( scene );
+	}
+
 	/// <summary>A root and what is joined to it. Do not change the list.</summary>
 	public List<GameObject> Of( GameObject root )
 	{

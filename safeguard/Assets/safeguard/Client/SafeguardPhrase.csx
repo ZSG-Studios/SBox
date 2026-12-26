@@ -27,8 +27,11 @@ public static class SafeguardPhrase
             case "#safeguard.page.danger": return "Confirm removal";
             case "#safeguard.page.denied": return "Request declined. Refresh to check access.";
             case "#safeguard.page.freeze": return "Freeze";
-            case "#safeguard.page.frozen_collisions": return "Safeguard froze your prop: it was colliding too often.";
-            case "#safeguard.page.frozen_collisions_many": return "Safeguard froze {count} of your props: they were colliding too often.";
+            case "#safeguard.page.frozen_collisions": return "Safeguard froze {count} of your props or builds, such as {name}: it was colliding too often. The server sets that rate.";
+            case "#safeguard.page.frozen_lag": return "Safeguard froze {count} of your props or builds, such as {name}: the server was lagging. See \"Frame threshold (ms)\" and \"Guard action\".";
+            case "#safeguard.page.frozen_limit": return "Safeguard froze {count} of your props or builds, such as {name}: you had more unfrozen than \"Unfrozen per player\" allows. A joined build counts as one.";
+            case "#safeguard.page.frozen_throw": return "Safeguard froze {name}: it was thrown faster than \"Freeze above (units/s)\" allows.";
+            case "#safeguard.page.frozen_total": return "Safeguard froze {count} of your props or builds, such as {name}: the server had more unfrozen than \"Unfrozen total\" allows.";
             case "#safeguard.page.grant": return "Grant";
             case "#safeguard.page.grants": return "Access";
             case "#safeguard.page.grants_tip": return "Set how long keypad grants last and how many players a sharing list can hold.";
@@ -51,6 +54,7 @@ public static class SafeguardPhrase
             case "#safeguard.page.refresh": return "Refresh";
             case "#safeguard.page.refresh_tip": return "Aim at your own unpaid prop within 512 units. Refresh checks the target again and reloads current permissions and settings.";
             case "#safeguard.page.remove": return "Remove";
+            case "#safeguard.page.removed_lag": return "Safeguard removed {count} of your props or builds, such as {name}: the server was lagging. See \"Frame threshold (ms)\" and \"Guard action\".";
             case "#safeguard.page.reset": return "Revoke access";
             case "#safeguard.page.retry": return "No reply. Refresh to reconnect.";
             case "#safeguard.page.revoke": return "Revoke";
@@ -70,9 +74,9 @@ public static class SafeguardPhrase
             case "#safeguard.rule.anticlimb": return "Prevent climbing";
             case "#safeguard.rule.anticlimb_tip": return "Make held props passable under a player to prevent lifting them like a platform.";
             case "#safeguard.rule.antipush": return "Prevent pushing";
-            case "#safeguard.rule.antipush_tip": return "Make fast props pass through players during contact to prevent pushing.";
+            case "#safeguard.rule.antipush_tip": return "Make a fast prop or whole build pass through a player it would push. Not while someone sits in it or a build is held, and not for those standing on a build an owner rides.";
             case "#safeguard.rule.antisurf": return "Prevent surfing";
-            case "#safeguard.rule.antisurf_tip": return "Make moving props passable under standing players to prevent riding them.";
+            case "#safeguard.rule.antisurf_tip": return "Make a moving prop or build passable under a standing stranger, to prevent riding it. Its owners and their Build and wire players stay on it, and so does everyone while someone is seated.";
             case "#safeguard.rule.blockpropdamage": return "Block prop impacts";
             case "#safeguard.rule.blockpropdamage_tip": return "Protect players from damage caused by prop impacts.";
             case "#safeguard.rule.blockspawneddamage": return "Block spawned damage";
@@ -82,7 +86,7 @@ public static class SafeguardPhrase
             case "#safeguard.rule.freezethrowabove": return "Freeze above (units/s)";
             case "#safeguard.rule.freezethrowabove_tip": return "Freeze a released prop above this speed. Use zero for speed limiting alone or a value at least as high as the cap.";
             case "#safeguard.rule.ghostheld": return "While held";
-            case "#safeguard.rule.ghostheld_tip": return "Let players pass through held props near a player. Adjust the hold radius below.";
+            case "#safeguard.rule.ghostheld_tip": return "Let players pass through a held loose prop near a player. A held build of joined parts stays solid. Adjust the hold radius below.";
             case "#safeguard.rule.ghostheldradius": return "Hold radius (units)";
             case "#safeguard.rule.ghostheldradius_tip": return "Distance in world units from a held prop to a nearby player. Zero applies at any distance.";
             case "#safeguard.rule.ghosting": return "Spawn and hold";
@@ -114,7 +118,7 @@ public static class SafeguardPhrase
             case "#safeguard.rule.help8": return "These rules can ghost moving props and held platforms independently of spawn and hold settings.";
             case "#safeguard.rule.help9": return "Player damage";
             case "#safeguard.rule.lagaction": return "Guard action";
-            case "#safeguard.rule.lagaction_tip": return "Freeze stops moving, unheld player props. Remove permanently deletes them after the slow-frame guard triggers.";
+            case "#safeguard.rule.lagaction_tip": return "On lag, freeze loose props first; if it returns within a minute, parked builds, then self-driven ones. Never what someone sits in or holds. Remove deletes them instead.";
             case "#safeguard.rule.lagframems": return "Frame threshold (ms)";
             case "#safeguard.rule.lagframems_tip": return "Frame duration in milliseconds that counts as slow. Zero disables the slow-frame response.";
             case "#safeguard.rule.lagframes": return "Consecutive frames";
@@ -128,9 +132,9 @@ public static class SafeguardPhrase
             case "#safeguard.rule.maxthrowspeed": return "Speed cap (units/s)";
             case "#safeguard.rule.maxthrowspeed_tip": return "Maximum release speed in units per second. Raise the freeze threshold first if needed.";
             case "#safeguard.rule.maxunfrozenperplayer": return "Unfrozen per player";
-            case "#safeguard.rule.maxunfrozenperplayer_tip": return "Freeze excess unfrozen props owned by one player. Zero disables this individual limit.";
+            case "#safeguard.rule.maxunfrozenperplayer_tip": return "Freeze the newest beyond this many unfrozen props and builds of one player. A joined build counts once and freezes whole; one someone sits in or holds is never frozen. Zero disables this limit.";
             case "#safeguard.rule.maxunfrozentotal": return "Unfrozen total";
-            case "#safeguard.rule.maxunfrozentotal_tip": return "Freeze excess unfrozen props across the server. Zero disables the server limit.";
+            case "#safeguard.rule.maxunfrozentotal_tip": return "Freeze the newest beyond this many unfrozen props across the server, counting every part and freezing whole builds, loose props first. Zero disables the server limit.";
             case "#safeguard.rule.pickuparearadius": return "Area radius (units)";
             case "#safeguard.rule.pickuparearadius_tip": return "Distance in world units used to count nearby pickups. Zero disables the area check.";
             case "#safeguard.rule.pickuplifetime": return "Lifetime (s)";
@@ -156,7 +160,7 @@ public static class SafeguardPhrase
             case "#safeguard.rule.surfspeed": return "Surf speed (units/s)";
             case "#safeguard.rule.surfspeed_tip": return "Speed in units per second above which a prop under a player becomes passable.";
             case "#safeguard.rule.throwlimit": return "Limit throws";
-            case "#safeguard.rule.throwlimit_tip": return "Limit the speed of props as players release them. Very fast throws can be frozen instead.";
+            case "#safeguard.rule.throwlimit_tip": return "Limit the speed of loose props and unpowered builds as players release them. Very fast throws can be frozen instead.";
             default: return key;
         }
     }
