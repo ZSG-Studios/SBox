@@ -30,9 +30,12 @@ free.Network.Refresh();
 return "";
 '@
 $script:CopyOwner = 'var free = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jd_e" && x.Root == x ); return free.GetComponent<Ownable>().IsValid() || free.Tags.Has( SafeguardProtection.Tag ) ? "owned" : "free";'
-# The wire of RiderWire away again.
+# Nobody's E wired to C, as RiderWire does it with B.
+$script:CopyWireFree = $script:RiderWire.Replace( '"jd_b"', '"jd_e"' )
+$script:CopyWiredFree = $script:RiderWired.Replace( '"jd_b"', '"jd_e"' )
+# The wires of RiderWire and CopyWireFree away again.
 $script:CopyUnwire = @'
-foreach ( var link in Game.ActiveScene.GetAllComponents<ManualLink>().Where( x => x.GameObject.Root.Name == "jd_b" || x.GameObject.Root.Name == "jd_c" ).ToArray() )
+foreach ( var link in Game.ActiveScene.GetAllComponents<ManualLink>().Where( x => x.GameObject.Root.Name == "jd_b" || x.GameObject.Root.Name == "jd_c" || x.GameObject.Root.Name == "jd_e" ).ToArray() )
 	if ( link.IsValid() ) link.GameObject.Destroy();
 return "";
 '@
@@ -43,15 +46,50 @@ var names = "";
 foreach ( var name in new[] { "b", "c", "d", "e" } ) if ( json.Contains( "jd_" + name ) ) names += name;
 return names;
 '@
+# How often the Duplicator's copy has been set or asked for, on the host and on the guest's own game. Sandbox counts one
+# for each copy the host makes itself, two on the guest's game (asked, received); a copy it is given counts one on each.
+$script:CopyRevision = @'
+var tool = Game.Scripting.Run<GameObject>( "return Game.ActiveScene.GetAllComponents<Player>().First( x => x.Network.Owner is { IsHost: false } ).GetComponent<PlayerInventory>().GetWeapon<Toolgun>().GameObject;" )
+	.Components.GetAll( FindMode.EverythingInSelfAndDescendants ).First( x => x.GetType().Name == "DuplicatorTool" );
+var all = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+var held = tool.GetType().GetField( "_selection", all ).GetValue( tool );
+return new { text = held.GetType().GetField( "_revision", all ).GetValue( held ).ToString() };
+'@
+# One press of the real right button, as the engine hears it from the mouse, not by the rig's keys.
+$script:CopyMouse = @'
+var send = typeof( Sandbox.Input ).Assembly.GetType( "Sandbox.Engine.InputRouter" )
+	.GetMethods( System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic )
+	.First( x => x.Name == "OnMouseButton" && x.GetParameters().Length == 3 );
+foreach ( var down in new[] { true, false } )
+{
+	send.Invoke( null, new object[] { Enum.Parse( send.GetParameters()[0].ParameterType, "MouseRight" ), down, 1 } );
+	await Task.Delay( 150, cancellationToken );
+}
+return new { text = "" };
+'@
 $script:CopyProtect = 'SafeguardHost.For( Game.ActiveScene ).Protection = __ON__; return "";'
 
+function Read-CopyRevision( [int] $On ) { [int]( Invoke-Code $On $script:CopyRevision ).text }
+function Start-CopyCount {
+	Invoke-Rig $script:GuestGame 'clicks' | Out-Null
+	$script:CopyBefore = @( ( Read-CopyRevision $script:HostGame ), ( Read-CopyRevision $script:GuestGame ) )
+}
+# What became of the clicks since then. Every copy try says it, so a wrong one shows who made the copy.
+function Read-CopyCount {
+	$clicks = [int[]]( Invoke-Rig $script:GuestGame 'clicks' ).Split( ';' )
+	$sets = ( Read-CopyRevision $script:HostGame ) - $script:CopyBefore[0]
+	$stock = [Math]::Max( $clicks[1], ( Read-CopyRevision $script:GuestGame ) - $script:CopyBefore[1] - $sets )
+	[pscustomobject]@{ Pressed = $clicks[0]; Taken = $clicks[0] - $clicks[1]; Left = $clicks[1]; Sandbox = $stock; Ours = $sets - $stock }
+}
 # One right click of the guest's on a block, with Run held or not. Returns the blocks in what they then hold.
-function Invoke-CopyClick( [string] $Prop, [switch] $Run, [switch] $Twice ) {
+function Invoke-CopyClick( [string] $Prop, [switch] $Run, [switch] $Twice, [switch] $Mouse ) {
 	Invoke-Rig $script:GuestGame "look $Prop" | Out-Null
 	Wait-State -What "the guest looks at $Prop" { ( Read-Rig $script:GuestGame ).Aimed }
 	Start-Sleep -Milliseconds 700
+	Start-CopyCount
 	if ( $Run ) { Invoke-Rig $script:GuestGame 'press run' | Out-Null; Start-Sleep -Milliseconds 150 }
-	Invoke-Rig $script:GuestGame 'press attack2 0.08' | Out-Null
+	if ( $Mouse ) { Invoke-Code $script:GuestGame $script:CopyMouse | Out-Null }
+	else { Invoke-Rig $script:GuestGame 'press attack2 0.08' | Out-Null }
 	if ( $Twice ) { Start-Sleep -Milliseconds 220; Invoke-Rig $script:GuestGame 'press attack2 0.08' | Out-Null }
 	Start-Sleep -Seconds 1
 	if ( $Run ) { Invoke-Rig $script:GuestGame 'release run' | Out-Null }
@@ -60,6 +98,7 @@ function Invoke-CopyClick( [string] $Prop, [switch] $Run, [switch] $Twice ) {
 }
 # Run held, one right click on each block, a tenth of a second between them.
 function Invoke-CopyRow( [string[]] $Props ) {
+	Start-CopyCount
 	Invoke-Rig $script:GuestGame 'press run' | Out-Null
 	foreach ( $prop in $Props ) {
 		Invoke-Rig $script:GuestGame "look $prop" | Out-Null
@@ -72,8 +111,12 @@ function Invoke-CopyRow( [string[]] $Props ) {
 	Start-Sleep -Seconds 1
 	return Invoke-Script $script:GuestGame $script:CopyHeld
 }
-function Test-CopyHeld( [string] $What, [string] $Want, [string] $Got ) {
-	Judge 'Copying' "$What (wanted '$Want', holds '$Got')" ( $Got -eq $Want )
+# With a number of clicks: Safeguard must have taken each one, and -Ours of the copies must be its own.
+function Test-CopyHeld( [string] $What, [string] $Want, [string] $Got, [int] $Clicks = 1, [int] $Ours = -1 ) {
+	$n = Read-CopyCount
+	Judge 'Copying' "$What (wanted '$Want', holds '$Got'; $( $n.Pressed ) pressed, $( $n.Taken ) taken by Safeguard, $( $n.Left ) left for the tool, copies: $( $n.Sandbox ) Sandbox's, $( $n.Ours ) Safeguard's)" ( $Got -eq $Want )
+	if ( $Clicks -ge 0 ) { Judge 'Copying' "$What`: $Clicks pressed, all taken" ( $n.Pressed -eq $Clicks -and $n.Left -eq 0 ) }
+	if ( $Ours -ge 0 ) { Judge 'Copying' "$What`: $Ours of Safeguard's copies, $( $Clicks - $Ours ) of Sandbox's" ( $n.Ours -eq $Ours -and $n.Sandbox -eq $Clicks - $Ours ) }
 }
 
 $script:CopyCostStage = @'
@@ -133,19 +176,30 @@ function Test-CopyClicks {
 	Wait-State -What 'the guest has the Duplicator' { ( Invoke-Script $script:GuestGame $script:RiderDuplicator ) -eq 'yes' }
 	Invoke-Script $script:GuestGame $script:RiderForget | Out-Null
 
-	Test-CopyHeld 'the guest copies their own D' 'd' ( Invoke-CopyClick 'jd_d' )
-	Test-CopyHeld 'with nothing closed on B, Run adds it to D' 'bd' ( Invoke-CopyClick 'jd_b' -Run )
+	Test-CopyHeld 'the guest copies their own D' 'd' ( Invoke-CopyClick 'jd_d' ) 1 0
+	Test-CopyHeld 'with nothing closed on B, Run adds it to D' 'bd' ( Invoke-CopyClick 'jd_b' -Run ) 1 1
 	Invoke-Script $script:HostGame $script:RiderWire | Out-Null
 	Wait-State -What 'the link is there' { ( Invoke-Script $script:HostGame $script:RiderWired ) -eq 'yes' }
 	Start-Sleep -Seconds 1
-	Test-CopyHeld 'the guest copies D again' 'd' ( Invoke-CopyClick 'jd_d' )
-	Test-CopyHeld 'B is wired to C: Run adds B alone to D' 'bd' ( Invoke-CopyClick 'jd_b' -Run )
-	Test-CopyHeld 'a copy of B leaves C out' 'b' ( Invoke-CopyClick 'jd_b' )
-	Test-CopyHeld 'Run adds D to that' 'bd' ( Invoke-CopyClick 'jd_d' -Run )
-	Test-CopyHeld 'Run adds a prop nobody owns' 'bde' ( Invoke-CopyClick 'jd_e' -Run )
-	Test-CopyHeld 'two quick clicks on B keep the copy' 'b' ( Invoke-CopyClick 'jd_b' -Twice )
-	Test-CopyHeld 'quick clicks with Run on D and E both count' 'bde' ( Invoke-CopyRow 'jd_d', 'jd_e' )
-	Test-CopyHeld 'the guest cannot copy C' '' ( Invoke-CopyClick 'jd_c' )
+	Test-CopyHeld 'the guest copies D again' 'd' ( Invoke-CopyClick 'jd_d' ) 1 0
+	Test-CopyHeld 'B is wired to C: Run adds B alone to D' 'bd' ( Invoke-CopyClick 'jd_b' -Run ) 1 1
+	Test-CopyHeld 'a copy of B leaves C out' 'b' ( Invoke-CopyClick 'jd_b' ) 1 1
+	Test-CopyHeld 'Run adds D to that' 'bd' ( Invoke-CopyClick 'jd_d' -Run ) 1 1
+	Test-CopyHeld 'the real mouse button on B leaves C out too' 'b' ( Invoke-CopyClick 'jd_b' -Mouse ) 1 1
+	Test-CopyHeld 'and with Run on D' 'bd' ( Invoke-CopyClick 'jd_d' -Run -Mouse ) 1 1
+	Test-CopyHeld 'Run adds a prop nobody owns' 'bde' ( Invoke-CopyClick 'jd_e' -Run ) 1 1
+	Test-CopyHeld 'two quick clicks on B keep the copy' 'b' ( Invoke-CopyClick 'jd_b' -Twice ) 2 2
+	Test-CopyHeld 'quick clicks with Run on D and E both count' 'bde' ( Invoke-CopyRow 'jd_d', 'jd_e' ) 2 2
+	Test-CopyHeld 'the guest cannot copy C' '' ( Invoke-CopyClick 'jd_c' ) -1
+
+	# The same from a prop nobody owns.
+	Invoke-Script $script:HostGame $script:CopyUnwire | Out-Null
+	Start-Sleep -Seconds 2
+	Test-CopyHeld 'the guest copies a prop nobody owns' 'e' ( Invoke-CopyClick 'jd_e' )
+	Invoke-Script $script:HostGame $script:CopyWireFree | Out-Null
+	Wait-State -What 'E is wired to C' { ( Invoke-Script $script:HostGame $script:CopyWiredFree ) -eq 'yes' }
+	Start-Sleep -Seconds 2
+	Test-CopyHeld 'wired to C, a copy of it leaves C out' 'e' ( Invoke-CopyClick 'jd_e' )
 
 	# Taken back: nothing the guest does brings B back, whoever's prop they add. First a copy Sandbox made itself.
 	Invoke-Script $script:HostGame $script:CopyUnwire | Out-Null

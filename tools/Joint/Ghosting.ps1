@@ -192,7 +192,21 @@ void Place( Player who )
 	who.WorldPosition = placeStage < 3 ? placeFrom : placeAt;
 	if ( who.Controller.Body.IsValid() ) who.Controller.Body.Velocity = Vector3.Zero;
 }
-void Steer()
+// Setting an action does not make it the one of the frame before, so a held key would count as pressed anew each frame.
+// Frames and ticks each have their own.
+var heldInFrame = new HashSet<string>(); var heldInTick = new HashSet<string>(); var pressed = 0; var left = 0;
+void Hold( string action, bool down, HashSet<string> held )
+{
+	Input.SetAction( action, down );
+	Input.SetLastAction( action, held.Contains( action ) );
+	if ( down ) held.Add( action ); else held.Remove( action );
+}
+// Right clicks before Safeguard has looked at the button, and those left for the tool after it.
+void CountPressed() { if ( token.IsValid() && Input.Pressed( "attack2" ) ) pressed++; }
+void CountLeft() { if ( token.IsValid() && Input.Pressed( "attack2" ) ) left++; }
+void SteerFrame() { Steer( heldInFrame ); }
+void SteerTick() { Steer( heldInTick ); }
+void Steer( HashSet<string> held )
 {
 	if ( !token.IsValid() ) return;
 	var who = Player.FindLocalPlayer();
@@ -221,7 +235,7 @@ void Steer()
 	foreach ( var action in keys.Keys.ToArray() )
 	{
 		var until = keys[action];
-		Input.SetAction( action, now < until );
+		Hold( action, now < until, held );
 		if ( now > until + 0.3 ) keys.Remove( action );
 	}
 }
@@ -347,8 +361,10 @@ void Record()
 
 var hooks = new List<IDisposable>
 {
-	scene.AddHook( GameObjectSystem.Stage.StartUpdate, -1000, Steer, "joint", "ghosting keys" ),
-	scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -1000, Steer, "joint", "ghosting keys" ),
+	scene.AddHook( GameObjectSystem.Stage.StartUpdate, -1000, SteerFrame, "joint", "ghosting keys" ),
+	scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -1000, SteerTick, "joint", "ghosting keys" ),
+	scene.AddHook( GameObjectSystem.Stage.StartUpdate, -900, CountPressed, "joint", "ghosting clicks" ),
+	scene.AddHook( GameObjectSystem.Stage.StartUpdate, 1000, CountLeft, "joint", "ghosting clicks" ),
 	scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, Ride, "joint", "ghosting rides" ),
 	scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 6, Fly, "joint", "ghosting flights" ),
 	scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 7, Board, "joint", "ghosting boarding" ),
@@ -474,6 +490,8 @@ string Do( string command )
 		case "read": return Read();
 		case "where": return Where();
 		case "placing": return placeStage > 0 || scene.GetAllComponents<Player>().Any( x => x.IsValid() && Flying( x ) ) ? "yes" : "no";
+		// Right clicks since this was last asked: all, and those the tool got.
+		case "clicks": var counted = pressed + ";" + left; pressed = left = 0; return counted;
 		case "after": return after.ContainsKey( words[1] ) ? after[words[1]] : "nothing";
 		case "end":
 			names.Clear(); pending.Clear(); rides.Clear(); flown.Clear(); walking = false; aiming = false;
@@ -494,7 +512,7 @@ string All( string commands )
 	foreach ( var command in commands.Split( ';', StringSplitOptions.RemoveEmptyEntries ) )
 	{
 		var answer = Do( command );
-		if ( command.Trim() == "read" || command.Trim() == "where" || command.Trim() == "placing" || command.Trim().StartsWith( "after " ) ) said = answer;
+		if ( command.Trim() == "read" || command.Trim() == "where" || command.Trim() == "placing" || command.Trim() == "clicks" || command.Trim().StartsWith( "after " ) ) said = answer;
 		else if ( answer != "" ) return "FAILED " + answer;
 	}
 	return said;
