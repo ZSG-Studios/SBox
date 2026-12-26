@@ -440,8 +440,7 @@ return $"{(all.Count > 0 && watched == all.Count && moving == 0 ? "ready" : "")}
 '@
 $script:GhostShared = @'
 var guest = Connection.All.First( x => !x.IsHost );
-var prop = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jg_frozen_g" );
-return SafeguardHost.For( Game.ActiveScene ).Shared( Connection.Local, guest, prop ) ? "yes" : "no";
+return SafeguardHost.For( Game.ActiveScene ).SharesAll( Connection.Local, guest ) ? "yes" : "no";
 '@
 
 # What the menu's request does, step by step and with its errors.
