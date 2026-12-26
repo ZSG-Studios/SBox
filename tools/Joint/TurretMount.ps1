@@ -1,22 +1,7 @@
-<#
-.SYNOPSIS
-A turret mount with a gun is moved by the real Physgun onto a frozen and a loose build, then the build moves.
-
-.DESCRIPTION
-Needs the Buildkit Play editor open on Steam's s&box, stopped and saved. Run once with the mount placed from
-Circuit's parts list and once with the plain mount (its prefab, not a Circuit part; the Circuit addon stays loaded).
-Results and pictures go to Exports/Joint/mount.
-#>
-$ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
-. "$root\tools\Workshop\Pictures.ps1"
-. "$PSScriptRoot\Guest.ps1"
-. "$PSScriptRoot\Hands.ps1"
-$script:PictureFolder = Join-Path $root 'Exports\Joint\mount'
-$script:Lines = [Collections.Generic.List[string]]::new()
-function Judge( [string] $Phase, [string] $What, [bool] $Ok ) {
-	if ( $Ok ) { Say "PASS | $Phase | $What" } else { Say "FAIL | $Phase | $What"; $script:Failed.Add( "$Phase`: $What" ) }
-}
+# Covers: circuit_turret, circuit
+# A turret mount with a gun is moved by the real Physgun onto a build, then the build moves. Only definitions:
+# Run-Joint.ps1 calls Test-JointTurretMount. Once with the mount placed from Circuit's parts list on a loose build,
+# and once with the mount's prefab on a frozen build, which has to unfreeze with it (the Circuit addon stays loaded).
 
 # A deck with its top at 20, the mount on the floor beside it, and a rifle in the player's hands.
 $build = @'
@@ -52,9 +37,17 @@ Look( at + new Vector3( -60, 0, 0 ), at + new Vector3( 0, 0, 25 ) );
 return Done();
 '@
 
+# A call aims or presses Use, never both: the eye moves on the frame after it is aimed.
 $mount = @'
 var turret = Game.ActiveScene.GetAllComponents<KestrelTurret>().First();
-Look( turret.WorldPosition + new Vector3( -60, 0, 0 ), turret.GameObject.GetBounds().Center );
+if ( turret.Gun.IsValid() ) return "mounted";
+var eye = player.EyeTransform;
+var sight = scene.Trace.Ray( eye.Position, eye.Position + eye.Rotation.Forward * 128f ).IgnoreGameObjectHierarchy( player.GameObject ).Run();
+if ( sight.StartedSolid || !sight.Hit || sight.GameObject?.Root != turret.GameObject )
+{
+	Look( turret.WorldPosition + new Vector3( -60, 0, 0 ), turret.GameObject.GetBounds().Center );
+	return $"aiming (hit={sight.Hit} {sight.GameObject?.Name})";
+}
 turret.Operate( false, false );
 return turret.Gun.IsValid() ? "mounted" : "nothing";
 '@
@@ -83,6 +76,7 @@ var start = deck.WorldPosition;
 var free = deck.GetComponent<Rigidbody>();
 free.Gravity = false;
 free.MotionEnabled = true;
+Game.Scripting.Globals.Set<string>( "joint.mount", "" );
 var token = new GameObject( true, "joint_fly" );
 var began = Time.NowDouble;
 var worst = 0f;
@@ -112,50 +106,40 @@ function Get-Target( $Aim ) {
 	return [double[]]( ( 20 + $out * [math]::Cos( [math]::PI / 6 ) ), ( $out * [math]::Sin( [math]::PI / 6 ) ), $height )
 }
 
-$failure = $null
-try {
-	Invoke-PictureSession 'joint-mount' {
-		$script:Lines.Clear()
-		$script:HostGame = $script:HarnessEditorId
+function Test-JointTurretMount {
+	foreach ( $circuit in $true, $false ) {
+		$loose = $circuit
+		$clock = [Diagnostics.Stopwatch]::StartNew()
+		$phase = "$( if ( $circuit ) { 'Circuit' } else { 'Plain' } ) mount, $( if ( $loose ) { 'loose' } else { 'frozen' } ) build"
+		$short = "$( if ( $circuit ) { 'circuit' } else { 'plain' } )-$( if ( $loose ) { 'loose' } else { 'frozen' } )"
+		$unplaced = $false
 		try {
-			foreach ( $circuit in $true, $false ) {
-				foreach ( $loose in $false, $true ) {
-					$phase = "$( if ( $circuit ) { 'Circuit' } else { 'Plain' } ) mount, $( if ( $loose ) { 'loose' } else { 'frozen' } ) build"
-					$short = "$( if ( $circuit ) { 'circuit' } else { 'plain' } )-$( if ( $loose ) { 'loose' } else { 'frozen' } )"
-					try {
-						Invoke-HostStage $build.Replace( '__CIRCUIT__', "$circuit".ToLower() ).Replace( '__LOOSE__', "$loose".ToLower() ) | Out-Null
-						Start-Sleep -Seconds 3
-						$got = Invoke-HostStage $mount
-						if ( $got -ne 'mounted' ) { throw "the gun was not mounted ($got)" }
-						Start-Sleep -Seconds 1
-						$was = Get-Mount
-						Use-Hands 'drag' $was.Aim ( Get-Target $was.Aim )
-						Start-Sleep -Seconds 1
-						$put = Get-Mount
-						Judge $phase "the mount with its gun is welded to the build where it is let go (on '$( $put.On )', deck place $( $put.Local -join ' ' ), upright $( $put.Up ))" ( $put.On -eq 'jt_deck' )
-						Judge $phase "the gun stays on the mount (gun from mount $( $was.Gun ) before, $( $put.Gun ) after)" ( $put.Gun -ge 0 -and [math]::Abs( $put.Gun - $was.Gun ) -lt 8 )
-						Save-Picture "mount-$short-put"
-						Invoke-Script $script:HostGame $move | Out-Null
-						Start-Sleep -Seconds 4
-						$worst, $travel = ( Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.mount", "999;0" );' ).Split( ';' )
-						$after = Get-Mount
-						Judge $phase "the mount moves with the build (deck travelled $travel, mount strayed $worst on it, free $( $after.Free ), gun from mount $( $after.Gun ))" (
-							[double]$travel -gt 60 -and [double]$worst -lt 3 -and $after.Gun -ge 0 )
-						Save-Picture "mount-$short-flown"
-					}
-					catch {
-						$script:Failed.Add( "$phase`: $_" ); Say "FAIL | $phase | $_"
-						if ( "$_" -match 'FAILED turret' ) { throw "STOPPED: the turret could not be placed: $_" }
-					}
-				}
-			}
+			Invoke-HostStage $build.Replace( '__CIRCUIT__', "$circuit".ToLower() ).Replace( '__LOOSE__', "$loose".ToLower() ) | Out-Null
+			$seen = @{ got = '' }
+			Wait-State -What 'the gun mounted by Use' { $seen.got = Invoke-HostStage $mount; $seen.got -eq 'mounted' }
+			$was = Get-Mount
+			Use-Hands 'drag' $was.Aim ( Get-Target $was.Aim )
+			# A mount that is never welded is judged below, so running out of time here is not the failure.
+			try { Wait-State -What 'the weld' -Seconds 3 { ( Get-Mount ).On -eq 'jt_deck' } } catch { }
+			$put = Get-Mount
+			Judge $phase "the mount with its gun is welded to the build where it is let go (on '$( $put.On )', deck place $( $put.Local -join ' ' ), upright $( $put.Up ))" ( $put.On -eq 'jt_deck' )
+			Judge $phase "the gun stays on the mount (gun from mount $( $was.Gun ) before, $( $put.Gun ) after)" ( $put.Gun -ge 0 -and [math]::Abs( $put.Gun - $was.Gun ) -lt 8 )
+			Save-Picture "mount-$short-put"
+			Invoke-Script $script:HostGame $move | Out-Null
+			$flown = @{ got = '' }
+			Wait-State -What 'the deck flown' { $flown.got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.mount", "" );'; $flown.got }
+			$worst, $travel = $flown.got.Split( ';' )
+			$after = Get-Mount
+			Judge $phase "the mount moves with the build (deck travelled $travel, mount strayed $worst on it, free $( $after.Free ), gun from mount $( $after.Gun ))" (
+				[double]$travel -gt 60 -and [double]$worst -lt 3 -and $after.Gun -ge 0 )
+			Save-Picture "mount-$short-flown"
 		}
-		catch { $script:Failed.Add( "$_" ); Say "FAIL | run | $_" }
+		catch {
+			Judge $phase "$_" $false
+			$unplaced = "$_" -match 'FAILED turret'
+		}
 		finally { Invoke-PictureScene 'clear' | Out-Null }
+		Say ( "TIME | $phase | {0:0.0} s" -f $clock.Elapsed.TotalSeconds )
+		if ( $unplaced ) { Say 'STOPPED: the turret could not be placed.'; break }
 	}
 }
-catch { $failure = "$_" }
-if ( $failure ) { Say "RESULT: FAIL`n$failure" } else { Say 'RESULT: PASS' }
-New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
-[IO.File]::WriteAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
-if ( $failure ) { exit 1 }

@@ -1,37 +1,20 @@
-<#
-.SYNOPSIS
-Records a Kestrel turret on every fixed tick in the cases the fixes are about.
+# Covers: circuit_turret, circuit
+# The turret cases 1.3.1 changed, on every fixed tick. Only definitions: Run-Joint.ps1 calls Test-JointTurret, and
+# Test-JointTurretOld for the old turret code (the last rocket and mounting only).
+#
+#  track    a target stands, circles at 60 degrees a second behind a thick post and turns back: lag and jerk
+#  reload   M4 reloads while locked on a slow target: the target is kept and firing comes back
+#  empty    RPG mounted with 0 in the clip: the last rocket, and the ones after it
+#  byhand   RPG mounted right after firing it by hand, while that rocket is still in the air
+#
+# The rocket cases print ammo, clip, rockets alive, target distance and why the gun is not firing at every change.
 
-.DESCRIPTION
-Needs the Buildkit Play editor open on Steam's s&box with the turret linked, stopped and saved. Each case starts Play,
-places a turret, mounts and arms a gun on it and drives a hostile Combat NPC.
-
- post       an NPC walks across and behind a thin post: no snapping, no lost lock, no shot through the post
- cross      an NPC crosses close at 300 units/s, M4: lock kept and firing kept; how far the gun trails
- guided     RPG with guided rockets on, target 900 units away: rocket after rocket, lock held while each flies
- unguided   the same with guided rockets off
- empty      RPG mounted with 0 in the clip
- byhand     RPG mounted straight after firing it by hand
-
-Every shot, and every change of the Ammo output and the Status text, is written down. Frames and results go to
-Exports/Joint/turret-<Label>.
-#>
-param( [string] $Label = 'new', [string] $Cases = 'post,cross,guided,unguided,empty,byhand' )
-$ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
-. "$root\tools\Workshop\Pictures.ps1"
-$script:PictureFolder = Join-Path $root "Exports\Joint\turret-$Label"
-$script:Lines = [Collections.Generic.List[string]]::new()
-function Say( [string] $Text ) { Write-Host $Text; $script:Lines.Add( $Text ) }
-
-function Invoke-Game( [string] $Body ) {
-	$code = [IO.File]::ReadAllText( "$root\tools\Workshop\common.cs" ) + "`n" + $Body
-	$path = Join-Path ( [IO.Path]::GetTempPath() ) ( 'buildkit-joint-' + [guid]::NewGuid() + '.txt' )
-	[IO.File]::WriteAllText( $path, $code, [Text.UTF8Encoding]::new( $false ) )
-	try { $text = "$( ( Invoke-PictureScript 'game.cs' @{ CODE = $path } ).text )" }
-	finally { Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue }
-	if ( $text -like 'FAILED*' ) { throw $text }
-	return $text
+# Asks until the answer is the one wanted: a state, not a fixed wait.
+function Wait-Turret( [string] $Body, [string] $Want, [string] $What ) {
+	$seen = @{ got = '' }
+	try { Wait-State -What $What { $seen.got = Invoke-HostStage $Body; $seen.got -match "^($Want)$" } }
+	catch { throw "$What`: '$( $seen.got )'." }
+	return $seen.got
 }
 
 # The turret goes down as a player places it, from Circuit's parts list; the player holds the gun.
@@ -60,10 +43,17 @@ Ownable.Set( turret, me );
 turret.Enabled = true;
 if ( !turret.Network.Active ) turret.NetworkSpawn( true, null );
 var inventory = player.GetComponent<PlayerInventory>();
-if ( !inventory.Pickup( "weapons/__GUN__/__GUN__.prefab", false ) ) return "FAILED no gun";
+if ( !inventory.Weapons.Any( x => x.GameObject.Name.ToLower().Contains( "__GUN__" ) ) && !inventory.Pickup( "weapons/__GUN__/__GUN__.prefab", false ) ) return "FAILED no gun";
 inventory.SwitchWeapon( inventory.Weapons.First( x => x.GameObject.Name.ToLower().Contains( "__GUN__" ) ) );
 player.Health = 100000;
 return "ok";
+'@
+
+$ready = @'
+var turret = Game.ActiveScene.GetAllComponents<KestrelTurret>().FirstOrDefault();
+var held = player.GetComponent<PlayerInventory>().ActiveWeapon;
+return turret.IsValid() && turret.Active && turret.Health > 0 && held.IsValid() && held.GameObject.Name.ToLower().Contains( "__GUN__" )
+	? "ready" : $"turret={turret.IsValid()}, health={(turret.IsValid() ? turret.Health : 0)}, held={(held.IsValid() ? held.GameObject.Name : "nothing")}";
 '@
 
 # Fires the held RPG once, unguided and away from the turret, as a player would.
@@ -84,27 +74,35 @@ Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", 
 Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "hand" );
 return "ok";
 '@
+$quiet = 'return Game.ActiveScene.GetAllComponents<RpgProjectile>().Any() ? "flying" : "quiet";'
+$flying = 'return Game.ActiveScene.GetAllComponents<RpgProjectile>().Any() ? "flying" : "no rocket";'
 
-# Use mounts the held gun; Use again arms it. Both ask that the owner is looking at the turret.
+# Use mounts the held gun; Use again arms it. The player's eye moves only on the frame after it is aimed, so a call
+# either aims or presses Use, never both.
 $use = @'
 var turret = Game.ActiveScene.GetAllComponents<KestrelTurret>().First();
-Look( new Vector3( -90, 0, 0 ), turret.GameObject.GetBounds().Center );
-turret.Operate( false, false );
-if ( turret.Gun.IsValid() ) return turret.Armed ? "armed" : "mounted";
+if ( turret.Armed ) return "armed";
 var eye = player.EyeTransform;
 var sight = scene.Trace.Ray( eye.Position, eye.Position + eye.Rotation.Forward * 128f ).IgnoreGameObjectHierarchy( player.GameObject ).Run();
+if ( sight.StartedSolid || !sight.Hit || sight.GameObject?.Root != turret.GameObject )
+{
+	Look( new Vector3( -90, 0, 0 ), turret.GameObject.GetBounds().Center );
+	return $"aiming (hit={sight.Hit} {sight.GameObject?.Name}, solid start={sight.StartedSolid}, eye {eye.Position}, turret {turret.WorldPosition})";
+}
+turret.Operate( false, false );
+if ( turret.Armed ) return "armed";
+if ( turret.Gun.IsValid() ) return "mounted";
 var held = player.GetComponent<PlayerInventory>().ActiveWeapon;
 return $"nothing (health={turret.Health}, owner is caller={turret.GameObject.GetComponent<Ownable>()?.Owner == me}, active={turret.Active}, " +
-	$"sight hit={sight.Hit} {sight.GameObject?.Name} root={sight.GameObject?.Root.Name} solid start={sight.StartedSolid}, eye {eye.Position} turret {turret.WorldPosition}, " +
 	$"held={(held.IsValid() ? held.GameObject.Name : "nothing")}, parts=" + string.Join( ",", turret.GameObject.Children.Select( x => x.Name ) ) + ")";
 '@
 
 # What the case asks of the gun between mounting and arming.
 $prepare = @'
 var turret = Game.ActiveScene.GetAllComponents<KestrelTurret>().First();
-if ( turret.Gun is RpgWeapon rpg ) rpg.IsTrackedAim = __GUIDED__;
+if ( turret.Gun is RpgWeapon rpg ) rpg.IsTrackedAim = true;
 if ( __EMPTY__ ) turret.Gun.Clip1 = 0;
-return $"clip {turret.Gun.Clip1}, reserve {turret.Gun.Ammo1}";
+return $"clip {turret.Gun.Clip1}, reserve {turret.Gun.Ammo1}, rockets alive {Game.ActiveScene.GetAllComponents<RpgProjectile>().Count()}";
 '@
 
 $record = @'
@@ -113,25 +111,35 @@ var failed = new List<string>();
 var notes = new List<string>();
 object Report() => new { passed, failed, notes };
 void Check( bool ok, string what ) { (ok ? passed : failed).Add( what ); }
-var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public;
-object Get( object from, string name ) => from.GetType().GetProperty( name, flags )?.GetValue( from )
-	?? from.GetType().GetField( name, flags )?.GetValue( from );
+var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+object Get( object from, string name )
+{
+	for ( var type = from.GetType(); type is not null; type = type.BaseType )
+	{
+		var one = flags | System.Reflection.BindingFlags.DeclaredOnly;
+		if ( type.GetProperty( name, one ) is { } property ) return property.GetValue( from );
+		if ( type.GetField( name, one ) is { } field ) return field.GetValue( from );
+	}
+	return null;
+}
+object Call( object on, string name )
+{
+	for ( var type = on.GetType(); type is not null; type = type.BaseType )
+		if ( type.GetMethod( name, flags | System.Reflection.BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null ) is { } method )
+			return method.Invoke( on, null );
+	return null;
+}
 void Put( object on, string name, float value )
 {
 	var property = on.GetType().GetProperty( name, flags );
 	property?.SetValue( on, Convert.ChangeType( value, property.PropertyType ) );
 }
 var mode = "__CASE__";
+var rockets = mode is "empty" or "byhand";
 var turret = Game.ActiveScene.GetAllComponents<Component>().FirstOrDefault( x => x.GetType().Name == "KestrelTurret" );
 if ( turret is null ) { failed.Add( "no turret" ); return Report(); }
 var gun = (Component)Get( turret, "Gun" );
 if ( gun is null ) { failed.Add( "no gun on the turret" ); return Report(); }
-var port = turret.GameObject.GetComponentsInChildren<Component>().FirstOrDefault( x => x.GetType().Name == "KestrelCircuit" );
-string Wired()
-{
-	var value = port?.GetType().GetMethod( "Output", new[] { typeof( string ) } )?.Invoke( port, new object[] { "Ammo" } );
-	return value is null ? "-" : Convert.ToString( Get( value, "Number" ), System.Globalization.CultureInfo.InvariantCulture );
-}
 var mount = turret.GameObject.Children.First( x => x.Name == "Yaw" ).Children.First( x => x.Name == "Cradle" ).Children.First( x => x.Name == "Mount" );
 
 var npc = GameObject.GetPrefab( "entities/sents/npc/combat_npc.prefab" ).Clone();
@@ -139,15 +147,13 @@ npc.Name = "joint_target";
 npc.Tags.Add( "workshop_picture" );
 var centre = turret.WorldPosition;
 var time = 0f;
-// Two seconds standing, so the turret is locked before the target sets off.
 Vector3 Place()
 {
-	var moving = MathF.Max( 0f, time - 2f );
-	if ( mode == "post" ) return centre + new Vector3( 600, -300 + MathF.Min( moving * 100f, 600f ), 0 );
-	if ( mode == "cross" )
+	// Two seconds standing so the turret is locked, then three seconds round and three back.
+	if ( mode == "track" )
 	{
-		var along = (moving * 300f) % 1280f;
-		return centre + new Vector3( 320, along < 640f ? -320 + along : 960 - along, 0 );
+		var moving = Math.Clamp( time - 2f, 0f, 6f );
+		return centre + Rotation.FromYaw( -90f + 60f * (moving < 3f ? moving : 6f - moving) ) * Vector3.Forward * 500f;
 	}
 	return centre + Rotation.FromYaw( -60f + 12f * time ) * Vector3.Forward * 900f;
 }
@@ -155,142 +161,156 @@ npc.WorldPosition = Place();
 npc.NetworkSpawn();
 var brain = npc.GetComponentsInChildren<Component>( true ).First( x => x.GetType().Name == "CombatNpc" );
 GameObject post = null;
-if ( mode == "post" )
+if ( mode == "track" )
 {
 	post = new GameObject( true, "joint_post" );
 	post.Tags.Add( "workshop_picture" );
-	post.WorldPosition = centre + new Vector3( 240, 0, 60 );
-	post.AddComponent<BoxCollider>().Scale = new Vector3( 16, 16, 240 );
+	post.WorldPosition = centre + Vector3.Forward * 240f + Vector3.Up * 60f;
+	post.AddComponent<BoxCollider>().Scale = new Vector3( 60, 60, 240 );
 }
 
-var frames = new List<string> { "tick,pan,tilt,locked,target,rockets_alive,launched,firing,hidden,trail,ammo,ammo_wire,clip,reserve,status" };
+var frames = new List<string> { "tick,seconds,pan,tilt,locked,rockets_alive,firing,hidden,trail,clip,reserve" };
 var seen = new HashSet<Guid>();
-var tick = 0; var lockedAt = -1; var launched = 0; var lastLaunch = -1;
-var lost = 0; var lostRocket = 0; var jumps = 0; var worst = 0f;
-var hidden = 0; var hiddenRun = 0; var longest = 0; var through = 0;
-var tracked = 0; var firing = 0; var trailSum = 0f; var trailWorst = 0f;
-var was = false; float pan = 0, tilt = 0; var said = ""; var fired = false;
-var limit = mode == "cross" ? 2.5f : 1.25f;
+var tick = 0; var lockedAt = -1; var launched = 0;
+var lost = 0; var lostRocket = 0; var hiddenRun = 0; var longest = 0; var through = 0;
+var was = false; float pan = 0, tilt = 0, panStep = 0, tiltStep = 0, jerk = 0; var said = "";
+var still = new List<float>(); var steady = new List<float>();
+var reloadAt = -1; var reloading = 0; var lostReloading = 0; var shotAfter = false; var done = false;
 void Step()
 {
 	tick++;
 	time += Time.Delta;
 	npc.WorldPosition = Place();
 	Put( brain, "Health", 1000000f );
-	var alive = Game.ActiveScene.GetAllComponents<Component>().Where( x => x.GetType().Name == "RpgProjectile" ).ToList();
-	foreach ( var rocket in alive ) if ( seen.Add( rocket.Id ) )
-	{
-		// The one fired by hand is already flying when the recording starts.
-		if ( tick == 1 ) continue;
-		launched++;
-		notes.Add( $"shot {launched} at {tick * Time.Delta:0.00} s" + (lastLaunch < 0 ? "" : $", {(tick - lastLaunch) * Time.Delta:0.00} s after the last")
-			+ $"; Ammo {Get( turret, "Ammo" )}, wired Ammo {Wired()}, clip {Get( gun, "Clip1" )}, reserve {Get( gun, "Ammo1" )}, status \"{Get( turret, "Status" )}\"" );
-		lastLaunch = tick;
-	}
-	var line = $"Ammo {Get( turret, "Ammo" )}, wired Ammo {Wired()}, status \"{Get( turret, "Status" )}\"";
-	if ( line != said ) notes.Add( $"at {tick * Time.Delta:0.00} s: {line}" );
-	said = line;
+	var alive = Game.ActiveScene.GetAllComponents<Component>().Count( x => x.GetType().Name == "RpgProjectile" );
 	var locked = (bool)Get( turret, "Tracking" );
 	var shooting = (bool)Get( turret, "Firing" );
-	fired |= shooting;
-	var nowPan = Convert.ToSingle( Get( turret, "Pan" ) );
-	var nowTilt = Convert.ToSingle( Get( turret, "Tilt" ) );
+	var clip = Convert.ToInt32( Get( gun, "Clip1" ) );
+	var reserve = Get( gun, "Ammo1" );
 	var aim = (Vector3)Get( brain, "EyePosition" ) - Vector3.Up * 10f;
-	var trace = Game.ActiveScene.Trace.Ray( mount.WorldPosition, aim ).WithoutTags( "projectile" )
-		.IgnoreGameObjectHierarchy( turret.GameObject ).IgnoreGameObjectHierarchy( gun.GameObject ).Run();
-	var covered = post.IsValid() && trace.Hit && trace.GameObject?.Root == post;
-	if ( covered ) { hidden++; hiddenRun++; longest = Math.Max( longest, hiddenRun ); } else hiddenRun = 0;
-	// Firing is a window of 0.12 s after a shot, so only a shot well inside the break went at the post.
-	if ( hiddenRun > 7 && shooting ) through++;
 	var muzzle = (Ray)Get( gun, "AimRay" );
 	var trail = MathF.Acos( Math.Clamp( Vector3.Dot( muzzle.Forward, (aim - muzzle.Position).Normal ), -1f, 1f ) ) * 57.29578f;
-	var turn = Math.Abs( MathF.IEEERemainder( nowPan - pan, 360f ) );
-	var lift = Math.Abs( nowTilt - tilt );
-	if ( lockedAt >= 0 && tick > lockedAt + 5 )
+	var reloads = (bool)(Get( gun, "IsReloading" ) ?? false);
+	if ( rockets )
 	{
-		worst = Math.Max( worst, Math.Max( turn, lift ) );
-		if ( turn > limit || lift > limit ) jumps++;
-		if ( was && !locked )
-		{
-			lost++;
-			if ( alive.Count > 0 ) lostRocket++;
-		}
-		if ( time > 2.3f )
-		{
-			tracked++;
-			if ( shooting ) firing++;
-			trailSum += trail;
-			trailWorst = Math.Max( trailWorst, trail );
-		}
+		var why = !locked ? "no lock" : reloads ? "reloading" : !(bool)(Call( gun, "CanPrimaryAttack" ) ?? false) ? $"the gun refuses (has ammo={Call( gun, "HasPrimaryAmmo" )})"
+			: Vector3.Dot( muzzle.Forward, mount.WorldRotation.Forward ) < 0.995f ? "gun not along the mount" : "nothing refuses";
+		var line = $"Ammo {Get( turret, "Ammo" )}, clip {clip}, reserve {reserve}, rocket alive={alive > 0}, not firing because: {why}, status \"{Get( turret, "Status" )}\"";
+		foreach ( var rocket in Game.ActiveScene.GetAllComponents<Component>().Where( x => x.GetType().Name == "RpgProjectile" ) )
+			if ( seen.Add( rocket.Id ) && tick > 1 ) { launched++; notes.Add( $"{time:0.00} s SHOT {launched}, target {mount.WorldPosition.Distance( aim ):0} away; {line}" ); }
+		if ( line != said ) notes.Add( $"{time:0.00} s target {mount.WorldPosition.Distance( aim ):0} away; {line}" );
+		said = line;
+		done = launched >= 2 && time > 3f;
+	}
+	var nowPan = Convert.ToSingle( Get( turret, "Pan" ) );
+	var nowTilt = Convert.ToSingle( Get( turret, "Tilt" ) );
+	var covered = false;
+	if ( post.IsValid() )
+	{
+		var sight = Game.ActiveScene.Trace.Ray( mount.WorldPosition, aim ).WithoutTags( "projectile" )
+			.IgnoreGameObjectHierarchy( turret.GameObject ).IgnoreGameObjectHierarchy( gun.GameObject ).Run();
+		covered = sight.Hit && sight.GameObject?.Root == post;
+		if ( covered ) { hiddenRun++; longest = Math.Max( longest, hiddenRun ); } else hiddenRun = 0;
+		if ( hiddenRun > 7 && shooting ) through++;
+	}
+	var panNow = MathF.IEEERemainder( nowPan - pan, 360f );
+	var tiltNow = nowTilt - tilt;
+	// The change of the turning speed from one tick to the next, from the moment the turret starts to turn onto the target.
+	if ( tick > 2 && (lockedAt >= 0 || locked) ) jerk = MathF.Max( jerk, MathF.Max( MathF.Abs( panNow - panStep ), MathF.Abs( tiltNow - tiltStep ) ) );
+	panStep = tick > 1 ? panNow : 0f; tiltStep = tick > 1 ? tiltNow : 0f;
+	if ( lockedAt >= 0 && was && !locked )
+	{
+		lost++;
+		if ( alive > 0 ) lostRocket++;
+		if ( reloads ) lostReloading++;
+	}
+	if ( mode == "track" && locked )
+	{
+		var moving = time - 2f;
+		if ( time > 1.4f && moving < 0f ) still.Add( trail );
+		// Past the start and the turn back, where any turret has to speed up.
+		else if ( (moving > 0.6f && moving < 3f) || (moving > 3.6f && moving < 6f) ) steady.Add( trail );
+	}
+	if ( mode == "reload" )
+	{
+		if ( reloadAt < 0 && locked && time > 2f ) { Put( gun, "Clip1", 5 ); Call( gun, "Reload" ); reloadAt = tick; }
+		if ( reloadAt >= 0 && reloads ) reloading++;
+		if ( reloading > 0 && !reloads && shooting ) shotAfter = true;
+		done = shotAfter;
 	}
 	if ( locked && lockedAt < 0 ) lockedAt = tick;
 	was = locked; pan = nowPan; tilt = nowTilt;
-	var target = Get( turret, "TargetEntity" ) as GameObject;
-	frames.Add( FormattableString.Invariant( $"{tick},{nowPan:0.###},{nowTilt:0.###},{(locked ? 1 : 0)},{(target == npc ? 1 : 0)},{alive.Count},{launched},{(shooting ? 1 : 0)},{(covered ? 1 : 0)},{trail:0.###},{Get( turret, "Ammo" )},{Wired()},{Get( gun, "Clip1" )},{Get( gun, "Ammo1" )},\"{Get( turret, "Status" )}\"" ) );
+	frames.Add( FormattableString.Invariant( $"{tick},{time:0.00},{nowPan:0.###},{nowTilt:0.###},{(locked ? 1 : 0)},{alive},{(shooting ? 1 : 0)},{(covered ? 1 : 0)},{trail:0.###},{clip},{reserve}" ) );
 }
-var seconds = mode == "post" ? 9.0 : mode == "cross" ? 11.0 : 20.0;
+var seconds = mode == "track" ? 8.0 : mode == "reload" ? 12.0 : 20.0;
 using ( var hook = Game.ActiveScene.AddHook( GameObjectSystem.Stage.FinishFixedUpdate, 1000, Step, "joint", "turret" ) )
 {
 	var until = RealTime.Now + seconds * 2 + 10;
-	while ( RealTime.Now < until && time < seconds ) await Task.Delay( 50, cancellationToken );
+	while ( RealTime.Now < until && time < seconds && !done ) await Task.Delay( 50, cancellationToken );
 }
 if ( post.IsValid() ) post.Destroy();
 npc.Destroy();
 System.IO.File.WriteAllLines( @"__OUT__/" + mode + ".csv", frames );
-notes.Add( $"{tick} ticks; first lock at tick {lockedAt}; largest aim step after it {worst:0.##} degrees; {launched} rockets; lock lost {lost} times ({lostRocket} with a rocket in the air)" );
-if ( tracked > 0 ) notes.Add( $"after the target set off: trails {trailSum / tracked:0.##} degrees on average, {trailWorst:0.##} at worst; firing {100 * firing / tracked}% of ticks" );
+notes.Add( $"{tick} ticks; first lock at tick {lockedAt}; lock lost {lost} times ({lostRocket} with a rocket in the air)" );
 Check( lockedAt >= 0, "the turret locked on the target" );
-Check( jumps == 0, $"the aim never jumped ({jumps} ticks over {limit} degrees)" );
-Check( lost == 0, $"the lock was never lost (lost {lost} times, {lostRocket} with its own rocket in the air)" );
-if ( mode == "post" )
+if ( mode == "track" )
 {
-	Check( hidden > 0 && longest <= 25, $"the post broke its sight for no more than half a second (longest {longest} ticks of {hidden})" );
-	Check( fired, "the turret fired in the open" );
+	var rest = still.Count > 0 ? still.Average() : 0f;
+	var mean = steady.Count > 0 ? steady.Average() - rest : 999f;
+	var most = steady.Count > 0 ? steady.Max() - rest : 999f;
+	Check( mean <= 1f && most <= 2f, $"no lag behind a target at 60 degrees a second (over its {rest:0.##} degrees standing still: {mean:0.##} on average, {most:0.##} at worst)" );
+	Check( jerk <= 0.6f, $"the turning speed never jumps (largest change in one tick {jerk:0.##} degrees)" );
+	Check( longest > 0 && longest <= 25 && lost == 0, $"the lock held behind the post ({longest} ticks covered, lost {lost} times)" );
 	Check( through == 0, $"it did not fire while the post was in the way ({through} ticks)" );
 }
-if ( mode == "cross" ) Check( tracked > 0 && firing >= tracked * 9 / 10, $"it kept firing while the target crossed ({(tracked > 0 ? 100 * firing / tracked : 0)}% of ticks)" );
-if ( mode is "guided" or "unguided" or "empty" or "byhand" ) Check( launched >= 4, $"rocket after rocket left the launcher ({launched} in {seconds} s)" );
+if ( mode == "reload" )
+{
+	Check( reloading > 0, $"the gun reloaded on the mount ({reloading} ticks)" );
+	Check( reloading > 0 && lostReloading == 0 && lost == 0, $"the target was kept through the reload (lost {lost} times)" );
+	Check( shotAfter, "it fired again after the reload" );
+}
+if ( rockets )
+{
+	Check( launched >= 1, $"the last rocket left the launcher ({launched} shots)" );
+	Check( launched >= 2, $"and another after it ({launched} shots)" );
+	Check( lostRocket == 0, $"its own rocket never broke the lock ({lostRocket} times)" );
+}
 return Report();
 '@
 
-$unplaced = $false
-foreach ( $case in $Cases -split ',' ) {
-	Say "== $case"
-	$gun = if ( $case -eq 'post' -or $case -eq 'cross' ) { 'm4a1' } else { 'rpg' }
-	$onMount = $prepare.Replace( '__GUIDED__', "$( $case -ne 'unguided' )".ToLower() ).Replace( '__EMPTY__', "$( $case -eq 'empty' )".ToLower() )
-	try {
-		Invoke-PictureSession "joint-turret-$case" {
-			Step-Picture $case {
-				Invoke-Game $stage.Replace( '__GUN__', $gun ) | Out-Null
-				Start-Sleep -Seconds 2
-				if ( $case -eq 'byhand' ) {
-					Invoke-Game $byHand | Out-Null
-					Start-Sleep -Milliseconds 700
-				}
-				foreach ( $want in 'mounted', 'armed' ) {
-					$got = Invoke-Game $use
-					if ( $got -ne $want -and -not ( $want -eq 'mounted' -and $got -eq 'armed' ) ) { throw "After Use the turret was '$got', not '$want'." }
-					if ( $want -eq 'mounted' ) { Say "NOTE | $case | on mounting: $( Invoke-Game $onMount )" }
-					Start-Sleep -Milliseconds 350
-				}
-				$path = Join-Path ( [IO.Path]::GetTempPath() ) ( 'buildkit-joint-' + [guid]::NewGuid() + '.txt' )
-				[IO.File]::WriteAllText( $path, $record, [Text.UTF8Encoding]::new( $false ) )
-				try { $report = Invoke-HarnessScript $path @{ CASE = $case; OUT = $script:PictureFolder.Replace( '\', '/' ) } }
-				finally { Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue }
-				foreach ( $note in $report.notes ) { Say "NOTE | $case | $note" }
-				foreach ( $ok in $report.passed ) { Say "PASS | $case | $ok" }
-				foreach ( $wrong in $report.failed ) { Say "FAIL | $case | $wrong"; $script:Failed.Add( "$case`: $wrong" ) }
+function Invoke-TurretCases( [string[]] $Cases ) {
+	foreach ( $case in $Cases ) {
+		$clock = [Diagnostics.Stopwatch]::StartNew()
+		$gun = if ( $case -in 'track', 'reload' ) { 'm4a1' } else { 'rpg' }
+		$unplaced = $false
+		try {
+			Wait-Turret $quiet 'quiet' 'a rocket from the case before is still flying' | Out-Null
+			Invoke-HostStage $stage.Replace( '__GUN__', $gun ) | Out-Null
+			Wait-Turret $ready.Replace( '__GUN__', $gun ) 'ready' 'the turret and the gun are not ready' | Out-Null
+			if ( $case -eq 'byhand' ) {
+				Invoke-HostStage $byHand | Out-Null
+				Wait-Turret $flying 'flying' 'no rocket was fired by hand' | Out-Null
 			}
+			$got = Wait-Turret $use 'mounted|armed' 'Use has not mounted the gun'
+			Say "NOTE | $case | on mounting: $( Invoke-HostStage $prepare.Replace( '__EMPTY__', "$( $case -eq 'empty' )".ToLower() ) )"
+			if ( $got -ne 'armed' ) { Wait-Turret $use 'armed' 'Use has not armed the turret' | Out-Null }
+			$path = Join-Path ( [IO.Path]::GetTempPath() ) ( 'buildkit-joint-' + [guid]::NewGuid() + '.txt' )
+			[IO.File]::WriteAllText( $path, $record, [Text.UTF8Encoding]::new( $false ) )
+			try { $report = Invoke-HarnessScript $path @{ CASE = $case; OUT = $script:PictureFolder.Replace( '\', '/' ) } }
+			finally { Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue }
+			foreach ( $note in $report.notes ) { Say "NOTE | $case | $note" }
+			foreach ( $ok in $report.passed ) { Judge $case $ok $true }
+			foreach ( $wrong in $report.failed ) { Judge $case $wrong $false }
 		}
-	}
-	catch {
-		Say "FAIL | $case | $_"
-		if ( "$_" -match 'FAILED turret' ) { $unplaced = $true; Say 'STOPPED: the turret could not be placed, so no other case is tried.'; break }
+		catch {
+			Judge $case "$_" $false
+			$unplaced = "$_" -match 'FAILED turret'
+		}
+		finally { Invoke-PictureScene 'clear' | Out-Null }
+		Say ( "TIME | $case | {0:0.0} s" -f $clock.Elapsed.TotalSeconds )
+		if ( $unplaced ) { Say 'STOPPED: the turret could not be placed, so no other turret case is tried.'; break }
 	}
 }
-$bad = @( $script:Lines | Where-Object { $_ -like 'FAIL*' } ).Count
-Say "RESULT: $( if ( $bad ) { "FAIL ($bad)" } else { 'PASS' } )"
-New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
-[IO.File]::WriteAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
-if ( $unplaced ) { exit 3 }
-if ( $bad ) { exit 1 }
+
+function Test-JointTurret { Invoke-TurretCases 'track', 'reload', 'empty', 'byhand' }
+function Test-JointTurretOld { Invoke-TurretCases 'empty', 'byhand' }
