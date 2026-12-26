@@ -10,7 +10,7 @@ var deck = Box( "ja_deck", new Vector3( 200, 0, 30 ), new Vector3( 80, 80, 8 ), 
 var free = deck.GetComponent<Rigidbody>(); free.Gravity = false; free.MotionEnabled = true;
 CircuitLimits.Reset();
 var made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = me, Entry = "input.button", WeldTo = deck,
-	Surface = new Transform( new Vector3( 180, 0, 34 ), Rotation.Identity ) } );
+	Surface = new Transform( new Vector3( 180, 0, 34 ), Rotation.LookAt( Vector3.Up, Vector3.Forward ) ) } );
 if ( made is null || !made.Ok ) return "FAILED button: " + made?.Reason;
 made.Object.Name = "ja_button";
 made.Object.Tags.Add( Mark );
