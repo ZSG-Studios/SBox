@@ -3,7 +3,7 @@
 ## Change notes (release)
 
 ```text
-- Fixed: props ghosting when you sit, walk on, hold or lightly bump them. Only the part coming at, trapping or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
+- Fixed: props ghosting when you sit, walk on, hold or lightly bump them. Only the part coming at or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
 - Fixed: parts of your own builds freezing or moving wrong. A joined build freezes whole, one in use is spared, and the throw limit acts only for a moment after you let go. Freeze-on-throw is now off unless the owner turns it on. New limit: unfrozen parts per player.
 - New: a notice whenever Safeguard freezes or removes something of yours, saying why.
 - New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on one of your builds or all of them, until you revoke it. Players you trust with all your builds are remembered.
@@ -17,7 +17,7 @@
 
 ```text
 Development build.
-- Fixed: props ghosting when you sit, walk on, hold or lightly bump them. Only the part coming at, trapping or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
+- Fixed: props ghosting when you sit, walk on, hold or lightly bump them. Only the part coming at or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
 - Fixed: parts of your own builds freezing or moving wrong. A joined build freezes whole, one in use is spared, and the throw limit acts only for a moment after you let go. Freeze-on-throw is now off unless the owner turns it on. New limit: unfrozen parts per player.
 - New: a notice whenever Safeguard freezes or removes something of yours, saying why.
 - New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on one of your builds or all of them, until you revoke it. Players you trust with all your builds are remembered.
