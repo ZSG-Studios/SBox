@@ -107,16 +107,13 @@ public sealed class SafeguardGhosting
 		foreach ( var safety in tracked )
 		{
 			if ( !safety.IsValid() ) continue;
-			var root = safety.GameObject;
-			var speed = 0f;
-			var spin = 0f;
-			foreach ( var body in safety.Bodies() )
-			{
-				if ( !body.MotionEnabled ) continue;
-				speed = MathF.Max( speed, body.Velocity.Length );
-				spin = MathF.Max( spin, body.AngularVelocity.Length );
-			}
+			safety.Dozing = safety.Dormant();
+			if ( safety.Dozing ) continue;
+			safety.Sample();
+			var speed = safety.Speed;
+			var spin = safety.Spin;
 			if ( spin <= 0.1f && speed * Ahead + 4 <= 32 ) continue;
+			var root = safety.GameObject;
 			// Nobody left to add: its size need not be asked.
 			if ( near.TryGetValue( root, out var known ) ? known.Count >= players.Count : players.Count == 0 ) continue;
 			var bounds = root.GetBounds();
@@ -266,6 +263,7 @@ public sealed class SafeguardGhosting
 		var judged = new HashSet<GameObject>();
 		foreach ( var safety in tracked )
 		{
+			if ( safety.Slept ) continue;
 			var root = safety.GameObject;
 			// Judged alone: what was just spawned or set down is not to take a build's deck away with it.
 			if ( current.Ghosting && current.GhostOnSpawn && safety.SpawnCheck && stuck.ContainsKey( root ) )
@@ -282,7 +280,13 @@ public sealed class SafeguardGhosting
 		}
 
 		Cost?.Mark( "judge" );
-		foreach ( var safety in tracked ) Apply( safety );
+		foreach ( var safety in tracked )
+		{
+			// The step is over for what was read of it.
+			safety.Sampled = false;
+			// One passed over can still be given way through its build.
+			if ( !safety.Slept || reasons.ContainsKey( safety.GameObject ) ) Apply( safety );
+		}
 		Cost?.Mark( "apply" );
 	}
 
@@ -290,15 +294,14 @@ public sealed class SafeguardGhosting
 	void Watch( SafeguardPropSafety safety, SafeguardPhysicsRules current )
 	{
 		var root = safety.GameObject;
+		// Asleep, and nobody has anything to do with it: nothing below would find anything, now or in Judge.
+		safety.Slept = safety.Dozing && !Involved( root );
+		safety.Dozing = false;
+		if ( safety.Slept ) return;
 		safety.ForgetStaleHolders();
-		var moving = false;
-		var movable = false;
-		foreach ( var body in safety.Bodies() )
-		{
-			if ( !body.MotionEnabled ) continue;
-			movable = true;
-			moving |= body.Velocity.Length > Handled || body.AngularVelocity.Length > 0.1f;
-		}
+		if ( !safety.Sampled ) safety.Sample();
+		var movable = safety.Moves;
+		var moving = movable && (safety.Speed > Handled || safety.Spin > 0.1f);
 		// A real grab unfreezes; pointing the beam at a frozen prop holds nothing.
 		safety.HeldBySync = movable && heldRoots.Contains( root );
 		if ( moving ) safety.SinceMoving = 0;
@@ -330,6 +333,17 @@ public sealed class SafeguardGhosting
 			safety.SpawnCheck = true;
 		safety.LastPosition = root.WorldPosition;
 		safety.WasNoclip = noclip;
+		safety.Idle = !safety.Held && !safety.Thrown && safety.SinceReleased > Throwing && safety.SinceAdopted >= 1 && Asleep( safety );
+	}
+
+	bool Involved( GameObject root ) => near.ContainsKey( root ) || stuck.ContainsKey( root ) || standing.ContainsKey( root ) ||
+		heldRoots.Contains( root ) || fixtureContacts.Contains( root );
+
+	static bool Asleep( SafeguardPropSafety safety )
+	{
+		foreach ( var body in safety.Bodies() )
+			if ( body.MotionEnabled && !body.Sleeping ) return false;
+		return true;
 	}
 
 	// The fastest of its moving bodies, seen from a floor moving like this.
@@ -358,9 +372,8 @@ public sealed class SafeguardGhosting
 
 	static bool Movable( SafeguardPropSafety safety )
 	{
-		foreach ( var body in safety.Bodies() )
-			if ( body.MotionEnabled ) return true;
-		return false;
+		if ( !safety.Sampled ) safety.Sample();
+		return safety.Moves;
 	}
 
 	// A prop on its own that nothing below could answer for, told before anything is looked up or made: nobody
@@ -372,19 +385,8 @@ public sealed class SafeguardGhosting
 		foreach ( var was in floorWas.Values )
 			if ( was.Root == root ) return false;
 		var limit = current.PushSpeed * (safety.Ghosted ? 0.5f : 1f);
-		var span = -1f;
-		foreach ( var body in safety.Bodies() )
-		{
-			if ( !body.MotionEnabled ) continue;
-			var fastest = body.Velocity.Length;
-			var spin = body.AngularVelocity.Length;
-			if ( spin > 0 )
-			{
-				if ( span < 0 ) span = safety.Span();
-				fastest += spin * span;
-			}
-			if ( fastest > limit ) return false;
-		}
+		if ( !safety.Sampled ) safety.Sample();
+		if ( safety.Moves && safety.Speed + (safety.Spin > 0 ? safety.Spin * safety.Span() : 0) > limit ) return false;
 		return SafeguardUse.Driver( root ) is null;
 	}
 

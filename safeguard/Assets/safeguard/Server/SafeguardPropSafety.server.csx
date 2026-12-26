@@ -86,11 +86,55 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 		return Resting = still;
 	}
 
+	// What its bodies are doing this step, read once and shared by everything that asks. Sampled is set until the
+	// step's last asker has had it.
+	public bool Sampled;
+	public bool Moves;
+	public float Speed;
+	public float Spin;
+
+	public void Sample()
+	{
+		var moves = false;
+		var speed = 0f;
+		var spin = 0f;
+		foreach ( var body in Bodies() )
+		{
+			if ( !body.MotionEnabled ) continue;
+			moves = true;
+			speed = MathF.Max( speed, body.Velocity.Length );
+			spin = MathF.Max( spin, body.AngularVelocity.Length );
+		}
+		Moves = moves;
+		Speed = speed;
+		Spin = spin;
+		Sampled = true;
+	}
+
+	/// <summary>A whole look found nothing going on with it and every body frozen or asleep.</summary>
+	public bool Idle;
+	// Passed over this step: Dozing as first asked, Slept once nobody turned out to be near it.
+	public bool Dozing;
+	public bool Slept;
+
+	/// <summary>Still as it was at that look. Anything that could make it matter ends this in the same step: a
+	/// hand, a release, a spawn, a ghost, waking, or being moved. What says nothing, such as a body added to it,
+	/// waits for its own beat within a second.</summary>
+	public bool Dormant()
+	{
+		if ( !Idle || Holders > 0 || WasHeld || Ghosted || SpawnCheck || Thrown || SinceReleased <= 0.25f ) return false;
+		if ( RealTime.Now >= readAt || GameObject.Children.Count != children ) return false;
+		foreach ( var body in bodies )
+			if ( !body.IsValid() || body.MotionEnabled && !body.Sleeping ) return false;
+		return LastPosition is { } last && GameObject.WorldPosition == last && GameObject.Tags.Has( "noclip" ) == WasNoclip;
+	}
+
 	/// <summary>Look the bodies up again at the next ask.</summary>
 	public void Forget()
 	{
 		readAt = 0;
 		readTick = -1;
+		Sampled = false;
 	}
 
 	/// <summary>No two points of it are further apart than this. Call <see cref="Bodies"/> first: this does not, so

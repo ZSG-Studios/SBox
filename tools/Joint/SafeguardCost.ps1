@@ -50,6 +50,9 @@ hook = Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -2000,
 	if ( ++ticks % 100 != 0 ) return;
 	said += (ticks == 100 ? "settled: " : " | moving: ") + (sum / 100).ToString( "0.000", culture ) + " ms, longest " + most.ToString( "0.000", culture );
 	foreach ( var part in cost.Parts ) said += ", " + part.Key + " " + (part.Value / 100).ToString( "0.000", culture );
+	cost.Close();
+	said += ", worst step " + cost.WorstMs.ToString( "0.000", culture ) + " = " + cost.Worst;
+	cost.WorstMs = 0;
 	sum = 0;
 	most = 0;
 	cost.Parts.Clear();

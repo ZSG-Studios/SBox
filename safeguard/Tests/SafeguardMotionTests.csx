@@ -596,6 +596,54 @@ public static class SafeguardMotionTests
 			Done( beam );
 		}
 
+		// A sleeping prop nobody is near is passed over. Whatever could make it matter ends that in the same step.
+		{
+			var sleeper = props( 1, false, false );
+			var one = sleeper[0];
+			one.SinceAdopted = 10;
+			one.GameObject.WorldPosition = player.WorldPosition + Vector3.Forward * 2000;
+			var dozing = new SafeguardGhosting();
+			void Step()
+			{
+				dozing.NewTick();
+				dozing.Reach( sleeper );
+				Judge( dozing, sleeper );
+			}
+			void Sleep()
+			{
+				Body( one ).Velocity = Vector3.Zero;
+				Body( one ).AngularVelocity = Vector3.Zero;
+				Body( one ).PhysicsBody.Sleeping = true;
+				Step();
+				Step();
+			}
+			Sleep();
+			check.True( one.Slept, "a sleeping prop far from everyone is passed over" );
+			Body( one ).Velocity = Vector3.Backward * 400;
+			Step();
+			check.True( !one.Slept, "woken, it is looked at in the same step" );
+			Sleep();
+			one.Holders = 1;
+			Step();
+			check.True( !one.Slept, "so is one taken in the hand" );
+			one.Holders = 0;
+			one.SinceReleased = 1000;
+			one.WasHeld = false;
+			Sleep();
+			one.GameObject.WorldPosition += Vector3.Up * 50;
+			Step();
+			check.True( !one.Slept, "and one moved by position" );
+			one.GameObject.WorldPosition = beside;
+			Sleep();
+			Body( one ).Velocity = Vector3.Backward * 400;
+			dozing.NewTick();
+			dozing.Meet( one.GameObject, player, false, false );
+			dozing.Reach( sleeper );
+			Judge( dozing, sleeper );
+			check.True( one.Ghosted, "one that wakes and comes at a player gives way in that step" );
+			Done( sleeper );
+		}
+
 		// Two on a held plate do not cover for each other.
 		var lifted = props( 1, false, false );
 		Hold( lifted[0] );
