@@ -249,7 +249,7 @@ $turret = @'
 CircuitLimits.Reset();
 var hull = scene.GetAllObjects( false ).First( x => x.Name == "jm_hull" );
 var made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = me, Entry = "kestrel.turret", WeldTo = hull,
-	Surface = new Transform( new Vector3( 161, 45, 20 ), Rotation.Identity ) } );
+	Surface = new Transform( new Vector3( 161, 45, 20 ), Rotation.LookAt( Vector3.Up, Vector3.Forward ) ) } );
 if ( made is null || !made.Ok ) return "none: " + made?.Reason;
 made.Object.Name = "jm_p_turret";
 Own( made.Object );
