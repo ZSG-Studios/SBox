@@ -4,9 +4,10 @@ Opens a game that joins our editor's private session, to picture the screens an 
 
 .DESCRIPTION
 Host first from the editor (network_start_hosting, lobby privacy Private). Client then starts Steam's sbox.exe
-as network_spawn_instance does, but at any size and without taking focus. No dedicated server, so
-nothing is listed in Steam's server browser. Key and Click go through the engine's input router. Shot asks Windows
-for the game window's own picture, never the desktop. Stop closes the game this script started.
+as network_spawn_instance does, but at any size and on the tests' own desktop, never on the user's screen. No dedicated
+server, so nothing is listed in Steam's server browser. Key and Click go through the engine's input router. Shot asks
+the game for the last frame it drew for its window, menus and loading screen included. Stop closes the game this script
+started.
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/Compare-Game.ps1 Client -ShotsWhileLoading Exports/Compare/loading
@@ -31,41 +32,13 @@ param(
 $ErrorActionPreference = 'Stop'
 . ( Join-Path $PSScriptRoot 'Harness.ps1' )
 . ( Join-Path $PSScriptRoot 'SharedAssets.ps1' )
+. ( Join-Path $PSScriptRoot 'TestWindow.ps1' )
 $engine = Split-Path -Parent ( Split-Path -Parent ( Split-Path -Parent ( Get-SboxCli ) ) )
 $work = Join-Path ( [IO.Path]::GetTempPath() ) 'buildkit-compare'
 $stateFile = Join-Path $work 'game.pid'
 New-Item -ItemType Directory -Force $work | Out-Null
 $game = if ( Test-Path -LiteralPath $stateFile ) { [int]( Get-Content -LiteralPath $stateFile -Raw ) } else { 0 }
 function Get-Ours { if ( $game ) { Get-Process -Id $game -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq 'sbox' } } }
-
-Add-Type -AssemblyName System.Drawing
-Add-Type -Namespace Compare -Name Shot -MemberDefinition @'
-[StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
-[DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out RECT rect);
-[DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr hdc, uint flags);
-[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
-'@
-$null = [Compare.Shot]::SetProcessDPIAware()
-
-# The game window's own picture; $false while there is no window to picture.
-function Save-Window( [string] $Path ) {
-	$process = Get-Ours
-	if ( -not $process -or $process.MainWindowHandle -eq [IntPtr]::Zero ) { return $false }
-	$r = New-Object Compare.Shot+RECT
-	if ( -not [Compare.Shot]::GetClientRect( $process.MainWindowHandle, [ref]$r ) -or $r.Right -lt 64 ) { return $false }
-	$picture = New-Object Drawing.Bitmap $r.Right, $r.Bottom
-	$g = [Drawing.Graphics]::FromImage( $picture )
-	$hdc = $g.GetHdc()
-	$ok = [Compare.Shot]::PrintWindow( $process.MainWindowHandle, $hdc, 3 )
-	$g.ReleaseHdc( $hdc ); $g.Dispose()
-	if ( $ok ) {
-		$full = [IO.Path]::GetFullPath( [IO.Path]::Combine( $PWD.Path, $Path ) )
-		New-Item -ItemType Directory -Force ( Split-Path -Parent $full ) | Out-Null
-		$picture.Save( $full )
-	}
-	$picture.Dispose()
-	return $ok
-}
 
 function Invoke-Code( [string] $Body ) {
 	if ( -not ( Get-Ours ) ) { throw 'No game window of ours is running.' }
@@ -88,6 +61,63 @@ void Send( string method, params object[] values )
 
 '@
 
+# The last frame the game drew for its window: what a player would see. The engine's own screenshot reads the same texture,
+# but also puts each picture in the user's Steam library.
+$frame = @'
+Sandbox.Texture Frame()
+{
+	var all = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+	var windows = typeof( Sandbox.Input ).Assembly.GetType( "Sandbox.BorealisVulkanWindow" );
+	return ( (System.Collections.IEnumerable)windows.GetField( "Live", all ).GetValue( null ) ).Cast<object>()
+		.Select( x => (Sandbox.Texture)windows.GetProperty( "Target", all ).GetValue( x ) )
+		.Where( x => x is not null && x.IsValid && x.Width >= 64 ).OrderByDescending( x => x.Width * x.Height ).FirstOrDefault();
+}
+// Read on the main thread, between two frames; made into a file beside it.
+System.Threading.Tasks.Task Save( Sandbox.Texture shown, string path )
+{
+	var (width, height, pixels) = (shown.Width, shown.Height, shown.GetPixels( 0 ));
+	return System.Threading.Tasks.Task.Run( () =>
+	{
+		using var bitmap = new Sandbox.Bitmap( width, height, false );
+		// The window has no see-through parts, whatever the frame holds there.
+		bitmap.SetPixels( pixels.Select( x => new Color( x.r / 255f, x.g / 255f, x.b / 255f, 1f ) ).ToArray() );
+		System.IO.File.WriteAllBytes( path, bitmap.ToPng() );
+	} );
+}
+
+'@
+function Get-FullPath( [string] $Path ) {
+	$full = [IO.Path]::GetFullPath( [IO.Path]::Combine( $PWD.Path, $Path ) )
+	New-Item -ItemType Directory -Force ( Split-Path -Parent $full ) | Out-Null
+	return $full
+}
+function Save-Frame( [string] $Path ) {
+	$full = Get-FullPath $Path
+	Remove-Item -LiteralPath $full -ErrorAction SilentlyContinue
+	$said = Invoke-Code ( $frame + "var shown = Frame();`nif ( shown is null ) return `"no window frame`";`nawait Save( shown, @`"$full`" );`nreturn `"saved`";" )
+	if ( -not ( Test-Path -LiteralPath $full ) ) { throw "No picture from the game window: $said" }
+}
+# Starts the game taking pictures of itself, so it goes on while it is too busy joining to answer. $false until it answers.
+function Start-LoadingFrames( [string] $Prefix, [int] $For ) {
+	$path = Join-Path $work 'loading.cs'
+	[IO.File]::WriteAllText( $path, ( $frame + @"
+async System.Threading.Tasks.Task Keep()
+{
+	var end = DateTime.UtcNow.AddSeconds( $For );
+	for ( var n = 0; DateTime.UtcNow < end; await System.Threading.Tasks.Task.Delay( 700 ) )
+	{
+		try { if ( Frame() is { } shown ) { await Save( shown, @"$Prefix-" + n.ToString( "d3" ) + ".png" ); n++; } }
+		catch ( Exception e ) { Log.Warning( "No loading picture: " + e.Message ); }
+	}
+}
+_ = Keep();
+return "pictures started";
+"@ ), [Text.UTF8Encoding]::new( $false ) )
+	$ErrorActionPreference = 'Continue'
+	$said = & ( Get-SboxCli ) --connect $game --request-timeout 10 --call run_csharp ( ( @{ path = $path.Replace( '\', '/' ) } | ConvertTo-Json -Compress ) -replace '"', '\"' ) 2>&1
+	return "$said" -match 'pictures started'
+}
+
 switch ( $Action ) {
 	'Client' {
 		if ( Get-Ours ) { throw 'Our game window is already open. Stop first.' }
@@ -96,13 +126,13 @@ switch ( $Action ) {
 		$game = Start-HarnessWindow ( Join-Path $engine 'sbox.exe' ) "-joinlocal +net_local_port $Port +instanceid 1 -mcp -sw -w $Width -h $Height"
 		Set-Content -LiteralPath $stateFile $game
 		if ( $ShotsWhileLoading ) {
-			$n = 0
+			$prefix = Get-FullPath $ShotsWhileLoading
+			Remove-Item "$prefix-[0-9][0-9][0-9].png" -ErrorAction SilentlyContinue
 			$end = ( Get-Date ).AddSeconds( $Seconds )
-			while ( ( Get-Date ) -lt $end ) {
-				Start-Sleep -Milliseconds 700
-				if ( Save-Window ( '{0}-{1:d3}.png' -f $ShotsWhileLoading, $n ) ) { $n++ }
-			}
-			"$n pictures at $ShotsWhileLoading-*.png"
+			do { Start-Sleep -Milliseconds 300; $left = [int]( $end - ( Get-Date ) ).TotalSeconds }
+			until ( $left -le 0 -or -not ( Get-Ours ) -or ( Start-LoadingFrames $prefix $left ) )
+			while ( ( Get-Date ) -lt $end -and ( Get-Ours ) ) { Start-Sleep -Seconds 1 }
+			"$( @( Get-ChildItem "$prefix-[0-9][0-9][0-9].png" -ErrorAction SilentlyContinue ).Count ) pictures at $ShotsWhileLoading-*.png"
 		}
 		# The joining player must run our code only: nothing mounted from the Workshop.
 		$script:HarnessEditorId = $game
@@ -122,10 +152,9 @@ switch ( $Action ) {
 	'Run' { Invoke-Code $Code }
 	'Key' { Invoke-Code ( $send + "Send( `"OnKey`", `"$Key`", `"$Key`", true, false );`nawait Task.Delay( 200 );`nSend( `"OnKey`", `"$Key`", `"$Key`", false, false );`nawait Task.Delay( 600 );`nreturn `"ok`";" ) }
 	'Click' { Invoke-Code ( $send + "Send( `"OnMousePositionChange`", ${X}f, ${Y}f, 1f, 1f );`nawait Task.Delay( 200 );`nSend( `"OnMouseButton`", `"MouseLeft`", true, 1 );`nawait Task.Delay( 120 );`nSend( `"OnMouseButton`", `"MouseLeft`", false, 1 );`nawait Task.Delay( 700 );`nreturn `"ok`";" ) }
-	'Shot' { if ( -not ( Save-Window $Out ) ) { throw 'No picture from the game window.' }; "saved $Out" }
+	'Shot' { Save-Frame $Out; "saved $Out" }
 	'Stop' {
-		$process = Get-Ours
-		if ( $process ) { $null = $process.CloseMainWindow(); if ( -not $process.WaitForExit( 60000 ) ) { Stop-Process -Id $process.Id } }
+		if ( Get-Ours ) { Close-TestWindow $game }
 		[IO.File]::Delete( $stateFile )
 		'stopped'
 	}

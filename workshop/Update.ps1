@@ -121,7 +121,7 @@ return new { Item = publisher.WorkshopTargetItemId, Files = publisher.WorkshopFi
 "@
 }
 
-# Opens an editor on a copy without taking focus, and waits until it answers.
+# Opens an editor on a copy, on the tests' own desktop and never on screen, and waits until it answers.
 function Open-CopyEditor( [string] $project ) {
 	$engine = Split-Path -Parent ( Split-Path -Parent ( Split-Path -Parent ( Get-Cli ) ) )
 	$started = Start-HarnessWindow ( Join-Path $engine 'sbox-dev.exe' ) "-project `"$project`" -mcp"
@@ -140,7 +140,7 @@ function Close-CopyEditor( [int] $editor ) {
 	$ErrorActionPreference = 'Continue'
 	& ( Get-Cli ) --connect $editor --call console_command '{\"command\":\"quit\"}' *> $null
 	for ( $i = 0; $i -lt 30 -and ( Get-Process -Id $editor -ErrorAction SilentlyContinue ); $i++ ) { Start-Sleep -Seconds 2 }
-	if ( Get-Process -Id $editor -ErrorAction SilentlyContinue ) { "  the editor this command opened (process $editor) is still open: close it by hand." | Out-Host }
+	if ( Get-Process -Id $editor -ErrorAction SilentlyContinue ) { "  the editor this command opened (process $editor) is still open, on the tests' desktop where it can't be seen. End it with: Stop-Process -Id $editor" | Out-Host }
 }
 
 function Publish-Item( [string] $name, [string] $channel, $copy, [string] $note, [int] $visibility = -1 ) {

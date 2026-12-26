@@ -9,6 +9,7 @@ Static checks (always run, no editor needed):
   - every script lives in Assets/<addon>/{Shared,Server,Client}, host-only scripts
     (*.server.csx) only in Server, and Server scripts are all host-only
   - no field, property, parameter or return type in a script is a tuple (TupleTypes.ps1)
+  - no PowerShell script starts an editor or game on the user's screen (VisibleStarts.ps1)
   - every top-level type a script declares starts with the addon's prefix (or I + prefix)
   - every "#<addon>.key" phrase a script uses exists in that addon's .lang file
 
@@ -77,6 +78,17 @@ foreach ( $tuple in Find-TupleTypes $scriptFiles.FullName ) {
 	$place = $tuple.File
 	if ( $place.StartsWith( $root ) ) { $place = $place.Substring( $root.Length + 1 ) }
 	Fail "${place}:$( $tuple.Line ) has a tuple in a field, property, parameter or return type, which stops every script from loading. Use a small class: $( $tuple.Text )"
+}
+
+# Automated tests are never on the user's screen.
+. ( Join-Path $PSScriptRoot 'VisibleStarts.ps1' )
+foreach ( $line in Test-VisibleStarts ) { Fail "the check for visible starts is blind, or refuses a good line: $line" }
+$powershell = foreach ( $folder in @( 'tools', 'workshop', 'integration', 'play' ) + @( if ( -not $SeparateTurret ) { '../circuit_turret/Tools' } ) ) {
+	$path = Join-Path $root $folder
+	if ( Test-Path -LiteralPath $path ) { Get-ChildItem -LiteralPath $path -Recurse -File -Include *.ps1, *.psm1 }
+}
+foreach ( $start in Find-VisibleStarts $powershell.FullName ) {
+	Fail "$( $start.File ):$( $start.Line ) starts s&box on the user's screen or looks for its window there. Use Start-HarnessWindow (Harness.ps1) or TestWindow.ps1: $( $start.Text )"
 }
 
 # Shared checks still run when -Only filters the addon-specific checks below.

@@ -22,6 +22,7 @@ $ErrorActionPreference = 'Stop'
 $script:PictureFolder = [IO.Path]::GetFullPath( [IO.Path]::Combine( $script:BuildkitRoot, $Out ) )
 $compare = Join-Path $PSScriptRoot 'Compare-Game.ps1'
 . ( Join-Path $PSScriptRoot 'SharedAssets.ps1' )
+. ( Join-Path $PSScriptRoot 'TestWindow.ps1' )
 $game = 0
 
 # Runs a scene file in the joined game. common.cs is host code, so the file stands on its own.
@@ -99,9 +100,6 @@ function Assert-Kinds( [string] $Case, [string] $Wanted ) {
 	$script:Failed.Add( "$Case. Wanted: $Wanted. Host: $onHost. Guest: $onGuest" )
 	Write-Host "  FAIL $Case"
 }
-# 7 minimizes the joined game, 4 brings it back; neither takes the focus.
-Add-Type -Namespace Screens -Name Window -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int show);'
-function Set-Window( [int] $Show ) { [Screens.Window]::ShowWindowAsync( ( Get-Process -Id $script:game ).MainWindowHandle, $Show ) | Out-Null }
 function Set-Screens( [string] $What ) { Invoke-PictureScene 'screen_change' @{ WHAT = $What } | Out-Null }
 
 Invoke-PictureSession 'camera-screens' {
@@ -145,10 +143,10 @@ Invoke-PictureSession 'camera-screens' {
 			}
 			# The other player minimizes the game and comes back: the picture is drawn again within two seconds.
 			$before = Invoke-GuestScene 'screen_hash'
-			Set-Window 7
+			Set-TestWindow $script:game
 			Set-Screens 'aim-ahead'
 			Start-Sleep -Seconds 3
-			Set-Window 4
+			Set-TestWindow $script:game -Restore
 			$after = $before
 			for ( $i = 0; $i -lt 4 -and $after -eq $before; $i++ ) { Start-Sleep -Milliseconds 500; $after = Invoke-GuestScene 'screen_hash' }
 			if ( $after -eq $before ) { $script:Failed.Add( 'No new picture after the other game was minimized and restored' ); Write-Host '  FAIL picture after minimize and restore' }
