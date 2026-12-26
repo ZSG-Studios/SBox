@@ -21,19 +21,24 @@ Look( new Vector3( 0, 0, 0 ), new Vector3( 200, 0, 30 ) );
 return Done();
 '@
 
-# The button is moved 30 along the deck by Align, and the wall into the player.
+# The button is moved 30 along the deck by Align. One action a call: a tick takes only so much.
 $align = @'
 var button = scene.GetAllObjects( false ).First( x => x.Name == "ja_button" );
-var wall = scene.GetAllObjects( false ).First( x => x.Name == "ja_wall" );
-AlignActionResult Move( GameObject target, Vector3 by ) => AlignHost.Hooks().Act( me, new AlignActionRequest
-	{ Mode = AlignActionMode.Offset, Target = target, Constructs = new AlignConstructSet(), OffsetPosition = by, Space = AlignSpace.World } );
-var moved = Move( button, new Vector3( 30, 0, 0 ) );
-var into = Move( wall, player.WorldPosition.WithZ( wall.WorldPosition.z ) - wall.WorldPosition );
+var moved = AlignHost.Hooks().Act( me, new AlignActionRequest { Mode = AlignActionMode.Offset, Target = button, Constructs = new AlignConstructSet(),
+	OffsetPosition = new Vector3( 30, 0, 0 ), Space = AlignSpace.World } );
 Game.Scripting.Globals.Set<string>( "joint.marker", moved.UndoMarker.IsValid() ? moved.UndoMarker.Id.ToString() : "" );
-return $"{moved.Reason};{into.Reason}";
+return moved.Reason ?? "";
 '@
 
-# Button from the deck along x, the player's and the wall's distance from where they started.
+# The wall is moved into the player.
+$into = @'
+var wall = scene.GetAllObjects( false ).First( x => x.Name == "ja_wall" );
+var refused = AlignHost.Hooks().Act( me, new AlignActionRequest { Mode = AlignActionMode.Offset, Target = wall, Constructs = new AlignConstructSet(),
+	OffsetPosition = player.WorldPosition.WithZ( wall.WorldPosition.z ) - wall.WorldPosition, Space = AlignSpace.World } );
+return refused.Reason ?? "";
+'@
+
+# Button from the deck along x, the player's and the wall's distance from where they started, and the button from the deck along y and z.
 $where = @'
 var scene = Game.ActiveScene;
 var deck = scene.GetAllObjects( false ).First( x => x.Name == "ja_deck" );
@@ -41,7 +46,7 @@ var button = scene.GetAllObjects( false ).First( x => x.Name == "ja_button" );
 var wall = scene.GetAllObjects( false ).First( x => x.Name == "ja_wall" );
 var player = Player.FindLocalPlayer();
 var local = button.WorldPosition - deck.WorldPosition;
-return $"{local.x:0.0};{deck.WorldPosition.x:0.0};{player.WorldPosition.WithZ( 0 ).Length:0.0};{wall.WorldPosition.y:0.0}";
+return $"{local.x:0.0};{deck.WorldPosition.x:0.0};{player.WorldPosition.WithZ( 0 ).Length:0.0};{wall.WorldPosition.y:0.0};{local.y:0.0};{local.z:0.0}";
 '@
 
 $push = @'
@@ -56,24 +61,34 @@ Game.ActiveScene.GetAllObjects( false ).First( x => x.Id == id ).GetComponent<Al
 return "";
 '@
 
-# The deck itself is moved by Align with the button on it, then welded to a post and moved again.
+# The deck itself is moved by Align with the button on it. The last three say how the button's weld is seen:
+# the parts Align takes along, the joints the deck's body lists, and the joints in the scene welded to the deck.
 $carryPart = @'
 var all = scene.GetAllObjects( false ).ToList();
 var deck = all.First( x => x.Name == "ja_deck" );
 var button = all.First( x => x.Name == "ja_button" );
-var was = deck.WorldTransform.PointToLocal( button.WorldPosition );
+var was = button.WorldPosition - deck.WorldPosition;
 var from = deck.WorldPosition;
-var request = new AlignActionRequest { Mode = AlignActionMode.Offset, Target = deck, Constructs = new AlignConstructSet(),
-	OffsetPosition = new Vector3( 0, 40, 20 ), Space = AlignSpace.World };
-var moved = AlignHost.Hooks().Act( me, request );
-var off = deck.WorldTransform.PointToLocal( button.WorldPosition ).Distance( was );
+var riders = AlignMover.Riders( deck ).Count;
+var listed = deck.GetComponent<Rigidbody>().Joints.Count();
+var welded = scene.GetAllComponents<Joint>().Count( x => x.Body.IsValid() && x.Body.Root == deck );
+var moved = AlignHost.Hooks().Act( me, new AlignActionRequest { Mode = AlignActionMode.Offset, Target = deck, Constructs = new AlignConstructSet(),
+	OffsetPosition = new Vector3( 0, 40, 20 ), Space = AlignSpace.World } );
+var off = (button.WorldPosition - deck.WorldPosition).Distance( was );
 var rose = deck.WorldPosition.z - from.z;
+return $"{moved.Reason};{off:0.0};{rose:0.0};{riders};{listed};{welded}";
+'@
+
+# Welded to a post, the deck is not moved.
+$postPart = @'
+var deck = scene.GetAllObjects( false ).First( x => x.Name == "ja_deck" );
 var post = Box( "ja_post", new Vector3( 200, -200, 30 ), new Vector3( 12, 12, 60 ), Color.Blue );
 var holder = new GameObject( deck, true, "weld" ); holder.Tags.Add( "constraint" );
 holder.AddComponent<FixedJoint>().Body = post;
-var held = AlignHost.Hooks().Act( me, request );
+var held = AlignHost.Hooks().Act( me, new AlignActionRequest { Mode = AlignActionMode.Offset, Target = deck, Constructs = new AlignConstructSet(),
+	OffsetPosition = new Vector3( 0, 40, 20 ), Space = AlignSpace.World } );
 holder.Destroy();
-return $"{moved.Reason};{off:0.0};{rose:0.0};{held.Reason}";
+return held.Reason ?? "";
 '@
 
 # Stack welds two copies, Freeze on, onto a loose and a frozen prop.
@@ -113,7 +128,9 @@ function Test-JointAlignStack {
 	try {
 		Invoke-HostStage $build | Out-Null
 		Wait-State -What 'the player standing still' { [double]( Read-AlignStack $where )[2] -lt 1 }
-		$reasons = ( Invoke-HostStage $align ).Split( ';' )
+		$reasons = @( "$( Invoke-HostStage $align )" )
+		Start-Sleep -Milliseconds 300
+		$reasons += "$( Invoke-HostStage $into )"
 		Judge $part "the button is moved (refused '$( $reasons[0] )')" ( $reasons[0] -eq '' )
 		Start-Sleep -Seconds 1
 		$held = Read-AlignStack $where
@@ -135,13 +152,18 @@ function Test-JointAlignStack {
 
 	$whole = 'Align a prop with a part on it'
 	try {
+		$before = Read-AlignStack $where
 		$got = ( Invoke-HostStage $carryPart ).Split( ';' )
+		Say "NOTE | $whole | parts taken along $( $got[3] ), joints the deck lists $( $got[4] ), welds to the deck in the scene $( $got[5] )"
+		Start-Sleep -Milliseconds 300
+		$refusal = "$( Invoke-HostStage $postPart )"
 		Judge $whole "the prop is moved (refused '$( $got[0] )', rose $( $got[2] ))" ( $got[0] -eq '' -and [double]$got[2] -gt 15 )
 		Judge $whole "the button comes along (off its place by $( $got[1] ))" ( [double]$got[1] -lt 1 )
-		Judge $whole "welded to a post it is refused (reason '$( $got[3] )')" ( $got[3] -eq 'align.refuse.joined' )
+		Judge $whole "welded to a post it is refused (reason '$refusal')" ( $refusal -eq 'align.refuse.joined' )
 		Start-Sleep -Seconds 1
 		$after = Read-AlignStack $where
-		Judge $whole "the button is still in its place a second later (from the deck $( $after[0] ))" ( [math]::Abs( [double]$after[0] + 20 ) -lt 3 )
+		$off = @( 0, 4, 5 | ForEach-Object { [math]::Abs( [double]$after[$_] - [double]$before[$_] ) } | Measure-Object -Maximum ).Maximum
+		Judge $whole "the button is still in its place a second later (off by $off on the worst axis)" ( $off -lt 3 )
 		Save-Picture 'align-prop'
 	}
 	catch { Judge $whole "$_" $false }
