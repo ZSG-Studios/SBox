@@ -3,7 +3,44 @@ new SafeguardProtectionHost().Bind();
 /// <summary>Decides on the host who may move, tool or carry a build.</summary>
 public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 {
+	// Builds a mounted physgun was just stopped from pulling, and until when no such gun gets hold of them.
+	readonly Dictionary<GameObject, double> pulled = new();
+
 	public void Bind() => SafeguardProtection.State().Host = this;
+
+	/// <summary>A gun has no hold yet when it first asks, but Sandbox asks again before a grabbed prop moves.</summary>
+	public override bool AllowsMounted( GameObject root )
+	{
+		if ( pulled.TryGetValue( root, out var until ) && RealTime.Now < until ) return false;
+		foreach ( var gun in root.Scene.GetAllComponents<Physgun>() )
+			if ( Mounted( gun ) && gun.IsGrabbing( root ) && !MayHold( gun, root ) ) return false;
+		return true;
+	}
+
+	/// <summary>Stop mounted physguns from pulling what their owner may not touch. Sandbox asks only once about a
+	/// pull, before the gun shows what it pulls. Call it every tick.</summary>
+	public void StopPulls( Scene scene )
+	{
+		if ( pulled.Count > 0 )
+			foreach ( var root in pulled.Where( x => !x.Key.IsValid() || RealTime.Now >= x.Value ).Select( x => x.Key ).ToArray() )
+				pulled.Remove( root );
+		foreach ( var gun in scene.GetAllComponents<Physgun>() )
+		{
+			if ( !gun.IsValid() ) continue;
+			var pull = gun._stateHovered;
+			if ( !pull.Pulling || !pull.IsValid() || !Mounted( gun ) || MayHold( gun, pull.GameObject.Root ) ) continue;
+			pulled[pull.GameObject.Root] = RealTime.Now + 2;
+			gun._stateHovered = default;
+			gun._state = default;
+		}
+	}
+
+	static bool Mounted( Physgun gun ) => gun.IsValid() && !gun.HasOwner && gun.Network.Owner is null;
+
+	// Someone has to answer for the gun, or it would open every build.
+	static bool MayHold( Physgun gun, GameObject root ) => !root.Tags.Has( SafeguardProtection.Tag ) ||
+		gun.Components.Get<Ownable>( FindMode.EverythingInSelfAndAncestors )?.Owner is { } owner &&
+		SafeguardProtection.Allows( owner, root, SafeguardTouch.Grab );
 
 	/// <summary>The root must be the caller's or open to them, and so must what they or its owner joined to it.
 	/// What others joined to a build never locks its owner out, and the owner may handle it.</summary>

@@ -8,7 +8,11 @@ public sealed class SafeguardGuard : Component, IPhysgunEvent, IToolgunEvent, IC
 
 	public void OnPhysgunGrab( IPhysgunEvent.GrabEvent e )
 	{
-		if ( Speaks && !SafeguardProtection.Allows( e.Grabber, GameObject, SafeguardTouch.Grab ) ) e.Cancelled = true;
+		if ( !Speaks ) return;
+		// A physgun mounted in the world names nobody. The host judges it by who owns the gun.
+		if ( e.Grabber is null && Networking.IsHost && GameObject.Tags.Has( SafeguardProtection.Tag ) &&
+			SafeguardProtection.State().Host is { } host && !host.AllowsMounted( GameObject ) ) e.Cancelled = true;
+		if ( !SafeguardProtection.Allows( e.Grabber, GameObject, SafeguardTouch.Grab ) ) e.Cancelled = true;
 	}
 
 	public void OnToolgunSelect( IToolgunEvent.SelectEvent e )
@@ -39,6 +43,9 @@ public sealed class SafeguardGuard : Component, IPhysgunEvent, IToolgunEvent, IC
 public class SafeguardProtectionApi
 {
 	public virtual bool Allows( Connection caller, GameObject root, SafeguardTouch touch = SafeguardTouch.Join ) => true;
+
+	/// <summary>Whether every physgun without a player that has hold of this root may have it.</summary>
+	public virtual bool AllowsMounted( GameObject root ) => true;
 }
 
 public sealed class SafeguardProtection

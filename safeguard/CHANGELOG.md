@@ -8,6 +8,7 @@
 - Fixed: being locked out of your own build when the host, an admin, or a player you shared with now or earlier joined something to it. You can now also move, unfreeze and remove the part they joined. (not yet checked in game)
 - Fixed: welds, ropes, sliders, motors and hydraulics of a **Build and wire** player disappeared at once. (not yet checked in game)
 - Fixed: tools used with the mouse in the context menu, and placing your own parts in front of someone else's build, were refused. A passenger's weapon no longer makes you drop your vehicle. (not yet checked in game)
+- Fixed: a physgun mounted in the world could grab and pull anyone's build. It now counts as its owner. (not yet checked in game)
 - Added: **Build and wire** under Sharing. Pick a player and they can use the physgun, carry, tools and wiring on one of your builds or all of them, including removing and copying, until you revoke it. Players you share all your builds with are remembered on your computer, also across servers and restarts. Keypad entry stays its own switch and paid builds stay yours. (not yet checked with a second player)
 
 ## 25 December 2026

@@ -80,7 +80,7 @@ Rules the server owner changes in Utilities are saved on the host, in `safeguard
 
 | Another player tries to | Result |
 |---|---|
-| Grab, freeze, unfreeze, pull or launch your build with the physgun | Blocked by Safeguard on the host, including builds welded or roped to yours |
+| Grab, freeze, unfreeze, pull or launch your build with the physgun | Blocked by Safeguard on the host, including builds welded or roped to yours. A physgun mounted in the world counts as its owner, and one that belongs to nobody gets hold of no protected build |
 | Pick your prop up with Use | Blocked by Safeguard |
 | Point the tool gun at your build (remover, colour, material, attachments and so on) | Blocked by Safeguard. A modified game could pass a different target to the host; only Sandbox's Prop Protection stops that |
 | Weld, rope or attach something to your build | Blocked by Safeguard: the host also removes a joint that reaches into it |

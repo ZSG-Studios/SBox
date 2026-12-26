@@ -35,7 +35,9 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	// An override, not a stage hook: a script reload drops a hook the engine holds.
 	protected override void OnFixedUpdate()
 	{
-		if ( running && Scene == Game.ActiveScene ) physics.FixedTick();
+		if ( !running || Scene != Game.ActiveScene ) return;
+		if ( Protection && SafeguardProtection.State().Host is SafeguardProtectionHost host ) host.StopPulls( Scene );
+		physics.FixedTick();
 	}
 
 	protected override void OnDestroy()

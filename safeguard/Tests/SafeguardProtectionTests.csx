@@ -15,6 +15,8 @@ public static class SafeguardProtectionTests
 			Stretch( check, made, actor );
 			Tools( check, made );
 			Pointer( check, actor );
+			Mounted( check, made, null, actor, false );
+			Mounted( check, made, actor, actor, true );
 			if ( Connection.All.FirstOrDefault( x => !x.IsHost ) is { } guest ) Players( check, made, actor, guest );
 		}
 		finally
@@ -145,6 +147,42 @@ public static class SafeguardProtectionTests
 		check.True( groups.Of( shared ).Count == 2, "and is there afterwards" );
 	}
 
+	// A physgun standing in the world, owned by one player, on a prop of another's.
+	static void Mounted( SafeguardCheck check, List<GameObject> made, Connection owner, Connection victim, bool may )
+	{
+		var scene = Game.ActiveScene;
+		var host = SafeguardProtection.State().Host as SafeguardProtectionHost;
+		if ( host is null || SafeguardHost.For( scene ) is not { Protection: true } )
+		{
+			check.True( false, "protection is on for the mounted physgun test" );
+			return;
+		}
+		var who = $"a mounted physgun of {(owner is null ? "nobody" : owner.DisplayName)} on a prop of {victim.DisplayName}";
+		var prop = Block( made, victim );
+		prop.Tags.Add( SafeguardProtection.Tag );
+		var guard = prop.GetOrAddComponent<SafeguardGuard>();
+		var stand = Block( made, owner );
+		var gun = stand.AddComponent<Physgun>();
+		check.True( Asks( guard ), $"{who}: nothing is held yet" );
+		var body = prop.GetComponent<Rigidbody>();
+		gun._state = new Physgun.GrabState { Active = true, Body = body };
+		check.True( Asks( guard ) == may, $"{who}: the grab" );
+		gun._state = default;
+		gun._stateHovered = new Physgun.GrabState { Pulling = true, Body = body };
+		host.StopPulls( scene );
+		check.True( gun._stateHovered.Pulling == may, $"{who}: the pull" );
+		gun._stateHovered = default;
+		check.True( Asks( guard ) == may, $"{who}: the pull right after" );
+		stand.DestroyImmediate();
+	}
+
+	static bool Asks( SafeguardGuard guard )
+	{
+		var grab = new IPhysgunEvent.GrabEvent();
+		guard.OnPhysgunGrab( grab );
+		return !grab.Cancelled;
+	}
+
 	static void Tools( SafeguardCheck check, List<GameObject> made )
 	{
 		var holder = Game.ActiveScene.CreateObject( false );
@@ -263,6 +301,10 @@ public static class SafeguardProtectionTests
 				"trust is only ever one's own to give" );
 			check.True( ledger.SetBuddy( guest, null, actor, false ) && ledger.SetBuddy( guest, own, actor, true ) &&
 				!ledger.SharesAll( guest, actor ), "and one shared build is not all of them" );
+
+			// A physgun mounted in the world counts as its owner.
+			Mounted( check, made, guest, actor, false );
+			Mounted( check, made, guest, guest, true );
 
 			// A guard under another root, as on a passenger's weapon, answers for nothing.
 			var seat = Block( made, guest );
