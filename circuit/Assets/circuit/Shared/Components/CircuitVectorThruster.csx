@@ -4,14 +4,18 @@
 /// (forward, left, up) by default, or the world's. The push stays within the policy's MaxAcceleration.
 /// Multiplier is also a Sandbox signal input.
 ///
-/// The everyday controls: On, Power (1 is the Thrust setting, -1 the same backwards) and Reverse,
-/// pushing out of its nose. With Thrust left at 0, a wired On or Power pushes with DefaultThrust, so
-/// one button makes it fly. With none of them wired it behaves as it always has.
+/// The everyday controls: On, Power (1 is the Thrust setting, -1 the same backwards) and Reverse.
+///
+/// A new thruster (<see cref="CircuitForcePart.NewPush"/>) is a rocket, like Sandbox's: a positive
+/// number pushes away from the nozzle, towards what it sits on, and it moves everything joined to it
+/// alike. Thrust starts at <see cref="DefaultThrust"/>, 0 is 0, and it waits for a wire. An older one
+/// pushes out of its nose, only the prop it is welded to, and with Thrust at 0 uses DefaultThrust while
+/// On or Power is wired.
 /// </summary>
 [Title( "#circuit.component.vector_thruster" ), Icon( "rocket_launch" )]
 public sealed class CircuitVectorThruster : CircuitForcePart
 {
-	/// <summary>The push On or Power asks for while the Thrust setting is 0; gravity is 800.</summary>
+	/// <summary>A new thruster's Thrust, and what an older one uses at 0. Gravity is normally 850.</summary>
 	public const float DefaultThrust = 1500;
 
 	bool relative = true;
@@ -37,15 +41,15 @@ public sealed class CircuitVectorThruster : CircuitForcePart
 
 	float ownThrust;
 	/// <summary>
-	/// Force used while the Force input is unwired: an acceleration out of the thruster's face,
-	/// negative into it. 0 by default.
+	/// Force used while the Force input is unwired: an acceleration along <see cref="Along"/>,
+	/// negative the other way.
 	/// </summary>
 	[Property, ClientEditable, Title( "#circuit.setting.thrust" ), Range( -10000, 10000 )]
 	public float Thrust { get => ownThrust; set { if ( MayEditSettings( Rpc.Caller ) ) ownThrust = value; } }
 
 	bool ownAtMount;
 	/// <summary>
-	/// Push at the thruster's own position instead of the prop's centre, so it can turn a build.
+	/// Push at the thruster's own position, so it can turn a build; off, it moves it straight.
 	/// </summary>
 	[Property, ClientEditable, Title( "#circuit.setting.at_mount" )]
 	public bool AtMount { get => ownAtMount; set { if ( MayEditSettings( Rpc.Caller ) ) ownAtMount = value; } }
@@ -76,9 +80,17 @@ public sealed class CircuitVectorThruster : CircuitForcePart
 
 	public override bool Thinks => true;
 
+	/// <summary>The direction a positive Thrust pushes it, in the world.</summary>
+	public Vector3 Along => NewPush ? WorldRotation.Backward : WorldRotation.Forward;
+
+	protected override void OnFresh() => ownThrust = DefaultThrust;
+
+	// Something other than On says how much.
+	bool Amounted() => scaled || IsWired( "Power" ) || IsWired( "Force" ) || IsWired( "Multiplier" ) || IsWired( "Thrust" );
+
 	/// <summary>Says why it is not pushing.</summary>
 	public override string Describe() =>
-		(Wanted().IsNearZeroLength && WireInto( "Force" ) is null && WireInto( "On" ) is null ? "Wire On to fly | " : "") + (CircuitPhysics.Body( this ) is { } body && body.IsValid() && !body.MotionEnabled ? "Frozen: weld it to a loose prop | " : "") + base.Describe();
+		((NewPush ? !IsWired( "On" ) && !IsWired( "Reverse" ) && !Amounted() : Wanted().IsNearZeroLength && WireInto( "Force" ) is null && WireInto( "On" ) is null) ? "Wire On to fly | " : "") + (CircuitPhysics.Body( this ) is { } body && body.IsValid() && !body.MotionEnabled ? "Frozen: weld it to a loose prop | " : "") + base.Describe();
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
@@ -93,8 +105,15 @@ public sealed class CircuitVectorThruster : CircuitForcePart
 		ports.Setting( "AtMount", CircuitType.Bool );
 	}
 
-	/// <summary>Whether it is switched on: always while On is unwired.</summary>
-	public bool Running() => !IsWired( "On" ) || power.Read( Bool( "On" ), ToggleOn );
+	/// <summary>
+	/// Whether it is switched on. With On unwired an older one always is; a new one only once something
+	/// says how much, or while Reverse alone holds it backwards.
+	/// </summary>
+	public bool Running()
+	{
+		if ( IsWired( "On" ) ) return power.Read( Bool( "On" ), ToggleOn );
+		return !NewPush || Amounted() || Bool( "Reverse" );
+	}
 
 	// A press can be over before the next tick, so the switch is read on every change.
 	protected override void Evaluate() => Running();
@@ -102,12 +121,13 @@ public sealed class CircuitVectorThruster : CircuitForcePart
 	/// <summary>
 	/// The acceleration it asks for now, in world directions, before the cap.
 	/// </summary>
-	public Vector3 Wanted()
-	{
-		if ( !Running() ) return Vector3.Zero;
+	public Vector3 Wanted() => Running() ? Asked() : Vector3.Zero;
 
+	// What it would ask for while on.
+	Vector3 Asked()
+	{
 		var amount = (float)Scale;
-		if ( IsWired( "Power" ) ) amount *= (float)Number( "Power" );
+		if ( IsWired( "Power" ) ) amount *= NewPush ? Math.Clamp( (float)Number( "Power" ), -1f, 1f ) : (float)Number( "Power" );
 		if ( Bool( "Reverse" ) ) amount = -amount;
 		if ( !float.IsFinite( amount ) ) return Vector3.Zero;
 
@@ -116,8 +136,8 @@ public sealed class CircuitVectorThruster : CircuitForcePart
 		{
 			var thrust = SettingNumber( "Thrust", Thrust );
 			thrust = float.IsFinite( thrust ) ? thrust : 0f;
-			if ( thrust == 0 && (IsWired( "On" ) || IsWired( "Power" )) ) thrust = DefaultThrust;
-			return WorldRotation.Forward * (thrust * amount);
+			if ( !NewPush && thrust == 0 && (IsWired( "On" ) || IsWired( "Power" )) ) thrust = DefaultThrust;
+			return Along * (thrust * amount);
 		}
 
 		var force = input * amount;
@@ -133,21 +153,54 @@ public sealed class CircuitVectorThruster : CircuitForcePart
 	{
 		if ( !Networking.IsHost ) return;
 		var body = CircuitPhysics.Body( this );
-		LastForce = body.IsValid() && CircuitMechanism.Allowed( this, body.GameObject )
-			? Apply( body ) : Vector3.Zero;
-		var along = LastForce.IsNearZeroLength ? 0f : Vector3.Dot( LastForce, WorldRotation.Forward ) / body.Mass;
+		var may = body.IsValid() && CircuitMechanism.Allowed( this, body.GameObject );
+		var given = Vector3.Zero;
+		LastForce = Vector3.Zero;
+		if ( may ) given = NewPush ? PushBuild( body ) : PushProp( body );
+
+		var along = Vector3.Dot( given, Along );
+		// A wired Force can push any way: the number is its whole size, backwards when it goes mostly back.
+		if ( NewPush && IsWired( "Force" ) ) along = given.Length * (along < 0 ? -1 : 1);
 		Set( "Active", !LastForce.IsNearZeroLength );
 		Set( "Thrust", (double)MathF.Round( along ) );
+		ShowPush( given, may && given.IsNearZeroLength ? CircuitPhysics.Cap( Asked() ) : Vector3.Zero );
 	}
 
-	Vector3 Apply( Rigidbody body )
+	// Everything joined to it gets the same acceleration, so the number means the same on any build.
+	// Returns the acceleration.
+	Vector3 PushBuild( Rigidbody body )
 	{
-		if ( !SettingBool( "AtMount", AtMount ) ) return CircuitPhysics.Push( body, Wanted() );
+		var build = CircuitPhysics.Joined( this, body );
+		if ( !SettingBool( "AtMount", AtMount ) )
+		{
+			var each = CircuitPhysics.PushAll( build, Wanted() );
+			LastForce = each * build.Mass;
+			return each;
+		}
 
-		var force = CircuitPhysics.Cap( Wanted() ) * body.Mass;
+		var wanted = CircuitPhysics.Cap( Wanted() );
+		if ( wanted.IsNearZeroLength || build.Mass <= 0 ) return Vector3.Zero;
+
+		LastForce = wanted * build.Mass;
+		body.ApplyForceAt( WorldPosition, LastForce );
+		return wanted;
+	}
+
+	// The older rule: the one prop, by its own mass.
+	Vector3 PushProp( Rigidbody body )
+	{
+		var wanted = CircuitPhysics.Cap( Wanted() );
+		if ( !SettingBool( "AtMount", AtMount ) )
+		{
+			LastForce = CircuitPhysics.Push( body, wanted );
+			return LastForce.IsNearZeroLength ? Vector3.Zero : wanted;
+		}
+
+		var force = wanted * body.Mass;
 		if ( force.IsNearZeroLength ) return Vector3.Zero;
 
 		body.ApplyForceAt( WorldPosition, force );
-		return force;
+		LastForce = force;
+		return wanted;
 	}
 }

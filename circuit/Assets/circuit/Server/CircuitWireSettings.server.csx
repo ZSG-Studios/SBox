@@ -160,7 +160,7 @@ public static class CircuitWireSettings
 				part is CircuitWeldLatch || part is CircuitWheel || part is CircuitPropControl || part is CircuitLamp ||
 				part is CircuitSoundEmitter) && Boolean( node );
 			case "Torque": return (part is CircuitServo || part is CircuitWheel) && Number( node );
-			case "TopSpeed": case "BrakeTorque": case "MaxSteer": case "Grip": case "Suspension": case "Stiffness": return part is CircuitWheel && Number( node );
+			case "TopSpeed": case "Pull": case "BrakeTorque": case "MaxSteer": case "Grip": case "Suspension": case "Stiffness": return part is CircuitWheel && Number( node );
 			case "Reversed": return part is CircuitWheel && Boolean( node );
 			case "Loop": return (part is CircuitSoundEmitter || part is CircuitSequencerGate) && Boolean( node );
 			case "Sound": return part is CircuitSoundEmitter && kind == JsonValueKind.String && CircuitSoundEmitter.Allowed( Json.FromNode<string>( node ) );

@@ -69,6 +69,7 @@ public static class CircuitPhysics
 		body.ApplyForce( force );
 		return force;
 	}
+
 	/// <summary>The most bodies one build is walked to. Past it the parts go by the bodies found.</summary>
 	public const int MaxJoined = 256;
 

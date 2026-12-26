@@ -4,6 +4,10 @@
 /// prop's forward (its left for wheels on the front or back face), whichever side the wheel is on;
 /// Brake (0 to 1) overrides it; Steer (-1 to 1, positive is right) turns the wheel once wired.
 /// Speed, Rpm and Grounded report what it's doing. Placed on the world it's frozen, like any part.
+///
+/// A new wheel (<see cref="CircuitForcePart.NewPush"/>) pulls by its Pull setting, counting only the
+/// wheels that drive, brakes by itself, drives backwards on Reverse alone, and reports Speed and Rpm
+/// the way Reversed makes it go.
 /// </summary>
 [Title( "#circuit.component.wheel" ), Icon( "tire_repair" )]
 public sealed class CircuitWheel : CircuitForcePart
@@ -11,15 +15,19 @@ public sealed class CircuitWheel : CircuitForcePart
 	// Which way the engine's motor and steering angles run, checked by CircuitWheelTests.
 	const float SpinSign = -1f;
 	const float SteerSign = -1f;
-	// The automatic torque speeds the whole build up by this much (units per second squared; gravity is
-	// about 800). Much more and a short build lifts its front wheels or flips.
+	// The automatic torque speeds an older wheel's build up by this much (units per second squared;
+	// gravity is about 850). Much more and a short build lifts its front wheels or flips.
 	const float AutoAcceleration = 500f;
+	// What a new wheel's automatic brake aims at, at Brake 1.
+	const float BrakeAcceleration = 1500f;
 	// The engine multiplies a joint's torque by this.
 	const float EngineTorqueScale = 40f;
 
 	TimeSince _weighed;
 	float _carried;
 	int _wheels = 1;
+	int _driven = 1;
+	int _braking = 1;
 
 	float ownTopSpeed = 500;
 	[Property, ClientEditable, Range( 0, 3000 ), Title( "#circuit.setting.top_speed" )]
@@ -30,8 +38,14 @@ public sealed class CircuitWheel : CircuitForcePart
 	[Property, ClientEditable, Range( 0, 1000000 ), Title( "#circuit.setting.wheel_torque" )]
 	public float Torque { get => ownTorque; set { if ( MayEditSettings( Rpc.Caller ) ) ownTorque = value; } }
 
+	float ownPull = 500;
+	/// <summary>How fast a new wheel's automatic torque speeds the build up, in units/s².</summary>
+	[Property, ClientEditable, Range( 0, 3000 ), Title( "#circuit.setting.pull" )]
+	public float Pull { get => ownPull; set { if ( MayEditSettings( Rpc.Caller ) ) ownPull = value; } }
+
 	float ownBrakeTorque = 500000;
-	[Property, ClientEditable, Range( 1, 1000000 ), Title( "#circuit.setting.brake_torque" )]
+	/// <summary>On a new wheel 0, its default, works it out from the mass of the build.</summary>
+	[Property, ClientEditable, Range( 0, 1000000 ), Title( "#circuit.setting.brake_torque" )]
 	public float BrakeTorque { get => ownBrakeTorque; set { if ( MayEditSettings( Rpc.Caller ) ) ownBrakeTorque = value; } }
 
 	float ownMaxSteer = 30;
@@ -66,6 +80,10 @@ public sealed class CircuitWheel : CircuitForcePart
 	[Property, Hide] public GameObject Hub { get; set; }
 	[Property, Hide] public Vector3 LocalForward { get; set; }
 	[Property, Hide] public Vector3 LocalAxle { get; set; }
+	/// <summary>Up for the joint, in the prop's space. Empty on a wheel fitted before: then it's the prop's up.</summary>
+	[Property, Hide] public Vector3 LocalUp { get; set; }
+
+	protected override void OnFresh() => ownBrakeTorque = 0;
 
 	public override bool Thinks => true;
 
@@ -85,6 +103,7 @@ public sealed class CircuitWheel : CircuitForcePart
 		ports.Setting( "BrakeTorque", CircuitType.Number );
 		ports.Setting( "MaxSteer", CircuitType.Number );
 		ports.Setting( "Grip", CircuitType.Number );
+		ports.Setting( "Pull", CircuitType.Number );
 	}
 
 	/// <summary>
@@ -99,6 +118,7 @@ public sealed class CircuitWheel : CircuitForcePart
 			if ( !power.Read( Bool( "On" ), ToggleOn ) ) return 0;
 			if ( !IsWired( "Throttle" ) ) throttle = 1;
 		}
+		else if ( NewPush && !IsWired( "Throttle" ) && Bool( "Reverse" ) ) throttle = 1;
 
 		throttle = Clean( throttle, -1, 1, 0 );
 		return Bool( "Reverse" ) ? -throttle : throttle;
@@ -137,13 +157,10 @@ public sealed class CircuitWheel : CircuitForcePart
 		if ( weld is null ) return false;
 
 		var axle = WorldRotation.Forward;
-		var up = chassis.WorldRotation.Up;
-		if ( MathF.Abs( Vector3.Dot( up, axle ) ) > 0.9f ) up = chassis.WorldRotation.Forward;
-		var forward = chassis.WorldRotation.Forward;
-		if ( MathF.Abs( Vector3.Dot( forward, axle ) ) > 0.7f ) forward = chassis.WorldRotation.Left;
-		forward -= axle * Vector3.Dot( forward, axle );
-		LocalForward = chassis.WorldRotation.Inverse * forward.Normal;
+		var forward = Heading( chassis.WorldRotation, axle, out var up );
+		LocalForward = chassis.WorldRotation.Inverse * forward;
 		LocalAxle = chassis.WorldRotation.Inverse * axle;
+		LocalUp = chassis.WorldRotation.Inverse * up;
 
 		// A tool's weld is a child object made for it; the spawner's sits on the wheel itself.
 		if ( weld.GameObject == GameObject ) weld.Destroy();
@@ -176,6 +193,34 @@ public sealed class CircuitWheel : CircuitForcePart
 		return true;
 	}
 
+	/// <summary>
+	/// The way a wheel about <paramref name="axle"/> drives on a prop turned like <paramref name="chassis"/>,
+	/// and its up: the prop's axis nearest the world's up, so a prop lying on its back or side still drives
+	/// right. The prop's forward (its left for a wheel on the front or back face) as long as it is level.
+	/// </summary>
+	public static Vector3 Heading( Rotation chassis, Vector3 axle, out Vector3 up )
+	{
+		var forward = Vector3.Zero;
+		foreach ( var way in new[] { chassis.Forward, chassis.Left, chassis.Up } )
+		{
+			if ( MathF.Abs( Vector3.Dot( way, axle ) ) > 0.7f || MathF.Abs( way.z ) > 0.7f ) continue;
+			forward = way;
+			break;
+		}
+		if ( forward.IsNearZeroLength ) forward = Vector3.Cross( axle, Vector3.Up );
+		forward = (forward - axle * Vector3.Dot( forward, axle )).Normal;
+
+		up = chassis.Up;
+		var best = -2f;
+		foreach ( var way in new[] { chassis.Up, -chassis.Up, chassis.Forward, -chassis.Forward, chassis.Left, -chassis.Left } )
+		{
+			if ( MathF.Abs( Vector3.Dot( way, axle ) ) > 0.5f || MathF.Abs( Vector3.Dot( way, forward ) ) > 0.5f || way.z <= best + 0.001f ) continue;
+			best = way.z;
+			up = way;
+		}
+		return forward;
+	}
+
 	// The spawner welds the wheel itself; the Weld tool welds a child of whichever end was picked
 	// first, so the weld may hang under the wheel or under the prop. Circuit's own joins (a latch's)
 	// aren't saved and are left alone, so they can still let go.
@@ -202,25 +247,49 @@ public sealed class CircuitWheel : CircuitForcePart
 	static GameObject Carrier( GameObject end ) =>
 		end.IsValid() ? end.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors )?.GameObject ?? end : null;
 
-	// Each wheel's share of the force that moves everything joined to it, weighed again once a second.
-	float AutoTorque( GameObject chassis, float radius )
+	// Everything joined to the prop and the wheels on it, counted again once a second.
+	void Weigh( GameObject chassis )
 	{
-		if ( _carried <= 0 || _weighed > 1 )
+		if ( _carried > 0 && _weighed <= 1 ) return;
+
+		var linked = new LinkedGameObjectBuilder();
+		linked.AddConnected( chassis );
+		_carried = 0;
+		var wheels = new List<CircuitWheel>();
+		foreach ( var obj in linked.Objects )
 		{
-			var linked = new LinkedGameObjectBuilder();
-			linked.AddConnected( chassis );
-			_carried = 0;
-			_wheels = 0;
-			foreach ( var obj in linked.Objects )
-			{
-				if ( !obj.IsValid() ) continue;
-				// The walk gives root objects; a body or a wheel may sit on a child. A seated player's body is off.
-				_carried += obj.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ).Sum( x => x.Mass );
-				_wheels += obj.Components.GetAll<CircuitWheel>( FindMode.EnabledInSelfAndDescendants ).Count();
-			}
-			_weighed = 0;
+			if ( !obj.IsValid() ) continue;
+			// The walk gives root objects; a body or a wheel may sit on a child. A seated player's body is off.
+			_carried += obj.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ).Sum( x => x.Mass );
+			wheels.AddRange( obj.Components.GetAll<CircuitWheel>( FindMode.EnabledInSelfAndDescendants ) );
 		}
-		return Math.Max( 1, _carried * AutoAcceleration * radius / (EngineTorqueScale * Math.Max( 1, _wheels )) );
+		_wheels = Math.Max( 1, wheels.Count );
+		_driven = Math.Max( 1, wheels.Count( x => x.IsWired( "Throttle" ) || x.IsWired( "On" ) || x.IsWired( "Reverse" ) ) );
+		_braking = Math.Max( 1, wheels.Count( x => x.IsWired( "Brake" ) ) );
+		_weighed = 0;
+	}
+
+	// The torque that gives the build this acceleration when `wheels` of its wheels share the work.
+	float Share( float acceleration, int wheels, float radius ) =>
+		Math.Max( 1, _carried * acceleration * radius / (EngineTorqueScale * wheels) );
+
+	// The motor's torque. An older wheel shares 500 with every wheel on the build.
+	float Motor( float radius, float cap )
+	{
+		var torque = Clean( SettingNumber( "Torque", Torque ), 0, 1000000, 0 );
+		if ( torque > 0 ) return Math.Min( torque, cap );
+		if ( !NewPush ) return Math.Min( Share( AutoAcceleration, _wheels, radius ), cap );
+
+		var pull = Clean( SettingNumber( "Pull", Pull ), 0, 3000, 0 );
+		return Math.Min( Share( pull, _driven, radius ), Share( CircuitHost.Limits().MaxAcceleration, _driven, radius ) );
+	}
+
+	float Braking( float radius, float cap )
+	{
+		var torque = Clean( SettingNumber( "BrakeTorque", BrakeTorque ), 0, 1000000, 0 );
+		if ( torque >= 1 ) return Math.Min( torque, cap );
+		if ( !NewPush ) return Math.Min( 500000, cap );
+		return Math.Min( Share( BrakeAcceleration, _braking, radius ), Share( CircuitHost.Limits().MaxAcceleration, _braking, radius ) );
 	}
 
 	void Fit( WheelJoint joint )
@@ -247,6 +316,7 @@ public sealed class CircuitWheel : CircuitForcePart
 		}
 		if ( !joint.IsValid() || !joint.Body.IsValid() )
 		{
+			ShowPush( Vector3.Zero, Vector3.Zero );
 			Set( "Speed", 0.0 );
 			Set( "Rpm", 0.0 );
 			Set( "Grounded", false );
@@ -260,7 +330,7 @@ public sealed class CircuitWheel : CircuitForcePart
 		var forward = frame * LocalForward;
 		var axle = frame * LocalAxle;
 		var up = Vector3.Cross( forward, axle );
-		if ( Vector3.Dot( up, frame.Up ) < 0 ) up = -up;
+		if ( Vector3.Dot( up, LocalUp.IsNearZeroLength ? frame.Up : frame * LocalUp ) < 0 ) up = -up;
 		// Rolling forward spins about up × forward; the motor runs about one side of the axle.
 		var side = Vector3.Dot( Vector3.Cross( up, forward ), axle ) >= 0 ? 1f : -1f;
 
@@ -274,23 +344,28 @@ public sealed class CircuitWheel : CircuitForcePart
 		var mass = (body?.Mass ?? 0) + (chassis.GetComponent<Rigidbody>()?.Mass ?? 0);
 		var cap = Math.Max( 1, mass * CircuitHost.Limits().MaxAcceleration * radius / EngineTorqueScale );
 
+		Weigh( chassis );
 		if ( brake > 0 )
 		{
 			joint.SpinMotorSpeed = 0;
-			joint.MaxSpinTorque = Math.Min( Clean( SettingNumber( "BrakeTorque", BrakeTorque ), 1, 1000000, 1 ) * brake, cap );
+			joint.MaxSpinTorque = Math.Max( 1, Braking( radius, cap ) * brake );
 			joint.EnableSpinMotor = true;
 		}
 		else if ( MathF.Abs( throttle ) > 0.01f )
 		{
 			var speed = Clean( SettingNumber( "TopSpeed", TopSpeed ), 0, 3000, 0 ) * throttle / radius;
 			joint.SpinMotorSpeed = speed.RadianToDegree() * side * SpinSign;
-			var torque = Clean( SettingNumber( "Torque", Torque ), 0, 1000000, 0 );
-			joint.MaxSpinTorque = Math.Min( torque > 0 ? torque : AutoTorque( chassis, radius ), cap );
+			joint.MaxSpinTorque = Motor( radius, cap );
 			joint.EnableSpinMotor = true;
 		}
 		else joint.EnableSpinMotor = false;
 
-		Set( "Active", brake <= 0 && MathF.Abs( throttle ) > 0.01f );
+		var active = brake <= 0 && MathF.Abs( throttle ) > 0.01f;
+		Set( "Active", active );
+		// The arrow: the build's gain from all the driving wheels together, the way this one drives.
+		var gain = allowed && _carried > 0 ? Motor( radius, cap ) * EngineTorqueScale * _driven / (_carried * radius) : 0;
+		var way = active ? MathF.Sign( throttle ) : (Reversed ? -1 : 1) * (Bool( "Reverse" ) ? -1 : 1);
+		ShowPush( active ? forward * (way * gain) : Vector3.Zero, active ? Vector3.Zero : forward * (way * gain) );
 		var limit = Clean( SettingNumber( "MaxSteer", MaxSteer ), 0, 60, 0 );
 		var steers = IsWired( "Steer" ) && limit > 0;
 		joint.EnableSteering = steers;
@@ -306,8 +381,9 @@ public sealed class CircuitWheel : CircuitForcePart
 		}
 
 		var velocity = body?.Velocity ?? Vector3.Zero;
-		Set( "Speed", (double)MathF.Round( Vector3.Dot( velocity, forward ), 1 ) );
-		Set( "Rpm", (double)MathF.Round( joint.SpinSpeed / 6 * side * SpinSign, 1 ) );
+		var sense = NewPush && Reversed ? -1 : 1;
+		Set( "Speed", (double)MathF.Round( Vector3.Dot( velocity, forward ) * sense, 1 ) );
+		Set( "Rpm", (double)MathF.Round( joint.SpinSpeed / 6 * side * SpinSign * sense, 1 ) );
 		if ( MayQuery() )
 		{
 			var centre = body?.PhysicsBody?.Position ?? WorldPosition;

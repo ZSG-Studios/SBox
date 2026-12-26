@@ -135,6 +135,8 @@ public sealed class CircuitWheelTests
 				wheel.TopSpeed = topSpeed;
 				wheels.Add( wheel );
 			}
+		check.True( wheels.All( w => w.NewPush && w.Pull == 500 && w.BrakeTorque == 0 ), "a new wheel pulls 500 and brakes by itself" );
+		Headings();
 		Sit();
 		loose = Place( origin + new Vector3( 0, 800, 100 ), Vector3.Forward, null );
 
@@ -162,6 +164,20 @@ public sealed class CircuitWheelTests
 		}
 	}
 
+	// The way a wheel on the left or right drives, however the prop lies.
+	void Headings()
+	{
+		foreach ( var turned in new[] { Rotation.Identity, Rotation.FromRoll( 180 ), Rotation.FromRoll( 90 ), Rotation.FromPitch( -90 ) } )
+		{
+			var axle = MathF.Abs( turned.Left.z ) < 0.7f ? turned.Left : turned.Up;
+			var forward = CircuitWheel.Heading( turned, axle, out var up );
+			check.True( MathF.Abs( forward.z ) < 0.1f && up.z > 0.9f && MathF.Abs( Vector3.Dot( forward, axle ) ) < 0.1f,
+				$"a level way and the world's up on a prop turned {turned.Angles()}: forward {forward}, up {up}" );
+		}
+		var flat = CircuitWheel.Heading( Rotation.Identity, Vector3.Left, out var top );
+		check.True( flat.AlmostEqual( Vector3.Forward ) && top.AlmostEqual( Vector3.Up ), "a level prop drives forward as before" );
+	}
+
 	void Stop()
 	{
 		Set( throttle, 0 );
@@ -180,6 +196,7 @@ public sealed class CircuitWheelTests
 			var value = Json.FromNode<float>( field.Value );
 			if ( field.Key == "TopSpeed" ) wheel.TopSpeed = value;
 			else if ( field.Key == "Torque" ) wheel.Torque = value;
+			else if ( field.Key == "Pull" ) wheel.Pull = value;
 			else if ( field.Key == "BrakeTorque" ) wheel.BrakeTorque = value;
 			else if ( field.Key == "MaxSteer" ) wheel.MaxSteer = value;
 			else if ( field.Key == "Grip" ) wheel.Grip = value;

@@ -673,7 +673,7 @@ public sealed class CircuitVectorThrusterDraft : CircuitForceDraft
 	[Property, Title( "#circuit.setting.thrust" ), Range( -10000, 10000 )]
 	public float Thrust
 	{
-		get => Values.Read( "Thrust" ) is { } node ? Json.FromNode<float>( node ) : 0;
+		get => Values.Read( "Thrust" ) is { } node ? Json.FromNode<float>( node ) : NewPush ? CircuitVectorThruster.DefaultThrust : 0;
 		set => Values.Write( "Thrust", Json.ToNode( value ) );
 	}
 

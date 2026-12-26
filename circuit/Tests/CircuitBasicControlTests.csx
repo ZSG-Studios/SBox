@@ -66,12 +66,13 @@ public static class CircuitBasicControlTests
 		var thruster = (CircuitVectorThruster)rig.Spawn( "physics.vector_thruster", new Vector3( -2000, -3000, 2000 ) );
 		var body = Body( thruster.GameObject );
 		thruster.Push();
-		check.True( thruster.LastForce == Vector3.Zero, "unwired with Thrust 0 it pushes nothing, as before" );
+		check.True( thruster.NewPush && thruster.Thrust == CircuitVectorThruster.DefaultThrust, "a new one starts at its default Thrust" );
+		check.True( thruster.LastForce == Vector3.Zero, "and waits for a wire" );
 
 		var on = Source( check, rig, thruster, "On", 1 );
 		thruster.Push();
-		var full = CircuitPhysics.Cap( thruster.WorldRotation.Forward * CircuitVectorThruster.DefaultThrust ) * body.Mass;
-		check.Near( full, thruster.LastForce, 1f, "On alone pushes out of its nose" );
+		var full = CircuitPhysics.Cap( thruster.WorldRotation.Backward * CircuitVectorThruster.DefaultThrust ) * body.Mass;
+		check.Near( full, thruster.LastForce, 1f, "On alone pushes away from its nozzle" );
 		check.True( CircuitTestRig.Bool( thruster, "Active" ), "and says so" );
 
 		var power = Source( check, rig, thruster, "Power", 0.5f );
@@ -94,6 +95,38 @@ public static class CircuitBasicControlTests
 		Send( rig, on, 0 );
 		thruster.Push();
 		check.True( thruster.LastForce != Vector3.Zero, "in toggle mode one press keeps it flying" );
+		thruster.ToggleOn = false;
+		Send( rig, on, 0 );
+		Send( rig, power, 4 );
+		Send( rig, on, 1 );
+		thruster.Push();
+		check.Near( full, thruster.LastForce, 1f, "Power is kept between -1 and 1" );
+
+		var amount = Source( check, rig, thruster, "Thrust", 0 );
+		thruster.Push();
+		check.True( thruster.LastForce == Vector3.Zero, "a wired Thrust of 0 is 0" );
+		Send( rig, amount, 100 );
+
+		thruster.Push();
+		check.Near( thruster.WorldRotation.Backward * 100 * body.Mass, thruster.LastForce, 1f, "a wired Thrust of 100 pushes that" );
+		check.Near( 100, (float)CircuitTestRig.Number( thruster, "Thrust" ), 1f, "and the number is the acceleration" );
+
+		// An older thruster: out of its nose, its own prop only, and 1500 in place of a 0.
+		thruster.NewPush = false;
+		Send( rig, amount, 0 );
+		Send( rig, power, 1 );
+		thruster.Push();
+		var old = CircuitPhysics.Cap( thruster.WorldRotation.Forward * CircuitVectorThruster.DefaultThrust ) * body.Mass;
+		check.Near( old, thruster.LastForce, 1f, "an old one pushes out of its nose, by its own prop's mass" );
+
+		var bare = (CircuitVectorThruster)rig.Spawn( "physics.vector_thruster", new Vector3( -2000, -3300, 2000 ) );
+		var alone = Source( check, rig, bare, "Reverse", 1 );
+		bare.Push();
+		check.True( bare.LastForce.Length > 0 && Vector3.Dot( bare.LastForce, bare.WorldRotation.Forward ) > 0, "Reverse alone runs a new one backwards" );
+		bare.NewPush = false;
+		bare.Thrust = 0;
+		bare.Push();
+		check.True( bare.LastForce == Vector3.Zero, "and does nothing on an old one with no Thrust" );
 	}
 
 	static void Forcer( CircuitCheck check, CircuitTestRig rig )

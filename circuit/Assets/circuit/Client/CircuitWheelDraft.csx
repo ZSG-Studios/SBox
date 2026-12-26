@@ -15,10 +15,17 @@ public sealed class CircuitWheelDraft : CircuitForceDraft
 		set => Values.Write( "Torque", Json.ToNode( value ) );
 	}
 
-	[Property, Title( "#circuit.setting.brake_torque" ), Range( 1, 1000000 )]
+	[Property, Title( "#circuit.setting.pull" ), Range( 0, 3000 )]
+	public float Pull
+	{
+		get => Values.Read( "Pull" ) is { } node ? Json.FromNode<float>( node ) : 500;
+		set => Values.Write( "Pull", Json.ToNode( value ) );
+	}
+
+	[Property, Title( "#circuit.setting.brake_torque" ), Range( 0, 1000000 )]
 	public float BrakeTorque
 	{
-		get => Values.Read( "BrakeTorque" ) is { } node ? Json.FromNode<float>( node ) : 500000;
+		get => Values.Read( "BrakeTorque" ) is { } node ? Json.FromNode<float>( node ) : NewPush ? 0 : 500000;
 		set => Values.Write( "BrakeTorque", Json.ToNode( value ) );
 	}
 

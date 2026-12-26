@@ -22,7 +22,7 @@ public static class CircuitField
 		if ( c is CircuitNumpadInput n ) return $"{n.Pad}   {(n.IsOn ? "ON" : "OFF")}";
 		if ( c is CircuitHydraulicController ram ) return ram.Driving && c.Output( "Count" ).Number > 0 ? $"{c.Output( "Length" ).Number:0.#}" : "IDLE";
 		if ( c is CircuitForcer force ) return force.LastForce.Length > 0 ? $"{force.LastForce.Length:0}" : "";
-		if ( c is CircuitVectorThruster thruster ) return thruster.LastForce.Length > 0 ? $"{thruster.LastForce.Length:0}" : "";
+		if ( c is CircuitVectorThruster ) return c.Output( "Thrust" ).Number is var push && push != 0 ? $"{push:0} u/s²" : "";
 		return null;
 	}
 

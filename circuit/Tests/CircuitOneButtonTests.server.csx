@@ -127,7 +127,7 @@ public static class CircuitOneButtonTests
 		var part = (CircuitVectorThruster)Loose( rig, "physics.vector_thruster", at );
 		var button = Button( check, rig, part );
 		Press( rig, button, true );
-		check.True( Active( part ) && CircuitTestRig.Number( part, "Thrust" ) > 0, "one button makes a thruster push out of its nose" );
+		check.True( Active( part ) && CircuitTestRig.Number( part, "Thrust" ) > 0, "one button makes a new thruster push" );
 		var full = CircuitTestRig.Number( part, "Thrust" );
 		Amount( check, rig, part, "Power", 0.5 );
 		check.True( Math.Abs( CircuitTestRig.Number( part, "Thrust" ) - full / 2 ) <= 2, $"Power 0.5 halves the push: {CircuitTestRig.Number( part, "Thrust" )} of {full}" );
