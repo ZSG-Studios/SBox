@@ -96,16 +96,25 @@ return "";
 '@
 
 # Dot-source after tools/Joint/Guest.ps1 with a host game running. Prints both sizes: round the player, far from
-# them, and round them measured from the moment of spawning.
-function Measure-SafeguardCost( [switch] $Live ) {
-	foreach ( $count in 91, 300 ) {
+# them, and round them measured from the moment of spawning. Every case is measured three times, each round in another
+# order: single figures scatter by a quarter.
+function Measure-SafeguardCost( [switch] $Live, [int] $Rounds = 3 ) {
+	$cases = @( foreach ( $count in 91, 300 ) {
 		foreach ( $case in @( @{ Is = "near"; Near = "true"; Wait = 6 }, @{ Is = "far"; Near = "false"; Wait = 6 }, @{ Is = "near, just spawned"; Near = "true"; Wait = 0 } ) ) {
+			@{ Count = $count; Case = $case }
+		}
+	} )
+	foreach ( $round in 1..$Rounds ) {
+		$order = switch ( $round % 3 ) { 1 { 0..5 } 2 { 5..0 } 0 { 3, 4, 5, 0, 1, 2 } }
+		foreach ( $at in $order ) {
+			$count = $cases[$at].Count
+			$case = $cases[$at].Case
 			Invoke-Script $script:HostGame $script:CostSetup.Replace( "__N__", "$count" ).Replace( "__NEAR__", $case.Near ) | Out-Null
 			Start-Sleep -Seconds $case.Wait
 			if ( $Live ) { Invoke-Script $script:HostGame $script:CostMeasureLive | Out-Null } else { Invoke-Script $script:HostGame $script:CostMeasure | Out-Null }
 			$limit = [Diagnostics.Stopwatch]::StartNew()
 			do { Start-Sleep -Seconds 1; $got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "cost", "" );'; } while ( -not $got -and $limit.Elapsed.TotalSeconds -lt 30 )
-			"COST | $count props, $( $case.Is ) | $got"
+			"COST | $count props, $( $case.Is ), round $round | $got"
 		}
 	}
 }

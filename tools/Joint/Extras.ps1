@@ -141,9 +141,9 @@ function Test-JointExtrasGuest {
 		$tagged = 'False'
 		for ( $i = 0; $i -lt 25 -and $tagged -ne 'True'; $i++ ) {
 			Start-Sleep -Milliseconds 200
-			$tagged = "$( Invoke-Script $script:HostGame 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jx_plank" ).Tags.Has( SafeguardProtection.Tag ).ToString();' )"
+			$tagged = "$( Invoke-Script $script:HostGame 'return Game.ActiveScene.GetAllObjects( false ).Where( x => x.Name == "jx_plank" ).Select( p => p.Tags.Has( "safeguard_guard" ) && p.GetComponent<SafeguardGuard>( true ).IsValid() ).First().ToString();' )"
 		}
-		Say "NOTE | Weld, $( if ( $chosen ) { 'chosen' } else { 'not chosen' } ) | the plank carries Safeguard's protection tag: $tagged"
+		Say "NOTE | Weld, $( if ( $chosen ) { 'chosen' } else { 'not chosen' } ) | the plank carries Safeguard's protection tag and guard: $tagged"
 		$placed, $on =( Invoke-Script $script:HostGame $tries ).Split( '|' )
 		if ( $chosen ) { Judge 'Weld, chosen' "a chosen player can put a part on the build (placing: $placed; dropped part on: '$on')" ( $placed -eq 'placed' -and $on -eq 'jx_plank' ) }
 		else { Judge 'Weld, not chosen' "a stranger cannot weld a part to the protected build (placing: $placed; dropped part on: '$on')" ( $placed -ne 'placed' -and $on -ne 'jx_plank' ) }
