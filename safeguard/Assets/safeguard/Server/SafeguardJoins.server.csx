@@ -11,6 +11,8 @@ public sealed class SafeguardJoin
 	public bool Placed;
 	/// <summary>A wire carries signals and moves nothing. It is recorded under the target's owner, whoever drew it.</summary>
 	public bool Wire;
+	/// <summary>Only a rope's look, which holds nothing and is not copied along.</summary>
+	public bool Look;
 }
 
 /// <summary>Every link between two roots, by root and with its maker. Permission goes by who joined what.</summary>
@@ -31,7 +33,7 @@ public sealed class SafeguardJoins
 			foreach ( var part in go.Components.GetAll( FindMode.EverythingInSelf ) )
 			{
 				if ( part is ManualLink link ) Found( go, link.Body, false, true );
-				if ( part is VerletRope rope ) Found( go, rope.Attachment, false, false );
+				if ( part is VerletRope rope ) Found( go, rope.Attachment, false, false, true );
 				if ( part is Joint joint )
 				{
 					Found( go, joint.Body, true, false );
@@ -41,7 +43,7 @@ public sealed class SafeguardJoins
 		}
 	}
 
-	void Found( GameObject holder, GameObject other, bool joint, bool wire )
+	void Found( GameObject holder, GameObject other, bool joint, bool wire, bool look = false )
 	{
 		if ( !holder.IsValid() || !other.IsValid() || holder.Root == other.Root ) return;
 		// A weld's own object names its maker; a wheel or button is one object with its joint.
@@ -53,7 +55,8 @@ public sealed class SafeguardJoins
 			Maker = item.IsValid() && item.Owner is { } owner ? owner.Id : Guid.Empty,
 			Known = item.IsValid(),
 			Placed = joint && (holder.Flags & GameObjectFlags.NotNetworked) == 0,
-			Wire = wire
+			Wire = wire,
+			Look = look
 		} );
 	}
 
@@ -109,6 +112,46 @@ public sealed class SafeguardJoins
 			}
 		}
 		return found;
+	}
+
+	/// <summary>What Sandbox's Duplicator would copy with a root, wires and all, but only what is open and not
+	/// beyond something closed.</summary>
+	public List<GameObject> Copied( GameObject root, System.Func<GameObject, bool> open )
+	{
+		var found = new List<GameObject> { root };
+		var seen = new HashSet<GameObject> { root };
+		for ( var i = 0; i < found.Count; i++ )
+		{
+			if ( !joins.TryGetValue( found[i], out var here ) ) continue;
+			foreach ( var join in here )
+			{
+				var next = join.From == found[i] ? join.To : join.From;
+				if ( !join.Look && Follows( next ) && seen.Add( next ) && open( next ) ) found.Add( next );
+			}
+		}
+		return found;
+	}
+
+	/// <summary>The open roots whose copy would take along a closed one.</summary>
+	public HashSet<Guid> Reaching( System.Func<GameObject, bool> open )
+	{
+		var found = new List<GameObject>();
+		var ids = new HashSet<Guid>();
+		foreach ( var join in All )
+		{
+			if ( join.Look || !Follows( join.From ) || !Follows( join.To ) ) continue;
+			var from = open( join.From );
+			if ( from == open( join.To ) ) continue;
+			var edge = from ? join.From : join.To;
+			if ( ids.Add( edge.Id ) ) found.Add( edge );
+		}
+		for ( var i = 0; i < found.Count; i++ )
+			foreach ( var join in joins[found[i]] )
+			{
+				var next = join.From == found[i] ? join.To : join.From;
+				if ( !join.Look && Follows( next ) && open( next ) && ids.Add( next.Id ) ) found.Add( next );
+			}
+		return ids;
 	}
 
 	/// <summary>Whether this part's own owner joined it to something of the caller's: directly, or with

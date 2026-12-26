@@ -5,7 +5,12 @@ public static class SafeguardOpen
 {
 	static readonly HashSet<Guid> ids = new();
 
+	static readonly HashSet<Guid> reaching = new();
+
 	public static bool Has( Guid id ) => ids.Contains( id );
+
+	/// <summary>Whether a copy of this root would take along a build that is closed to this player.</summary>
+	public static bool Reaches( Guid id ) => reaching.Contains( id );
 
 	public static void Send( Connection to, string wire )
 	{
@@ -18,7 +23,9 @@ public static class SafeguardOpen
 	{
 		if ( Networking.IsHost || Connection.Local == null || Connection.Local.Id != recipient || wire == null ) return;
 		ids.Clear();
+		reaching.Clear();
 		foreach ( var text in wire.Split( ',' ) )
 			if ( Guid.TryParse( text, out var id ) ) ids.Add( id );
+			else if ( text.StartsWith( "!" ) && Guid.TryParse( text.Substring( 1 ), out var far ) ) reaching.Add( far );
 	}
 }

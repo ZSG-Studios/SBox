@@ -35,6 +35,24 @@ public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 		}
 	}
 
+	/// <summary>Sandbox's own copy asks only about the root it starts from, so this makes one without what is closed.</summary>
+	public override string Copy( Connection caller, GameObject root, Transform at )
+	{
+		var ledger = SafeguardHost.For( root.Scene );
+		if ( !ledger.IsValid() || !SafeguardProtection.Allows( caller, root, SafeguardTouch.Tool ) ) return null;
+		var parts = Copied( ledger, caller, root );
+		return parts.Count == 0 ? null : Json.Serialize( DuplicationData.CreateFromObjects( parts, at ) );
+	}
+
+	/// <summary>What the caller may copy with this root. Never something a player sits in.</summary>
+	public static List<GameObject> Copied( SafeguardHost ledger, Connection caller, GameObject root )
+	{
+		var joins = ledger.Physics.Groups.Joins;
+		ledger.Physics.Groups.Read( root.Scene );
+		return joins.Copied( root, x => Owns( ledger, caller, x ) )
+			.Where( x => x.GetComponentInChildren<Player>( true ) is null ).ToList();
+	}
+
 	static bool Mounted( Physgun gun ) => gun.IsValid() && !gun.HasOwner && gun.Network.Owner is null;
 
 	// Someone has to answer for the gun, or it would open every build. It finishes no move: a part it lets go of
@@ -53,8 +71,9 @@ public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 	public override bool Allows( Connection caller, GameObject root, SafeguardTouch touch = SafeguardTouch.Join ) =>
 		Judge( caller, root, touch, touch == SafeguardTouch.Grab );
 
-	// With move, whoever grabs a part of a build shared on its own may finish moving it.
-	static bool Judge( Connection caller, GameObject root, SafeguardTouch touch, bool move )
+	/// <summary>The answer without a notice. With <paramref name="move"/>, whoever grabs a part of a build shared on
+	/// its own may finish moving it.</summary>
+	public static bool Judge( Connection caller, GameObject root, SafeguardTouch touch, bool move )
 	{
 		var ledger = SafeguardHost.For( root.Scene );
 		if ( !ledger.IsValid() || !ledger.Protection ) return true;

@@ -17,7 +17,8 @@ public sealed class SafeguardGuard : Component, IPhysgunEvent, IToolgunEvent, IC
 
 	public void OnToolgunSelect( IToolgunEvent.SelectEvent e )
 	{
-		if ( Speaks && !SafeguardProtection.Allows( e.User, GameObject, SafeguardTouch.Tool ) ) e.Cancelled = true;
+		if ( !Speaks ) return;
+		if ( !SafeguardProtection.Allows( e.User, GameObject, SafeguardTouch.Tool ) || SafeguardCopy.Diverts( e.User, GameObject ) ) e.Cancelled = true;
 	}
 
 	public void OnCarryGrab( PlayerCarryEvent e )
@@ -43,6 +44,9 @@ public sealed class SafeguardGuard : Component, IPhysgunEvent, IToolgunEvent, IC
 public class SafeguardProtectionApi
 {
 	public virtual bool Allows( Connection caller, GameObject root, SafeguardTouch touch = SafeguardTouch.Join ) => true;
+
+	/// <summary>A Duplicator copy of this root with what is joined to it and open to the caller, or null.</summary>
+	public virtual string Copy( Connection caller, GameObject root, Transform at ) => null;
 
 	/// <summary>Whether every physgun without a player that has hold of this root may have it.</summary>
 	public virtual bool AllowsMounted( GameObject root ) => true;

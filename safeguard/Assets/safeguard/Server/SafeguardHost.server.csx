@@ -75,7 +75,17 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	public bool LockPicking { get; set; } = true;
 
 	/// <summary>Whether other players' builds refuse the physgun, tool gun and carry.</summary>
-	public bool Protection { get; set; } = true;
+	bool protection = true;
+	public bool Protection
+	{
+		get => protection;
+		set
+		{
+			if ( protection == value ) return;
+			protection = value;
+			SafeguardForce.Change();
+		}
+	}
 
 	/// <summary>The current server rules as key=value lines, with the keys SetSavedRule accepts.</summary>
 	public void AppendRuleValues( List<string> lines ) => SafeguardAdminRules.AppendRules( this, lines );
@@ -255,7 +265,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		foreach ( var table in builders.Values ) table.Refresh( now, limit );
 		foreach ( var build in roots.Values ) build.Shares?.Refresh( now, limit );
 		buddies.Trim( limit );
-		Tell();
+		Shares();
 	}
 
 	public bool MarkPaid( GameObject go )
@@ -265,6 +275,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		revision++;
 		build.Paid = true;
 		build.Shares = null;
+		SafeguardForce.Change();
 		return true;
 	}
 
@@ -299,7 +310,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		foreach ( var build in roots.Values )
 			if ( build.Owner == caller ) build.Shares = null;
 		buddies.Clear( Account( caller ) );
-		Tell();
+		Shares();
 	}
 
 	// Who a share is kept under. A second local client runs on the host's own Steam account, so it is told
@@ -327,7 +338,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		}
 		revision++;
 		if ( !buddies.Set( Account( caller ), Account( recipient ), root, allow, Limit ) ) return false;
-		Tell();
+		Shares();
 		return true;
 	}
 
@@ -337,7 +348,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		if ( !Live( caller ) ) return;
 		revision++;
 		buddies.Remove( Account( caller ), account );
-		Tell();
+		Shares();
 	}
 
 	/// <summary>The caller's own machine remembers sharing all their builds with this account. Taken like a
@@ -347,7 +358,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		if ( !Live( caller ) || account == caller.SteamId.ToString() ) return false;
 		revision++;
 		if ( !buddies.Set( Account( caller ), account, null, true, Limit ) ) return false;
-		Tell();
+		Shares();
 		return true;
 	}
 
@@ -437,6 +448,12 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		return false;
 	}
 
+	void Shares()
+	{
+		SafeguardForce.Change();
+		Tell();
+	}
+
 	// Tell each guest whose things their machine should not refuse: owners, and single roots.
 	void Tell()
 	{
@@ -467,7 +484,11 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 				part => OwnerOf( part ) is { } other ? Account( other ) : null, open );
 			if ( joined.TryGetValue( guest.Id, out var parts ) ) open.UnionWith( parts );
 			loans.Open( guest.Id, physics.Groups, x => Stands( x ), RealTime.Now, open );
-			var wire = string.Join( ",", open.OrderBy( x => x ) );
+			// What a copy would take along that is closed to them. A paid build is, also with all builds shared.
+			var reaching = physics.Groups.Joins.Reaching( go => OwnerOf( go ) is not { } other || other == guest ||
+				!paid.Contains( go ) && (open.Contains( other.Id ) || open.Contains( go.Id )) );
+			var wire = string.Join( ",", open.OrderBy( x => x ).Select( x => x.ToString() )
+				.Concat( reaching.OrderBy( x => x ).Select( x => "!" + x.ToString() ) ) );
 			told.TryGetValue( guest, out var last );
 			if ( wire == (last ?? "") && !(told.ContainsKey( guest ) && last == null) ) continue;
 			told[guest] = wire;
@@ -498,7 +519,12 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	}
 
 	/// <summary>Explicit guest authorization only. Consumers verify the device and handle its owner separately.</summary>
-	public bool AllowsKeypad( Connection caller, GameObject target ) => Can( caller, target, SafeguardAction.Keypad );
+	public bool AllowsKeypad( Connection caller, GameObject target )
+	{
+		// A keypad from before Safeguard was there is not in the ledger yet.
+		if ( !checking ) Adopt( target );
+		return Can( caller, target, SafeguardAction.Keypad );
+	}
 
 	bool failed;
 
@@ -598,6 +624,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		if ( !running ) OnStart();
 		// A script reload drops the published delegate, so publish a fresh one.
 		new SafeguardKeypad().Publish();
+		new SafeguardForce().Publish();
 		new SafeguardProtectionHost().Bind();
 		SafeguardProtectionHost.Mark( Scene, Protection );		foreach ( var owner in builders.Keys.ToArray() )
 		{

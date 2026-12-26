@@ -17,7 +17,8 @@ public sealed class SafeguardBuddies
 
 	Buddy Find( string owner, string guest ) => buddies.FirstOrDefault( x => x.Owner == owner && x.Guest == guest );
 
-	/// <summary>A null root means all the owner's builds. The limit holds per list: all builds, or one build.</summary>
+	/// <summary>A null root means all the owner's builds. The limit holds per list: all builds, or one build. Taking all
+	/// builds back takes back single ones too: the page shows those only while their owner looks at them.</summary>
 	public bool Set( string owner, string guest, GameObject root, bool allow, int limit )
 	{
 		if ( string.IsNullOrEmpty( owner ) || string.IsNullOrEmpty( guest ) || owner == guest ) return false;
@@ -30,7 +31,11 @@ public sealed class SafeguardBuddies
 			if ( entry == null ) buddies.Add( entry = new Buddy { Owner = owner, Guest = guest } );
 		}
 		if ( entry == null ) return true;
-		if ( root == null ) entry.All = allow;
+		if ( root == null )
+		{
+			entry.All = allow;
+			if ( !allow ) entry.Roots.Clear();
+		}
 		else if ( allow ) entry.Roots.Add( root );
 		else entry.Roots.Remove( root );
 		if ( !entry.All && entry.Roots.Count == 0 ) buddies.Remove( entry );

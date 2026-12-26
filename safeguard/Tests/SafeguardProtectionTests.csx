@@ -14,6 +14,7 @@ public static class SafeguardProtectionTests
 			Makers( check, made, actor );
 			Stretch( check, made, actor );
 			Moving( check, made, actor );
+			Copies( check, made, actor );
 			Tools( check, made );
 			Pointer( check, actor );
 			Mounted( check, made, null, actor, false );
@@ -67,8 +68,9 @@ public static class SafeguardProtectionTests
 		joins.Add( Link( near, wing, b ) );
 		joins.Add( Link( far, near, b ) );
 		check.True( joins.Counted( hull, a, a ).Count == 2, "what another player joined does not count against the owner" );
-		check.True( joins.Counted( near, b, a ).Count == 2 && joins.Counted( near, b, b ).Count == 2,
-			"the other player's own parts are counted as before" );
+		check.True( joins.Counted( near, b, a ).Count == 4, "from the other player's part, the owner reaches both builds" );
+		check.True( joins.Counted( near, b, b ).Count == 3 && !joins.Counted( near, b, b ).Contains( hull ),
+			"its own player reaches what they joined, and no further into the owner's build" );
 		check.True( joins.Attached( near, a, false, go => owners[go] ) && joins.Attached( near, a, true, go => owners[go] ),
 			"the owner may handle and tool a part joined to their build" );
 		check.True( !joins.Attached( far, a, false, go => owners[go] ) && joins.Attached( far, a, true, go => owners[go] ),
@@ -231,6 +233,35 @@ public static class SafeguardProtectionTests
 		weld.DestroyImmediate();
 		closed.AddComponent<FixedJoint>().Body = shared;
 		check.True( Reaches( closed ), "and so is the owner's part on it" );
+	}
+
+	// Sandbox's Duplicator takes along everything joined or wired to a build, also what is closed to the player.
+	static void Copies( SafeguardCheck check, List<GameObject> made, Connection actor )
+	{
+		var shared = Block( made, actor );
+		var wing = Block( made, actor );
+		var closed = Block( made, actor );
+		var beyond = Block( made, actor );
+		var roped = Block( made, actor );
+		Weld( shared, wing, actor );
+		Weld( beyond, closed, actor );
+		new GameObject( shared, true, "rope" ).AddComponent<VerletRope>().Attachment = roped;
+		var groups = new SafeguardGroups();
+		var open = new HashSet<GameObject> { shared, wing, beyond };
+		foreach ( var kind in new[] { "Sandbox wire", "Circuit wire", "latch" } )
+		{
+			var tie = kind == "latch" ? Weld( shared, closed, null ) : Wire( shared, closed, kind == "Circuit wire" ? actor : null );
+			if ( kind == "latch" ) tie.Flags |= GameObjectFlags.NotNetworked;
+			groups.Read( shared.Scene );
+			var parts = groups.Joins.Copied( shared, x => open.Contains( x ) );
+			check.True( parts.Count == 2 && parts.Contains( wing ), $"{kind}: a copy takes what is joined and open, not what is closed or beyond it" );
+			check.True( groups.Joins.Reaching( x => open.Contains( x ) ).SetEquals( new[] { shared.Id, wing.Id, beyond.Id } ),
+				"the player's machine is told which builds reach a closed one" );
+			tie.DestroyImmediate();
+		}
+		groups.Read( shared.Scene );
+		check.True( groups.Joins.Reaching( x => x != roped && x != closed ).SetEquals( new[] { beyond.Id } ),
+			"with nothing tied to it, a build is copied as usual; a rope's look ties nothing" );
 	}
 
 	// Picking up a part undoes its weld. Whoever has it by a share of its build may finish the move.
@@ -404,6 +435,30 @@ public static class SafeguardProtectionTests
 			check.True( !May( ledger, guest, bring, SafeguardTouch.Grab ) && May( ledger, guest, bring, SafeguardTouch.Undo ),
 				"the former buddy may take their part off, not swing the build by it" );
 
+			// A part of the guest's pushing or catching a prop of the owner's.
+			var prop = Block( made, actor );
+			prop.Tags.Add( SafeguardProtection.Tag );
+			bool Pushes( Connection who ) => SafeguardForce.Allows( who, prop, SafeguardTouch.Grab );
+			bool Catches( Connection who ) => SafeguardForce.Allows( who, prop, SafeguardTouch.Join );
+			int Changes() => Game.Scripting.Globals.Get<int>( "buildkit.safeguard.v1.sharing", 0 );
+			check.True( !Pushes( guest ) && !Catches( guest ) && !Pushes( null ) && !Catches( null ) && Pushes( actor ),
+				"a stranger's part, or one whose owner left, leaves a protected prop alone" );
+			var at = Changes();
+			check.True( ledger.SetBuddy( actor, prop, guest, true ) && Pushes( guest ) && Catches( guest ) && Changes() > at, "shared, it may, and the count moves" );
+			at = Changes();
+			check.True( ledger.SetBuddy( actor, prop, guest, false ) && !Pushes( guest ) && !Catches( guest ) && Changes() > at, "and no more once taken back" );
+			at = Changes();
+			ledger.Protection = false;
+			check.True( Pushes( guest ) && Catches( null ) && Changes() > at, "with protection off it may" );
+			ledger.Protection = true;
+
+			// A keypad nothing told the ledger about, such as one that was there first.
+			var pad = Block( made, actor );
+			check.True( !ledger.AllowsKeypad( guest, pad ), "a keypad is closed" );
+			check.True( ledger.Trust( actor, guest, SafeguardAction.Keypad, true ) && ledger.AllowsKeypad( guest, pad ) &&
+				None( ledger, guest, pad ), "shared, it opens and nothing else does" );
+			check.True( ledger.Trust( actor, guest, SafeguardAction.Keypad, false ) && !ledger.AllowsKeypad( guest, pad ), "taken back, it is closed" );
+
 			// One build shared: the guest may join things to it, but not the owner's other build.
 			var lent = Block( made, actor );
 			var kept = Block( made, actor );
@@ -426,6 +481,9 @@ public static class SafeguardProtectionTests
 				ledger.Physics.Groups.Read( lent.Scene );
 				check.True( None( ledger, guest, kept ) && Every( ledger, guest, lent ) && Every( ledger, actor, kept ),
 					"a wire from the shared build opens nothing and locks nobody out" );
+				var copied = SafeguardProtectionHost.Copied( ledger, guest, lent );
+				check.True( copied.Contains( lent ) && copied.Contains( ofLent ) && !copied.Contains( kept ),
+					"a copy of the shared build leaves the other build out" );
 				wire.DestroyImmediate();
 			}
 			// Taking hold of a part of it undoes the part's weld, as Circuit's own parts do.

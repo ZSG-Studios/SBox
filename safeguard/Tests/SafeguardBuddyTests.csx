@@ -14,6 +14,7 @@ public static class SafeguardBuddyTests
 		{
 			Accounts( check, actor );
 			Lists( check, root, other );
+			Orders( check, root, other );
 			Walks( check, scene );
 			Remembered( check );
 			Host( check, holder.AddComponent<SafeguardHost>(), actor, root );
@@ -81,13 +82,99 @@ public static class SafeguardBuddyTests
 		check.True( !buddies.Set( "a", "c", root, true, 1 ) && buddies.Set( "a", "c", other, true, 1 ), "the limit is per list" );
 		check.True( !buddies.Has( "b", "a", root ), "sharing is one way" );
 		check.True( buddies.Set( "a", "b", null, true, 8 ) && buddies.All( "a", "b" ), "all builds" );
-		check.True( buddies.Set( "a", "b", null, false, 8 ) && !buddies.All( "a", "b" ) && buddies.Has( "a", "b", root ), "scopes are revoked apart" );
+		check.True( buddies.Set( "a", "b", null, false, 8 ) && !buddies.All( "a", "b" ) && !buddies.Has( "a", "b", root ), "taking all back takes single builds too" );
+		buddies.Set( "a", "b", null, true, 8 );
+		buddies.Set( "a", "b", root, true, 8 );
+		check.True( buddies.Set( "a", "b", root, false, 8 ) && buddies.All( "a", "b" ), "taking one back leaves all builds shared" );
+		buddies.Set( "a", "c", other, true, 8 );
 		buddies.Trim( 0 );
 		check.True( !buddies.Any, "a lowered limit trims" );
 		buddies.Set( "a", "b", null, true, 8 );
 		buddies.Set( "z", "b", null, true, 8 );
 		buddies.Clear( "a" );
 		check.True( !buddies.All( "a", "b" ) && buddies.All( "z", "b" ), "clearing is the owner's own" );
+	}
+
+	const int Clicks = 8;
+
+	// One click of the owner's: give or take back all builds, the first or the second, revoke all, or drop the player.
+	static void Expect( int click, bool[] open )
+	{
+		if ( click == 0 ) open[0] = true;
+		else if ( click == 2 ) open[1] = true;
+		else if ( click == 4 ) open[2] = true;
+		else if ( click == 3 ) open[1] = false;
+		else if ( click == 5 ) open[2] = false;
+		else open[0] = open[1] = open[2] = false;
+	}
+
+	// Every order of four clicks: what is open afterwards is what was given and not taken back since.
+	static void Orders( SafeguardCheck check, GameObject one, GameObject two )
+	{
+		var groups = new SafeguardGroups();
+		var owner = Guid.NewGuid();
+		for ( var order = 0; order < Clicks * Clicks * Clicks * Clicks; order++ )
+		{
+			var buddies = new SafeguardBuddies();
+			var open = new bool[3];
+			var left = order;
+			for ( var i = 0; i < 4; i++ )
+			{
+				var click = left % Clicks;
+				left /= Clicks;
+				if ( click < 6 ) buddies.Set( "a", "b", click < 2 ? null : click < 4 ? one : two, click % 2 == 0, 8 );
+				else if ( click == 6 ) buddies.Clear( "a" );
+				else buddies.Remove( "a", "b" );
+				Expect( click, open );
+			}
+			if ( buddies.Covers( "a", "b", owner, one, groups ) == (open[0] || open[1]) &&
+				buddies.Covers( "a", "b", owner, two, groups ) == (open[0] || open[2]) && buddies.Any == (open[0] || open[1] || open[2]) ) continue;
+			check.True( false, $"clicks in order {order} leave the wrong builds open" );
+			return;
+		}
+	}
+
+	// The same on the host with a real guest, for what the guest may then do: every order of three.
+	static void Taken( SafeguardCheck check, SafeguardHost ledger, Connection owner, Connection guest )
+	{
+		var one = Game.ActiveScene.CreateObject( true );
+		var two = Game.ActiveScene.CreateObject( true );
+		try
+		{
+			foreach ( var go in new[] { one, two } )
+			{
+				Ownable.Set( go, owner );
+				check.True( ledger.TrackSpawn( go, owner ), "a build for the clicks" );
+			}
+			var rules = new SafeguardProtectionHost();
+			for ( var order = 0; order < Clicks * Clicks * Clicks; order++ )
+			{
+				ledger.RevokeAll( owner );
+				var open = new bool[3];
+				var left = order;
+				for ( var i = 0; i < 3; i++ )
+				{
+					var click = left % Clicks;
+					left /= Clicks;
+					if ( click < 6 ) ledger.SetBuddy( owner, click < 2 ? null : click < 4 ? one : two, guest, click % 2 == 0 );
+					else if ( click == 6 ) ledger.RevokeAll( owner );
+					else ledger.DropBuddy( owner, SafeguardHost.Account( guest, Connection.Host ) );
+					Expect( click, open );
+				}
+				var good = true;
+				foreach ( var touch in new[] { SafeguardTouch.Grab, SafeguardTouch.Tool, SafeguardTouch.Undo, SafeguardTouch.Join } )
+					good &= rules.Allows( guest, one, touch ) == (open[0] || open[1]) && rules.Allows( guest, two, touch ) == (open[0] || open[2]);
+				if ( good ) continue;
+				check.True( false, $"clicks in order {order} leave the guest the wrong builds" );
+				return;
+			}
+		}
+		finally
+		{
+			ledger.RevokeAll( owner );
+			one.DestroyImmediate();
+			two.DestroyImmediate();
+		}
 	}
 
 	// A full server: 64 players and 2000 builds, one buddy. Nobody else's builds are walked.
@@ -176,6 +263,7 @@ public static class SafeguardBuddyTests
 		if ( guest is null ) return;
 		var protection = new SafeguardProtectionHost();
 		var ledger = SafeguardHost.For( root.Scene );
+		Taken( check, ledger, actor, guest );
 		var players = Connection.All.Where( x => SafeguardGrants.Online( x ) ).Take( 3 ).ToList();
 		// This revokes what these players shared, so it must not run on a server with real shares.
 		foreach ( var from in players )
