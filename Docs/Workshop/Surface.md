@@ -15,18 +15,16 @@ Pictures, in `Exports/Workshop/new`: `surface_eyedropper.png`. `surface_before.p
 ## Change notes (release)
 
 ```text
-- The eyedropper picks up the terrain layer under the crosshair.
-- On the walls and floors of most maps it now tells you that the game does not let tools read them.
-- A paste or loaded save that loses a look or material now says how many and why.
+- A paste, duplicate or loaded save that loses a look or material now says how many and why.
+- A material that can't be loaded no longer blanks a pasted prop's other materials.
 ```
 
 ## Change notes (DEV)
 
 ```text
 Development build.
-- The eyedropper picks up the terrain layer under the crosshair.
-- On the walls and floors of most maps it now tells you that the game does not let tools read them.
-- A paste or loaded save that loses a look or material now says how many and why.
+- A paste, duplicate or loaded save that loses a look or material now says how many and why.
+- A material that can't be loaded no longer blanks a pasted prop's other materials.
 ```
 
 ## Page description (release)

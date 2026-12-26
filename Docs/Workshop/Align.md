@@ -3,14 +3,22 @@
 ## Change notes (release)
 
 ```text
-Small clean-up of the server code. Nothing changes for you.
+- A welded Circuit part or sign stays where you align it, and parts on a prop move with it.
+- A prop joined to something that stays is not aligned.
+- A move or undo that would put a prop inside a player is refused.
+- A prop whose weld partner was deleted aligns again.
+- Aligning a prop with many parts on it no longer stalls a busy server.
 ```
 
 ## Change notes (DEV)
 
 ```text
 Development build.
-Small clean-up of the server code. Nothing changes for you.
+- A welded Circuit part or sign stays where you align it, and parts on a prop move with it.
+- A prop joined to something that stays is not aligned.
+- A move or undo that would put a prop inside a player is refused.
+- A prop whose weld partner was deleted aligns again.
+- Aligning a prop with many parts on it no longer stalls a busy server.
 ```
 
 ## Page description (release)

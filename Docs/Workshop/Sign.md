@@ -16,8 +16,8 @@ Pictures, in `Exports/Workshop/new`: `sign_screens.png` (first), `sign_panel.png
 
 ```text
 - A screen moves with your build: move it with the physgun and it is welded where you let go.
+- A screen unfreezes when the build it is welded to starts to move.
 - With Buildkit | Circuit installed, wires can set a screen's text, number, colour, size and brightness, and show or hide it. Your own design comes back when you remove the wire.
-- Clean-up: code the addon never used is gone.
 ```
 
 ## Change notes (DEV)
@@ -25,8 +25,8 @@ Pictures, in `Exports/Workshop/new`: `sign_screens.png` (first), `sign_panel.png
 ```text
 Development build.
 - A screen moves with your build: move it with the physgun and it is welded where you let go.
+- A screen unfreezes when the build it is welded to starts to move.
 - With Buildkit | Circuit installed, wires can set a screen's text, number, colour, size and brightness, and show or hide it. Your own design comes back when you remove the wire.
-- Clean-up: code the addon never used is gone.
 ```
 
 ## Page description (release)

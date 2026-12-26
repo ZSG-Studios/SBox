@@ -3,24 +3,28 @@
 ## Change notes (release)
 
 ```text
-- New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on your builds, until you revoke it. Players trusted with all your builds are remembered.
-- Fixed: parts of your builds freezing or moving wrong. A joined build counts as one, freezes whole or not at all, and you are told why.
-- Fixed: props ghosting when you sit, walk on or bump them. A prop now ghosts only where it threatens someone it should not hit.
-- Fixed: losing control of your own build when someone else joined something to it, and chosen players' welds disappearing.
+- Fixed: props ghosting when you sit, walk on, hold or lightly bump them. Only the part coming at, trapping or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
+- Fixed: parts of your own builds freezing or moving wrong. A joined build freezes whole, one in use is spared, and the throw limit acts only for a moment after you let go. Freeze-on-throw is now off unless the owner turns it on. New limit: unfrozen parts per player.
+- New: a notice whenever Safeguard freezes or removes something of yours, saying why.
+- New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on one of your builds or all of them, until you revoke it. Players you trust with all your builds are remembered.
+- Fixed: being locked out of your own build when the host, an admin or a player you shared with joined something to it, and chosen players' welds and ropes disappearing.
+- Fixed: mouse tools in the context menu and placing your own parts in front of someone else's build were refused, and a passenger's weapon made you drop your vehicle.
+- Fixed: a physgun mounted in the world could pull anyone's build. It now counts as its owner.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
-- Corrected a hint: tagged fixtures resist physgun grabs, and only tagged NPCs take no damage.
 ```
 
 ## Change notes (DEV)
 
 ```text
 Development build.
-- New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on your builds, until you revoke it. Players trusted with all your builds are remembered.
-- Fixed: parts of your builds freezing or moving wrong. A joined build counts as one, freezes whole or not at all, and you are told why.
-- Fixed: props ghosting when you sit, walk on or bump them. A prop now ghosts only where it threatens someone it should not hit.
-- Fixed: losing control of your own build when someone else joined something to it, and chosen players' welds disappearing.
+- Fixed: props ghosting when you sit, walk on, hold or lightly bump them. Only the part coming at, trapping or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
+- Fixed: parts of your own builds freezing or moving wrong. A joined build freezes whole, one in use is spared, and the throw limit acts only for a moment after you let go. Freeze-on-throw is now off unless the owner turns it on. New limit: unfrozen parts per player.
+- New: a notice whenever Safeguard freezes or removes something of yours, saying why.
+- New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on one of your builds or all of them, until you revoke it. Players you trust with all your builds are remembered.
+- Fixed: being locked out of your own build when the host, an admin or a player you shared with joined something to it, and chosen players' welds and ropes disappearing.
+- Fixed: mouse tools in the context menu and placing your own parts in front of someone else's build were refused, and a passenger's weapon made you drop your vehicle.
+- Fixed: a physgun mounted in the world could pull anyone's build. It now counts as its owner.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
-- Corrected a hint: tagged fixtures resist physgun grabs, and only tagged NPCs take no damage.
 ```
 
 ## Page description (release)
@@ -39,7 +43,7 @@ Nothing is shared until you choose it. Sandbox ownership rules still apply.
 [list]
 [*]Open [b]Utilities → Safeguard → Sharing[/b] and choose a connected builder.
 [*]Aim at an eligible, unpaid prop you own and select [b]Refresh[/b]. Under [b]Aimed prop[/b], select [b]Grant[/b] beside [b]Build and wire[/b] or [b]Keypad[/b].
-[*][b]Build and wire[/b] lets that player use the physgun, carry, tools and wiring on it, including removing and copying, until you revoke it. Players you share all your builds with are remembered for next time. Paid builds are never shared.
+[*][b]Build and wire[/b] lets that player use the physgun, carry, tools and wiring on it and on what you joined to it, including removing and copying, until you revoke it. Players you share all your builds with are remembered for next time. Paid builds are never shared.
 [*][b]Keypad[/b] lets that builder use quick entry on a compatible Circuit keypad without learning your PIN.
 [*]When you switch props, aim at the new one and refresh before changing access.
 [/list]
@@ -91,7 +95,7 @@ Nothing is shared until you choose it. Sandbox ownership rules still apply.
 [list]
 [*]Open [b]Utilities → Safeguard → Sharing[/b] and choose a connected builder.
 [*]Aim at an eligible, unpaid prop you own and select [b]Refresh[/b]. Under [b]Aimed prop[/b], select [b]Grant[/b] beside [b]Build and wire[/b] or [b]Keypad[/b].
-[*][b]Build and wire[/b] lets that player use the physgun, carry, tools and wiring on it, including removing and copying, until you revoke it. Players you share all your builds with are remembered for next time. Paid builds are never shared.
+[*][b]Build and wire[/b] lets that player use the physgun, carry, tools and wiring on it and on what you joined to it, including removing and copying, until you revoke it. Players you share all your builds with are remembered for next time. Paid builds are never shared.
 [*][b]Keypad[/b] lets that builder use quick entry on a compatible Circuit keypad without learning your PIN.
 [*]When you switch props, aim at the new one and refresh before changing access.
 [/list]

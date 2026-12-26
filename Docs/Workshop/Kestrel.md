@@ -5,16 +5,21 @@ Nothing here goes to Steam without the user's yes.
 ## Change notes (release)
 
 ```text
-The mount now turns smoothly and keeps its target through a very short break in the line.
-Its own rocket no longer counts as something in the way.
+The mount eases into and out of a swing, keeps pace with a moving target and looks smoother to other players.
+A very short break in the line no longer loses the target, and its own rocket no longer counts as in the way.
+A target whose head is out of sight, or that is knocked over, is aimed at by the middle of its body.
+The mount moves with your build: move it with the physgun and it is welded where you let go.
 The Ammo output no longer reads 0 for a mounted gun.
 ```
 
 ## Change notes (DEV)
 
 ```text
-Development build. The mount now turns smoothly and keeps its target through a very short break in the line.
-Its own rocket no longer counts as something in the way.
+Development build.
+The mount eases into and out of a swing, keeps pace with a moving target and looks smoother to other players.
+A very short break in the line no longer loses the target, and its own rocket no longer counts as in the way.
+A target whose head is out of sight, or that is knocked over, is aimed at by the middle of its body.
+The mount moves with your build: move it with the physgun and it is welded where you let go.
 The Ammo output no longer reads 0 for a mounted gun.
 ```
 

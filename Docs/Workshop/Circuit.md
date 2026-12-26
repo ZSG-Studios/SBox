@@ -3,28 +3,24 @@
 ## Change notes (release)
 
 ```text
-- Buttons, screens, thrusters and other parts move with your build: move one with the physgun and it is welded where you let go, and frozen parts no longer hold an aircraft to the world.
-- The Wire tool's port panel no longer snaps around while you walk. It stays in its spot and turns smoothly to face you.
-- The Wire tool opens a part's ports with middle mouse or a left click instead of by aiming, and nothing sticks after you connect. Turn on Open ports by aiming in the Wire settings for the old way.
-- A Target Finder wired to a Speaker plays it every time someone comes back. It no longer counts its own build and the parts wired to it.
-- You can now select a part placed on a Fading Door or on another part. Middle mouse steps through everything under the crosshair.
-- Constant: switch Secret off and on without losing the value. It shows as stars.
-- Players you share your build with can't wire a secret value onward or change the parts it goes through.
-- Thrusters, wheels, hoverballs, beams and magnets follow one rule for direction and power, with an arrow showing the push. Parts you saved before keep the old rules.
+- Thrusters, wheels, hoverballs, force beams and magnets follow one rule for direction and power, and a red arrow shows which way each one pushes. Parts you saved before keep the old rules; tick "Use the new direction and power" on a part to switch it, then check which way it pushes.
+- New thrusters push into what they sit on, like Sandbox's. A part pushes everything joined to it.
+- Hoverballs hold under a load and stop where you release them. New inputs: Climb and Offset.
+- Servos link to hinges made with Sandbox's Motor tool. Seat Controller has new Drive, Turn and Climb outputs. Chips get entity:accelerate.
+- Sharing with a player covers wiring, and they can't pass a Secret value on. They see stars there.
+- Parts move with your build: move one with the physgun and it is welded where you let go, and buttons, screens and thrusters no longer hold an aircraft to the world.
 ```
 
 ## Change notes (DEV)
 
 ```text
 Development build.
-- Buttons, screens, thrusters and other parts move with your build: move one with the physgun and it is welded where you let go, and frozen parts no longer hold an aircraft to the world.
-- The Wire tool's port panel no longer snaps around while you walk. It stays in its spot and turns smoothly to face you.
-- The Wire tool opens a part's ports with middle mouse or a left click instead of by aiming, and nothing sticks after you connect. Turn on Open ports by aiming in the Wire settings for the old way.
-- A Target Finder wired to a Speaker plays it every time someone comes back. It no longer counts its own build and the parts wired to it.
-- You can now select a part placed on a Fading Door or on another part. Middle mouse steps through everything under the crosshair.
-- Constant: switch Secret off and on without losing the value. It shows as stars.
-- Players you share your build with can't wire a secret value onward or change the parts it goes through.
-- Thrusters, wheels, hoverballs, beams and magnets follow one rule for direction and power, with an arrow showing the push. Parts you saved before keep the old rules.
+- Thrusters, wheels, hoverballs, force beams and magnets follow one rule for direction and power, and a red arrow shows which way each one pushes. Parts you saved before keep the old rules; tick "Use the new direction and power" on a part to switch it, then check which way it pushes.
+- New thrusters push into what they sit on, like Sandbox's. A part pushes everything joined to it.
+- Hoverballs hold under a load and stop where you release them. New inputs: Climb and Offset.
+- Servos link to hinges made with Sandbox's Motor tool. Seat Controller has new Drive, Turn and Climb outputs. Chips get entity:accelerate.
+- Sharing with a player covers wiring, and they can't pass a Secret value on. They see stars there.
+- Parts move with your build: move one with the physgun and it is welded where you let go, and buttons, screens and thrusters no longer hold an aircraft to the world.
 ```
 
 ## Page description (release)
@@ -87,6 +83,7 @@ One output can drive several parts. Edit a specific connection to move either en
 
 [h2]Drive and fly[/h2]
 [list]
+[*]Thrusters, wheels, hoverballs, beams and magnets show a red arrow for the way they push. A part you saved before keeps its old rules until you tick [b]Use the new direction and power[/b].
 [*]Hang [b]Wheels[/b] on a prop and wire [b]Throttle[/b], [b]Brake[/b] and [b]Steer[/b]. Their torque matches the weight they move, unless you set a [b]Torque limit[/b]. [b]Pull[/b] sets how quickly they speed it up. The red arrow shows which way a part pushes.
 [*]One Expression Chip can fly, hover or drive a whole build from a Seat Controller, with Vector Thrusters, a Hoverball and wheels.
 [*]The Hoverball carries everything joined to its prop, so a loaded build no longer sinks it.
@@ -179,6 +176,7 @@ One output can drive several parts. Edit a specific connection to move either en
 
 [h2]Drive and fly[/h2]
 [list]
+[*]Thrusters, wheels, hoverballs, beams and magnets show a red arrow for the way they push. A part you saved before keeps its old rules until you tick [b]Use the new direction and power[/b].
 [*]Hang [b]Wheels[/b] on a prop and wire [b]Throttle[/b], [b]Brake[/b] and [b]Steer[/b]. Their torque matches the weight they move, unless you set a [b]Torque limit[/b]. [b]Pull[/b] sets how quickly they speed it up. The red arrow shows which way a part pushes.
 [*]One Expression Chip can fly, hover or drive a whole build from a Seat Controller, with Vector Thrusters, a Hoverball and wheels.
 [*]The Hoverball carries everything joined to its prop, so a loaded build no longer sinks it.

@@ -3,18 +3,26 @@
 ## Change notes (release)
 
 ```text
-- Builds that are welded or wired in loops copy and paste at any length. Only one part with more than 2,000 connected objects is refused.
-- Limit notices give the number and what to do, and a copy says when something was left out.
-- A wired turret and a wired Sign copy and paste with their Circuit part.
+- An area copy takes everything the box touches and outlines it. On a floor the box stands on the surface.
+- A chair or car with someone in it is copied, without them. A moving build keeps its shape.
+- One object Blueprint can't take no longer refuses the whole copy: it is left out and named. A fitted door copies without its lock.
+- A wire between a Circuit part and a Sandbox device no longer refuses the copy.
+- With Paste frozen off, a build stays still until it is joined.
+- Welds to the map and dead welds are left off, so no pasted part is stuck to the world.
+- A copy holding an object without collision no longer pastes too high or too low.
 ```
 
 ## Change notes (DEV)
 
 ```text
 Development build.
-- Builds that are welded or wired in loops copy and paste at any length. Only one part with more than 2,000 connected objects is refused.
-- Limit notices give the number and what to do, and a copy says when something was left out.
-- A wired turret and a wired Sign copy and paste with their Circuit part.
+- An area copy takes everything the box touches and outlines it. On a floor the box stands on the surface.
+- A chair or car with someone in it is copied, without them. A moving build keeps its shape.
+- One object Blueprint can't take no longer refuses the whole copy: it is left out and named. A fitted door copies without its lock.
+- A wire between a Circuit part and a Sandbox device no longer refuses the copy.
+- With Paste frozen off, a build stays still until it is joined.
+- Welds to the map and dead welds are left off, so no pasted part is stuck to the world.
+- A copy holding an object without collision no longer pastes too high or too low.
 ```
 
 ## Page description (release)
