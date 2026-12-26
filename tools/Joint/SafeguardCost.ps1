@@ -34,9 +34,10 @@ var ticks = 0;
 var said = "";
 var culture = System.Globalization.CultureInfo.InvariantCulture;
 Game.Scripting.Globals.Set( "cost", "" );
-Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -2000, () =>
+IDisposable hook = null;
+hook = Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -2000, () =>
 {
-	if ( !token.IsValid() ) return;
+	if ( !token.IsValid() ) { hook?.Dispose(); return; }
 	if ( ticks >= 100 && ticks % 25 == 0 )
 		foreach ( var body in bodies ) if ( body.IsValid() && body.MotionEnabled ) { body.Velocity = new Vector3( 0, 0, 60 ); body.AngularVelocity = new Vector3( 0, 0, 6 ); }
 	physics.Cost = cost;
@@ -47,12 +48,14 @@ Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -2000, () =>
 	sum += took;
 	most = Math.Max( most, took );
 	if ( ++ticks % 100 != 0 ) return;
-	said += (ticks == 100 ? "settled: " : " | moving: ") + (sum / 100).ToString( "0.000", culture ) + " ms, longest " + most.ToString( "0.000", culture ) + " (" + string.Join( ", ", cost.Parts.Select( x => x.Key + " " + (x.Value / 100).ToString( "0.000", culture ) ) ) + ")";
+	said += (ticks == 100 ? "settled: " : " | moving: ") + (sum / 100).ToString( "0.000", culture ) + " ms, longest " + most.ToString( "0.000", culture );
+	foreach ( var part in cost.Parts ) said += ", " + part.Key + " " + (part.Value / 100).ToString( "0.000", culture );
 	sum = 0;
 	most = 0;
 	cost.Parts.Clear();
 	if ( ticks < 200 ) return;
 	Game.Scripting.Globals.Set( "cost", said );
+	hook?.Dispose();
 	token.Destroy();
 }, "cost", "cost" );
 return "";
@@ -66,9 +69,10 @@ var ticks = 0;
 var said = "";
 var culture = System.Globalization.CultureInfo.InvariantCulture;
 Game.Scripting.Globals.Set( "cost", "" );
-Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -2000, () =>
+IDisposable hook = null;
+hook = Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -2000, () =>
 {
-	if ( !token.IsValid() ) return;
+	if ( !token.IsValid() ) { hook?.Dispose(); return; }
 	if ( ticks >= 100 && ticks % 25 == 0 )
 		foreach ( var body in bodies ) if ( body.IsValid() && body.MotionEnabled ) { body.Velocity = new Vector3( 0, 0, 60 ); body.AngularVelocity = new Vector3( 0, 0, 6 ); }
 	var clock = DateTime.UtcNow;
@@ -82,6 +86,7 @@ Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -2000, () =>
 	most = 0;
 	if ( ticks < 200 ) return;
 	Game.Scripting.Globals.Set( "cost", said );
+	hook?.Dispose();
 	token.Destroy();
 }, "cost", "cost" );
 return "";

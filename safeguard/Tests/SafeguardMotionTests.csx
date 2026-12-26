@@ -519,7 +519,7 @@ public static class SafeguardMotionTests
 			var beam = props( 1, false, false );
 			beam[0].SinceAdopted = 0;
 			if ( kind == 2 ) beam[0].GameObject.Components.Create<ModelRenderer>().Model = Model.Load( "models/dev/box.vmdl" );
-			var at = player.WorldPosition + Vector3.Down * 40 + new Vector3( -(off + length / 2 - 10), -30, 0 );
+			var at = player.WorldPosition + Vector3.Up * 40 + new Vector3( -(off + length / 2 - 10), -18, 0 );
 			beam[0].GameObject.WorldPosition = at;
 			var box = beam[0].GameObject.Components.Get<BoxCollider>();
 			box.Scale = new Vector3( length, 10, 10 );
