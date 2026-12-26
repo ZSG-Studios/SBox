@@ -93,22 +93,18 @@ public sealed class SafeguardBuddies
 	/// <summary>Cut every list to the limit, newest first, and forget builds that are gone.</summary>
 	public void Trim( int limit )
 	{
-		var counts = new Dictionary<(string, GameObject), int>();
-		foreach ( var entry in buddies )
+		// One list for each owner's all builds, and one for each owner and build. No tuple keys: the script
+		// engine compiles them and throws when the method first runs.
+		for ( var i = 0; i < buddies.Count; i++ )
 		{
+			var entry = buddies[i];
 			entry.Roots.RemoveWhere( x => !x.IsValid() || x.IsDestroyed );
-			if ( entry.All && Over( entry.Owner, null ) ) entry.All = false;
+			if ( entry.All && buddies.Take( i ).Count( x => x.Owner == entry.Owner && x.All ) >= limit ) entry.All = false;
 			foreach ( var root in entry.Roots.ToList() )
-				if ( Over( entry.Owner, root ) ) entry.Roots.Remove( root );
+				if ( buddies.Take( i ).Count( x => x.Owner == entry.Owner && x.Roots.Contains( root ) ) >= limit )
+					entry.Roots.Remove( root );
 		}
 		buddies.RemoveAll( x => !x.All && x.Roots.Count == 0 );
-
-		bool Over( string owner, GameObject root )
-		{
-			counts.TryGetValue( (owner, root), out var used );
-			counts[(owner, root)] = used + 1;
-			return used >= limit;
-		}
 	}
 }
 
