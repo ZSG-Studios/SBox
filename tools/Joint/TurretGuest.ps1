@@ -5,8 +5,9 @@
 $stage = @'
 CircuitLimits.Reset();
 Look( new Vector3( -90, 0, 0 ), new Vector3( 0, 0, 40 ) );
-var made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = me, Entry = "kestrel.turret",
-	Surface = new Transform( Vector3.Zero, Rotation.Identity ) } );
+// Circuit reads a surface's Forward as its normal: an unrotated one is a wall, and the turret lies on its back.
+ar made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = me, Entry = "kestrel.turret",
+	Surface = new Transform( Vector3.Zero, Rotation.LookAt( Vector3.Up, Vector3.Forward ) ) } );
 if ( made is null || !made.Ok ) return "FAILED turret: " + made?.Reason;
 var turret = made.Object;
 turret.Tags.Add( Mark );

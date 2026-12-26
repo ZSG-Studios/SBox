@@ -21,8 +21,9 @@ function Wait-Turret( [string] $Body, [string] $Want, [string] $What ) {
 $stage = @'
 CircuitLimits.Reset();
 Look( new Vector3( -90, 0, 0 ), new Vector3( 0, 0, 40 ) );
-var made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = me, Entry = "kestrel.turret",
-	Surface = new Transform( Vector3.Zero, Rotation.Identity ) } );
+// Circuit reads a surface's Forward as its normal: an unrotated one is a wall, and the turret lies on its back.
+ar made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = me, Entry = "kestrel.turret",
+	Surface = new Transform( Vector3.Zero, Rotation.LookAt( Vector3.Up, Vector3.Forward ) ) } );
 if ( made is null || !made.Ok )
 {
 	// Why the part may be missing: Circuit's API or the turret's script-loaded piece is not there, before and after asking again.
@@ -52,8 +53,8 @@ return "ok";
 $ready = @'
 var turret = Game.ActiveScene.GetAllComponents<KestrelTurret>().FirstOrDefault();
 var held = player.GetComponent<PlayerInventory>().ActiveWeapon;
-return turret.IsValid() && turret.Active && turret.Health > 0 && held.IsValid() && held.GameObject.Name.ToLower().Contains( "__GUN__" )
-	? "ready" : $"turret={turret.IsValid()}, health={(turret.IsValid() ? turret.Health : 0)}, held={(held.IsValid() ? held.GameObject.Name : "nothing")}";
+return turret.IsValid() && turret.Active && turret.Health > 0 && turret.WorldRotation.Up.z > 0.99f && held.IsValid() && held.GameObject.Name.ToLower().Contains( "__GUN__" )
+	? "ready" : $"turret={turret.IsValid()}, health={(turret.IsValid() ? turret.Health : 0)}, up={(turret.IsValid() ? turret.WorldRotation.Up : Vector3.Zero)}, held={(held.IsValid() ? held.GameObject.Name : "nothing")}";
 '@
 
 # Fires the held RPG once, unguided and away from the turret, as a player would.

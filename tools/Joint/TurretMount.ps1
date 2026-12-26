@@ -14,7 +14,8 @@ GameObject turret;
 if ( __CIRCUIT__ )
 {
 	CircuitLimits.Reset();
-	var made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = me, Entry = "kestrel.turret", Surface = new Transform( at, Rotation.Identity ) } );
+	// Circuit reads a surface's Forward as its normal: an unrotated one is a wall, and the turret lies on its back.
+	var made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = me, Entry = "kestrel.turret", Surface = new Transform( at, Rotation.LookAt( Vector3.Up, Vector3.Forward ) ) } );
 	if ( made is null || !made.Ok ) return "FAILED turret: " + made?.Reason;
 	turret = made.Object;
 }
