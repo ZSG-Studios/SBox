@@ -59,6 +59,16 @@ public sealed class KestrelTurret : Component, Component.IPressable
     double alignedSince;
     bool connected;
 
+    // A target or a lock outlasts a break in the line this long. Nothing fires while it is broken.
+    const double Patience = 0.5;
+    double hiddenSince;
+    double brokenSince;
+    double lastSlew;
+    float panSpeed;
+    float tiltSpeed;
+    float shownPan;
+    float shownTilt;
+
     KestrelDrive command;
     double deadline;
     double lastFire = -1;
@@ -68,7 +78,8 @@ public sealed class KestrelTurret : Component, Component.IPressable
     Vector3 desiredPoint;
 
     public bool IsMounted => Gun.IsValid();
-    public float Ammo => IsMounted ? (Gun.UsesPrimaryClip ? Gun.Clip1 : Gun.Ammo1) : 0f;
+    // A mounted gun is not held, so Sandbox never runs it dry: never report it as empty.
+    public float Ammo => IsMounted ? MathF.Max( Gun.UsesPrimaryClip ? Gun.Clip1 : Gun.Ammo1, 1f ) : 0f;
     public bool Firing => Armed && IsMounted && Time.NowDouble - lastFire < 0.12;
     public GameObject TargetEntity => target.IsValid() ? target : null;
     public Vector3 TargetPosition => desiredPoint;
@@ -110,8 +121,15 @@ public sealed class KestrelTurret : Component, Component.IPressable
 
     void Slew( float yaw, float pitch )
     {
-        Pan = Turn( Pan, yaw, 160f * Time.Delta );
-        Tilt = KestrelGrip.Travel( Gun, Turn( Tilt, pitch, 105f * Time.Delta ) );
+        // Start from rest after any tick that did not turn.
+        if ( Time.NowDouble - lastSlew > Time.Delta * 1.5 ) { panSpeed = 0f; tiltSpeed = 0f; }
+        lastSlew = Time.NowDouble;
+        panSpeed = Ease( Turn( 0f, yaw - Pan, 360f ), panSpeed, 160f, 720f, Time.Delta );
+        Pan = Turn( Pan, Pan + panSpeed * Time.Delta, 360f );
+        tiltSpeed = Ease( pitch - Tilt, tiltSpeed, 105f, 480f, Time.Delta );
+        var tilt = Tilt + tiltSpeed * Time.Delta;
+        Tilt = KestrelGrip.Travel( Gun, tilt );
+        if ( Tilt != tilt ) tiltSpeed = 0f;
         Pose();
         TurretGun.Pose( Gun, mount );
     }
@@ -146,7 +164,7 @@ public sealed class KestrelTurret : Component, Component.IPressable
         }
         if ( pitch < -68.43f || pitch > 33.36f || KestrelGrip.Travel( Gun, pitch ) != pitch )
         { Forget(); return false; }
-        var hit = Scene.Trace.Ray( origin, point ).IgnoreGameObjectHierarchy( GameObject )
+        var hit = Scene.Trace.Ray( origin, point ).WithoutTags( "projectile" ).IgnoreGameObjectHierarchy( GameObject )
             .IgnoreGameObjectHierarchy( Gun.GameObject ).Run();
         var candidate = hit.GameObject?.Root;
         if ( candidate != target ) Forget();
@@ -294,6 +312,8 @@ public sealed class KestrelTurret : Component, Component.IPressable
         target = null;
         desiredPoint = Vector3.Zero;
         alignedSince = 0;
+        hiddenSince = 0;
+        brokenSince = 0;
         SetLock( false );
     }
 
@@ -343,16 +363,27 @@ public sealed class KestrelTurret : Component, Component.IPressable
             ReleaseMount();
     }
 
-    void Pose()
+    void Pose() => Pose( Pan, Tilt );
+
+    void Pose( float pan, float tilt )
     {
-        swivel.LocalRotation = Rotation.FromYaw( Pan );
-        cradle.LocalRotation = Rotation.FromPitch( KestrelGrip.Travel( Gun, Tilt ) );
+        swivel.LocalRotation = Rotation.FromYaw( pan );
+        cradle.LocalRotation = Rotation.FromPitch( KestrelGrip.Travel( Gun, tilt ) );
+    }
+
+    // Clients get the angles in network steps; ease between them so the mount does not snap.
+    void Follow()
+    {
+        var part = MathF.Min( 1f, Time.Delta * 20f );
+        shownPan = Turn( shownPan, Pan, MathF.Abs( Turn( 0f, Pan - shownPan, 360f ) ) * part );
+        shownTilt += (Tilt - shownTilt) * part;
+        Pose( shownPan, shownTilt );
     }
 
     protected override void OnUpdate()
     {
         if ( !Ready() ) return;
-        if ( !Networking.IsHost ) Pose();
+        if ( !Networking.IsHost ) Follow();
         if ( Gun.IsValid() || grip is not null ) RefreshGrip();
         if ( Health < previousHealth ) hitUntil = Time.NowDouble + 0.16;
         previousHealth = Health;
@@ -365,7 +396,6 @@ public sealed class KestrelTurret : Component, Component.IPressable
         }
     }
 
-    // Stable tracking while visible. A blocked line breaks the dwell immediately.
     Vector3 AimPoint( GameObject subject )
     {
         var human = subject.GetComponent<Player>();
@@ -397,7 +427,18 @@ public sealed class KestrelTurret : Component, Component.IPressable
     // Easy wiring: what a wired input asks for when no Mode is wired.
     public static int EasyMode( bool target, bool aim, bool angles ) => target ? 1 : aim ? 2 : angles ? 3 : 0;
 
-    bool Visible( GameObject subject )
+    bool Visible( GameObject subject ) => Eligible( subject ) && Sighted( subject );
+
+    // Its own rocket, or any other shot in flight, is not cover.
+    bool Sighted( GameObject subject )
+    {
+        var trace = Scene.Trace.Ray( mount.WorldPosition, AimPoint( subject ) ).WithoutTags( "projectile" )
+            .IgnoreGameObjectHierarchy( GameObject ).Run();
+        return !trace.StartedSolid && trace.Hit && trace.GameObject?.Root == subject.Root;
+    }
+
+    // Everything but the line of sight. What fails here is dropped at once.
+    bool Eligible( GameObject subject )
     {
         if ( !subject.IsValid() || !subject.Active ) return false;
         var human = subject.GetComponent<Player>();
@@ -418,9 +459,7 @@ public sealed class KestrelTurret : Component, Component.IPressable
         var elevation = Vector3.Dot( offset.Normal, WorldRotation.Up );
         if ( elevation < -0.55f || elevation > 0.93f ) return false;
         var pitch = RequiredTilt( point );
-        if ( KestrelGrip.Travel( Gun, pitch ) != pitch ) return false;
-        var trace = Scene.Trace.Ray( mount.WorldPosition, point ).IgnoreGameObjectHierarchy( GameObject ).Run();
-        return !trace.StartedSolid && trace.Hit && trace.GameObject?.Root == subject.Root;
+        return KestrelGrip.Travel( Gun, pitch ) == pitch;
     }
 
     void Consider( GameObject candidate )
@@ -476,6 +515,18 @@ public sealed class KestrelTurret : Component, Component.IPressable
     {
         return armed && tracking && (!wired || (power && trigger));
     }
+
+    // The new turning speed: it builds up and brakes by at most "accel", and never carries past the goal.
+    public static float Ease( float distance, float speed, float max, float accel, float step )
+    {
+        var far = MathF.Abs( distance );
+        var wanted = MathF.Min( max, MathF.Sqrt( 2f * accel * far ) );
+        if ( distance < 0f ) wanted = -wanted;
+        var next = speed + Math.Clamp( wanted - speed, -accel * step, accel * step );
+        return next * distance >= 0f && MathF.Abs( next ) * step > far ? distance / step : next;
+    }
+
+    public static bool Expired( double since, double now ) => since > 0 && now - since > Patience;
 
     public static float Turn( float current, float desired, float step )
     {
@@ -544,47 +595,60 @@ public sealed class KestrelTurret : Component, Component.IPressable
             return;
         }
         if ( remote && rising && Gun.CanReload() ) Gun.Reload();
-        if ( Gun.IsReloading ) { Forget(); return; }
         if ( control == 1 )
         {
             var specified = command.HasTarget && command.TargetEntity.IsValid() ? command.TargetEntity.Root : null;
             if ( target != specified ) Forget();
-            if ( !Visible( specified ) ) { Forget(); return; }
-            target = specified;
+            if ( !Eligible( specified ) ) { Forget(); return; }
+            if ( !target.IsValid() )
+            {
+                if ( !Sighted( specified ) ) return;
+                target = specified;
+            }
         }
         else if ( control >= 2 )
         {
             if ( !Manual( control ) ) return;
         }
-        else if ( !Visible( target ) )
+        else if ( !Eligible( target ) || Expired( hiddenSince, Time.NowDouble ) )
         {
             Forget();
             if ( Time.NowDouble < nextScan ) return;
             Seek();
             if ( !target.IsValid() ) return;
         }
-        var point = AimPoint( target );
-        desiredPoint = point;
+        // Behind cover for a moment: wait aimed where it was last seen, not where it has gone.
+        var seen = Sighted( target );
+        if ( seen ) { hiddenSince = 0; desiredPoint = AimPoint( target ); }
+        else if ( hiddenSince == 0 ) hiddenSince = Time.NowDouble;
+        else if ( Expired( hiddenSince, Time.NowDouble ) ) { Forget(); return; }
+        var point = desiredPoint;
         var local = WorldRotation.Inverse * (point - Gun.AimRay.Position).Normal;
         var bearing = Rotation.LookAt( local, Vector3.Up ).Angles();
         Slew( bearing.yaw, RequiredTilt( point ) );
         var muzzle = Gun.AimRay;
         var forward = muzzle.Forward;
-        var obstruction = Scene.Trace.Ray( mount.WorldPosition, muzzle.Position )
+        var obstruction = Scene.Trace.Ray( mount.WorldPosition, muzzle.Position ).WithoutTags( "projectile" )
             .IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( Gun.GameObject ).Run();
         var distance = (point - muzzle.Position).Length;
-        var path = Scene.Trace.Ray( muzzle.Position, muzzle.Position + forward * (distance + 24f) )
+        var path = Scene.Trace.Ray( muzzle.Position, muzzle.Position + forward * (distance + 24f) ).WithoutTags( "projectile" )
             .IgnoreGameObjectHierarchy( GameObject ).Run();
-        if ( obstruction.Hit || obstruction.StartedSolid || Vector3.Dot( forward, (point - muzzle.Position).Normal ) < 0.9998f ||
+        if ( !seen || obstruction.Hit || obstruction.StartedSolid || Vector3.Dot( forward, (point - muzzle.Position).Normal ) < 0.9998f ||
             path.StartedSolid || !path.Hit || path.GameObject?.Root != target.Root )
         {
-            alignedSince = 0;
-            SetLock( false );
+            // Never fires from here. A lock already won waits out a short break; an unfinished one starts over.
+            if ( brokenSince == 0 ) brokenSince = Time.NowDouble;
+            if ( !Tracking || Expired( brokenSince, Time.NowDouble ) )
+            {
+                alignedSince = 0;
+                SetLock( false );
+            }
             return;
         }
+        brokenSince = 0;
         if ( alignedSince == 0 ) alignedSince = Time.NowDouble;
         SetLock( Time.NowDouble - alignedSince >= 0.2 );
-        if ( Gun.IsValid() && command is not { HoldFire: true } && Permit( Armed, Tracking, wired, power, trigger ) && TurretGun.Fire( Gun, mount, player ) )
+        if ( Gun.IsValid() && !Gun.IsReloading && command is not { HoldFire: true } && Permit( Armed, Tracking, wired, power, trigger ) && TurretGun.Fire( Gun, mount, player ) )
             lastFire = Time.NowDouble;
     }
 }

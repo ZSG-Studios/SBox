@@ -1,11 +1,11 @@
 # Offline check. No editor, game, code generators or script VM involved.
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
-# The master engine, as the buildkit beside this folder picks it: FACEPUNCH_ENGINE names Steam's after a Steam start.
+# Steam's engine, as the buildkit beside this folder finds it.
 $picker=Join-Path (Split-Path $root) 'buildkit/tools/Engine.ps1'
 if(!(Test-Path -LiteralPath $picker)){throw "This check needs the buildkit folder beside $root (missing $picker). It does not guess an engine."}
 . $picker
-$engine=Get-MasterEngine
+$engine=Get-SteamEngine
 $code="$engine/addons/sandbox/Code"
 $sent=Get-Content "$root/Assets/turret/kestrel.sent" -Raw | ConvertFrom-Json
 $prefab=Get-Content "$root/Assets/$($sent.Prefab)" -Raw | ConvertFrom-Json
@@ -82,14 +82,38 @@ if (Test-Path -LiteralPath $circuit) {
 }
 # Execute the exact engine-independent control methods from this version.
 $logic = ($trees | Where-Object FilePath -eq KestrelTurret.csx).GetRoot().DescendantNodes() |
-    Where-Object { $_ -is [Microsoft.CodeAnalysis.CSharp.Syntax.MethodDeclarationSyntax] -and $_.Identifier.Text -in @('Turn','Permit','PlayersAllowed','EasyMode','WiresArm','Released','Why') } |
+    Where-Object { $_ -is [Microsoft.CodeAnalysis.CSharp.Syntax.MethodDeclarationSyntax] -and $_.Identifier.Text -in @('Turn','Permit','PlayersAllowed','EasyMode','WiresArm','Released','Why','Ease','Expired') } |
     ForEach-Object ToString
-$test = Add-Type -TypeDefinition ("using System; public static class KestrelLogic {" + ($logic -join [Environment]::NewLine) + "}") -PassThru
+$test = Add-Type -TypeDefinition ("using System; public static class KestrelLogic { const double Patience = 0.5; static class MathF { public static float Abs(float a) => System.MathF.Abs(a); public static float Min(float a, float b) => System.MathF.Min(a, b); public static float Sqrt(float a) => System.MathF.Sqrt(a); }" + ($logic -join [Environment]::NewLine) + "}") -PassThru | Where-Object Name -eq KestrelLogic
+
+# Turning: starts and stops gently, never passes the goal, stays on a moving one.
+foreach ($goal in 120.0, -75.0, 3.0, 0.05) {
+    $angle = 0.0; $speed = 0.0; $ticks = 0
+    while ([math]::Abs($goal - $angle) -gt 0.001 -and $ticks -lt 200) {
+        $next = $test::Ease($goal - $angle, $speed, 160, 720, 0.02)
+        if ([math]::Abs($next) -gt 160.01) { throw "Ease too fast $goal" }
+        if ($ticks -eq 0 -and [math]::Abs($next) -gt 14.41) { throw "Ease starts with a jump $goal" }
+        $angle += $next * 0.02; $speed = $next; $ticks++
+        if (($goal - $angle) * $goal -lt -0.001) { throw "Ease passed $goal" }
+    }
+    if ($ticks -ge 70) { throw "Ease too slow $goal ($ticks)" }
+}
+$angle = 0.0; $speed = 0.0
+foreach ($tick in 1..200) {
+    $goal = 40.0 * $tick * 0.02
+    $speed = $test::Ease($goal - $angle, $speed, 160, 720, 0.02); $angle += $speed * 0.02
+    if ($tick -gt 100 -and [math]::Abs($goal - $angle) -gt 0.5) { throw "Ease lags a moving target $($goal - $angle)" }
+}
+if ($test::Expired(0, 100) -or $test::Expired(10, 10.4) -or !$test::Expired(10, 10.6)) { throw 'Sight patience' }
 foreach ($mask in 0..31) {
     $actual = $test::Permit(($mask -band 1) -gt 0,($mask -band 2) -gt 0,($mask -band 4) -gt 0,($mask -band 8) -gt 0,($mask -band 16) -gt 0)
     if ($actual -ne ($mask -in 3,11,19,27,31)) { throw "Safety state $mask" }
 }
 if($test::Turn(179,-179,1) -ne 180 -or $test::Turn(-179,179,1) -ne -180 -or $test::Turn(179,-179,4) -ne -179 -or $test::Turn(0,70,8) -ne 8){throw 'Slew or yaw wrap failed'}
+$turretText = [IO.File]::ReadAllText("$root/Assets/turret/KestrelTurret.csx")
+if ([regex]::Matches($turretText, 'Trace\.Ray\( (origin|mount\.WorldPosition|muzzle\.Position)[^;]*?WithoutTags\( "projectile" \)').Count -ne 4) { throw 'A turret sight line no longer ignores shots in flight' }
+if ($turretText -notmatch 'MathF\.Max\( Gun\.UsesPrimaryClip \? Gun\.Clip1 : Gun\.Ammo1, 1f \)') { throw 'A mounted gun must not report empty' }
+"Turning, patience and sight rules passed"
 "Control checks passed, 32 firing states and 4 aim steps"
 # Who counts as a player target, and what a wired input asks for under easy wiring.
 foreach ($mask in 0..7) {
@@ -161,6 +185,7 @@ $($turret.Members[1].ToString())
 public class Checks {
     static class Time { public static double NowDouble; }
     static class Networking { public static bool IsHost; }
+    const double Patience = 0.5;
     bool Armed = true, Enable = true, Fire = true, reloadHeld;
     int Mode = 1, lastMode;
     float range;

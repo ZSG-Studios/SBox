@@ -1,5 +1,13 @@
 # Kestrel | Turret Mount changelog
 
+## 1.3.1 (not uploaded yet)
+
+- The mount speeds up and slows down smoothly, and looks smoother for other players. (not yet checked in game)
+- A target behind cover for under half a second is no longer dropped, and a lock survives a break that short. It still fires only with a clear line. (not yet checked in game)
+- Its own rocket no longer counts as something in the way. (not yet checked in game)
+- A reload no longer makes it forget its target. (not yet checked in game)
+- **Ammo** no longer reads 0 for a mounted gun, which does not run dry. (not yet checked in game)
+
 ## 1.3.0 (2026-12-26)
 
 - **Easy wiring:** on a newly placed mount, one button on **Fire** is enough. Your own wires arm it, so you only mount a gun. It finds targets itself, or uses **Target**, **Aim**, or **Yaw** and **Pitch** when you wire them. Mounts from older saves work as before; turn on **Easy wiring** in their settings to use it.
