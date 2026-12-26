@@ -240,9 +240,14 @@ try {
 					$script:HostGame = $script:HarnessEditorId
 					Invoke-Case @{ Name = 'smoke'; Path = "$PSScriptRoot\Smoke.ps1"; Covers = @( 'safeguard' ) } 'Test-JointSmoke'
 					if ( $script:Exceptions ) { throw 'STOPPED: a script threw in the first few seconds. Nothing else was run.' }
-					foreach ( $phase in $plan | Where-Object { $_.Solo } ) { Invoke-Case $phase $phase.Solo }
-					$withGuest = @( $plan | Where-Object { $_.Guest } )
-					if ( -not $withGuest.Count ) { return }
+					# Ghosting, guards and the aircraft are what the player complained of, so they run first: the aircraft alone, then
+					# everything with the second player in that order, and only then the rest with one player.
+					$first = 'ghosting', 'guards', 'parts'
+					$ordered = @( foreach ( $name in $first ) { $plan | Where-Object { $_.Name -eq $name } } ) + @( $plan | Where-Object { $_.Name -notin $first } )
+					foreach ( $phase in $ordered | Where-Object { $_.Solo -and $_.Name -in $first } ) { Invoke-Case $phase $phase.Solo }
+					$rest = @( $ordered | Where-Object { $_.Solo -and $_.Name -notin $first } )
+					$withGuest = @( $ordered | Where-Object { $_.Guest } )
+					if ( -not $withGuest.Count ) { foreach ( $phase in $rest ) { Invoke-Case $phase $phase.Solo }; return }
 					$kept = $null
 					try {
 						$clock = [Diagnostics.Stopwatch]::StartNew()
@@ -260,6 +265,7 @@ try {
 						if ( $null -ne $kept ) { Restore-Shares $kept }
 						Stop-JointGuest
 					}
+					foreach ( $phase in $rest ) { Invoke-Case $phase $phase.Solo }
 				}
 				if ( $script:Edited ) { $summary.Add( "NOTE | scripts changed during the run | $( $script:Edited -join ', ' )" ) }
 			}
