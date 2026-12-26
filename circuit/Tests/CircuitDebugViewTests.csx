@@ -20,6 +20,7 @@ public static class CircuitDebugViewTests
 			var origin = scene.Camera.WorldPosition + Vector3.Up * 600;
 
 			Pushes( check, rig, origin + Vector3.Left * 600 );
+			Steered( check, rig, origin + Vector3.Left * 900 );
 
 			var ranger = (CircuitRanger)rig.Spawn( "sensor.ranger", origin );
 			ranger.Range = 200;
@@ -94,6 +95,19 @@ public static class CircuitDebugViewTests
 		arrow = Arrow( check, "a sideways Force" );
 		if ( arrow is not null )
 			check.True( Math.Abs( Vector3.Dot( arrow.To - arrow.From, face ) ) < 0.1f && Math.Abs( arrow.To.Distance( arrow.From ) - 60 ) < 0.1f, "points sideways and stops growing" );
+	}
+
+	// Steered, one front wheel's face turns against the way it drives. Its arrow stays at the wheel.
+	static void Steered( CircuitCheck check, CircuitTestRig rig, Vector3 at )
+	{
+		var wheel = (CircuitWheel)rig.Spawn( "physics.wheel", at );
+		foreach ( var degrees in new[] { -120f, -90f, -60f } )
+		{
+			// The push is given in the wheel's own space here, as it is on no prop.
+			Show( wheel, Rotation.FromYaw( degrees ).Forward * 500, Vector3.Zero );
+			var arrow = Arrow( check, "a wheel steered " + (degrees + 90) );
+			if ( arrow is not null ) check.Near( at, arrow.From, 0.1f, "starts at the wheel, steered " + (degrees + 90) );
+		}
 	}
 
 	static void Show( CircuitForcePart part, Vector3 now, Vector3 idle )

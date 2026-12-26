@@ -91,7 +91,9 @@ public static class CircuitDebugView
 		if ( push.IsNearZeroLength || !CircuitPlacement.IsFinite( push ) ) return false;
 
 		var along = part.PushFrame * push;
-		var from = CircuitPushArrow.Tail( part.WorldPosition, part.WorldRotation.Forward, along );
+		// A wheel drives along its prop, never into it, and its face turns with the steering.
+		var from = part is CircuitWheel ? part.WorldPosition
+			: CircuitPushArrow.Tail( part.WorldPosition, part.WorldRotation.Forward, along );
 		var tip = from + along.Normal * CircuitPushArrow.Length( along.Length );
 		var color = CircuitPushArrow.Tone().WithAlpha( pushing ? (focus ? 1f : 0.8f) : (focus ? 0.4f : 0.25f) );
 		var side = CircuitPushArrow.Side( along, part.Scene.Camera );

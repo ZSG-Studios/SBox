@@ -96,6 +96,11 @@ public static class CircuitChipEntityLibTests
 			rig.Circuit.Feed( lifter, "Up", new Vector3( 0, 0, 850 ) );
 			check.Near( 850 * build.Mass, CircuitChipTestRig.Runtime( lifter ).LastForce.z, 1f, "accelerate is mass x units/s² over the whole build" );
 			check.True( build.Mass > 0, "of what moves" );
+			// Chips run after the parts' pushes are applied, so a push left waiting would come a tick late.
+			CircuitPhysics.ApplyPushes();
+			rig.Circuit.Feed( lifter, "Up", new Vector3( 0, 0, 851 ) );
+			check.Near( 851 * build.Mass, CircuitChipTestRig.Runtime( lifter ).LastForce.z, 1f, "accelerate pushes again" );
+			check.True( build.Sum.IsNearZeroLength && CircuitPhysics.ApplyPushes() == 0, "at once, with nothing left waiting" );
 			rig.Circuit.Feed( lifter, "Up", new Vector3( 0, 0, 1e12f ) );
 			check.Near( policy.MaxAcceleration * build.Mass, CircuitChipTestRig.Runtime( lifter ).LastForce.z, 5f, "accelerate is capped at MaxAcceleration" );
 			var wild = rig.Chip( "@inputs Target:entity\nTarget:accelerate(vec(0 / 0, 0, 0))", origin );
