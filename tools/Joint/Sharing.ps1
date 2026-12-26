@@ -198,8 +198,16 @@ Game.Scripting.Run<string>( "Game.ActiveScene.GetAllComponents<CircuitKeypad>().
 return new { text = "sent" };
 '@
 
-# Move, tool and wire one block with the guest's hands; judged on the host.
-# $Others is what the spare block and the wire should do: a share of one build does not reach them, as neither is joined to it.
+# Why a click did nothing: what the guest holds and what its eye line meets.
+$aim = @'
+var said = Game.Scripting.Run<string>( "var who = Player.FindLocalPlayer(); var w = who.GetComponent<PlayerInventory>()?.ActiveWeapon; var mode = (w as Toolgun)?.GetCurrentMode(); return (mode is RemoverTool ? \"Remover\" : w is Toolgun ? \"another tool\" : w is Physgun ? \"Physgun\" : \"no tool\");" );
+var camera = Game.ActiveScene.Camera;
+var body = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer().GameObject;" );
+var hit = Game.ActiveScene.Trace.Ray( camera.WorldPosition, camera.WorldPosition + camera.WorldRotation.Forward * 600 ).IgnoreGameObjectHierarchy( body ).Run();
+return new { text = $"the guest holds the {said} and looks at {(hit.Hit ? hit.GameObject.Root.Name : "nothing")}" };
+'@
+
+# Move, tool and wire one block with the guest's hands; judged on the host.# $Others is what the spare block and the wire should do: a share of one build does not reach them, as neither is joined to it.
 function Test-Hands( [string] $Phase, [bool] $Allowed, [string] $Block = 'joint_block_a', [bool] $Others = $Allowed ) {
 	Invoke-HostStage $build | Out-Null
 	if ( $script:Before ) { & $script:Before }
@@ -214,6 +222,13 @@ function Test-Hands( [string] $Phase, [bool] $Allowed, [string] $Block = 'joint_
 	if ( $Allowed ) { try { Wait-State -What 'the spare removed' -Seconds 3 { ( Get-HostState ).Spare -eq 'gone' } } catch {} } else { Start-Sleep -Milliseconds 1200 }
 	$gone = ( Get-HostState ).Spare -eq 'gone'
 	Judge $Phase "the guest $(if ( $Allowed ) { 'removes' } else { 'cannot remove' }) a block with the Remover" ( $gone -eq $Allowed )
+	if ( $Allowed -and -not $gone ) {
+		# The check above stays failed. This only tells a missed click from a refused one.
+		Say "NOTE | $Phase | $( ( Invoke-Code $script:GuestGame $aim ).text )"
+		Start-Hands $remover 'joint_spare' 0.2 0
+		Start-Sleep -Seconds 3
+		Say "NOTE | $Phase | after a second click the block is $( if ( ( Get-HostState ).Spare -eq 'gone' ) { 'removed' } else { 'still there' } )"
+	}
 	$said = ( Invoke-Code $script:GuestGame $wire ).text
 	Start-Sleep -Seconds 1
 	Judge $Phase "the guest $(if ( $Allowed ) { 'wires' } else { 'cannot wire' }) the button to the lamp ($said)" ( ( Get-HostState ).Wired -eq $Allowed )
