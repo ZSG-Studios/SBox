@@ -71,7 +71,7 @@ public static class BlueprintServerHost
 		// Connected copies share one index of the scene's joints, built at most once a second.
 		// Typed and assigned apart: the script runtime may take a conditional's type from its null arm.
 		Dictionary<GameObject, List<GameObject>> links = null;
-		if ( !request.Area || request.AreaConnected ) links = driver.JointLinks();
+		links = driver.JointLinks();
 		// Remembers that something was someone else's, so the player can be told.
 		var others = new HashSet<GameObject>();
 		bool Mine( GameObject go )
@@ -98,6 +98,20 @@ public static class BlueprintServerHost
 			? BlueprintSelector.Area( Game.ActiveScene, box, request.AreaConnected, Mine, cap, links, Blocked, Unowned )
 			: BlueprintSelector.Connected( request.Target, Mine, cap, links, Blocked );
 
+		// Without "connected", what is bolted onto a taken prop still comes along, and the rest is named.
+		var beyond = new HashSet<GameObject>();
+		if ( request.Area && !request.AreaConnected )
+		{
+			bool Take( GameObject go )
+			{
+				if ( !Mine( go ) || !BlueprintLeftOut.Selectable( go, caller ) ) return false;
+				if ( BlueprintBlocklist.FindBlocked( go, seated: true ) is null ) return true;
+				Blocked( go );
+				return false;
+			}
+			BlueprintSelector.Attached( objects, links, Take, policy.MaxObjects, beyond );
+		}
+
 		if ( objects.Count > policy.MaxObjects )
 		{
 			BlueprintOnce.Counted["count"] = objects.Count.ToString();
@@ -121,6 +135,10 @@ public static class BlueprintServerHost
 		// object there, a slice at a time: asking for all of them here made a big copy's request slow.
 		var origin = BlueprintPlacement.Origin( request.Point, request.Yaw );
 		var job = new BlueprintCopyJob( Game.ActiveScene, session, caller, objects, origin, request.Send ) { Access = canAccess };
+		// What the other notices already name isn't named again.
+		beyond.ExceptWith( others );
+		beyond.ExceptWith( unsupported );
+		job.Beyond = beyond.ToList();
 		job.LeftOut = others.Count;
 		job.LeftOutNames = BlueprintLeftOut.Names( others, caller );
 		job.Unsupported = unsupported.Count;

@@ -43,6 +43,9 @@ public sealed class BlueprintCopyJob
 	/// <summary>How many objects of others the selection left out.</summary>
 	internal int LeftOut { get; set; }
 
+	/// <summary>What is welded or roped to the selection and stayed out of it, for the player to be told.</summary>
+	internal List<GameObject> Beyond { get; set; } = new();
+
 	/// <summary>The names of what the selection left out, for the lines that tell the player.</summary>
 	internal string UnsupportedNames { get; set; }
 	internal string LeftOutNames { get; set; }
@@ -351,8 +354,10 @@ public sealed class BlueprintCopyJob
 			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.unowned", new Dictionary<string, string> { { "count", Unowned.ToString() }, { "names", UnownedNames ?? "" } }, 8 );
 		if ( mapped.Count > 0 && BlueprintOnce.Fresh( owner, "blueprint.notice.map" ) )
 			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.map", new Dictionary<string, string> { { "count", mapped.Count.ToString() }, { "names", BlueprintLeftOut.Names( mapped, owner ) } }, 8 );
-		if ( cut && BlueprintOnce.Fresh( owner, "blueprint.notice.outside" ) )
-			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.outside", new Dictionary<string, string> { { "count", Math.Max( 1, outside.Count ).ToString() }, { "names", BlueprintLeftOut.Names( outside, owner ) } }, 8 );
+		// Kept apart from outside, which a copy starting over clears.
+		var missing = outside.Concat( Beyond.Where( x => x.IsValid() && !serialized.Contains( x ) ) ).ToHashSet();
+		if ( (cut || missing.Count > 0) && BlueprintOnce.Fresh( owner, "blueprint.notice.outside" ) )
+			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.outside", new Dictionary<string, string> { { "count", Math.Max( 1, missing.Count ).ToString() }, { "names", BlueprintLeftOut.Names( missing, owner ) } }, 8 );
 
 		if ( send is not null )
 		{

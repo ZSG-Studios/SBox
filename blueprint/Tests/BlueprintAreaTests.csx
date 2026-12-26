@@ -22,6 +22,22 @@ public static class BlueprintAreaTests
 			check.True( !box.Contains( wall.WorldPosition ) && taken.Contains( wall ), "a long wall reaching into the box is taken" );
 			check.True( !taken.Contains( outside ), "a prop that doesn't touch the box is left" );
 
+			// Welded to a taken prop from outside the box: something small comes along, a big prop stays out and is named.
+			var hull = world.Prop( new Vector3( 0f, 320f, 0f ) );
+			var lamp = world.Prop( new Vector3( 0f, 380f, 0f ) );
+			var slab = world.Prop( new Vector3( 0f, 480f, 0f ) );
+			slab.WorldScale = new Vector3( 4f, 4f, 1f );
+			var chosen = new List<GameObject> { hull };
+			var beyond = new HashSet<GameObject>();
+			var links = new Dictionary<GameObject, List<GameObject>> { [hull] = new List<GameObject> { lamp, slab }, [lamp] = new List<GameObject> { hull } };
+			BlueprintSelector.Attached( chosen, links, all, 0, beyond );
+			check.True( chosen.Count == 2 && chosen[1] == lamp, "a small welded object comes along" );
+			check.True( beyond.Count == 1 && beyond.Contains( slab ), "a big one stays out and is named" );
+			chosen = new List<GameObject> { hull };
+			beyond.Clear();
+			BlueprintSelector.Attached( chosen, links, all, 1, beyond );
+			check.True( chosen.Count == 1 && beyond.Count == 2, "with no room left, both are named" );
+
 			var floor = BlueprintArea.Center( world.Base, Vector3.Up, 200f );
 			check.Near( world.Base.z + 96f, floor.z, 0.01f, "on a floor the box stands on the surface" );
 			check.Near( world.Base.z - 96f, BlueprintArea.Center( world.Base, Vector3.Down, 200f ).z, 0.01f, "under a ceiling it hangs" );

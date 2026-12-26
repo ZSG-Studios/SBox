@@ -64,6 +64,46 @@ public static class BlueprintSelector
 		return Filter( builder.Objects, canAccess, checkedAreaRoots: !connected, blocked: blocked );
 	}
 
+	/// <summary>The longest side a welded object may have to come along with an area copy as part of its prop.</summary>
+	public const float AttachedSize = 64f;
+
+	/// <summary>
+	/// For an area copy that doesn't take what is connected: a device or small object welded or roped to a chosen
+	/// one (<paramref name="links"/>) is added to <paramref name="objects"/> when <paramref name="take"/> allows it
+	/// and there is room under <paramref name="max"/> (0 for no limit), and so is what hangs on it in turn. Every
+	/// other partner left out is added to <paramref name="beyond"/>, for the player to be told about.
+	/// </summary>
+	public static void Attached( List<GameObject> objects, Dictionary<GameObject, List<GameObject>> links, System.Func<GameObject, bool> take, int max, HashSet<GameObject> beyond )
+	{
+		var chosen = objects.ToHashSet();
+		// What is added is walked too: the list grows as it is read.
+		for ( var i = 0; i < objects.Count; i++ )
+		{
+			if ( !links.TryGetValue( objects[i], out var linked ) ) continue;
+			foreach ( var next in linked )
+			{
+				// The shared index may be up to a second old.
+				if ( !next.IsValid() || next.IsDestroyed || chosen.Contains( next ) || IsLeaving( next ) || ToolMode.IsWorldObject( next ) ) continue;
+				if ( next.Tags.Has( "player" ) || OwnableExtensions.FindPlayer( next ).IsValid() ) continue;
+				if ( IsAttachment( next ) && (max <= 0 || objects.Count < max) && take( next ) )
+				{
+					chosen.Add( next );
+					objects.Add( next );
+					beyond.Remove( next );
+				}
+				else beyond.Add( next );
+			}
+		}
+	}
+
+	// What a player sees as part of the prop it is on: a thruster, light, emitter or other device, or anything small.
+	static bool IsAttachment( GameObject root )
+	{
+		if ( root.GetComponentInChildren<IPlayerControllable>( true ) is not null ) return true;
+		if ( BlueprintArea.Bounds( root ) is not { } bounds ) return true;
+		return Math.Max( bounds.Size.x, Math.Max( bounds.Size.y, bounds.Size.z ) ) <= AttachedSize;
+	}
+
 	static bool Over( LinkedGameObjectBuilder builder, int cap ) => cap > 0 && builder.Objects.Count > cap;
 
 	/// <summary>

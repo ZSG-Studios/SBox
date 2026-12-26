@@ -29,7 +29,7 @@
   "queued": { "en": "Paste queued · {ahead} ahead · 2 min limit" },
   "notice.removing": { "en": "Removing {count} objects" },
   "notice.others": { "en": "Left out because they aren't yours: {count} ({names})" },
-  "notice.outside": { "en": "Not in the copy: {count} ({names}). Welds, wires and links to them were left out." },
+  "notice.outside": { "en": "Not in the copy: {count} ({names}). Welds, wires and links to them were left out. Include linked props takes them." },
   "notice.held": { "en": "0 of {count} objects placed. The build holds {props} props, {constraints} constraints, {thrusters} thrusters, {lights} lights, {cameras} cameras, {wheels} wheels, {hoverballs} hoverballs, {balloons} balloons, {emitters} emitters, {dynamite} dynamite." },
   "notice.unsupported": { "en": "Left out because they can't be copied: {count} ({names})" },
   "notice.map": { "en": "Welded to the map: {count} ({names}). The copy isn't welded to it, so they're free to move." },
