@@ -35,12 +35,12 @@ var hull = Box( "jz_hull", new Vector3( 320, -80, 32 ), new Vector3( 96, 48, 16 
 Weld( Box( "jz_wing_left", new Vector3( 320, -32, 32 ), new Vector3( 32, 48, 8 ), Color.Green ), hull );
 Weld( Box( "jz_wing_right", new Vector3( 320, -128, 32 ), new Vector3( 32, 48, 8 ), Color.Green ), hull );
 var lamp = Part( "display.lamp", "JZ lamp", new Vector3( 300, -80, 40 ), Vector3.Up, hull );
-var button = Part( "input.button", "JZ button", new Vector3( 340, -80, 40 ), Vector3.Up, hull );
+CircuitComponent button = Part( "input.button", "JZ button", new Vector3( 340, -80, 40 ), Vector3.Up, hull );
 Wire( button, "Out", lamp, "On" );
 var light = Box( "jz_light", new Vector3( 260, -200, 16 ), new Vector3( 24, 24, 24 ), Color.Orange );
-var device = light.AddComponent<PointLightEntity>();
+PointLightEntity device = light.AddComponent<PointLightEntity>();
 light.Network.Refresh();
-if ( button is not null && CircuitSandboxWire.Connect( button, "Out", device, "TurnOn", out var link ) is { } refused ) problems.Add( "wire to the light: " + refused );
+if ( button is not null && CircuitSandboxWire.Connect( button, "Out", device, "TurnOn", out GameObject link ) is { } refused ) problems.Add( "wire to the light: " + refused );
 var post = Box( "jz_post", new Vector3( 280, -172, 16 ), new Vector3( 20, 20, 20 ), Color.Cyan );
 Part( "input.button", "JZ spare", new Vector3( 280, -172, 26 ), Vector3.Up, post );
 var rack = Box( "jz_rack", new Vector3( 300, 180, 60 ), new Vector3( 16, 16, 16 ), Color.Cyan );
