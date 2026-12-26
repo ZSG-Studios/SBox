@@ -629,7 +629,7 @@ public sealed class CircuitForcerDraft : CircuitForceDraft
 
 public sealed class CircuitHoverballDraft : CircuitForceDraft
 {
-	[Property, Title( "#circuit.setting.strength" ), Range( 1, 20 )]
+	[Property, Title( "#circuit.setting.hold_stiffness" ), Range( 1, 20 )]
 	public float Strength
 	{
 		get => Values.Read( "Strength" ) is { } node ? Json.FromNode<float>( node ) : NewPush ? 10 : 5;
