@@ -5,23 +5,17 @@ Nothing here goes to Steam without the user's yes.
 ## Change notes (release)
 
 ```text
-The turret is now placed only from Circuit's parts list: Q > Circuit > Kestrel Turret.
-It is no longer in the Entities tab. Placing a new one needs Buildkit | Circuit: https://steamcommunity.com/sharedfiles/filedetails/?id=3858906407
-Turrets already in your saves still load and work.
-On a new turret, one button wired to Fire is enough: your wires arm it. Aim at the turret to see why it is not firing.
-Wire in a Player Filter from Circuit to choose which players it targets.
-New inputs to hold fire, rest and switch players on or off as targets.
+The mount now turns smoothly and keeps its target through a very short break in the line.
+Its own rocket no longer counts as something in the way.
+The Ammo output no longer reads 0 for a mounted gun.
 ```
 
 ## Change notes (DEV)
 
 ```text
-Development build. The turret is now placed only from Circuit's parts list: Q > Circuit > Kestrel Turret.
-It is no longer in the Entities tab. Placing a new one needs Buildkit | Circuit: https://steamcommunity.com/sharedfiles/filedetails/?id=3860468182
-Turrets already in your saves still load and work.
-On a new turret, one button wired to Fire is enough: your wires arm it. Aim at the turret to see why it is not firing.
-Wire in a Player Filter from Circuit to choose which players it targets.
-New inputs to hold fire, rest and switch players on or off as targets.
+Development build. The mount now turns smoothly and keeps its target through a very short break in the line.
+Its own rocket no longer counts as something in the way.
+The Ammo output no longer reads 0 for a mounted gun.
 ```
 
 ## Page description (release)
