@@ -150,6 +150,7 @@ public static class CircuitMechanismAccessTests
 		control.RunThink( 0.1f );
 		check.True( control.Targets.Count == 0 && joint.Motor == HingeJoint.MotorMode.TargetVelocity &&
 			velocity > 0 && joint.TargetVelocity == velocity && joint.MaxTorque == torque, "stock velocity and torque survive takeover" );
+		check.True( joint.Frequency == 1 && joint.DampingRatio == 1, "and the hinge has its own spring back" );
 		motor.ForwardSignal( 0 );
 		check.True( joint.Motor == HingeJoint.MotorMode.Disabled && control.Toggle( joint ), "an idle Sandbox motor's hinge links" );
 		control.RunThink( 0.1f );

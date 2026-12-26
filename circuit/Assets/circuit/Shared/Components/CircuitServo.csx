@@ -184,6 +184,12 @@ public sealed class CircuitServo : CircuitForcePart
 			joint.Motor = HingeJoint.MotorMode.Disabled;
 			GiveBack( joint, oldTorque[joint], oldTarget[joint], oldFrequency[joint], oldDamping[joint] );
 		}
+		else if ( joint.IsValid() )
+		{
+			// Sandbox's motor has set its own torque by now, but never the spring.
+			joint.Frequency = oldFrequency[joint];
+			joint.DampingRatio = oldDamping[joint];
+		}
 		oldTorque.Remove( joint );
 		oldTarget.Remove( joint );
 		oldFrequency.Remove( joint );
