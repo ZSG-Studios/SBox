@@ -17,30 +17,38 @@ public static class BlueprintSelector
 	/// objects (0 for no cap), so the caller can refuse it as too many. <paramref name="links"/> is a shared
 	/// joint index (<see cref="JointLinks"/>), or null to build one.
 	/// </summary>
-	public static List<GameObject> Connected( GameObject target, System.Func<GameObject, bool> canAccess, int cap = 0, Dictionary<GameObject, List<GameObject>> links = null, System.Action blocked = null )
+	public static List<GameObject> Connected( GameObject target, System.Func<GameObject, bool> canAccess, int cap = 0, Dictionary<GameObject, List<GameObject>> links = null, System.Action<GameObject> blocked = null )
 	{
-		var builder = new LinkedGameObjectBuilder { RejectPlayers = true };
+		// Players are dropped below: the builder's own rule would drop the whole chair or car someone sits in.
+		var builder = new LinkedGameObjectBuilder();
 		builder.AddConnected( target );
 		if ( !Over( builder, cap ) ) FollowJoints( target.IsValid() ? target.Scene : null, builder, cap, links );
 		return Filter( builder.Objects, canAccess, blocked: blocked );
 	}
 
 	/// <summary>
-	/// Every spawned root object (one with an owner record) whose origin is inside <paramref name="box"/>,
+	/// Every spawned root object (one with an owner record) that <paramref name="box"/> touches (<see cref="BlueprintArea"/>),
 	/// and with <paramref name="connected"/> also everything joined, linked or wired to those. Stops
 	/// growing once it holds more than <paramref name="cap"/> objects (0 for no cap). <paramref name="links"/>
 	/// is a shared joint index, or null to build one.
 	/// </summary>
-	public static List<GameObject> Area( Scene scene, BBox box, bool connected, System.Func<GameObject, bool> canAccess, int cap = 0, Dictionary<GameObject, List<GameObject>> links = null, System.Action blocked = null )
+	public static List<GameObject> Area( Scene scene, BBox box, bool connected, System.Func<GameObject, bool> canAccess, int cap = 0, Dictionary<GameObject, List<GameObject>> links = null, System.Action<GameObject> blocked = null, System.Action<GameObject> unowned = null )
 	{
-		var builder = new LinkedGameObjectBuilder { RejectPlayers = true };
+		var builder = new LinkedGameObjectBuilder();
 		if ( !scene.IsValid() ) return new List<GameObject>();
 
-		// The cheap test first: most of a busy server's roots are nowhere near the box.
+		// The cheap test first: most of a busy server's roots have no owner record.
 		foreach ( var root in scene.Children )
 		{
-			if ( !root.IsValid() || !box.Contains( root.WorldPosition ) ) continue;
-			if ( !IsSpawned( root ) || !canAccess( root ) ) continue;
+			if ( !root.IsValid() || IsLeaving( root ) ) continue;
+			if ( !BlueprintArea.IsSpawned( root ) )
+			{
+				// A loose prop in the box with no owner isn't taken, and the player should hear about it.
+				if ( unowned is not null && !ToolMode.IsWorldObject( root ) && root.GetComponent<Prop>( true ).IsValid() && BlueprintArea.Touches( box, root ) )
+					unowned( root );
+				continue;
+			}
+			if ( !BlueprintArea.Touches( box, root ) || !canAccess( root ) ) continue;
 
 			if ( connected ) builder.AddConnected( root );
 			else builder.Add( root );
@@ -172,25 +180,18 @@ public static class BlueprintSelector
 		}
 	}
 
-	// Map objects, the scene's own systems and loose editor objects have no owner record.
-	static bool IsSpawned( GameObject root )
-	{
-		return !root.IsDestroyed && !ToolMode.IsWorldObject( root )
-			&& !IsLeaving( root ) && root.GetComponent<Ownable>( true ).IsValid();
-	}
-
-	static List<GameObject> Filter( List<GameObject> objects, System.Func<GameObject, bool> canAccess, bool checkedAreaRoots = false, System.Action blocked = null )
+	static List<GameObject> Filter( List<GameObject> objects, System.Func<GameObject, bool> canAccess, bool checkedAreaRoots = false, System.Action<GameObject> blocked = null )
 	{
 		var result = new List<GameObject>( objects.Count );
 		foreach ( var go in objects )
 		{
 			if ( !go.IsValid() || go.IsDestroyed ) continue;
 			if ( !checkedAreaRoots && (ToolMode.IsWorldObject( go ) || IsLeaving( go )) ) continue;
-			if ( go.Tags.Has( "player" ) || OwnableExtensions.FindPlayer( go ).IsValid() ) continue;
+			if ( go.Tags.Has( "player" ) || OwnableExtensions.FindPlayer( go ).IsValid() || HasPlayerTag( go ) ) continue;
 			if ( !checkedAreaRoots && !canAccess( go ) ) continue;
-			if ( BlueprintBlocklist.FindBlocked( go ) is not null )
+			if ( BlueprintBlocklist.FindBlocked( go, seated: true ) is not null )
 			{
-				blocked?.Invoke();
+				blocked?.Invoke( go );
 				continue;
 			}
 
@@ -198,5 +199,11 @@ public static class BlueprintSelector
 		}
 
 		return result;
+	}
+
+	// Something tagged as a player under a root that is not a real player: the root stays out, as before.
+	static bool HasPlayerTag( GameObject root )
+	{
+		return root.GetAllObjects( false ).Any( x => x != root && x.Tags.Has( "player" ) && !OwnableExtensions.FindPlayer( x ).IsValid() );
 	}
 }

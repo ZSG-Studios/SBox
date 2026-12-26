@@ -33,7 +33,8 @@ public static class BlueprintBlocklist
 	/// The first blocked component on <paramref name="root"/> or anything under it, or null.
 	/// Disabled objects and components count too.
 	/// </summary>
-	public static Component FindBlocked( GameObject root )
+	/// <param name="seated">Pass over a player sitting in <paramref name="root"/>: a copy leaves them out.</param>
+	public static Component FindBlocked( GameObject root, bool seated = false )
 	{
 		if ( !root.IsValid() ) return null;
 
@@ -42,7 +43,9 @@ public static class BlueprintBlocklist
 			// Avoid a script call for the common stock components. Continue checking
 			// the rest of this root, including disabled siblings and descendants.
 			if ( component is Prop or Rigidbody or BoxCollider or Ownable ) continue;
-			if ( IsBlocked( component ) ) return component;
+			if ( !IsBlocked( component ) ) continue;
+			if ( seated && OwnableExtensions.FindPlayer( component.GameObject ).IsValid() ) continue;
+			return component;
 		}
 
 		return null;

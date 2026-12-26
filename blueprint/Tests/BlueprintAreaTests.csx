@@ -1,0 +1,71 @@
+using System.Text.Json.Nodes;
+
+/// <summary>
+/// The area copy's box: it takes what it touches, stands on a floor, keeps a chair someone sits in, and its
+/// bounds aren't pulled to the world's zero point by an object with no collider.
+/// </summary>
+public static class BlueprintAreaTests
+{
+	public static string Run()
+	{
+		var check = new BlueprintCheck();
+		var world = new BlueprintTestWorld( -8 );
+		try
+		{
+			System.Func<GameObject, bool> all = ( GameObject go ) => true;
+			var box = BlueprintSelector.AreaBox( world.Base, 200f, 4096f );
+
+			var wall = world.Prop( new Vector3( 160f, 0f, 0f ) );
+			wall.WorldScale = new Vector3( 4f, 1f, 1f );
+			var outside = world.Prop( new Vector3( 0f, 200f, 0f ) );
+			var taken = BlueprintSelector.Area( Game.ActiveScene, box, false, all );
+			check.True( !box.Contains( wall.WorldPosition ) && taken.Contains( wall ), "a long wall reaching into the box is taken" );
+			check.True( !taken.Contains( outside ), "a prop that doesn't touch the box is left" );
+
+			var floor = BlueprintArea.Center( world.Base, Vector3.Up, 200f );
+			check.Near( world.Base.z + 96f, floor.z, 0.01f, "on a floor the box stands on the surface" );
+			check.Near( world.Base.z - 96f, BlueprintArea.Center( world.Base, Vector3.Down, 200f ).z, 0.01f, "under a ceiling it hangs" );
+			check.Near( world.Base.z, BlueprintArea.Center( world.Base, Vector3.Forward, 200f ).z, 0.01f, "on a wall it stays centred" );
+
+			var loose = world.Loose( new Vector3( 0f, -40f, 0f ) );
+			loose.AddComponent<Prop>( false );
+			var unowned = new List<GameObject>();
+			BlueprintSelector.Area( Game.ActiveScene, box, false, all, 0, null, null, ( GameObject go ) => unowned.Add( go ) );
+			check.True( unowned.Contains( loose ), "a loose prop with no owner is reported" );
+
+			var chair = world.Prop( new Vector3( 0f, 40f, 0f ) );
+			var sitter = new GameObject( chair, true, "blueprint_test_sitter" );
+			sitter.AddComponent<Player>( false );
+			check.True( BlueprintSelector.Area( Game.ActiveScene, box, false, all ).Contains( chair ), "a chair someone sits in is taken" );
+			check.True( BlueprintSelector.Connected( chair, all ).Contains( chair ), "and copied when aimed at" );
+			check.Equal( null, world.Copy( chair ), "it copies" );
+			check.True( world.LastText is not null && !world.LastText.Contains( "blueprint_test_sitter" ), "without whoever sits in it" );
+
+			var bare = new GameObject( true, "blueprint_test_bare" );
+			bare.WorldPosition = world.Base;
+			var bounds = BlueprintArea.CopyBounds( new List<GameObject> { bare }, new Transform( world.Base ) );
+			check.True( bounds.Mins.Length < 1f && bounds.Maxs.Length < 1f, "an object with no collider counts where it is" );
+			bare.Destroy();
+
+			var loosePart = world.Prop( new Vector3( 0f, -80f, 0f ) );
+			var frozenPart = world.Prop( new Vector3( 40f, -80f, 0f ) );
+			var body = frozenPart.GetComponent<Rigidbody>();
+			body.MotionEnabled = false;
+			var held = new List<Rigidbody>();
+			BlueprintConstraints.Hold( loosePart, held );
+			BlueprintConstraints.Hold( frozenPart, held );
+			check.True( held.Count == 1 && !loosePart.GetComponent<Rigidbody>().MotionEnabled, "a loose body is held while it comes in" );
+			BlueprintConstraints.LetGo( held, new List<GameObject>() );
+			check.True( loosePart.GetComponent<Rigidbody>().MotionEnabled && !body.MotionEnabled, "and let go, the frozen one staying frozen" );
+
+			var bridged = new JsonObject { ["Components"] = new JsonArray( new JsonObject { ["__type"] = "CircuitWireBridge" }, new JsonObject { ["__type"] = "CircuitWireReceiver" } ) };
+			check.Equal( 0, BlueprintCircuitFormat.Check( bridged ), "what Circuit adds for a Sandbox wire is no unsupported part" );
+
+			var names = BlueprintLeftOut.Names( new[] { wall, outside }, world.Caller );
+			check.True( names.Length > 0 && !names.Contains( "[" ), "left-out objects are named without ids" );
+		}
+		finally { world.Clean(); }
+
+		return check.Result();
+	}
+}

@@ -2,6 +2,14 @@
 
 ## 26 December 2026
 
+- An area copy takes everything the box touches, not only objects whose centre is inside it, and outlines them. On a floor the box stands on the surface.
+- A chair or car with someone in it is copied, without them. It used to be left out silently.
+- A copy holding an object with no collision no longer pastes too high or too low.
+- Left-out objects are named.
+- A wire between a Circuit part and a Sandbox device no longer refuses the whole copy.
+- With Paste frozen off, a build stays still until it is joined, then what was loose moves.
+- A weld to the map is left off the copy and said, so no pasted part is stuck to the world.
+- Copying a moving build keeps its shape.
 - Builds that are welded or wired in loops copy and paste at any length. Only one part with more than 2,000 connected objects is refused.
 - Limit notices give the number and what to do, and a copy says when something was left out.
 - A wired turret and a wired Sign copy and paste with their Circuit part.

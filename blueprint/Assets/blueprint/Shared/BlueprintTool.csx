@@ -348,8 +348,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 	{
 		var select = TraceSelect();
 
-		if ( AreaSelect && select.IsValid() )
-			DebugOverlay.Box( PreviewArea( select.WorldPosition() ), BlueprintLook.Accent );
+		if ( AreaSelect && select.IsValid() ) DrawArea( select );
 
 		var held = clipboard.Data;
 		if ( held is null ) return;
@@ -363,6 +362,33 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 		if ( !select.IsValid() ) return;
 		var at = BlueprintPlacement.OnSurface( select.WorldPosition(), EyeYaw(), held.Bounds );
 		clipboard.Ghost.Draw( DebugOverlay, at, BlueprintLook.Ghost( IsValidState ) );
+	}
+
+	// The box as the host will place it, and an outline on each object it touches. What is joined to those
+	// but outside the box is added by the host when "connected" is on.
+	readonly List<GameObject> touched = new();
+	double touchedAt;
+
+	void DrawArea( SelectionPoint select )
+	{
+		var edge = Math.Min( AreaSize, HostAreaLimit );
+		var box = PreviewArea( BlueprintArea.Center( select.WorldPosition(), select.WorldTransform().Rotation.Forward, edge ) );
+		DebugOverlay.Box( box, BlueprintLook.Accent );
+
+		if ( RealTime.Now - touchedAt > 0.25 )
+		{
+			touchedAt = RealTime.Now;
+			touched.Clear();
+			foreach ( var root in Scene.Children )
+			{
+				if ( touched.Count >= 256 ) break;
+				if ( BlueprintArea.IsSpawned( root ) && !root.Tags.Has( "player" ) && BlueprintArea.Touches( box, root ) &&
+					OwnableExtensions.HasAccess( root, Connection.Local ) ) touched.Add( root );
+			}
+		}
+
+		foreach ( var root in touched )
+			if ( root.IsValid() && BlueprintArea.Bounds( root ) is { } bounds ) DebugOverlay.Box( bounds, BlueprintLook.Accent );
 	}
 
 	float EyeYaw() => Player.IsValid() ? Player.EyeTransform.Rotation.Angles().yaw : 0f;
@@ -462,6 +488,7 @@ public sealed class BlueprintTool : ToolMode, ICustomSettingsSheet
 			Player = Player,
 			Target = point.GameObject,
 			Point = point.WorldPosition(),
+			Normal = point.WorldTransform().Rotation.Forward,
 			Yaw = yaw,
 			Area = area,
 			AreaSize = ClampPlayerArea( areaSize ),

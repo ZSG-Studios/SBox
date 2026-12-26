@@ -41,6 +41,12 @@ public sealed class BlueprintSelection
 	public float AreaSize { get; set; }
 
 	/// <summary>
+	/// The way the aimed surface faces. An area box stands on a floor and hangs from a ceiling; zero keeps it
+	/// centred on <see cref="Point"/>.
+	/// </summary>
+	public Vector3 Normal { get; set; }
+
+	/// <summary>
 	/// For an area selection, also take everything connected to what's in the box.
 	/// </summary>
 	public bool AreaConnected { get; set; }

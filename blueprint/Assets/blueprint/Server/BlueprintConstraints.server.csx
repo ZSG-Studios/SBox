@@ -44,6 +44,58 @@ public static class BlueprintConstraints
 
 		foreach ( var body in root.GetComponentsInChildren<Rigidbody>( true, true ) )
 			body.MotionEnabled = false;
+		foreach ( var ragdoll in root.GetComponentsInChildren<ModelPhysics>( true, true ) )
+			ragdoll.MotionEnabled = false;
+	}
+
+	/// <summary>
+	/// Holds every loose body under <paramref name="root"/> still until the whole paste is in and joined, and
+	/// adds it to <paramref name="held"/> for <see cref="LetGo"/>. Bodies that were frozen stay frozen.
+	/// </summary>
+	public static void Hold( GameObject root, List<Rigidbody> held )
+	{
+		if ( !root.IsValid() ) return;
+
+		foreach ( var body in root.GetComponentsInChildren<Rigidbody>( true, true ) )
+		{
+			if ( !body.MotionEnabled ) continue;
+			body.MotionEnabled = false;
+			held.Add( body );
+		}
+	}
+
+	/// <summary>
+	/// Lets the held bodies move again, and adds their roots to <paramref name="targets"/> to be re-sent.
+	/// </summary>
+	public static void LetGo( List<Rigidbody> held, List<GameObject> targets )
+	{
+		var seen = new HashSet<GameObject>( targets );
+		foreach ( var body in held )
+		{
+			if ( !body.IsValid() ) continue;
+			body.MotionEnabled = true;
+			var root = body.GameObject.Root;
+			if ( root.Network.Active && seen.Add( root ) ) targets.Add( root );
+		}
+
+		held.Clear();
+	}
+
+	/// <summary>
+	/// Removes a weld or rope whose other end isn't there: left on, it holds its part to the world, and no
+	/// unfreeze frees it. Only Sandbox's own constraint objects are looked at.
+	/// </summary>
+	public static void DropLoose( List<GameObject> objects )
+	{
+		for ( var i = objects.Count - 1; i >= 0; i-- )
+		{
+			var go = objects[i];
+			if ( !go.IsValid() || !go.Tags.Has( "constraint" ) ) continue;
+			var joint = go.GetComponent<Joint>( true );
+			if ( !joint.IsValid() || joint.Body.IsValid() ) continue;
+			objects.RemoveAt( i );
+			go.Destroy();
+		}
 	}
 
 	/// <summary>
@@ -54,7 +106,10 @@ public static class BlueprintConstraints
 	{
 		if ( !root.IsValid() ) return;
 
-		foreach ( var joint in root.GetComponentsInChildren<Joint>( true, true ).ToList() )
+		// No-collide filters wait too: one that switches on before its other body is in never takes.
+		var held = root.GetComponentsInChildren<Joint>( true, true ).Cast<Component>()
+			.Concat( root.GetComponentsInChildren<PhysicsFilter>( true, true ) ).ToList();
+		foreach ( var joint in held )
 		{
 			var go = joint.GameObject;
 			if ( go != root )

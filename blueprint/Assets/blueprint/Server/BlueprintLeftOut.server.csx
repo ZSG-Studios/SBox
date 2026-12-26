@@ -22,7 +22,60 @@ public static class BlueprintLeftOut
 	}
 
 	/// <summary>
-	/// The id of every object under <paramref name="roots"/>, the roots included.
+	/// Takes anyone sitting in <paramref name="root"/> out of its serialized <paramref name="entry"/> and the
+	/// preview's <paramref name="models"/>, so the chair or car is copied without them.
+	/// </summary>
+	public static void DropPlayers( GameObject root, JsonNode entry, List<DuplicationData.PreviewModel> models, Transform origin )
+	{
+		var players = root.GetComponentsInChildren<Player>( true, true ).Select( x => x.GameObject ).ToList();
+		if ( players.Count == 0 ) return;
+
+		var ids = players.Select( x => x.Id ).ToHashSet();
+		DropChildren( entry, ids );
+		foreach ( var player in players )
+		{
+			foreach ( var renderer in player.GetComponentsInChildren<ModelRenderer>() )
+			{
+				var at = origin.ToLocal( renderer.WorldTransform );
+				var found = models?.FindIndex( x => x.Transform.Position.Distance( at.Position ) < 0.01f && x.Model == (renderer.Model ?? Model.Cube) ) ?? -1;
+				if ( found >= 0 ) models.RemoveAt( found );
+			}
+		}
+	}
+
+	static void DropChildren( JsonNode entry, HashSet<Guid> ids )
+	{
+		if ( entry is not JsonObject obj || obj["Children"] is not JsonArray children ) return;
+		for ( var i = children.Count - 1; i >= 0; i-- )
+		{
+			if ( children[i] is JsonObject child && BlueprintSanitizer.ReadGuid( child[BlueprintSanitizer.IdKey] ) is { } text && Guid.TryParse( text, out var id ) && ids.Contains( id ) )
+				children.RemoveAt( i );
+			else DropChildren( children[i], ids );
+		}
+	}
+
+	/// <summary>
+	/// The left-out <paramref name="objects"/> by name, the same names counted together and no more than four
+	/// named: "Oil Drum x3, Thruster and 2 more".
+	/// </summary>
+	public static string Names( IEnumerable<GameObject> objects, Connection viewer )
+	{
+		var counts = new Dictionary<string, int>();
+		foreach ( var go in objects )
+		{
+			if ( !go.IsValid() ) continue;
+			var name = BlueprintOwners.HierarchyName( viewer, go.Name, root: go ) ?? "";
+			if ( name.StartsWith( "[" ) && name.IndexOf( ']' ) is var end && end > 0 ) name = name.Substring( end + 1 ).Trim();
+			counts[name] = counts.GetValueOrDefault( name ) + 1;
+		}
+
+		var shown = counts.Take( 4 ).Select( x => x.Value > 1 ? $"{x.Key} x{x.Value}" : x.Key ).ToList();
+		var rest = counts.Skip( 4 ).Sum( x => x.Value );
+		return string.Join( ", ", shown ) + (rest > 0 ? $" and {rest} more" : "");
+	}
+
+	/// <summary>
+	/// The id of every object under <paramref name="roots"/>, the roots included, without anyone sitting in them.
 	/// </summary>
 	public static HashSet<Guid> Ids( List<GameObject> roots )
 	{
@@ -31,7 +84,8 @@ public static class BlueprintLeftOut
 		{
 			if ( !root.IsValid() ) continue;
 			ids.Add( root.Id );
-			foreach ( var child in root.GetAllObjects( false ) ) ids.Add( child.Id );
+			foreach ( var child in root.GetAllObjects( false ) )
+				if ( !OwnableExtensions.FindPlayer( child ).IsValid() ) ids.Add( child.Id );
 		}
 
 		return ids;
@@ -51,7 +105,7 @@ public static class BlueprintLeftOut
 	/// <summary>
 	/// Removes from serialized <paramref name="objects"/> every joint, filter, link and wire that reaches an
 	/// object of <paramref name="scene"/> (from <see cref="SceneObjects"/>) outside <paramref name="inside"/>, and clears any other reference to
-	/// one. The world is not left out: a weld to the map stays. True when a weld, rope, wire or link was cut,
+	/// one. Welds to the map are dealt with first, by <see cref="DropMapJoints"/>. True when a weld, rope, wire or link was cut,
 	/// which the copier should hear about.
 	/// </summary>
 	public static bool Prune( JsonArray objects, HashSet<Guid> inside, Dictionary<Guid, GameObject> scene, HashSet<GameObject> targets = null )
@@ -91,6 +145,31 @@ public static class BlueprintLeftOut
 		}
 
 		return cut;
+	}
+
+	/// <summary>
+	/// Removes from a serialized object every weld or rope that holds it to the map. A paste can't join to the
+	/// map again, and a joint left without its other end holds the part to the world. True when one was removed.
+	/// </summary>
+	public static bool DropMapJoints( JsonNode entry, HashSet<Guid> inside, Dictionary<Guid, GameObject> scene )
+	{
+		if ( entry is not JsonObject obj ) return false;
+		var dropped = false;
+		if ( obj["Children"] is JsonArray children )
+			foreach ( var child in children ) dropped |= DropMapJoints( child, inside, scene );
+		if ( obj["Components"] is not JsonArray components ) return dropped;
+
+		for ( var i = components.Count - 1; i >= 0; i-- )
+		{
+			if ( components[i] is not JsonObject component || !(component["__type"]?.ToString() ?? "").EndsWith( "Joint" ) ) continue;
+			if ( component["Body"] is not JsonObject body || body["_type"]?.ToString() is not ("gameobject" or "component") ) continue;
+			if ( BlueprintSanitizer.ReadGuid( body["go"] ) is not { } text || !Guid.TryParse( text, out var id ) || inside.Contains( id ) ) continue;
+			if ( !scene.TryGetValue( id, out var target ) || !target.IsValid() || !ToolMode.IsWorldObject( target ) ) continue;
+			components.RemoveAt( i );
+			dropped = true;
+		}
+
+		return dropped;
 	}
 
 	// Nulls every outside reference in the node, however deep. True when there was one.

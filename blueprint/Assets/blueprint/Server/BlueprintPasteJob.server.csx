@@ -43,6 +43,7 @@ public sealed class BlueprintPasteJob
 	readonly bool frozen;
 	readonly bool keepConstraints;
 	readonly List<GameObject> deferredObjects = new();
+	readonly List<Rigidbody> heldBodies = new();
 	readonly List<Component> deferredComponents = new();
 	readonly List<int> sizes = new();
 	readonly List<GameObject> refresh = new();
@@ -515,6 +516,7 @@ public sealed class BlueprintPasteJob
 			if ( MeasureFrom is { } from ) Measure( root, from );
 			if ( !keepConstraints ) BlueprintConstraints.Strip( root );
 			if ( frozen ) BlueprintConstraints.Freeze( root );
+			else BlueprintConstraints.Hold( root, heldBodies );
 			BlueprintConstraints.Defer( root, deferredObjects, deferredComponents );
 			SetOwner( root );
 			CollectLinks( root );
@@ -588,8 +590,9 @@ public sealed class BlueprintPasteJob
 			go.Deserialize( obj, new GameObject.DeserializeOptions { TransformOverride = world, DisableScripts = true } );
 			return go;
 		}
-		catch ( Exception )
+		catch ( Exception e )
 		{
+			Log.Warning( e, $"Blueprint couldn't read an object: {e.Message}" );
 			go.DestroyImmediate();
 			return null;
 		}
@@ -796,7 +799,10 @@ public sealed class BlueprintPasteJob
 
 			if ( StopIfExpired() ) return true;
 			if ( StopIfDenied() ) return true;
+			BlueprintConstraints.DropLoose( deferredObjects );
 			BlueprintConstraints.Enable( deferredObjects, deferredComponents, refresh );
+			// Joined now: what was loose in the original moves again.
+			BlueprintConstraints.LetGo( heldBodies, refresh );
 			if ( StopIfExpired() ) return true;
 
 			// Roots linked or wired to another root are re-sent too, each once, so clients that got a link

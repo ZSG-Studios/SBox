@@ -30,7 +30,7 @@ Save a workbench, a vehicle or a wired control panel and use it again on another
 [h2]Choose what to copy[/h2]
 [list]
 [*]Open [b]Q → Tools → Building → Blueprint[/b]. Right-click one leg of a welded workbench to copy the whole bench.
-[*]For loose pieces, turn on [b]Copy an area[/b] and adjust the blue box. Enable [b]Include linked props[/b] to pick up connected parts outside it.
+[*]For loose pieces, turn on [b]Copy an area[/b] and adjust the blue box. Everything it touches is outlined and copied. Enable [b]Include linked props[/b] to pick up connected parts outside it.
 [/list]
 
 [h2]Build a library and share it[/h2]
@@ -79,7 +79,7 @@ Save a workbench, a vehicle or a wired control panel and use it again on another
 [h2]Choose what to copy[/h2]
 [list]
 [*]Open [b]Q → Tools → Building → Blueprint[/b]. Right-click one leg of a welded workbench to copy the whole bench.
-[*]For loose pieces, turn on [b]Copy an area[/b] and adjust the blue box. Enable [b]Include linked props[/b] to pick up connected parts outside it.
+[*]For loose pieces, turn on [b]Copy an area[/b] and adjust the blue box. Everything it touches is outlined and copied. Enable [b]Include linked props[/b] to pick up connected parts outside it.
 [/list]
 
 [h2]Build a library and share it[/h2]

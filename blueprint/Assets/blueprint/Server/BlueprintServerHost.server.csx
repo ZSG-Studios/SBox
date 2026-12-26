@@ -81,11 +81,21 @@ public static class BlueprintServerHost
 			return allowed;
 		}
 
-		var unsupported = 0;
-		void Blocked() => unsupported++;
+		var unsupported = new HashSet<GameObject>();
+		void Blocked( GameObject go ) => unsupported.Add( go );
+		var unowned = new HashSet<GameObject>();
+		void Unowned( GameObject go ) => unowned.Add( go );
+
+		var box = new BBox();
+		if ( request.Area )
+		{
+			// The box stands on a floor and hangs from a ceiling, as the tool draws it.
+			var edge = BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ).Size.x;
+			box = BlueprintSelector.AreaBox( BlueprintArea.Center( request.Point, request.Normal, edge ), edge, policy.MaxAreaSize );
+		}
 
 		var objects = request.Area
-			? BlueprintSelector.Area( Game.ActiveScene, BlueprintSelector.AreaBox( request.Point, request.AreaSize, policy.MaxAreaSize ), request.AreaConnected, Mine, cap, links, Blocked )
+			? BlueprintSelector.Area( Game.ActiveScene, box, request.AreaConnected, Mine, cap, links, Blocked, Unowned )
 			: BlueprintSelector.Connected( request.Target, Mine, cap, links, Blocked );
 
 		if ( objects.Count > policy.MaxObjects )
@@ -110,7 +120,13 @@ public static class BlueprintServerHost
 		// is being made, and watches its progress like a paste's. The build guard is asked about each collected
 		// object there, a slice at a time: asking for all of them here made a big copy's request slow.
 		var origin = BlueprintPlacement.Origin( request.Point, request.Yaw );
-		var job = new BlueprintCopyJob( Game.ActiveScene, session, caller, objects, origin, request.Send ) { Access = canAccess, LeftOut = others.Count, Unsupported = unsupported };
+		var job = new BlueprintCopyJob( Game.ActiveScene, session, caller, objects, origin, request.Send ) { Access = canAccess };
+		job.LeftOut = others.Count;
+		job.LeftOutNames = BlueprintLeftOut.Names( others, caller );
+		job.Unsupported = unsupported.Count;
+		job.UnsupportedNames = BlueprintLeftOut.Names( unsupported, caller );
+		job.Unowned = unowned.Count;
+		job.UnownedNames = BlueprintLeftOut.Names( unowned, caller );
 		session.CopyJob = job;
 		driver.EnqueueCopy( job );
 

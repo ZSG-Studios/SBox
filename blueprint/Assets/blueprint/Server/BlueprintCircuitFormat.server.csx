@@ -239,6 +239,12 @@ public static class BlueprintCircuitFormat
 					view = true;
 					continue;
 				}
+				// What Circuit adds to a part wired to a Sandbox device. No part itself, so it has no marker.
+				if ( type is "CircuitWireBridge" or "CircuitWireReceiver" )
+				{
+					required?.Add( type );
+					continue;
+				}
 				if ( !IsPart( type ) )
 				{
 					if ( component["CircuitFormat"] is not null ) return -1;

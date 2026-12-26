@@ -10,6 +10,8 @@
 // Missing roots are skipped before serialization. Every serialized source must remain accessible.
 //
 
+using System.Text.Json.Nodes;
+
 /// <summary>
 /// One copy of a selection, serialized over the next steps in the Copy lane.
 /// </summary>
@@ -21,6 +23,11 @@ public sealed class BlueprintCopyJob
 	readonly List<GameObject> objects;
 	readonly List<GameObject> serialized = new();
 	internal System.Func<GameObject, bool> Access { get; set; }
+	// Where each root was when the copy was asked for: slices are made over several steps, and a build that
+	// is moving must not come out bent.
+	readonly Dictionary<GameObject, Transform> posed = new();
+	// The roots that were welded or roped to the map.
+	readonly List<GameObject> mapped = new();
 	// The roots outside the copy that something in it was joined, linked or wired to.
 	readonly HashSet<GameObject> outside = new();
 
@@ -29,6 +36,12 @@ public sealed class BlueprintCopyJob
 
 	/// <summary>How many objects of others the selection left out.</summary>
 	internal int LeftOut { get; set; }
+
+	/// <summary>The names of what the selection left out, for the lines that tell the player.</summary>
+	internal string UnsupportedNames { get; set; }
+	internal string LeftOutNames { get; set; }
+	internal int Unowned { get; set; }
+	internal string UnownedNames { get; set; }
 	// A part in the copy had a wire or link to something that isn't in it.
 	bool cut;
 	HashSet<Guid> inside;
@@ -103,6 +116,8 @@ public sealed class BlueprintCopyJob
 		this.objects = objects;
 		this.origin = origin;
 		this.send = send;
+		foreach ( var go in objects )
+			if ( go.IsValid() ) posed[go] = go.WorldTransform;
 	}
 
 	/// <summary>
@@ -145,6 +160,19 @@ public sealed class BlueprintCopyJob
 			Slices++;
 			var made = DuplicationData.CreateFromObjects( slice, origin );
 			if ( IsDone ) return true;
+			for ( var i = 0; i < slice.Count && i < made.Objects.Count; i++ )
+			{
+				BlueprintLeftOut.DropPlayers( slice[i], made.Objects[i], made.PreviewModels, origin );
+				if ( BlueprintLeftOut.DropMapJoints( made.Objects[i], inside, sceneObjects ) ) mapped.Add( slice[i] );
+				if ( made.Objects[i] is JsonObject entry && posed.TryGetValue( slice[i], out var pose ) )
+				{
+					var local = origin.ToLocal( pose );
+					entry["Position"] = JsonValue.Create( local.Position );
+					entry["Rotation"] = JsonValue.Create( local.Rotation );
+					entry["Scale"] = JsonValue.Create( local.Scale );
+				}
+			}
+			made.Bounds = BlueprintArea.CopyBounds( slice, origin );
 			cut |= BlueprintLeftOut.Prune( made.Objects, inside, sceneObjects, outside );
 			texts.Add( made.Objects.ToJsonString() );
 			// Append before the merge moves the nodes out of this slice.
@@ -224,11 +252,15 @@ public sealed class BlueprintCopyJob
 			return Finish( "blueprint.refuse.not_allowed" );
 		session.Clip = prepared;
 		if ( Unsupported > 0 && BlueprintOnce.Fresh( owner, "blueprint.notice.unsupported" ) )
-			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.unsupported", new Dictionary<string, string> { { "count", Unsupported.ToString() } }, 4 );
+			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.unsupported", new Dictionary<string, string> { { "count", Unsupported.ToString() }, { "names", UnsupportedNames ?? "" } }, 8 );
 		if ( LeftOut > 0 && BlueprintOnce.Fresh( owner, "blueprint.notice.others" ) )
-			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.others", new Dictionary<string, string> { { "count", LeftOut.ToString() } }, 4 );
-		else if ( cut && BlueprintOnce.Fresh( owner, "blueprint.notice.outside" ) )
-			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.outside", new Dictionary<string, string> { { "count", Math.Max( 1, outside.Count ).ToString() } }, 4 );
+			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.others", new Dictionary<string, string> { { "count", LeftOut.ToString() }, { "names", LeftOutNames ?? "" } }, 8 );
+		if ( Unowned > 0 && BlueprintOnce.Fresh( owner, "blueprint.notice.unowned" ) )
+			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.unowned", new Dictionary<string, string> { { "count", Unowned.ToString() }, { "names", UnownedNames ?? "" } }, 8 );
+		if ( mapped.Count > 0 && BlueprintOnce.Fresh( owner, "blueprint.notice.map" ) )
+			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.map", new Dictionary<string, string> { { "count", mapped.Count.ToString() }, { "names", BlueprintLeftOut.Names( mapped, owner ) } }, 8 );
+		if ( cut && BlueprintOnce.Fresh( owner, "blueprint.notice.outside" ) )
+			Notices.SendLocalizedNotice( owner, "info", BlueprintLook.Accent, "#blueprint.notice.outside", new Dictionary<string, string> { { "count", Math.Max( 1, outside.Count ).ToString() }, { "names", BlueprintLeftOut.Names( outside, owner ) } }, 8 );
 
 		if ( send is not null )
 		{
