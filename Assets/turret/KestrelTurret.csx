@@ -78,6 +78,8 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
     int lastMode;
     float range = 1800f;
     Vector3 desiredPoint;
+    Vector3 targetPace;
+    double paceAt;
 
     public bool IsMounted => Gun.IsValid();
     // A mounted gun is not held, so Sandbox never runs it dry: never report it as empty.
@@ -348,6 +350,8 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
     {
         target = null;
         desiredPoint = Vector3.Zero;
+        targetPace = Vector3.Zero;
+        paceAt = 0;
         alignedSince = 0;
         hiddenSince = 0;
         brokenSince = 0;
@@ -676,11 +680,24 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
             Seek();
             if ( !target.IsValid() ) return;
         }
-        // Behind cover for a moment: wait aimed where it was last seen, not where it has gone.
         var seen = Sighted( target );
-        if ( seen ) { hiddenSince = 0; desiredPoint = AimPoint( target ); }
-        else if ( hiddenSince == 0 ) hiddenSince = Time.NowDouble;
-        else if ( Expired( hiddenSince, Time.NowDouble ) ) { Forget(); return; }
+        if ( seen )
+        {
+            var at = AimPoint( target );
+            // The target's pace, from two sightings a tick apart. A jump no target makes is not a pace.
+            var moved = hiddenSince == 0 && Time.NowDouble - paceAt < Time.Delta * 1.5 ? (at - desiredPoint) / Time.Delta : Vector3.Zero;
+            targetPace = moved.Length < 2000f ? moved : Vector3.Zero;
+            paceAt = Time.NowDouble;
+            desiredPoint = at;
+            hiddenSince = 0;
+        }
+        else
+        {
+            if ( hiddenSince == 0 ) hiddenSince = Time.NowDouble;
+            else if ( Expired( hiddenSince, Time.NowDouble ) ) { Forget(); return; }
+            // Behind cover for a moment: swing on at the pace it was last seen moving. Where it is now is not read.
+            desiredPoint += targetPace * Time.Delta;
+        }
         var point = desiredPoint;
         var local = WorldRotation.Inverse * (point - Gun.AimRay.Position).Normal;
         var bearing = Rotation.LookAt( local, Vector3.Up ).Angles();

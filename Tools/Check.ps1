@@ -146,6 +146,8 @@ $traces = [regex]::Matches($turretText, 'Trace\.Ray\( (origin|mount\.WorldPositi
 if ($traces.Count -ne 4 -or @($traces | Where-Object Value -NotMatch 'IgnoreGameObjectHierarchy\( Gun\.GameObject \)').Count) { throw 'The mounted gun counts as cover' }
 if ([IO.File]::ReadAllText("$root/Assets/turret/TurretGun.csx") -notmatch '(?s)void Pose\(.*?shape\.Enabled = false;.*?MotionEnabled = false;.*?static bool Fire') { throw 'Posing no longer keeps a mounted gun inert' }
 if ($turretText -notmatch 'MathF\.Max\( Gun\.UsesPrimaryClip \? Gun\.Clip1 : Gun\.Ammo1, 1f \)') { throw 'A mounted gun must not report empty' }
+$coast = [regex]::Match($turretText, '(?s)if \( seen \).*?\r?\n        else\r?\n(.*?)var point = desiredPoint;').Groups[1].Value
+if ($coast -notmatch 'desiredPoint \+= targetPace \* Time\.Delta' -or $coast -match 'AimPoint|WorldPosition|EyePosition') { throw 'A hidden target must be followed by its last seen pace only' }
 "Turning, patience and sight rules passed"
 "Control checks passed, 32 firing states and 4 aim steps"
 # Who counts as a player target, and what a wired input asks for under easy wiring.

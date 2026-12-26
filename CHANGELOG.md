@@ -3,7 +3,7 @@
 ## 1.3.1 (not uploaded yet)
 
 - The mount eases into and out of a swing, keeps pace with a moving target, and looks smoother for other players. (not yet checked in game)
-- A target behind cover for under half a second is no longer dropped, and a lock survives a break that short. It still fires only with a clear line. (not yet checked in game)
+- A target behind cover for under half a second is no longer dropped: the mount swings on at the pace it was moving, so the lock is usually still good when it comes out. It still fires only with a clear line. (not yet checked in game)
 - Its own rocket no longer counts as something in the way. (not yet checked in game)
 - The mounted gun itself never counts as cover, and stays inert while mounted. (not yet checked in game)
 - A reload no longer makes it forget its target. (not yet checked in game)
