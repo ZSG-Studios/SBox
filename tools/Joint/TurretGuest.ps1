@@ -31,7 +31,12 @@ if ( made is null || !made.Ok )
 		$"part={CircuitCatalog.Find( "kestrel.turret" ) is not null}, sign parts={CircuitCatalog.All().Count( x => x.Id.StartsWith( "sign." ) )}";
 	var before = Registered();
 	KestrelCircuitLoader.Load();
-	return "FAILED turret: " + made?.Reason + " | " + before + " | after Load: " + Registered();
+	// Whether the turret's own prefab loads in Play, and carries the turret.
+	var file = GameObject.GetPrefab( "turret/kestrel.prefab" ) is not null;
+	var copy = GameObject.Clone( "turret/kestrel.prefab" );
+	var carries = copy.IsValid() && copy.GetComponent<KestrelTurret>( true ) is not null;
+	if ( copy.IsValid() ) copy.Destroy();
+	return "FAILED turret: " + made?.Reason + " | " + before + " | after Load: " + Registered() + $" | prefab file={file}, clone carries the turret={carries}";
 }
 var turret = made.Object;
 turret.Tags.Add( Mark );
