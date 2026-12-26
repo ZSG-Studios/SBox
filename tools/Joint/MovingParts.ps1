@@ -132,6 +132,7 @@ var tag = SafeguardGhostSettings.Current().Ghost;
 var peak = 0f;
 Game.Scripting.Globals.Set( "joint.stop", "" );
 var high = hull.WorldPosition.z;
+var start = high;
 var began = Time.NowDouble;
 double freed = -1, together = -1;
 Game.Scripting.Globals.Set( "joint.report", "" );
@@ -139,9 +140,13 @@ if ( __PILOT__ ) all.First( x => x.Name == "jm_s_seat" ).GetComponentInChildren<
 if ( __FLY__ )
 {
 	foreach ( var go in all.Where( x => x == hull || x.Name.StartsWith( "jm_s_" ) ) ) go.GetComponent<Rigidbody>().MotionEnabled = true;
-	var mass = all.Sum( x => x.GetComponent<Rigidbody>().Mass );
+	// New thrusters: unwired they wait, a Multiplier starts them; face up they push down, so -1 lifts. Each
+	// pushes the whole joined build, so the four share the gravity whatever it weighs.
 	foreach ( var thruster in scene.GetAllComponents<CircuitVectorThruster>() )
-		thruster.Thrust = mass * scene.PhysicsWorld.Gravity.Length * 1.25f / (4 * base_.Mass);
+	{
+		thruster.Multiplier = -1;
+		thruster.Thrust = scene.PhysicsWorld.Gravity.Length * 1.25f / 4;
+	}
 }
 var token = new GameObject( true, "joint_record" );
 Action step = () =>
@@ -170,7 +175,7 @@ Action step = () =>
 		var body = x.GetComponent<Rigidbody>();
 		return $"{x.Name};{(body.MotionEnabled ? 1 : 0)};{body.Velocity.Length:0};{hull.WorldTransform.PointToLocal( x.WorldPosition ).Distance( place[x] ):0.0};{off[x]:0.0};{apart[x]:0};{stayed[x]};{ghost[x]};{slow[x]}";
 	} );
-	Game.Scripting.Globals.Set( "joint.report", $"{together:0.00};{high - place[hull].z:0};{hull.WorldRotation.Up.z:0.00};{peak:0}|" + string.Join( "|", rows ) );
+	Game.Scripting.Globals.Set( "joint.report", $"{together:0.00};{high - start:0};{hull.WorldRotation.Up.z:0.00};{peak:0}|" + string.Join( "|", rows ) );
 	token.Destroy();
 };
 scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "record" );
@@ -235,9 +240,11 @@ if ( what == "go" ) chair.Sit( player.Controller );
 if ( what == "stop" )
 	foreach ( var go in all ) { var body = go.GetComponent<Rigidbody>(); body.Velocity = Vector3.Zero; body.AngularVelocity = Vector3.Zero; }
 var lift = what == "stop" ? 1f : 1.25f;
-var mass = all.Sum( x => x.GetComponent<Rigidbody>().Mass );
 foreach ( var thruster in scene.GetAllComponents<CircuitVectorThruster>() )
-	thruster.Thrust = mass * scene.PhysicsWorld.Gravity.Length * lift / (4 * hull.Mass);
+{
+	thruster.Multiplier = -1;
+	thruster.Thrust = scene.PhysicsWorld.Gravity.Length * lift / 4;
+}
 return "";
 '@
 
@@ -419,6 +426,29 @@ go.Destroy();
 return welded ? "welded" : "refused";
 '@
 
+# Where the brought button, the hull and the player are, what the aim at the button hits, and the Physgun.
+$where = @'
+var scene = Game.ActiveScene;
+var all = scene.GetAllObjects( false ).ToList();
+var b = all.First( x => x.Name == "jm_brought" );
+var h = all.First( x => x.Name == "jm_hull" );
+var p = Player.FindLocalPlayer();
+var cam = scene.Camera.WorldPosition;
+var hit = scene.Trace.Ray( cam, cam + (b.WorldPosition - cam) * 1.2f ).IgnoreGameObjectHierarchy( p.GameObject ).Run();
+var aimed = hit.GameObject is null ? "-" : hit.GameObject.Name;
+var parent = p.GameObject.Parent is null ? "-" : p.GameObject.Parent.Name;
+var mounted = CircuitPartMount.Mounted( b ) is null ? "no" : "yes";
+var free = b.GetComponent<Rigidbody>().MotionEnabled;
+var hullFree = h.GetComponent<Rigidbody>().MotionEnabled;
+var guns = string.Join( ",", scene.GetAllComponents<Physgun>().Select( g => $"{g.Active}/{g._state.Active}" ) );
+return $"brought {b.WorldPosition} free {free} mounted {mounted} | hull {h.WorldPosition} {h.WorldRotation.Angles()} free {hullFree} | player {p.WorldPosition} cam {cam} parent {parent} | aim hits {aimed} | physgun active/grab {guns}";
+'@
+# A print for reading a failure; it judges nothing and never stops a case.
+function Say-Where( [string] $When ) {
+	try { Say "DIAG | $When | $( Invoke-Game $where )" }
+	catch { Say "DIAG | $When | $_" }
+}
+
 function Invoke-Game( [string] $Code, [hashtable] $With = @{} ) {
 	foreach ( $key in $With.Keys ) { $Code = $Code.Replace( "__${key}__", "$( $With[$key] )" ) }
 	return Invoke-Script $script:HostGame $Code
@@ -495,8 +525,10 @@ function Test-JointParts {
 
 		Invoke-Timed 'Physgun onto it' {
 			# The target is as far from the eye as the button is, which is how the Physgun carries it.
-			Use-Hands 'drag' @( 117, -169, 2 ) @( 215, -30, 22 )
-			Wait-State -What 'the brought button welded' -Seconds 5 { $box.on = Invoke-Game 'var on = CircuitPartMount.Mounted( Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_brought" ) )?.Body; return on.IsValid() ? on.Root.Name : "";'; $box.on }
+			Say-Where 'before the drag'
+			try { Use-Hands 'drag' @( 117, -169, 2 ) @( 215, -30, 22 ) }
+			finally { Say-Where 'after the drag' }
+			Wait-State -What 'the brought button welded' -Seconds 5 { $box.on = Invoke-Game 'var go = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_brought" ); var mount = CircuitPartMount.Mounted( go ); return mount is null ? "" : mount.Body.Root.Name;'; $box.on }
 			Judge 'Physgun onto it' "the button brought from the floor is welded to the plane (on '$( $box.on )')" ( $box.on -like 'jm_*' )
 		}
 		Invoke-Timed 'Keep' {
@@ -515,6 +547,7 @@ function Test-JointParts {
 					Reset-Build
 					Start-Record $true $pilot 2 | Out-Null
 					$climbed = Read-Record $case -Solid
+					if ( $on -and -not $pilot ) { Say-Where 'after the first flight' }
 					Judge $case "it flies (climbed $climbed)" ( $climbed -gt 100 )
 				}
 			}
