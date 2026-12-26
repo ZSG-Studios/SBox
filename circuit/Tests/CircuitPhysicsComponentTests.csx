@@ -42,6 +42,8 @@ public static class CircuitPhysicsComponentTests
 	{
 		var origin = new Vector3( -3000, 3000, 2000 );
 		var forcer = (CircuitForcer)rig.Spawn( "physics.forcer", origin );
+		// The old rules: any Force. CircuitForceBeamMagnetTests has the new ones.
+		forcer.NewPush = false;
 		var box = rig.Object( "circuit_test_box", origin + new Vector3( 66, 0, 0 ) );
 		var body = Body( box );
 

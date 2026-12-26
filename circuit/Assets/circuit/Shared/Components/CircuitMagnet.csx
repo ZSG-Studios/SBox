@@ -1,4 +1,6 @@
-/// <summary>Spring pickup, with no persistent weld or ownership transfer.</summary>
+/// <summary>Spring pickup, with no persistent weld or ownership transfer. A new magnet
+/// (<see cref="CircuitForcePart.NewPush"/>) holds a prop by its nearest point, pulls everything joined to
+/// it the same, and pushes away on Reverse alone.</summary>
 [Title( "#circuit.component.magnet" ), Icon( "attractions" )]
 public sealed class CircuitMagnet : CircuitForcePart
 {
@@ -11,7 +13,7 @@ public sealed class CircuitMagnet : CircuitForcePart
 	[Property, ClientEditable, Range( 1, 8 ), Title( "#circuit.setting.pickup_limit" )] public int Limit { get => ownLimit; set { if ( MayEditSettings( Rpc.Caller ) ) ownLimit = value; } }
 	[Property, ClientEditable, Range( 1, 512 ), Title( "#circuit.setting.range" )] public float Range { get => ownRange; set { if ( MayEditSettings( Rpc.Caller ) ) ownRange = value; } }
 	float ownStrength = 2000;
-	[Property, ClientEditable, Range( 0, 10000 ), Title( "#circuit.setting.strength" )] public float Strength { get => ownStrength; set { if ( MayEditSettings( Rpc.Caller ) ) ownStrength = value; } }
+	[Property, ClientEditable, Range( 0, 10000 ), Title( "#circuit.setting.pull" )] public float Strength { get => ownStrength; set { if ( MayEditSettings( Rpc.Caller ) ) ownStrength = value; } }
 	[Property, ClientEditable, Range( 0, 4000 ), Title( "#circuit.setting.throw_speed" )] public float ThrowSpeed { get => ownThrowSpeed; set { if ( MayEditSettings( Rpc.Caller ) ) ownThrowSpeed = value; } }
 	/// <summary>Whether a press on On switches it on and the next one off, instead of holding.</summary>
 	[Property, ClientEditable, Title( "#circuit.setting.toggle" )]
@@ -24,6 +26,8 @@ public sealed class CircuitMagnet : CircuitForcePart
 	readonly List<Rigidbody> held = new();
 	readonly CircuitMechanismAssembly assembly = new();
 	double next;
+	// Where on each held load the magnet has it, in that body's own space: fixed at pickup.
+	readonly Dictionary<Rigidbody, Vector3> grips = new();
 	public bool Holds( Rigidbody body ) => body.IsValid() && held.Contains( body );
 	/// <summary>What it is pulling now. Host only.</summary>
 	public IReadOnlyList<Rigidbody> Holding => held;
@@ -31,6 +35,7 @@ public sealed class CircuitMagnet : CircuitForcePart
 	protected override void OnDisabled()
 	{
 		held.Clear();
+		grips.Clear();
 		assembly.Clear();
 		next = 0;
 		if ( Networking.IsHost ) Powered = false;
@@ -76,15 +81,36 @@ public sealed class CircuitMagnet : CircuitForcePart
 		Fling();
 	}
 
+	// How fast the magnet itself moves, where it sits: the load is braked and thrown relative to that.
+	Vector3 Carried() => CircuitPhysics.Body( this ) is { } own && own.IsValid() ? own.GetVelocityAtPoint( WorldPosition ) : Vector3.Zero;
+
+	// The point of a load that counts: a new magnet takes the nearest, so a big prop is reached and not pulled into the face.
+	Vector3 Nearest( Rigidbody body ) => NewPush ? body.FindClosestPoint( WorldPosition ) : body.WorldPosition;
+
+	Vector3 Grip( Rigidbody body )
+	{
+		if ( !NewPush ) return body.WorldPosition;
+		if ( !grips.TryGetValue( body, out var local ) ) grips[body] = local = body.WorldTransform.PointToLocal( Nearest( body ) );
+		return body.WorldTransform.PointToWorld( local );
+	}
+
+	// What a load is joined to comes with it, for a new magnet; an old one pulls only the body it grabbed.
+	IEnumerable<Rigidbody> LoadOf( Rigidbody body ) => NewPush
+		? CircuitPhysics.Joined( this, body ).Bodies.Where( x => FilterAllows( "Filter", CircuitPhysics.Whose( x.GameObject ) ) )
+		: new[] { body };
+
 	// A new press on Throw sends what it holds out of its face and waits a second before grabbing again.
 	void Fling()
 	{
 		var press = Bool( "Throw" );
 		if ( press && !throwHeld && held.Count > 0 )
 		{
-			var velocity = WorldRotation.Forward * Clean( SettingNumber( "ThrowSpeed", ThrowSpeed ), 0, 4000, 1000 );
-			foreach ( var body in held )
-				if ( body.IsValid() && CircuitPhysics.MayTouch( this, body.GameObject ) ) body.Velocity = velocity;
+			var velocity = Carried() + WorldRotation.Forward * Clean( SettingNumber( "ThrowSpeed", ThrowSpeed ), 0, 4000, 1000 );
+			var thrown = new HashSet<Rigidbody>();
+			foreach ( var load in held )
+				if ( load.IsValid() && CircuitPhysics.MayTouch( this, load.GameObject ) )
+					foreach ( var body in LoadOf( load ) )
+						if ( thrown.Add( body ) ) body.Velocity = velocity;
 			held.Clear();
 			grabAfter = Time.NowDouble + 1;
 		}
@@ -97,7 +123,7 @@ public sealed class CircuitMagnet : CircuitForcePart
 		var root = body.GameObject.Root;
 		return root != GameObject.Root && root != CircuitPhysics.Welded( this )?.Root &&
 			!body.GameObject.Tags.Has( "player" ) && !root.Tags.Has( "player" ) && OwnableExtensions.FindPlayer( root ) is null &&
-			!ToolMode.IsWorldObject( root ) && body.WorldPosition.Distance( WorldPosition ) <= reach &&
+			!ToolMode.IsWorldObject( root ) && Nearest( body ).Distance( WorldPosition ) <= reach &&
 			OwnableExtensions.FindPlayer( body.GameObject ) is null && CircuitPhysics.MayTouch( this, body.GameObject ) && !assembly.Excludes( root ) &&
 			FilterAllows( "Filter", CircuitPhysics.Whose( body.GameObject ) );
 	}
@@ -111,11 +137,15 @@ public sealed class CircuitMagnet : CircuitForcePart
 		var count = SettingBool( "Multiple", Multiple ) ? (int)Math.Clamp( SettingNumber( "Limit", (double)Limit ), 1, 8 ) : 1;
 		var owner = Owner;
 		var on = power.Read( Bool( "On" ), ToggleOn );
+		// A new magnet with nothing on On: Reverse alone switches it on, pushing away.
+		if ( NewPush && !IsWired( "On" ) && !Bool( "On" ) && Bool( "Reverse" ) ) on = true;
 		Fling();
 		Powered = on && !Bool( "Release" ) && owner is not null && strength > 0 && reach > 0 && Connection.All.Any( c => c.Id == owner.Id );
+		var pulling = Vector3.Zero;
 		if ( !Powered )
 		{
 			held.Clear();
+			grips.Clear();
 			next = 0;
 		}
 		else
@@ -135,23 +165,34 @@ public sealed class CircuitMagnet : CircuitForcePart
 				{
 					var body = found.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors );
 					if ( !Eligible( body, reach ) || held.Contains( body ) ) continue;
-					var distance = body.WorldPosition.Distance( WorldPosition );
+					var distance = Nearest( body ).Distance( WorldPosition );
 					var index = 0;
-					while ( index < held.Count && held[index].WorldPosition.Distance( WorldPosition ) <= distance ) index++;
+					while ( index < held.Count && Nearest( held[index] ).Distance( WorldPosition ) <= distance ) index++;
 					if ( index >= count ) continue;
 					held.Insert( index, body );
 					if ( held.Count > count ) held.RemoveAt( count );
 				}
 			}
+			var carried = Carried();
+			// Two loads of one build are pulled once.
+			var pulled = new HashSet<Rigidbody>();
 			for ( var i = held.Count - 1; i >= 0; i-- )
 			{
 				var body = held[i];
-				if ( i >= count || !Eligible( body, reach ) ) { held.RemoveAt( i ); continue; }
-				var pull = (WorldPosition + WorldRotation.Forward * 5 - body.WorldPosition) * 100 - body.Velocity * 20;
+				if ( i >= count || !Eligible( body, reach ) ) { grips.Remove( body ); held.RemoveAt( i ); continue; }
+				var pull = (WorldPosition + WorldRotation.Forward * 5 - Grip( body )) * 100 - (body.Velocity - carried) * 20;
+				// Hold the weight up as well, so a load sits at the face and not below it.
+				if ( body.Gravity ) pull -= CircuitPhysics.Gravity( Scene ) * body.GravityScale;
 				if ( Bool( "Reverse" ) ) pull = (body.WorldPosition - WorldPosition).Normal * strength;
-				CircuitPhysics.Push( body, pull.Length > strength ? pull.Normal * strength : pull );
+				if ( pull.Length > strength ) pull = pull.Normal * strength;
+				pulling = pull;
+				foreach ( var member in LoadOf( body ) )
+					if ( pulled.Add( member ) ) CircuitPhysics.Push( member, pull );
 			}
 		}
+		// The arrow: toward the face, or away on Reverse, at the hardest it may pull.
+		var way = WorldRotation.Forward * (Bool( "Reverse" ) ? strength : -strength);
+		ShowPush( pulling.IsNearZeroLength ? Vector3.Zero : way, pulling.IsNearZeroLength ? way : Vector3.Zero );
 		assembly.Clear();
 		Set( "Count", (double)held.Count );
 		Set( "Holding", held.Count > 0 );

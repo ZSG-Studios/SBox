@@ -1,7 +1,9 @@
 /// <summary>
 /// Physics: pushes whatever its beam (straight out of its face) touches, every tick (within the
 /// physics query budget; with Force 0 it doesn't trace and Hit reads off), along the beam: the push is an
-/// acceleration of Force times Strength, in units per second squared (negative pulls). The
+/// acceleration of Force times Strength, in units per second squared (negative pulls). A new beam
+/// (<see cref="CircuitForcePart.NewPush"/>) takes Force from -1 to 1, pushes the whole joined build it
+/// hits and never its own, and pulls on Reverse alone. The
 /// Length input overrides its beam length while above 0. The push stays within the policy's
 /// MaxAcceleration and the beam within MaxRange. It leaves alone what its owner has no access to
 /// (another player's props, another player). Force and Hit are also Sandbox signal ports.
@@ -32,9 +34,9 @@ public sealed class CircuitForcer : CircuitForcePart
 
 	/// <summary>
 	/// How hard a Force of 1 pushes, in units per second squared. A button or switch sends 1, and
-	/// gravity is 800.
+	/// gravity is normally 850.
 	/// </summary>
-	[Property, ClientEditable, Title( "#circuit.setting.strength" ), Range( 1, 10000 )]
+	[Property, ClientEditable, Title( "#circuit.setting.push" ), Range( 1, 10000 )]
 	public float Strength
 	{
 		get => strength;
@@ -89,6 +91,8 @@ public sealed class CircuitForcer : CircuitForcePart
 	public double Wanted()
 	{
 		var force = Number( "Force" );
+		// A new beam with neither On nor an amount: Reverse alone is the switch.
+		if ( NewPush && !IsWired( "On" ) && !IsWired( "Force" ) && force == 0 ) return Bool( "Reverse" ) ? -1 : 0;
 		if ( IsWired( "On" ) )
 		{
 			if ( !power.Read( Bool( "On" ), ToggleOn ) ) return 0;
@@ -96,6 +100,7 @@ public sealed class CircuitForcer : CircuitForcePart
 		}
 
 		if ( !double.IsFinite( force ) ) return 0;
+		if ( NewPush ) force = Math.Clamp( force, -1, 1 );
 		return Bool( "Reverse" ) ? -force : force;
 	}
 
@@ -109,7 +114,12 @@ public sealed class CircuitForcer : CircuitForcePart
 	{
 		// Clear stale contact without spending a trace when switched off.
 		if ( Wanted() == 0 || Reach <= 0 || MayQuery() ) Push();
+		// Out of traces for this tick: a new beam goes on pushing what it just hit.
+		else if ( NewPush && Time.NowDouble < keptUntil ) Apply( kept, Wanted() );
 	}
+
+	Rigidbody kept;
+	double keptUntil;
 
 	/// <summary>
 	/// Traces the beam and pushes what it touches, for this tick. Host only.
@@ -121,18 +131,57 @@ public sealed class CircuitForcer : CircuitForcePart
 		Set( "Active", wanted != 0 && Reach > 0 );
 		if ( wanted == 0 || Reach <= 0 )
 		{
+			kept = null;
 			Set( "Hit", false );
 			LastTarget = null;
 			LastForce = Vector3.Zero;
+			Show( Vector3.Zero );
 			return;
 		}
 		var trace = CircuitPhysics.Beam( this, Reach );
 		var body = trace.Hit && trace.GameObject.IsValid() ? trace.GameObject.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ) : null;
 		if ( body is not null && (!CircuitMechanism.Allowed( this, body.GameObject )
 			|| !FilterAllows( "Filter", CircuitPhysics.Whose( body.GameObject ) )) ) body = null;
+		if ( body is not null && NewPush && Own( body ) ) body = null;
 
+		kept = body;
+		keptUntil = Time.NowDouble + 0.25;
+		Apply( body, wanted );
+	}
+
+	// A new beam never pushes the build it is part of: with the whole build pushed, that would be a free thruster.
+	bool Own( Rigidbody body )
+	{
+		var mine = CircuitPhysics.Body( this );
+		return mine.IsValid() && (body == mine || CircuitPhysics.Joined( this, mine ).Members.Contains( body ));
+	}
+
+	// Pushes what the beam hit, this tick. A new beam gives everything joined to it the same push.
+	void Apply( Rigidbody body, double wanted )
+	{
+		if ( body is not null && (!body.IsValid() || !CircuitMechanism.Allowed( this, body.GameObject )) ) body = null;
 		Set( "Hit", body is not null );
 		LastTarget = body?.GameObject;
-		LastForce = body is null ? Vector3.Zero : CircuitPhysics.Push( body, WorldRotation.Forward * (float)wanted * Power() );
+		var acceleration = WorldRotation.Forward * (float)wanted * Power();
+		var given = Vector3.Zero;
+		if ( body is null ) LastForce = Vector3.Zero;
+		// A ragdoll keeps the push on the bone hit: its bones are joined, and the whole doll would fly.
+		else if ( !NewPush || body.GameObject.Components.Get<ModelPhysics>( FindMode.EverythingInSelfAndAncestors ).IsValid() )
+		{
+			LastForce = CircuitPhysics.Push( body, acceleration );
+			given = LastForce.IsNearZeroLength ? Vector3.Zero : LastForce / body.Mass;
+		}
+		else
+		{
+			var each = CircuitPhysics.Cap( acceleration );
+			foreach ( var member in CircuitPhysics.Joined( this, body ).Bodies )
+				if ( FilterAllows( "Filter", CircuitPhysics.Whose( member.GameObject ) ) && !CircuitPhysics.Push( member, each ).IsNearZeroLength ) given = each;
+			LastForce = given * body.Mass;
+		}
+		Show( given );
 	}
+
+	// The arrow and the number on the part: the push given, or what a Force of 1 would give.
+	void Show( Vector3 given ) => ShowPush( given, given.IsNearZeroLength
+		? CircuitPhysics.Cap( WorldRotation.Forward * (Bool( "Reverse" ) ? -Power() : Power()) ) : Vector3.Zero );
 }
