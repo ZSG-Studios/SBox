@@ -5,8 +5,8 @@
 - The mount eases into and out of a swing, keeps pace with a moving target, and looks smoother for other players.
 - A target behind cover for under half a second is no longer dropped: the mount swings on at the pace it was moving, so the lock is usually still good when it comes out. It still fires only with a clear line.
 - Its own rocket no longer counts as something in the way.
+- A knocked-down NPC is aimed at where its body lies, and by its head again when it stands up.
 - A target whose head is out of sight is aimed at by the middle of its body.
-- Known issue: the turret can still lose a target that is lying down.
 - The mounted gun itself never counts as cover, and stays inert while mounted.
 - **Ammo** no longer reads 0 for a mounted gun, which does not run dry.
 - If the mount's files do not load, it says why once in the console and waits longer between tries instead of trying four times a second.
