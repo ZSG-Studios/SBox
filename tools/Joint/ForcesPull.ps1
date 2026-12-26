@@ -178,14 +178,26 @@ double first = -1;
 var from = new List<Vector3>();
 var aimed = false;
 var hit = false;
+// A case that must not push has nothing to wait for.
+var idle = own || constant.Value == 0;
+var ticks = 0;
+var began = 0;
+var pushed = 0;
+var gaps = 0;
 Action step = () =>
 {
 	if ( !token.IsValid() ) return;
 	var now = Time.NowDouble;
-	// The wires take a few ticks to arrive; measuring starts after them.
-	if ( now - started < 0.4 ) return;
+	// What the beam gave on the tick before this one.
+	var pushing = !beam.LastForce.IsNearZeroLength;
+	ticks++;
+	pushed = pushing ? pushed + 1 : 0;
+	if ( pushing && began == 0 ) began = ticks;
 	if ( first < 0 )
 	{
+		// The wires take some ticks to arrive: measure once it has pushed for five ticks on end. A case that must not
+		// push, or a beam that never does, is measured by the clock.
+		if ( idle ? now - started < 0.4 : pushed < 5 && now - started < 1.5 ) return;
 		first = now;
 		foreach ( var go in bodies ) from.Add( go.GetComponent<Rigidbody>().Velocity );
 		var trace = CircuitPhysics.Beam( beam, beam.Reach );
@@ -193,6 +205,7 @@ Action step = () =>
 		return;
 	}
 	hit = hit || beam.Output( "Hit" ).IsOn;
+	if ( !idle && !pushing ) gaps++;
 	if ( now - first < 0.4 ) return;
 	var seconds = (float)(now - first);
 	var least = 100000f;
@@ -209,7 +222,7 @@ Action step = () =>
 	}
 	var said = beam.PushFrame * beam.PushNow;
 	var c = System.Globalization.CultureInfo.InvariantCulture;
-	Game.Scripting.Globals.Set( "joint.beam", least.ToString( "0", c ) + ";" + most.ToString( "0", c ) + ";" + off.ToString( "0", c ) + ";" + said.x.ToString( "0", c ) + ";" + (hit ? "1" : "0") + ";" + (aimed ? "1" : "0") + ";" + (sum / bodies.Count).ToString( "0", c ) );
+	Game.Scripting.Globals.Set( "joint.beam", least.ToString( "0", c ) + ";" + most.ToString( "0", c ) + ";" + off.ToString( "0", c ) + ";" + said.x.ToString( "0", c ) + ";" + (hit ? "1" : "0") + ";" + (aimed ? "1" : "0") + ";" + (sum / bodies.Count).ToString( "0", c ) + ";" + began + ";" + gaps );
 	foreach ( var go in moving ) { var b = go.GetComponent<Rigidbody>(); if ( b.IsValid() ) b.MotionEnabled = false; }
 	token.Destroy();
 };
@@ -325,7 +338,7 @@ function Test-BeamPush {
 					Invoke-HostStage $beamTrial.Replace( '__COUNT__', "$count" ).Replace( '__FORCE__', "$force" ).Replace( '__OWN__', "$own".ToLowerInvariant() ).Replace( '__OLD__', 'false' ) | Out-Null
 					# Least and most push along x over the bodies, most push across, what the part says, Hit, aimed.
 					$n = Read-Pull 'beam'
-					Say "FORCE | $case | push x $($n[0]) to $($n[1]) units/s2 | across $($n[2]) | part says x $($n[3]) | hit $($n[4]) | looks at the first prop $($n[5])"
+					Say "FORCE | $case | push x $($n[0]) to $($n[1]) units/s2 | across $($n[2]) | part says x $($n[3]) | hit $($n[4]) | looks at the first prop $($n[5]) | first push after $($n[7]) ticks | ticks without push while measuring $($n[8])"
 					Judge $case 'the beam looks at the first prop' ( $n[5] -eq 1 )
 					if ( $own ) {
 						Judge $case "it never pushes its own build (x $($n[0]) to $($n[1]), says $($n[3]), hit $($n[4]))" ( [math]::Abs( $n[0] ) -le 20 -and [math]::Abs( $n[1] ) -le 20 -and $n[3] -eq 0 -and $n[4] -eq 0 )
