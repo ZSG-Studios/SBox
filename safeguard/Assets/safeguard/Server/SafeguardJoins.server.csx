@@ -20,13 +20,14 @@ public sealed class SafeguardJoins
 
 	public readonly List<SafeguardJoin> All = new();
 
-	/// <summary>Walks the whole scene, disabled parts too.</summary>
-	public void Read( Scene scene )
+	/// <summary>Walks the whole scene, disabled parts too, but not what is in <paramref name="except"/>.</summary>
+	public void Read( Scene scene, HashSet<GameObject> except = null )
 	{
 		joins.Clear();
 		All.Clear();
 		foreach ( var go in scene.GetAllObjects( false ) )
 		{
+			if ( except is not null && except.Contains( go ) ) continue;
 			foreach ( var part in go.Components.GetAll( FindMode.EverythingInSelf ) )
 			{
 				if ( part is ManualLink link ) Found( go, link.Body, false, true );
@@ -71,6 +72,26 @@ public sealed class SafeguardJoins
 
 	static bool Follows( GameObject next ) => next.IsValid() && !SafeguardBodies.IsCityRoot( next ) && !SafeguardPhysicsTags.IsPlayer( next ) &&
 		next.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) is not null;
+
+	public bool MadeBy( Guid maker ) => maker != Guid.Empty && All.Any( x => x.Maker == maker );
+
+	/// <summary>A root and everything joined to it, but not through what this player joined.</summary>
+	public List<GameObject> Without( GameObject root, Guid maker )
+	{
+		var found = new List<GameObject> { root };
+		var seen = new HashSet<GameObject> { root };
+		for ( var i = 0; i < found.Count; i++ )
+		{
+			if ( !joins.TryGetValue( found[i], out var here ) ) continue;
+			foreach ( var join in here )
+			{
+				if ( join.Maker == maker ) continue;
+				var next = join.From == found[i] ? join.To : join.From;
+				if ( Follows( next ) && seen.Add( next ) ) found.Add( next );
+			}
+		}
+		return found;
+	}
 
 	/// <summary>A root and what is joined to it that counts for this caller. On a build with an owner, wires and
 	/// what anyone but the caller or the owner joined to it do not: nobody may lock an owner out that way.</summary>

@@ -343,7 +343,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	}
 
 	/// <summary>Whether <paramref name="owner"/> lets <paramref name="caller"/> build and wire on this root.
-	/// Sharing one build covers what is joined to it. A paid build is never shared.</summary>
+	/// Sharing one build covers what is joined to it, other than by the caller. A paid build is never shared.</summary>
 	public bool Shared( Connection owner, Connection caller, GameObject root )
 	{
 		if ( !buddies.Any || owner is null || caller is null || owner == caller || !root.IsValid() ) return false;
@@ -351,7 +351,19 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		var to = Account( caller );
 		if ( !buddies.Knows( from, to ) || members.TryGetValue( root, out var build ) && build.Paid ) return false;
 		physics.Groups.Refresh( Scene );
-		return buddies.Covers( from, to, root, physics.Groups );
+		return buddies.Covers( from, to, caller.Id, root, physics.Groups );
+	}
+
+	/// <summary>Read the links as they were before a tool made these. A tool may also name something that was there
+	/// already, which the ledger knows; that keeps its links.</summary>
+	public void ReadBefore( List<GameObject> created )
+	{
+		var fresh = new HashSet<GameObject>();
+		foreach ( var go in created )
+			if ( go.IsValid() )
+				foreach ( var part in go.GetAllObjects( false ) )
+					if ( !members.ContainsKey( part ) ) fresh.Add( part );
+		physics.Groups.Read( Scene, fresh );
 	}
 
 	/// <summary>Whether <paramref name="player"/> has themself shared all their builds with <paramref name="mover"/>.

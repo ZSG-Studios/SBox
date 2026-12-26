@@ -46,14 +46,15 @@ public sealed class SafeguardBuddies
 
 	public bool Knows( string owner, string guest ) => Find( owner, guest ) != null;
 
-	/// <summary>All the owner's builds, or one that is joined to this root.</summary>
-	public bool Covers( string owner, string guest, GameObject root, SafeguardGroups groups )
+	/// <summary>All the owner's builds, or one that is joined to this root. What the guest joined does not count,
+	/// or they could stretch one shared build to the owner's others.</summary>
+	public bool Covers( string owner, string guest, Guid guestId, GameObject root, SafeguardGroups groups )
 	{
 		var entry = Find( owner, guest );
 		if ( entry == null ) return false;
 		if ( entry.All ) return true;
 		if ( entry.Roots.Count == 0 ) return false;
-		foreach ( var part in groups.Of( root ) )
+		foreach ( var part in groups.Of( root, guestId ) )
 			if ( entry.Roots.Contains( part ) ) return true;
 		return false;
 	}
@@ -63,6 +64,7 @@ public sealed class SafeguardBuddies
 	public void Open( string guest, Dictionary<string, Guid> online,
 		HashSet<GameObject> paid, SafeguardGroups groups, System.Func<GameObject, string> ownerOf, HashSet<Guid> open )
 	{
+		online.TryGetValue( guest, out var self );
 		foreach ( var entry in buddies )
 		{
 			if ( entry.Guest != guest || !online.TryGetValue( entry.Owner, out var id ) ) continue;
@@ -74,7 +76,7 @@ public sealed class SafeguardBuddies
 			foreach ( var root in entry.Roots )
 			{
 				if ( !root.IsValid() ) continue;
-				foreach ( var part in groups.Of( root ) )
+				foreach ( var part in groups.Of( root, self ) )
 					if ( !paid.Contains( part ) && ownerOf( part ) == entry.Owner ) open.Add( part.Id );
 			}
 		}
@@ -107,6 +109,8 @@ public sealed class SafeguardGroups
 	readonly List<GameObject> from = new();
 	readonly List<GameObject> to = new();
 	readonly Dictionary<GameObject, List<GameObject>> groups = new();
+	// The same without what one player joined, for each player asked about who joined anything.
+	readonly Dictionary<Guid, Dictionary<GameObject, List<GameObject>>> without = new();
 	double until;
 
 	/// <summary>The same links with who made them.</summary>
@@ -117,12 +121,17 @@ public sealed class SafeguardGroups
 
 	public void Refresh( Scene scene )
 	{
-		if ( RealTime.Now < until ) return;
+		if ( RealTime.Now >= until ) Load( scene, null );
+	}
+
+	void Load( Scene scene, HashSet<GameObject> except )
+	{
 		until = RealTime.Now + 0.5;
 		from.Clear();
 		to.Clear();
 		groups.Clear();
-		Joins.Read( scene );
+		without.Clear();
+		Joins.Read( scene, except );
 		foreach ( var join in Joins.All )
 		{
 			from.Add( join.From );
@@ -130,11 +139,17 @@ public sealed class SafeguardGroups
 		}
 	}
 
-	/// <summary>Read the links anew, for a decision that must not rest on half a second ago.</summary>
-	public void Read( Scene scene )
+	/// <summary>Read the links anew, for a decision that must not rest on half a second ago. What is in
+	/// <paramref name="except"/> is left out, to judge a new joint by how things were before it.</summary>
+	public void Read( Scene scene, HashSet<GameObject> except = null ) => Load( scene, except );
+
+	/// <summary>A root and what is joined to it other than by this player. Do not change the list.</summary>
+	public List<GameObject> Of( GameObject root, Guid maker )
 	{
-		until = 0;
-		Refresh( scene );
+		if ( !without.TryGetValue( maker, out var known ) ) without[maker] = known = Joins.MadeBy( maker ) ? new() : groups;
+		if ( known == groups ) return Of( root );
+		if ( known.TryGetValue( root, out var found ) && found.All( x => x.IsValid() ) ) return found;
+		return known[root] = Joins.Without( root, maker );
 	}
 
 	/// <summary>A root and what is joined to it. Do not change the list.</summary>

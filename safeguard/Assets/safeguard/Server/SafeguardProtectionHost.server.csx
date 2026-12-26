@@ -90,7 +90,8 @@ public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 		return SafeguardProtection.Allows( caller, hit.GameObject.Root, undo ? SafeguardTouch.Undo : SafeguardTouch.Tool );
 	}
 
-	/// <summary>Undo a weld, rope or attachment that reaches into another player's build.</summary>
+	/// <summary>Undo a weld, rope or attachment that reaches into another player's build. Judged by the rights from
+	/// before it was made, or joining a shared build to another one would vouch for itself.</summary>
 	public static void Unjoin( Connection caller, List<GameObject> created )
 	{
 		if ( SafeguardProtection.Exempt( caller ) || created is null ) return;
@@ -111,6 +112,8 @@ public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 				}
 			}
 		}
+		var ledger = SafeguardHost.For( Game.ActiveScene );
+		if ( reached.Count > 0 && ledger.IsValid() ) ledger.ReadBefore( created );
 		foreach ( var root in reached )
 		{
 			if ( !root.IsValid() || SafeguardProtection.Allows( caller, root, SafeguardTouch.Join ) ) continue;

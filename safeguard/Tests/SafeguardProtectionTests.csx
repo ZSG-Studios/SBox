@@ -12,6 +12,7 @@ public static class SafeguardProtectionTests
 		{
 			Joins( check, made );
 			Makers( check, made, actor );
+			Stretch( check, made, actor );
 			Tools( check, made );
 			Pointer( check, actor );
 			if ( Connection.All.FirstOrDefault( x => !x.IsHost ) is { } guest ) Players( check, made, actor, guest );
@@ -124,6 +125,26 @@ public static class SafeguardProtectionTests
 		theirs.DestroyImmediate();
 	}
 
+	// One shared build and another of the same owner's, welded together by the guest or by someone else.
+	static void Stretch( SafeguardCheck check, List<GameObject> made, Connection actor )
+	{
+		var scene = Game.ActiveScene;
+		var shared = Block( made );
+		var closed = Block( made );
+		var weld = Weld( shared, closed, actor );
+		var buddies = new SafeguardBuddies();
+		buddies.Set( "a", "b", shared, true, 8 );
+		var groups = new SafeguardGroups();
+		groups.Read( scene );
+		check.True( buddies.Covers( "a", "b", actor.Id, shared, groups ) && !buddies.Covers( "a", "b", actor.Id, closed, groups ),
+			"a guest's own weld does not stretch a share to another build" );
+		check.True( buddies.Covers( "a", "b", Guid.NewGuid(), closed, groups ), "what anyone else joined to the shared build is covered" );
+		groups.Read( scene, new HashSet<GameObject> { weld } );
+		check.True( groups.Of( shared ).Count == 1, "a new weld can be left out" );
+		groups.Read( scene );
+		check.True( groups.Of( shared ).Count == 2, "and is there afterwards" );
+	}
+
 	static void Tools( SafeguardCheck check, List<GameObject> made )
 	{
 		var holder = Game.ActiveScene.CreateObject( false );
@@ -203,6 +224,27 @@ public static class SafeguardProtectionTests
 				"taken off, only the owner does" );
 			check.True( !May( ledger, guest, bring, SafeguardTouch.Grab ) && May( ledger, guest, bring, SafeguardTouch.Undo ),
 				"the former buddy may take their part off, not swing the build by it" );
+
+			// One build shared: the guest may join things to it, but not the owner's other build.
+			var lent = Block( made, actor );
+			var kept = Block( made, actor );
+			var ofLent = Block( made, actor );
+			foreach ( var go in new[] { lent, kept, ofLent } ) go.Tags.Add( SafeguardProtection.Tag );
+			Weld( lent, ofLent, actor );
+			check.True( ledger.SetBuddy( actor, lent, guest, true ) && Every( ledger, guest, lent ) && Every( ledger, guest, ofLent ) &&
+				None( ledger, guest, kept ), "one shared build, with what its owner joined to it" );
+			foreach ( var maker in new[] { guest, null } )
+			{
+				var reach = Weld( lent, kept, maker );
+				SafeguardProtectionHost.Unjoin( guest, new List<GameObject> { reach } );
+				check.True( !reach.IsValid() || reach.IsDestroyed, "a weld from it to the owner's other build does not vouch for itself" );
+				if ( reach.IsValid() ) reach.DestroyImmediate();
+				check.True( None( ledger, guest, kept ) && Every( ledger, actor, kept ), "and opens nothing there" );
+			}
+			var within = Weld( lent, ofLent, guest );
+			SafeguardProtectionHost.Unjoin( guest, new List<GameObject> { within } );
+			check.True( within.IsValid() && !within.IsDestroyed, "a weld inside the shared build stays" );
+			ledger.SetBuddy( actor, lent, guest, false );
 
 			// A stranger's joints are undone, a no-collide too.
 			var closed = Block( made, actor );
