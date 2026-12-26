@@ -22,6 +22,17 @@ public static class SafeguardUse
 	}
 
 	/// <summary>Sat in, held or driven. Spares it from freezing, within a budget; never from ghosting.</summary>
+	/// <summary>A player sits in it, drives it or holds it. Not an NPC, and not a physgun with nobody behind it.</summary>
+	public static bool ByPlayer( List<GameObject> group )
+	{
+		foreach ( var part in group )
+		{
+			if ( part.Components.Get<Player>( FindMode.EverythingInSelfAndDescendants ).IsValid() || Driver( part ) is not null ) return true;
+			if ( part.Components.Get<SafeguardPropSafety>() is { } safety && safety.ByHand ) return true;
+		}
+		return false;
+	}
+
 	public static bool InUse( List<GameObject> group ) =>
 		Occupied( group ) || Held( group ) || group.Any( x => Driver( x ) is not null );
 

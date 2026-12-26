@@ -170,6 +170,7 @@ public sealed class SafeguardMotionGuards
 		public long Order = long.MaxValue;
 		public Guid Owner;
 		public bool Used;
+		public bool Theirs;
 		public bool Frozen;
 	}
 
@@ -185,6 +186,7 @@ public sealed class SafeguardMotionGuards
 			{
 				unit = new Unit { Parts = groups.Of( root ) };
 				unit.Used = SafeguardUse.InUse( unit.Parts );
+				unit.Theirs = SafeguardUse.ByPlayer( unit.Parts );
 				foreach ( var part in unit.Parts ) units[part] = unit;
 				units[root] = unit;
 				found.Add( unit );
@@ -232,12 +234,12 @@ public sealed class SafeguardMotionGuards
 		var all = Units( loose );
 		var froze = false;
 
-		// Each owner keeps one build whatever its size: the one in use, else the biggest. Nothing is in use yet in
+		// Each owner keeps one build whatever its size: the one in use, else the one with most loose parts that count. Nothing is in use yet in
 		// the moment a physgun's reload lets a base go, so use alone would freeze a craft as it takes off.
 		var spared = new Dictionary<Guid, Unit>();
 		// A single prop, in the hand say, never takes the place from a joined build.
 		bool Before( Unit unit, Unit best ) => unit.Parts.Count > 1 != best.Parts.Count > 1 ? unit.Parts.Count > 1
-			: unit.Used != best.Used ? unit.Used : unit.Parts.Count > best.Parts.Count;
+			: unit.Used != best.Used ? unit.Used : unit.Roots > best.Roots;
 		foreach ( var unit in all.Where( x => x.Used || x.Parts.Count > 1 ) )
 			if ( !spared.TryGetValue( unit.Owner, out var best ) || Before( unit, best ) ) spared[unit.Owner] = unit;
 		bool Kept( Unit unit ) => spared.TryGetValue( unit.Owner, out var kept ) && kept == unit;
@@ -249,7 +251,8 @@ public sealed class SafeguardMotionGuards
 		foreach ( var owner in mine.Keys.ToArray() )
 		{
 			var extraUnits = units > 0 ? all.Count( x => x.Owner == owner ) - units : 0;
-			foreach ( var unit in free.Where( x => x.Owner == owner ) )
+			// What a player holds, sits in or drives counts, and is never frozen by this limit.
+			foreach ( var unit in free.Where( x => x.Owner == owner && !x.Theirs ) )
 			{
 				if ( extraUnits <= 0 && (bodies <= 0 || mine[owner] <= bodies) ) break;
 				froze |= Take( unit, mine );

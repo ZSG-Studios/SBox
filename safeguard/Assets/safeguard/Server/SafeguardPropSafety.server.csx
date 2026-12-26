@@ -18,6 +18,11 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 
 	// Host bookkeeping for the guards.
 	public Connection LastHolder;
+	/// <summary>A player holds it, not only a mounted physgun.</summary>
+	public bool ByHand;
+	// For how many steps in a row it has carried someone standing on it, and the last of them.
+	public int CarrySteps;
+	public long CarryAt;
 	public bool WasHeld;
 	public bool WasNoclip;
 	/// <summary>How fast the floor under its holder moved when the hold began: letting go of something aboard a

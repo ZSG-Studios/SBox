@@ -191,7 +191,7 @@ public static class SafeguardMotionTests
 				var single = Props( 1, false, true );
 				new GameObject( single[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
 				new SafeguardMotionGuards().Guard( big.Concat( single ).ToList(), new SafeguardPhysicsRules { MaxUnfrozenBodiesPerPlayer = 5 } );
-				check.True( Frozen( big ) == 0 && Frozen( single ) == 1, "a single prop in use leaves the big build alone" );
+				check.True( Frozen( big ) == 0 && Frozen( single ) == 0, "a single prop in use neither takes the big build's place nor freezes" );
 				Clear();
 				var few = Props( 3, false, true );
 				new GameObject( few[1].GameObject, true, "pilot" ).Components.Create<Player>( false );
@@ -208,14 +208,59 @@ public static class SafeguardMotionTests
 			check.Equal( 1, bodies.Of( roped[0].GameObject ).Count, "a rope merges nothing" );
 			Clear();
 
-			// The part budget catches a welded heap, sparing one build in use.
+			// A physgun with nobody behind it holds for no player: the limit takes what it holds.
+			foreach ( var hand in new[] { false, true } )
+			{
+				var big = Props( 8, true, true );
+				var single = Props( 1, false, true );
+				single[0].Holders = 1;
+				single[0].ByHand = hand;
+				new SafeguardMotionGuards().Guard( big.Concat( single ).ToList(), new SafeguardPhysicsRules { MaxUnfrozenBodiesPerPlayer = 5 } );
+				check.True( Frozen( big ) == 0 && Frozen( single ) == (hand ? 0 : 1), hand ? "a prop in a player's hand stays loose" : "one nobody holds does not" );
+				Clear();
+			}
+
+			// Whoever sits there who is no player, as Sandbox's driver NPC does, protects nothing from the limit.
+			{
+				var big = Props( 8, true, true );
+				var single = Props( 1, false, true );
+				single[0].GameObject.AddComponent<BaseChair>();
+				var rider = new GameObject( single[0].GameObject, true, "npc" );
+				rider.Components.Create<PlayerController>( false );
+				check.True( !SafeguardUse.ByPlayer( new List<GameObject> { single[0].GameObject } ), "a seat with no player in it is not a player's" );
+				new SafeguardMotionGuards().Guard( big.Concat( single ).ToList(), new SafeguardPhysicsRules { MaxUnfrozenBodiesPerPlayer = 5 } );
+				check.True( Frozen( big ) == 0 && Frozen( single ) == 1, "so the limit takes it" );
+				Clear();
+			}
+
+			// A resting house with one swinging part never beats a flying craft, whatever its own size.
+			{
+				var post = Props( 1, false, true );
+				post[0].GameObject.Components.Get<Rigidbody>().MotionEnabled = false;
+				var house = Props( 8, true, true );
+				foreach ( var piece in house ) piece.GameObject.AddComponent<FixedJoint>().Body = post[0].GameObject;
+				Launch( house.Take( 1 ).ToList(), 100 );
+				var craft = Props( 6, true, true );
+				Launch( craft, 500 );
+				new SafeguardMotionGuards().Guard( house.Concat( craft ).ToList(), new SafeguardPhysicsRules { MaxUnfrozenBodiesPerPlayer = 6 } );
+				check.True( Frozen( craft ) == 0 && Frozen( house ) > 0, "the craft keeps the place" );
+				Clear();
+			}
+
+			// The part budget catches a welded heap. What a player sits in is never frozen by their own limit.
 			var heap = Props( 8, true, true );
 			var small = Props( 2, true, true );
 			new GameObject( heap[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
 			new GameObject( small[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
 			guards = new SafeguardMotionGuards();
 			guards.Guard( heap.Concat( small ).ToList(), new SafeguardPhysicsRules { MaxUnfrozenBodiesPerPlayer = 9 } );
-			check.True( Frozen( heap ) == 0 && Frozen( small ) == 2, "one build in use is spared, not any number" );
+			check.True( Frozen( heap ) == 0 && Frozen( small ) == 0, "both builds sat in stay loose" );
+			Clear();
+			heap = Props( 8, true, true );
+			small = Props( 2, true, true );
+			new GameObject( heap[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
+			new SafeguardMotionGuards().Guard( heap.Concat( small ).ToList(), new SafeguardPhysicsRules { MaxUnfrozenBodiesPerPlayer = 9 } );
+			check.True( Frozen( heap ) == 0 && Frozen( small ) == 2, "the empty one still counts and freezes" );
 			Clear();
 			heap = Props( 8, true, true );
 			new GameObject( heap[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
@@ -531,44 +576,80 @@ public static class SafeguardMotionTests
 			Done( both );
 		}
 
-		// Standing up from a seat gives no speed: the seat stays solid for a moment, another part coming at them
-		// does not, and after the moment neither does the seat.
-		foreach ( var kind in new[] { 0, 1, 2 } )
+		// Just out of a seat the craft stays solid and is not slowed, the seat and every other part, also while it
+		// is driven. After the moment it is like any other; another build coming at them gives way from the start.
+		foreach ( var kind in new[] { 0, 1, 2, 3, 4 } )
 		{
 			var part = kind == 1 ? 1 : 0;
 			var ago = kind == 2 ? 1f : 0f;
-			var gives = kind != 0;
+			var gives = kind == 2 || kind == 3;
 			var bus = props( 2, true, false );
 			bus[part].GameObject.WorldPosition = beside;
 			bus[1 - part].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 300;
 			foreach ( var piece in bus ) Body( piece ).Velocity = Vector3.Backward * 100;
+			if ( kind == 4 ) new GameObject( bus[1].GameObject, true, "pilot" ).Components.Create<Player>( false );
+			if ( kind == 3 )
+			{
+				var other = props( 1, false, false );
+				bus[0].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 30;
+				other[0].GameObject.WorldPosition = beside;
+				Body( other[0] ).Velocity = Vector3.Backward * 400;
+				bus.AddRange( other );
+				part = 2;
+			}
 			var rising = new SafeguardGhosting();
 			rising.Seated( player, bus[0].GameObject, ago );
 			rising.NewTick();
 			rising.Meet( bus[part].GameObject, player, false, false );
 			Judge( rising, bus );
-			check.True( bus[part].Ghosted == gives, $"out of a seat on a moving build, case {part} after {ago}" );
+			check.True( bus[part].Ghosted == gives && (gives || Body( bus[part] ).Velocity.Length > 99),
+				$"out of a seat on a moving build, case {kind}" );
 			Done( bus );
 		}
 
-		// A held plank on a springy weld to a frozen post still moves, so it gives way under a player. A rigid one cannot.
-		foreach ( var rigid in new[] { false, true } )
+		// The door of a house is held. Its floor stays through a quiver and gives way once it carries them, also by
+		// turning. A held plank gives way at rest.
+		foreach ( var kind in new[] { 0, 1, 2, 3, 4 } )
 		{
 			var plank = props( 2, true, false );
-			var weld = plank[1].GameObject.Components.Get<FixedJoint>();
-			if ( rigid )
-			{
-				weld.LinearFrequency = 0;
-				weld.AngularFrequency = 0;
-			}
-			Body( plank[0] ).MotionEnabled = false;
-			plank[1].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 30;
-			Hold( plank[1] );
+			plank[1].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 30 + Vector3.Forward * (kind == 3 ? 100 : 0);
+			if ( kind == 1 ) Body( plank[1] ).Velocity = Vector3.Up * 10;
+			if ( kind == 2 ) Body( plank[1] ).Velocity = Vector3.Up * 50;
+			if ( kind == 3 ) Body( plank[1] ).AngularVelocity = new Vector3( 0, 0, 0.5f );
+			Hold( plank[kind == 4 ? 1 : 0] );
 			var bent = new SafeguardGhosting();
 			bent.Meet( plank[1].GameObject, player, true, false );
 			Judge( bent, plank );
-			check.True( plank[1].Ghosted != rigid, rigid ? "a rigidly pinned plank stays under a player" : "a springy one gives way" );
+			check.True( plank[1].Ghosted == (kind == 4), $"a floor of a held build in its first step, case {kind}" );
+			if ( kind == 2 )
+			{
+				// One quiet step between: it starts counting again.
+				Body( plank[1] ).Velocity = Vector3.Zero;
+				Judge( bent, plank );
+				Body( plank[1] ).Velocity = Vector3.Up * 50;
+				Judge( bent, plank );
+				check.True( !plank[1].Ghosted, "two quivers apart carry nobody" );
+			}
+			Judge( bent, plank );
+			check.True( plank[1].Ghosted == (kind >= 2), $"and in its second, case {kind}" );
 			Done( plank );
+		}
+
+		// Standing up takes the seat's velocity, turning included; a parked or frozen one gives none.
+		{
+			var seat = props( 1, false, false );
+			var at = seat[0].GameObject.WorldPosition + Vector3.Forward * 100;
+			Body( seat[0] ).Velocity = Vector3.Forward * 300;
+			Body( seat[0] ).AngularVelocity = new Vector3( 0, 0, 1 );
+			check.True( SafeguardGhostView.SeatVelocity( Body( seat[0] ), at ).Distance( Vector3.Forward * 300 + Vector3.Left * 100 ) < 2,
+				"a turning craft's tail has its own speed" );
+			Body( seat[0] ).Velocity = Vector3.Zero;
+			Body( seat[0] ).AngularVelocity = Vector3.Zero;
+			check.True( SafeguardGhostView.SeatVelocity( Body( seat[0] ), at ) == Vector3.Zero, "a parked seat gives nothing" );
+			Body( seat[0] ).Velocity = new Vector3( 800, 0, -800 );
+			check.True( SafeguardGhostView.SeatVelocity( Body( seat[0] ), at ).Distance( new Vector3( 800, 0, -500 ) ) < 2,
+				"out of a dive only the fall is capped" );
+			Done( seat );
 		}
 
 		// A long prop that only spins still hits with its end, also with its weight far from its origin.
@@ -652,6 +733,7 @@ public static class SafeguardMotionTests
 
 		// Two on a held plate do not cover for each other.
 		var lifted = props( 1, false, false );
+		Body( lifted[0] ).Velocity = Vector3.Up * 50;
 		Hold( lifted[0] );
 		var two = new SafeguardGhosting();
 		two.Meet( lifted[0].GameObject, player, true, false );

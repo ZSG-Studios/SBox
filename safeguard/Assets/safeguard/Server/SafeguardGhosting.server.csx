@@ -9,6 +9,7 @@ public sealed class SafeguardGhosting
 {
 	/// <summary>A prop someone holds or drives threatens above this speed towards a player, in units per second.</summary>
 	const float Handled = 5;
+	const float Resting = 20;
 	/// <summary>Seconds of the prop's own movement it is looked ahead by.</summary>
 	const float Ahead = 0.1f;
 	/// <summary>Seconds at rest after which someone who walked into a ghost no longer keeps it one.</summary>
@@ -309,10 +310,13 @@ public sealed class SafeguardGhosting
 	/// <summary>Set while the step is being timed.</summary>
 	public SafeguardCost Cost;
 
+	private long evaluations;
+
 	public void Evaluate( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current, SafeguardBodyGroups groups )
 	{
 		reasons.Clear();
 		threatened.Clear();
+		evaluations++;
 		var looked = scanned ? Busy : tracked;
 		scanned = false;
 		// Who is near, stood on or held is judged on what it has now.
@@ -366,6 +370,7 @@ public sealed class SafeguardGhosting
 		var moving = movable && (safety.Speed > Handled || safety.Spin > 0.1f);
 		// A real grab unfreezes; pointing the beam at a frozen prop holds nothing.
 		safety.HeldBySync = movable && heldRoots.Contains( root );
+		safety.ByHand = safety.Held && holders.ContainsKey( root );
 		if ( moving ) safety.SinceMoving = 0;
 
 		if ( safety.Held && holders.TryGetValue( root, out var by ) && by[0].Network.Owner is { } holder ) safety.LastHolder = holder;
@@ -487,9 +492,11 @@ public sealed class SafeguardGhosting
 		foreach ( var player in players )
 		{
 			if ( floors.ContainsKey( player ) || !floorWas.TryGetValue( player, out var was ) || was.Since > Aloft || !group.Contains( was.Root ) ) continue;
+			// Who stood up from a seat rides what they sat in for a moment, also while someone drives it.
+			var stoodUp = was.Seat && was.Since <= SeatMoment;
 			// Forgotten for good, so that it does not count again at the release.
-			if ( !still ) floorWas.Remove( player );
-			else if ( was.Seat && was.Since > SeatMoment ) continue;
+			if ( held || driven && !stoodUp ) floorWas.Remove( player );
+			else if ( was.Seat && !stoodUp ) continue;
 			else if ( Over( group, player ) ) aloft[player] = was;
 		}
 
@@ -534,10 +541,12 @@ public sealed class SafeguardGhosting
 			{
 				if ( standing.TryGetValue( root, out var on ) && on.Contains( player ) )
 				{
-					// Lifting: the floor gives way at once when someone holds or drives it, or threw it, also with
-					// others on it. A floor that can't move lifts nobody, and a seated build was not thrown.
+					// Lifting, also with others on it. What is itself held or driven gives way from the grab on. The rest
+					// of its build is floor until it really carries them, however it is welded. One that can't move lifts
+					// nobody, and a seated build was not thrown.
 					var lift = !movable || groups.Pinned( root ) ? null
-						: current.AntiClimb && (held || driven) ? "held under a player"
+						: current.AntiClimb && (held || driven) && (safety.Held || SafeguardUse.Driver( root ) is not null || Carries( safety, player ))
+							? "held under a player"
 						: current.AntiSurf && safety.Thrown && safety.SinceReleased < DamageBlame.ThrowMemory &&
 							Against( safety, safety.LetGo, true ) > current.SurfSpeed && !Occupied()
 							? "thrown under a player" : null;
@@ -557,9 +566,7 @@ public sealed class SafeguardGhosting
 				// Someone on this build is measured against the floor under them, so what moves with it is at rest.
 				floors.TryGetValue( player, out var under );
 				// In the air they still ride it.
-				// Out of a seat that is only the seat and what is below their feet: the rest comes at them.
-				if ( !under.IsValid() && aloft.TryGetValue( player, out var left ) &&
-					(!left.Seat || root == left.Root || root.GetBounds().Maxs.z <= player.WorldPosition.z + 18) )
+				if ( !under.IsValid() && aloft.TryGetValue( player, out var left ) )
 					under = left.Root.Components.Get<Rigidbody>( FindMode.EnabledInSelfAndDescendants );
 				// Or they stand on loose cargo, which is no part of this build.
 				var cargo = !under.IsValid() && still ? Cargo( player, group, groups ) : null;
@@ -586,6 +593,28 @@ public sealed class SafeguardGhosting
 				SafeguardBodies.HorizontalSpeed( root ) > current.PushSpeed ) Threaten( root, "pushing a city fixture", null );
 		}
 		if ( brakes.Count > 0 ) Brake( group, brakes.Values.ToList(), current.PushSpeed * 0.5f );
+	}
+
+	// Moving them, at their feet, for more than a single step: a floor that quivers once carries nobody.
+	bool Carries( SafeguardPropSafety safety, Player player )
+	{
+		var at = player.WorldPosition;
+		var fast = false;
+		foreach ( var body in safety.Bodies() )
+		{
+			if ( !body.MotionEnabled ) continue;
+			// The engine answers for its own body, which for a prop another machine moves says nothing.
+			var velocity = body.IsProxy ? body.Velocity + Vector3.Cross( body.AngularVelocity, at - body.WorldPosition )
+				: body.GetVelocityAtPoint( at );
+			if ( velocity.Length > Resting ) fast = true;
+		}
+		if ( !fast ) return false;
+		if ( safety.CarryAt != evaluations )
+		{
+			safety.CarrySteps = safety.CarryAt == evaluations - 1 ? safety.CarrySteps + 1 : 1;
+			safety.CarryAt = evaluations;
+		}
+		return safety.CarrySteps >= 2;
 	}
 
 	// Above or inside a build: within its bounds, and a jump's height over them.
