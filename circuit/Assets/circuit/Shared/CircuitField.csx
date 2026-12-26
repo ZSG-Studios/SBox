@@ -12,16 +12,17 @@ public static class CircuitField
 		if ( c is CircuitGps rotation && rotation.ReadoutMode == CircuitMotionFace.Rotation ) return $"{c.Output( "Pitch" ).Number:0}°  {c.Output( "Yaw" ).Number:0}°  {c.Output( "Roll" ).Number:0}°";
 		if ( c is CircuitGps ) return $"{c.Output( "X" ).Number:0}  {c.Output( "Y" ).Number:0}  {c.Output( "Z" ).Number:0}";
 		if ( c is CircuitGyroscope ) return $"{c.Output( "Pitch" ).Number:0}  {c.Output( "Yaw" ).Number:0}  {c.Output( "Roll" ).Number:0}";
-		if ( c is CircuitSpeedometer ) return $"{c.Output( "Speed" ).Number:0.0}";
+		if ( c is CircuitSpeedometer ) return $"{c.Output( "Speed" ).Number:0.0} u/s";
 		if ( c is CircuitTargetFinder ) return c.Output( "Found" ).IsOn ? $"{c.Output( "Count" ).Number:0} @ {c.Output( "Distance" ).Number:0}" : "SEARCH";
 		if ( c is CircuitRanger ) return c.Output( "Hit" ).IsOn ? $"{c.Output( "Distance" ).Number:0.0}" : "NO HIT";
-		if ( c is CircuitHoverball hover ) return hover.On ? $"Z {hover.Target:0}" : "OFF";
+		if ( c is CircuitHoverball ) return c.Output( "Active" ).IsOn ? $"Z {c.Output( "TargetZ" ).Number:0}" : "OFF";
 		if ( c is CircuitWeldLatch ) return c.Output( "Welded" ).IsOn ? "WELDED" : c.Output( "NoCollided" ).IsOn ? "FILTER" : "OPEN";
 		if ( c is CircuitPulseGate pulse ) return pulse.Frequency;
 		if ( c is CircuitWirelessRadio radio ) return radio.Conflicts.Length > 0 ? $"BUSY {radio.Conflicts}" : $"{radio.Channel:000}   {(radio.Shared ? "PUBLIC" : "LOCAL")}";
 		if ( c is CircuitNumpadInput n ) return $"{n.Pad}   {(n.IsOn ? "ON" : "OFF")}";
 		if ( c is CircuitHydraulicController ram ) return ram.Driving && c.Output( "Count" ).Number > 0 ? $"{c.Output( "Length" ).Number:0.#}" : "IDLE";
-		if ( c is CircuitForcer force ) return force.LastForce.Length > 0 ? $"{force.LastForce.Length:0}" : "";
+		// The published push is in the part's own space, so x is along its face: negative when it pulls.
+		if ( c is CircuitForcer force ) return force.PushNow.x != 0 ? $"{force.PushNow.x:0} u/s²" : "";
 		if ( c is CircuitVectorThruster ) return c.Output( "Thrust" ).Number is var push && push != 0 ? $"{push:0} u/s²" : "";
 		return null;
 	}

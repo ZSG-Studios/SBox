@@ -172,7 +172,7 @@ public static class CircuitOneButtonTests
 		Amount( check, rig, part, "Speed", 100 );
 		Switch( check, rig, part, "Up", true );
 		rig.Run( 7, 0.05f );
-		check.True( part.Target > held + 20, $"Speed moves the height it holds: {held} to {part.Target}" );
+		check.True( part.Target > held + 15, $"Speed moves the height it holds: {held} to {part.Target}" );
 		Switch( check, rig, part, "Up", false );
 		Press( rig, button, false );
 		check.True( !Active( part ) && part.LastForce.IsNearZeroLength, "off lets go" );

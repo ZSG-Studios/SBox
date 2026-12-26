@@ -18,11 +18,17 @@ public class CircuitForcePart : CircuitComponent
 		set { if ( MayEditSettings( Rpc.Caller ) && (!Rpc.Calling || OwnerOrHost( Rpc.Caller )) ) newPush = value; }
 	}
 
-	/// <summary>The push it gives now, in units/s², signed by direction, in the part's own space.</summary>
+	/// <summary>The push it gives now, in units/s², signed by direction, in <see cref="PushFrame"/>.</summary>
 	[Sync( SyncFlags.FromHost )] public Vector3 PushNow { get; set; }
 
 	/// <summary>What On would give while it gives nothing, the same way.</summary>
 	[Sync( SyncFlags.FromHost )] public Vector3 PushIdle { get; set; }
+
+	/// <summary>
+	/// What <see cref="PushNow"/> and <see cref="PushIdle"/> are measured in: the part itself, or
+	/// something that turns with it less than the part does.
+	/// </summary>
+	public virtual Rotation PushFrame => WorldRotation;
 
 	/// <summary>Called by the catalogue on a part it has just made, before the placing tool's settings.</summary>
 	public void Fresh()
@@ -41,8 +47,8 @@ public class CircuitForcePart : CircuitComponent
 	public void ShowPush( Vector3 now, Vector3 idle )
 	{
 		if ( !Networking.IsHost ) return;
-		PushNow = Whole( WorldRotation.Inverse * now );
-		PushIdle = Whole( WorldRotation.Inverse * idle );
+		PushNow = Whole( PushFrame.Inverse * now );
+		PushIdle = Whole( PushFrame.Inverse * idle );
 	}
 
 	static Vector3 Whole( Vector3 value ) => new( MathF.Round( value.x ), MathF.Round( value.y ), MathF.Round( value.z ) );

@@ -87,6 +87,9 @@ public sealed class CircuitWheel : CircuitForcePart
 
 	public override bool Thinks => true;
 
+	// The wheel rolls, so its push is kept in the space of the prop it is on.
+	public override Rotation PushFrame => Joint is { } joint && joint.IsValid() && joint.Body.IsValid() ? joint.Body.WorldRotation : WorldRotation;
+
 	protected override void DefinePorts( CircuitPorts ports )
 	{
 		ports.Input( "Throttle", CircuitType.Number );

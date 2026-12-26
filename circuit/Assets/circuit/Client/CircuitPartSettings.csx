@@ -612,7 +612,7 @@ public sealed class CircuitForcerDraft : CircuitForceDraft
 		set => Values.Write( "Length", Json.ToNode( value ) );
 	}
 
-	[Property, Title( "#circuit.setting.strength" ), Range( 1, 10000 )]
+	[Property, Title( "#circuit.setting.push" ), Range( 1, 10000 )]
 	public float Strength
 	{
 		get => Values.Read( "Strength" ) is { } node ? Json.FromNode<float>( node ) : 1000;
@@ -632,7 +632,7 @@ public sealed class CircuitHoverballDraft : CircuitForceDraft
 	[Property, Title( "#circuit.setting.strength" ), Range( 1, 20 )]
 	public float Strength
 	{
-		get => Values.Read( "Strength" ) is { } node ? Json.FromNode<float>( node ) : 5;
+		get => Values.Read( "Strength" ) is { } node ? Json.FromNode<float>( node ) : NewPush ? 10 : 5;
 		set => Values.Write( "Strength", Json.ToNode( value ) );
 	}
 
@@ -852,17 +852,17 @@ public sealed class CircuitMeterDraft : CircuitScreenDraft
 
 public sealed class CircuitServoDraft : CircuitForceDraft
 {
-	[Property, Title( "#circuit.setting.speed" )]
+	[Property, Title( "#circuit.setting.speed" ), Range( 1, 360 )]
 	public float Speed
 	{
 		get => Values.Read( "Speed" ) is { } node ? Json.FromNode<float>( node ) : 90;
 		set => Values.Write( "Speed", Json.ToNode( value ) );
 	}
 
-	[Property, Title( "#circuit.setting.torque" )]
+	[Property, Title( "#circuit.setting.torque" ), Range( 1, 200000 )]
 	public float Torque
 	{
-		get => Values.Read( "Torque" ) is { } node ? Json.FromNode<float>( node ) : 10000;
+		get => Values.Read( "Torque" ) is { } node ? Json.FromNode<float>( node ) : NewPush ? 100000 : 10000;
 		set => Values.Write( "Torque", Json.ToNode( value ) );
 	}
 
@@ -879,7 +879,7 @@ public sealed class CircuitHydraulicDraft : CircuitForceDraft
 	[Property, Title( "#circuit.setting.move_speed" ), Range( 0, 10000 )]
 	public float Speed
 	{
-		get => Values.Read( "Speed" ) is { } node ? Json.FromNode<float>( node ) : 0;
+		get => Values.Read( "Speed" ) is { } node ? Json.FromNode<float>( node ) : NewPush ? 50 : 0;
 		set => Values.Write( "Speed", Json.ToNode( value ) );
 	}
 
@@ -1105,21 +1105,21 @@ public sealed class CircuitMagnetDraft : CircuitForceDraft
 		set => Values.Write( "Multiple", Json.ToNode( value ) );
 	}
 
-	[Property, Title( "#circuit.setting.pickup_limit" )]
+	[Property, Title( "#circuit.setting.pickup_limit" ), Range( 1, 8 )]
 	public int Limit
 	{
 		get => Values.Read( "Limit" ) is { } node ? Json.FromNode<int>( node ) : 4;
 		set => Values.Write( "Limit", Json.ToNode( value ) );
 	}
 
-	[Property, Title( "#circuit.setting.range" )]
+	[Property, Title( "#circuit.setting.range" ), Range( 1, 512 )]
 	public float Range
 	{
 		get => Values.Read( "Range" ) is { } node ? Json.FromNode<float>( node ) : 96;
 		set => Values.Write( "Range", Json.ToNode( value ) );
 	}
 
-	[Property, Title( "#circuit.setting.strength" )]
+	[Property, Title( "#circuit.setting.pull" ), Range( 0, 10000 )]
 	public float Strength
 	{
 		get => Values.Read( "Strength" ) is { } node ? Json.FromNode<float>( node ) : 2000;
