@@ -581,7 +581,7 @@ public static class SafeguardMotionTests
 		foreach ( var kind in new[] { 0, 1, 2, 3, 4 } )
 		{
 			var part = kind == 1 ? 1 : 0;
-			var ago = kind == 2 ? 1f : 0f;
+			var ago = kind == 2 ? 2f : 0f;
 			var gives = kind == 2 || kind == 3;
 			var bus = props( 2, true, false );
 			bus[part].GameObject.WorldPosition = beside;
@@ -635,23 +635,6 @@ public static class SafeguardMotionTests
 			Judge( bent, plank );
 			check.True( plank[1].Ghosted == (kind >= 2), $"and in its second, case {kind}" );
 			Done( plank );
-		}
-
-		// Standing up takes the seat's velocity, turning included; a parked or frozen one gives none.
-		{
-			var seat = props( 1, false, false );
-			var at = seat[0].GameObject.WorldPosition + Vector3.Forward * 100;
-			Body( seat[0] ).Velocity = Vector3.Forward * 300;
-			Body( seat[0] ).AngularVelocity = new Vector3( 0, 0, 1 );
-			check.True( SafeguardGhostView.SeatVelocity( Body( seat[0] ), at ).Distance( Vector3.Forward * 300 + Vector3.Left * 100 ) < 2,
-				"a turning craft's tail has its own speed" );
-			Body( seat[0] ).Velocity = Vector3.Zero;
-			Body( seat[0] ).AngularVelocity = Vector3.Zero;
-			check.True( SafeguardGhostView.SeatVelocity( Body( seat[0] ), at ) == Vector3.Zero, "a parked seat gives nothing" );
-			Body( seat[0] ).Velocity = new Vector3( 800, 0, -800 );
-			check.True( SafeguardGhostView.SeatVelocity( Body( seat[0] ), at ).Distance( new Vector3( 800, 0, -500 ) ) < 2,
-				"out of a dive only the fall is capped" );
-			Done( seat );
 		}
 
 		// A long prop that only spins still hits with its end, also with its weight far from its origin.

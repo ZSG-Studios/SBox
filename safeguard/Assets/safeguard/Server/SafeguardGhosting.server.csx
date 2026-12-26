@@ -16,9 +16,6 @@ public sealed class SafeguardGhosting
 	const float WalkedIn = 3;
 	/// <summary>Seconds someone in the air above or inside a build still counts as riding it.</summary>
 	const float Aloft = 1.5f;
-	// How long the seat someone got up from, and what was under it, still count as their floor. Leaving a seat
-	// gives no speed, unlike a jump.
-	const float SeatMoment = 0.5f;
 	/// <summary>Seconds after letting go in which a fast prop counts as thrown.</summary>
 	const float Throwing = 0.25f;
 
@@ -102,6 +99,8 @@ public sealed class SafeguardGhosting
 	void Stand( GameObject root, Player player )
 	{
 		Note( standing, root, player );
+		// Who has just got up keeps counting as that, though they are on their feet on the craft by now.
+		if ( floorWas.TryGetValue( player, out var was ) && was.Seat && was.Since <= Aloft ) return;
 		floorWas[player] = new SafeguardFloor { Root = root, Since = 0 };
 	}
 
@@ -494,16 +493,18 @@ public sealed class SafeguardGhosting
 		// Riding, as far as speed and braking go, only on a build nobody holds or drives: a held or driven one
 		// drops whoever is on it, and one they jumped from must not hit them as if it were at rest.
 		var still = !held && !driven;
+		// Who just got up from a seat of this build is left out of it: nothing of it turns passable or is braked for
+		// them, unless someone picks it up.
+		if ( !held )
+			foreach ( var player in players )
+				if ( floorWas.TryGetValue( player, out var got ) && got.Seat && got.Since <= Aloft && group.Contains( got.Root ) ) candidates.Remove( player );
 		// Who left a floor of this build a moment ago and is still above or inside it.
 		var aloft = new Dictionary<Player, SafeguardFloor>();
 		foreach ( var player in players )
 		{
 			if ( floors.ContainsKey( player ) || !floorWas.TryGetValue( player, out var was ) || was.Since > Aloft || !group.Contains( was.Root ) ) continue;
-			// Who stood up from a seat rides what they sat in for a moment, also while someone drives it.
-			var stoodUp = was.Seat && was.Since <= SeatMoment;
 			// Forgotten for good, so that it does not count again at the release.
-			if ( held || driven && !stoodUp ) floorWas.Remove( player );
-			else if ( was.Seat && !stoodUp ) continue;
+			if ( !still ) floorWas.Remove( player );
 			else if ( Over( group, player ) ) aloft[player] = was;
 		}
 

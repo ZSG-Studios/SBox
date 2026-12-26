@@ -23,43 +23,6 @@ public sealed class SafeguardGhostView : Component
 		nextCheck = RealTime.Now + 1;
 	}
 
-	BaseChair sat;
-
-	/// <summary>The velocity at a point of a moving body; nothing for one that can't move or hardly does.</summary>
-	public static Vector3 SeatVelocity( Rigidbody under, Vector3 at )
-	{
-		if ( !under.IsValid() || !under.MotionEnabled ) return Vector3.Zero;
-		var velocity = under.Velocity + Vector3.Cross( under.AngularVelocity, at - under.WorldPosition );
-		// Out of a dive, no faster down than a landing can take.
-		if ( velocity.z < -500 ) velocity = velocity.WithZ( -500 );
-		return velocity.Length > 5 ? velocity : Vector3.Zero;
-	}
-
-	// Standing up gives a player no speed of their own, so a moving craft would fly into them. Their own machine
-	// moves them, so it gives them the seat's.
-	protected override void OnFixedUpdate()
-	{
-		var player = Player.FindLocalPlayer();
-		if ( !player.IsValid() || player.Health <= 0 )
-		{
-			sat = null;
-			return;
-		}
-		var chair = player.GameObject.Components.Get<BaseChair>( FindMode.EverythingInSelfAndAncestors );
-		if ( chair.IsValid() )
-		{
-			sat = chair;
-			return;
-		}
-		if ( !sat.IsValid() ) return;
-		var left = sat;
-		sat = null;
-		// Further off, something took them elsewhere.
-		if ( player.WorldPosition.Distance( left.WorldPosition ) > 200 || player.Controller?.Body is not { } body ) return;
-		var velocity = SeatVelocity( left.GameObject.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ), player.WorldPosition );
-		if ( velocity != Vector3.Zero ) body.Velocity = velocity;
-	}
-
 	protected override void OnUpdate()
 	{
 		Scene.GetSystem<SafeguardViewStartup>()?.Rest();
