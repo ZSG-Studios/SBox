@@ -149,7 +149,24 @@ Put( "jd_mine", new Vector3( -400, 60, 15 ), block, false, 25, Color.Yellow );
 Put( "jd_theirs", new Vector3( -400, 20, 15 ), block, false, 25, Color.Magenta, guest );
 var first = Put( "jd_own", new Vector3( -400, -60, 15 ), block, false, 25, Color.Magenta, guest );
 CircuitPhysics.Join( Put( "jd_own_back", new Vector3( -369, -60, 15 ), block, false, 25, Color.Magenta, guest ), first, true );
-CircuitPhysics.Join( Put( "jd_part", new Vector3( -400, -91, 15 ), block, false, 25, Color.Yellow ), first, true );
+// Welded on by the host as the Weld tool does it, with an owner on the weld: Safeguard asks who placed a joint.
+var part = Put( "jd_part", new Vector3( -400, -91, 15 ), block, false, 25, Color.Yellow );
+var between = new Vector3( -400, -75.5f, 15 );
+var anchor = new GameObject( first, false, "weld" );
+anchor.WorldPosition = between;
+anchor.Tags.Add( "constraint" );
+var weld = new GameObject( part, false, "weld" );
+weld.WorldPosition = between;
+weld.Tags.Add( "constraint" );
+var joint = weld.AddComponent<FixedJoint>();
+joint.Attachment = Joint.AttachmentMode.Auto;
+joint.Body = anchor;
+joint.AngularFrequency = 0;
+joint.LinearFrequency = 0;
+Ownable.Set( weld, me );
+Ownable.Set( anchor, me );
+anchor.Enabled = true;
+weld.Enabled = true;
 return Finish( new Vector3( -520, 0, 0 ) );
 '@
 $script:GuardJoined = @'
