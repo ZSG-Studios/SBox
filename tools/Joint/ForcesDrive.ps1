@@ -128,7 +128,7 @@ Action step = () =>
 		rolling = body.Velocity.Length;
 		speed = wheels[0].Output( "Speed" ).Number;
 		rpm = wheels[0].Output( "Rpm" ).Number;
-		grounded = wheels.Count( x => x.Output( "Grounded" ).Bool );
+		grounded = wheels.Count( x => x.Output( "Grounded" ).IsOn );
 		if ( brake is not null ) { brake.Value = 1; brake.RunEvaluate(); }
 		if ( pod is not null ) held.Add( "Right" );
 		stage = 3;
@@ -316,7 +316,7 @@ Action finish = () =>
 	results.Add( ticks );
 	results.Add( sum / ticks );
 	results.Add( most );
-	results.Add( thrusters.Count( x => x.Output( "Active" ).Bool ) );
+	results.Add( thrusters.Count( x => x.Output( "Active" ).IsOn ) );
 	ticks = 0; sum = 0; most = 0;
 	if ( stage == 0 )
 	{

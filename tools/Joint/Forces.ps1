@@ -85,7 +85,7 @@ Action step = () =>
 	if ( !token.IsValid() ) return;
 	var now = Time.NowDouble;
 	// The wires take a few ticks to arrive; measuring starts after them.
-	if ( now - started < 0.15 ) return;
+	if ( now - started < 0.4 ) return;
 	if ( first < 0 ) { first = now; from = base_.Velocity; return; }
 	if ( now - first < 0.4 ) return;
 	var seconds = (float)(now - first);
@@ -325,7 +325,7 @@ Action step = () =>
 	if ( seated ) motor.ForwardSignal( 0 );
 	if ( stage == 0 && t > 0.5 ) { on.Value = 1; on.RunEvaluate(); stage = 1; }
 	else if ( stage == 1 && reached < 0 && MathF.Abs( joint.Angle - 90 ) <= 1 ) reached = t - 0.5;
-	if ( stage == 1 && t > 3.5 ) { read.Add( Now() ); read.Add( servo.Output( "Active" ).Bool ? "1" : "0" ); read.Add( servo.Output( "Reached" ).Bool ? "1" : "0" ); on.Value = 0; on.RunEvaluate(); stage = 2; }
+	if ( stage == 1 && t > 3.5 ) { read.Add( Now() ); read.Add( servo.Output( "Active" ).IsOn ? "1" : "0" ); read.Add( servo.Output( "Reached" ).IsOn ? "1" : "0" ); on.Value = 0; on.RunEvaluate(); stage = 2; }
 	else if ( stage == 2 && t > 6 ) { read.Add( joint.Angle.ToString( "0", c ) ); motor.ForwardSignal( 1 ); stage = 3; }
 	else if ( stage == 3 && t > 6.3 )
 	{

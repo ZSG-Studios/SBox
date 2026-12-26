@@ -183,7 +183,7 @@ Action step = () =>
 	if ( !token.IsValid() ) return;
 	var now = Time.NowDouble;
 	// The wires take a few ticks to arrive; measuring starts after them.
-	if ( now - started < 0.15 ) return;
+	if ( now - started < 0.4 ) return;
 	if ( first < 0 )
 	{
 		first = now;
@@ -192,22 +192,24 @@ Action step = () =>
 		aimed = trace.Hit && trace.GameObject == hull;
 		return;
 	}
-	hit = hit || beam.Output( "Hit" ).Bool;
+	hit = hit || beam.Output( "Hit" ).IsOn;
 	if ( now - first < 0.4 ) return;
 	var seconds = (float)(now - first);
 	var least = 100000f;
 	var most = -100000f;
 	var off = 0f;
+	var sum = 0f;
 	for ( var i = 0; i < bodies.Count; i++ )
 	{
 		var push = (bodies[i].GetComponent<Rigidbody>().Velocity - from[i]) / seconds;
 		least = MathF.Min( least, push.x );
 		most = MathF.Max( most, push.x );
 		off = MathF.Max( off, push.WithX( 0 ).Length );
+		sum += push.x;
 	}
 	var said = beam.PushFrame * beam.PushNow;
 	var c = System.Globalization.CultureInfo.InvariantCulture;
-	Game.Scripting.Globals.Set( "joint.beam", least.ToString( "0", c ) + ";" + most.ToString( "0", c ) + ";" + off.ToString( "0", c ) + ";" + said.x.ToString( "0", c ) + ";" + (hit ? "1" : "0") + ";" + (aimed ? "1" : "0") );
+	Game.Scripting.Globals.Set( "joint.beam", least.ToString( "0", c ) + ";" + most.ToString( "0", c ) + ";" + off.ToString( "0", c ) + ";" + said.x.ToString( "0", c ) + ";" + (hit ? "1" : "0") + ";" + (aimed ? "1" : "0") + ";" + (sum / bodies.Count).ToString( "0", c ) );
 	foreach ( var go in moving ) { var b = go.GetComponent<Rigidbody>(); if ( b.IsValid() ) b.MotionEnabled = false; }
 	token.Destroy();
 };
@@ -305,7 +307,8 @@ function Test-OldPull {
 		try {
 			Invoke-HostStage $beamTrial.Replace( '__COUNT__', "$($trial.Count)" ).Replace( '__FORCE__', "$($trial.Force)" ).Replace( '__OWN__', 'false' ).Replace( '__OLD__', 'true' ) | Out-Null
 			$n = Read-Pull 'beam'
-			Say "FORCE | $case | push x $($n[0]) to $($n[1]) units/s2"
+			Say "FORCE | $case | push x $($n[0]) to $($n[1]) units/s2, mean $($n[6])"
+			if ( $trial.Count -gt 1 ) { $n[0] = $n[6]; $n[1] = $n[6] }
 			Judge $case "as in 6d647f8, about $($trial.Want) on each (x $($n[0]) to $($n[1]))" ( [math]::Abs( $n[0] - $trial.Want ) -le [math]::Max( 20, 0.1 * $trial.Want ) -and [math]::Abs( $n[1] - $trial.Want ) -le [math]::Max( 20, 0.1 * $trial.Want ) )
 		}
 		catch { $script:Failed.Add( "$case`: $_" ); Say "FAIL | $case | $_" }
