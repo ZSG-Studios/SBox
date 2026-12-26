@@ -1,0 +1,299 @@
+<#
+.SYNOPSIS
+Proves Safeguard's "Build and wire" sharing with two players: the host owns a build, a local guest tries to move,
+tool and wire it with their own tools and real input, before being chosen, while chosen, and after being removed.
+
+.DESCRIPTION
+Needs the Buildkit Play editor open on Steam's s&box, stopped and saved. Hosts Play privately, joins one guest
+window and judges every try on the host. Also: removal while the guest holds a block, sharing one build only,
+Keypad sharing as before, and that a Secret Constant and a PIN never reach the guest.
+A local guest may share the host's Steam account. Safeguard keeps buddies by account, so then nobody can be chosen:
+the run says so, and reports those cases as NOT TESTED, never as passed.
+Results go to Exports/Joint/sharing.
+#>
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
+. "$root\tools\Workshop\Pictures.ps1"
+. "$PSScriptRoot\Guest.ps1"
+$script:PictureFolder = Join-Path $root 'Exports\Joint\sharing'
+$script:Lines = [Collections.Generic.List[string]]::new()
+
+function Judge( [string] $Phase, [string] $What, [bool] $Ok ) {
+	if ( $Ok ) { Say "PASS | $Phase | $What" } else { Say "FAIL | $Phase | $What"; $script:Failed.Add( "$Phase`: $What" ) }
+}
+
+# The host's build: two blocks, a spare to remove, a button and a lamp to wire, a keypad with a PIN, a secret Constant.
+$build = @'
+foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
+	if ( old.IsValid() ) old.DestroyImmediate();
+Box( "joint_block_a", new Vector3( 220, 90, 15 ), new Vector3( 24, 24, 24 ), Color.Red );
+Box( "joint_block_b", new Vector3( 220, -90, 15 ), new Vector3( 24, 24, 24 ), Color.Blue );
+Box( "joint_spare", new Vector3( 220, 0, 15 ), new Vector3( 24, 24, 24 ), Color.Green );
+var away = new Vector3( -1, 0, 0 );
+Part( "input.button", "Joint button", new Vector3( 260, 40, 60 ), away );
+Part( "display.lamp", "Joint lamp", new Vector3( 260, -40, 60 ), away );
+var pad = Part( "input.keypad", "Joint keypad", new Vector3( 260, 150, 55 ), away ) as CircuitKeypad;
+var secret = Part( "input.constant", "Joint secret", new Vector3( 260, -150, 45 ), away ) as CircuitConstant;
+if ( pad is not null ) CircuitKeypadHost.Hooks().Submit( new CircuitKeypadRequest { Pad = pad, Caller = me, Action = CircuitKeypad.Configure, Entry = 4821 } );
+if ( secret is not null ) { secret.Value = 73912; if ( !secret.MakeSecret() ) problems.Add( "the Constant did not turn secret" ); secret.RunEvaluate(); }
+Look( new Vector3( -150, 0, 0 ), new Vector3( 220, 0, 40 ) );
+return Done();
+'@
+
+$ask = @'
+var guest = Connection.All.First( x => !x.IsHost );
+var target = "__ON__".Length > 0 ? Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "__ON__" ).Id : Guid.Empty;
+SafeguardMenu.Request( "__OP__", target, "__OP__" == "clear" ? Guid.Empty : guest.Id, "__KEY__", __VALUE__ );
+return SafeguardMenu.State().Reply ?? "";
+'@
+function Set-Sharing( [string] $Op, [string] $Key, [int] $Value, [string] $On = '' ) {
+	$reply = Invoke-Script $script:HostGame $ask.Replace( '__OP__', $Op ).Replace( '__KEY__', $Key ).Replace( '__VALUE__', "$Value" ).Replace( '__ON__', $On )
+	if ( $reply -match 'result=(denied|busy|missing)' ) { throw "Safeguard refused $Op $Key $Value`: $reply" }
+	Start-Sleep -Milliseconds 700
+}
+
+function Get-HostState {
+	$text = Invoke-Script $script:HostGame @'
+var all = Game.ActiveScene.GetAllObjects( false ).ToList();
+var culture = System.Globalization.CultureInfo.InvariantCulture;
+string At( string name ) { var go = all.FirstOrDefault( x => x.Name == name ); return go.IsValid() ? go.WorldPosition.x.ToString( "0.#", culture ) + " " + go.WorldPosition.y.ToString( "0.#", culture ) + " " + go.WorldPosition.z.ToString( "0.#", culture ) : "gone"; }
+var lamp = Game.ActiveScene.GetAllComponents<CircuitComponent>().First( x => x.WireLabel == "Joint lamp" );
+var pad = Game.ActiveScene.GetAllComponents<CircuitComponent>().First( x => x.WireLabel == "Joint keypad" );
+return At( "joint_block_a" ) + "|" + At( "joint_block_b" ) + "|" + At( "joint_spare" ) + "|" + lamp.IsWired( "On" ) + "|" + pad.Output( "Grant" ).IsOn;
+'@
+	$part = $text.Split( '|' )
+	return @{ A = $part[0]; B = $part[1]; Spare = $part[2]; Wired = $part[3] -eq 'True'; Grant = $part[4] -eq 'True' }
+}
+function Get-Moved( [string] $Before, [string] $After ) {
+	if ( $After -eq 'gone' ) { return 9999 }
+	$a = $Before.Split( ' ' ) | ForEach-Object { [double]::Parse( $_, [cultureinfo]::InvariantCulture ) }
+	$b = $After.Split( ' ' ) | ForEach-Object { [double]::Parse( $_, [cultureinfo]::InvariantCulture ) }
+	return [math]::Sqrt( [math]::Pow( $a[0] - $b[0], 2 ) + [math]::Pow( $a[1] - $b[1], 2 ) + [math]::Pow( $a[2] - $b[2], 2 ) )
+}
+
+# The guest's own hands. It stands before the build, takes a tool and, for __SECONDS__, holds or taps attack while
+# turning __TURN__ degrees. Runs by itself, so the host can act in the middle of it.
+$hands = @'
+var body = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer().GameObject;" );
+var controller = body.GetComponent<PlayerController>();
+Game.Scripting.Run<string>( "var i = Player.FindLocalPlayer().GetComponent<PlayerInventory>(); __TAKE__ return \"\";" );
+body.WorldPosition = new Vector3( 60, 0, 0 );
+await Task.Delay( 700, cancellationToken );
+var target = Game.ActiveScene.GetAllObjects( false ).FirstOrDefault( x => x.Name == "__TARGET__" );
+if ( target is null ) return new { text = "no target" };
+controller.EyeAngles = Rotation.LookAt( target.WorldPosition - Game.ActiveScene.Camera.WorldPosition ).Angles();
+await Task.Delay( 300, cancellationToken );
+controller.EyeAngles = Rotation.LookAt( target.WorldPosition - Game.ActiveScene.Camera.WorldPosition ).Angles();
+await Task.Delay( 200, cancellationToken );
+var token = new GameObject( true, "joint_hands" );
+var began = Time.NowDouble;
+var start = controller.EyeAngles;
+var over = false;
+Action step = () =>
+{
+	if ( over ) return;
+	var time = Time.NowDouble - began;
+	if ( !token.IsValid() || time > __SECONDS__ ) { over = true; Sandbox.Input.SetAction( "attack1", false ); if ( token.IsValid() ) token.Destroy(); return; }
+	Sandbox.Input.SetAction( "attack1", true );
+	controller.EyeAngles = new Angles( start.pitch, start.yaw + __TURN__ * (float)Math.Clamp( (time - 0.4) / 1.5, 0, 1 ), 0 );
+};
+Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "hands" );
+Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", "hands" );
+return new { text = "ok" };
+'@
+function Start-Hands( [string] $Take, [string] $Target, [double] $Seconds, [int] $Turn ) {
+	$said = ( Invoke-Code $script:GuestGame $hands @{ TAKE = $Take; TARGET = $Target; SECONDS = "$Seconds"; TURN = "$Turn" } ).text
+	if ( $said -ne 'ok' ) { throw "The guest could not start: $said" }
+}
+$physgun = 'i.SwitchWeapon( i.GetWeapon<Physgun>() );'
+$remover = 'i.SetToolMode( \"remover\" );'
+
+# The guest joins the button to the lamp: middle click opens the button, its Out card, the lamp, its On card.
+$wire = @'
+var body = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer().GameObject;" );
+var controller = body.GetComponent<PlayerController>();
+var camera = Game.ActiveScene.Camera;
+Game.Scripting.Run<string>( "Player.FindLocalPlayer().GetComponent<PlayerInventory>().SetToolMode( \"circuit_wire\" ); return \"\";" );
+body.WorldPosition = new Vector3( 100, 0, 0 );
+await Task.Delay( 900, cancellationToken );
+var router = typeof( Sandbox.Input ).Assembly.GetType( "Sandbox.Engine.InputRouter" );
+var send = router.GetMethods( System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic )
+	.First( x => x.Name == "OnMouseButton" && x.GetParameters().Length == 3 );
+async Task Press( string button )
+{
+	foreach ( var down in new[] { true, false } )
+	{
+		send.Invoke( null, new object[] { Enum.Parse( send.GetParameters()[0].ParameterType, button ), down, 1 } );
+		await Task.Delay( 100, cancellationToken );
+	}
+}
+GameObject Part( string label ) => Game.Scripting.Run<GameObject>( "return Game.ActiveScene.GetAllComponents<CircuitComponent>().FirstOrDefault( x => x.WireLabel == \"" + label + "\" )?.GameObject;" );
+void Aim( Vector3 at ) => controller.EyeAngles = Rotation.LookAt( at - camera.WorldPosition ).Angles();
+IEnumerable<Sandbox.UI.Panel> Under( Sandbox.UI.Panel from ) => from.Children.SelectMany( x => Under( x ).Prepend( x ) );
+// The card of a port on the panel as drawn.
+Vector3? Card( string port )
+{
+	var shown = Game.ActiveScene.GetAllComponents<Sandbox.WorldPanel>().FirstOrDefault( x => x.Active && x.GameObject.Name == "circuit_port_cards" );
+	if ( shown is null ) return null;
+	var all = Under( shown.GetPanel() ).ToList();
+	var whole = all.First( x => x.HasClass( "wire-float" ) ).Box.Rect;
+	var card = all.FirstOrDefault( x => x.HasClass( "wire-card" ) && Under( x ).OfType<Sandbox.UI.Label>().Any( l => l.HasClass( "wire-port-id" ) && l.Text == port ) );
+	if ( card is null || whole.Width <= 0 ) return null;
+	var turn = Rotation.LookAt( -shown.WorldRotation.Forward, shown.WorldRotation.Up );
+	var unit = shown.WorldScale.x / 10f;
+	var across = (card.Box.Rect.Center.x - whole.Left) / whole.Width - 0.5f;
+	var down = (card.Box.Rect.Center.y - whole.Top) / whole.Height - 0.5f;
+	return shown.WorldPosition + turn.Right * (across * shown.PanelSize.x * 0.5f * unit) - turn.Up * (down * shown.PanelSize.y * 0.5f * unit);
+}
+async Task<bool> Click( string label, string port, bool open )
+{
+	var part = Part( label );
+	for ( var i = 0; i < 30; i++ ) { Aim( part.GetBounds().Center ); await Task.Delay( 30, cancellationToken ); }
+	if ( open ) await Press( "MouseMiddle" );
+	await Task.Delay( 600, cancellationToken );
+	for ( var i = 0; i < 10; i++ )
+	{
+		if ( Card( port ) is { } at ) Aim( at );
+		await Task.Delay( 60, cancellationToken );
+	}
+	var seen = Card( port ) is not null;
+	await Press( "MouseLeft" );
+	await Task.Delay( 500, cancellationToken );
+	return seen;
+}
+var first = await Click( "Joint button", "Out", true );
+var second = await Click( "Joint lamp", "On", false );
+return new { text = $"button card shown={first}, lamp card shown={second}" };
+'@
+
+# What the guest's machine holds about the two secrets: everything the two parts save or show.
+$peek = @'
+var found = new List<string>();
+foreach ( var label in new[] { "Joint secret", "Joint keypad" } )
+{
+	var go = Game.Scripting.Run<GameObject>( "return Game.ActiveScene.GetAllComponents<CircuitComponent>().FirstOrDefault( x => x.WireLabel == \"" + label + "\" )?.GameObject;" );
+	if ( go is null ) { found.Add( label + " is not on the guest" ); continue; }
+	var text = go.Serialize().ToJsonString();
+	foreach ( var part in go.GetComponentsInChildren<Component>() )
+		foreach ( var property in part.GetType().GetProperties( System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public ) )
+		{
+			if ( property.GetIndexParameters().Length > 0 ) continue;
+			try { text += " " + property.GetValue( part ); } catch ( Exception ) { }
+		}
+	foreach ( var secret in new[] { "73912", "4821" } )
+		if ( text.Contains( secret ) ) found.Add( label + " holds " + secret );
+}
+return new { text = string.Join( "; ", found ) };
+'@
+
+$enter = @'
+var body = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer().GameObject;" );
+var pad = Game.Scripting.Run<GameObject>( "return Game.ActiveScene.GetAllComponents<CircuitKeypad>().First().GameObject;" );
+body.WorldPosition = new Vector3( pad.WorldPosition.x - 50, pad.WorldPosition.y, 0 );
+body.GetComponent<PlayerController>().EyeAngles = Rotation.LookAt( pad.WorldPosition - Game.ActiveScene.Camera.WorldPosition ).Angles();
+await Task.Delay( 700, cancellationToken );
+Game.Scripting.Run<string>( "Game.ActiveScene.GetAllComponents<CircuitKeypad>().First().Submit( CircuitKeypad.Enter, 4821 ); return \"\";" );
+return new { text = "sent" };
+'@
+
+# Move, tool and wire one block with the guest's hands; judged on the host.
+function Test-Hands( [string] $Phase, [bool] $Allowed, [string] $Block = 'joint_block_a' ) {
+	Invoke-HostStage $build | Out-Null
+	if ( $script:Before ) { & $script:Before }
+	Start-Sleep -Seconds 2
+	$key = if ( $Block -eq 'joint_block_a' ) { 'A' } else { 'B' }
+	$was = Get-HostState
+	Start-Hands $physgun $Block 2.5 20
+	Start-Sleep -Seconds 4
+	$moved = Get-Moved $was.$key ( Get-HostState ).$key
+	Judge $Phase "the guest $(if ( $Allowed ) { 'moves' } else { 'cannot move' }) $Block with the Physgun (moved $( [int]$moved ) units)" ( ( $moved -gt 20 ) -eq $Allowed )
+	Start-Hands $remover 'joint_spare' 0.2 0
+	Start-Sleep -Seconds 2
+	$gone = ( Get-HostState ).Spare -eq 'gone'
+	Judge $Phase "the guest $(if ( $Allowed ) { 'removes' } else { 'cannot remove' }) a block with the Remover" ( $gone -eq $Allowed )
+	$said = ( Invoke-Code $script:GuestGame $wire ).text
+	Start-Sleep -Seconds 1
+	Judge $Phase "the guest $(if ( $Allowed ) { 'wires' } else { 'cannot wire' }) the button to the lamp ($said)" ( ( Get-HostState ).Wired -eq $Allowed )
+	$leak = ( Invoke-Code $script:GuestGame $peek ).text
+	Judge $Phase "no Secret Constant or PIN on the guest $leak" ( -not $leak )
+}
+function Test-Keypad( [string] $Phase, [bool] $Allowed ) {
+	Invoke-Code $script:GuestGame $enter | Out-Null
+	Start-Sleep -Milliseconds 600
+	$grant = ( Get-HostState ).Grant
+	Judge $Phase "the guest's PIN entry is $(if ( $Allowed ) { 'accepted' } else { 'refused' })" ( $grant -eq $Allowed )
+}
+
+$failure = $null
+try {
+	Invoke-PictureSession 'joint-sharing' {
+		$script:Lines.Clear()
+		try {
+			Start-JointGuest
+			$same = Invoke-Script $script:HostGame 'return (Connection.All.First( x => !x.IsHost ).SteamId == Connection.Local.SteamId).ToString();'
+			$script:Before = $null
+
+			Test-Hands 'not chosen' $false
+			Test-Keypad 'not chosen' $false
+
+			if ( $same -eq 'True' ) {
+				Say "NOT TESTED | chosen, removed, one build only, keypad sharing | the local guest has the host's Steam account, and Safeguard keeps buddies by account"
+				$script:Failed.Add( 'sharing with a chosen player was not tested: the local guest shares the host account' )
+			}
+			else {
+				$script:Before = { Set-Sharing 'trust' 'build' 1 }
+				Test-Hands 'chosen' $true
+				Test-Keypad 'chosen for building, not for the keypad' $false
+
+				# Removed while the guest holds a block: it must stop following at once.
+				$script:Before = $null
+				Invoke-HostStage $build | Out-Null
+				Set-Sharing 'trust' 'build' 1
+				Start-Sleep -Seconds 1
+				$start = (Get-HostState).A
+				Start-Hands $physgun 'joint_block_a' 6 60
+				Start-Sleep -Milliseconds 1200
+				Set-Sharing 'trust' 'build' 0
+				$held = ( Get-HostState ).A
+				Start-Sleep -Seconds 5
+				Judge 'removed mid-grab' 'the guest was holding the block and moving it when removed' ( ( Get-Moved $start $held ) -gt 5 )
+				$drift = Get-Moved $held ( Get-HostState ).A
+				Judge 'removed mid-grab' "the held block stopped following (moved $( [int]$drift ) units after removal)" ( $drift -lt 5 )
+
+				$script:Before = { Set-Sharing 'clear' '' 0 }
+				Test-Hands 'removed' $false
+
+				$script:Before = { Set-Sharing 'clear' '' 0; Set-Sharing 'prop' 'build' 1 'joint_block_a' }
+				Test-Hands 'one build shared: that build' $true 'joint_block_a'
+				Invoke-HostStage $build | Out-Null
+				Set-Sharing 'clear' '' 0
+				Set-Sharing 'prop' 'build' 1 'joint_block_a'
+				$was = Get-HostState
+				Start-Hands $physgun 'joint_block_b' 2.5 20
+				Start-Sleep -Seconds 4
+				$moved = Get-Moved $was.B ( Get-HostState ).B
+				Judge 'one build shared: another build' "the guest cannot move it (moved $( [int]$moved ) units)" ( $moved -lt 5 )
+
+				$script:Before = $null
+				Invoke-HostStage $build | Out-Null
+				Set-Sharing 'clear' '' 0
+				Set-Sharing 'trust' 'keypad' 1
+				Start-Sleep -Seconds 2
+				Test-Keypad 'keypad shared' $true
+				Set-Sharing 'trust' 'keypad' 0
+				Start-Sleep -Seconds 3
+				Test-Keypad 'keypad share removed' $false
+				Set-Sharing 'clear' '' 0
+			}
+		}
+		catch { $script:Failed.Add( "$_" ); Say "FAIL | run | $_" }
+		finally {
+			Stop-JointGuest
+			Invoke-PictureScene 'clear' | Out-Null
+		}
+	}
+}
+catch { $failure = "$_" }
+if ( $failure ) { Say "RESULT: FAIL`n$failure" } else { Say 'RESULT: PASS' }
+[IO.File]::WriteAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
+if ( $failure ) { exit 1 }
