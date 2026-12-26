@@ -158,7 +158,7 @@ public sealed class CircuitHoverball : CircuitForcePart
 			return;
 		}
 
-		Hold();
+		Gather();
 	}
 
 	/// <summary>
@@ -263,11 +263,20 @@ public sealed class CircuitHoverball : CircuitForcePart
 	}
 
 	/// <summary>
-	/// Pushes towards the target height for this tick. Host only. Everything welded or jointed to
+	/// Pushes towards the target height for this tick, at once. Host only.
+	/// </summary>
+	public void Hold()
+	{
+		Gather();
+		CircuitPhysics.ApplyPushes();
+	}
+
+	/// <summary>
+	/// Adds this ball's push to what the build gets this tick. Everything welded or jointed to
 	/// the prop is lifted with the same acceleration, so a load doesn't make it sink and the push
 	/// doesn't strain the welds; hoverballs on one build share the weight.
 	/// </summary>
-	public void Hold()
+	void Gather()
 	{
 		var body = CircuitPhysics.Body( this );
 		var z = Height();
@@ -285,8 +294,12 @@ public sealed class CircuitHoverball : CircuitForcePart
 		var moving = (double)body.GetVelocityAtPoint( body.WorldPosition ).z;
 		// In the hand it only carries its weight.
 		var spring = carried ? 0 : hold.Spring( z, moving, Stiffness() );
+		var gravity = -(double)CircuitPhysics.Gravity( Scene ).z;
+		LastForce = CircuitPhysics.AddPush( build, Vector3.Up * (float)((gravity + spring) / sharing) ) * build.Mass;
+		// Only a body with a gravity of its own needs a push of its own.
 		foreach ( var part in build.Bodies )
-			LastForce += CircuitPhysics.Push( part, Vector3.Up * (float)((Weight( part ) + spring) / sharing) );
+			if ( !part.Gravity || part.GravityScale != 1 )
+				LastForce += CircuitPhysics.Push( part, Vector3.Up * (float)((Weight( part ) - gravity) / sharing) );
 
 		ShowPush( CircuitPhysics.Cap( Vector3.Up * (float)((Weight( body ) + spring) / sharing) ), Vector3.Zero );
 	}
