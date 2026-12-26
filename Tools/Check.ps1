@@ -163,6 +163,7 @@ public static class KestrelSight {
         GameObject middleOf;
         double middleUntil;
         Vector3 AimPoint( GameObject subject ) => new(1);
+        static Vector3 Middle( GameObject subject ) => subject.GetBounds().Center;
         bool Clear( GameObject subject, Vector3 point ) { Looks++; return (Open & point.At) != 0; }
         public $looking
     }

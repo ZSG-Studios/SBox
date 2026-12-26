@@ -82,6 +82,9 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
     Vector3 stoodAt;
     GameObject middleOf;
     double middleUntil;
+    GameObject shapesOf;
+    double shapesUntil;
+    Collider[] shapes;
     int aimedAt;
     double paceAt;
 
@@ -515,11 +518,32 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
     bool Sighted( GameObject subject, bool middleFirst, out Vector3 point, out bool middle )
     {
         middle = middleFirst;
-        point = middle ? subject.GetBounds().Center : AimPoint( subject );
+        point = middle ? Middle( subject ) : AimPoint( subject );
         if ( Clear( subject, point ) ) return true;
         middle = !middle;
-        point = middle ? subject.GetBounds().Center : AimPoint( subject );
+        point = middle ? Middle( subject ) : AimPoint( subject );
         return Clear( subject, point );
+    }
+
+    // The middle of what can be hit. The bounds of the whole object also take in whatever it carries or sets off,
+    // and their middle can lie far from the body, out in the air.
+    Vector3 Middle( GameObject subject )
+    {
+        // This runs every tick while the head is hidden, so the colliders are looked up once a second.
+        if ( subject != shapesOf || Time.NowDouble >= shapesUntil )
+        {
+            shapesOf = subject;
+            shapesUntil = Time.NowDouble + 1;
+            shapes = subject.GetComponentsInChildren<Collider>().ToArray();
+        }
+        BBox? all = null;
+        foreach ( var shape in shapes )
+        {
+            if ( !shape.IsValid() || !shape.Active || shape.IsTrigger ) continue;
+            var one = shape.GetWorldBounds();
+            all = all is { } so ? so.AddBBox( one ) : one;
+        }
+        return all?.Center ?? subject.GetBounds().Center;
     }
 
     bool Clear( GameObject subject, Vector3 point )
