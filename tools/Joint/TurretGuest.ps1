@@ -29,10 +29,13 @@ var sight = scene.Trace.Ray( eye.Position, eye.Position + eye.Rotation.Forward *
 if ( sight.StartedSolid || !sight.Hit || sight.GameObject?.Root != turret.GameObject )
 {
 	Look( new Vector3( -90, 0, 0 ), turret.GameObject.GetBounds().Center );
-	return "aiming";
+	var names = sight.Hit ? sight.GameObject?.Root.Name + " at " + sight.Distance : "nothing";
+	return "aiming: eye " + eye.Position + ", turret " + turret.GameObject.WorldPosition + ", sees " + names + (sight.StartedSolid ? " from inside something" : "");
 }
 turret.Operate( false, false );
-return turret.Armed ? "armed" : turret.Gun.IsValid() ? "mounted" : "nothing";
+if ( turret.Armed ) return "armed";
+var held = player.GetComponent<PlayerInventory>().ActiveWeapon;
+return ( turret.Gun.IsValid() ? "mounted" : "nothing mounted" ) + ", holding " + ( held.IsValid() ? held.GameObject.Name : "nothing" ) + ", status " + turret.Status + ", health " + turret.Health;
 '@
 # The NPC circles by itself until it is cleared, so the guest can record meanwhile.
 $circle = @'
@@ -105,7 +108,8 @@ function Test-JointTurretGuest {
 	$clock = [Diagnostics.Stopwatch]::StartNew()
 	Invoke-HostStage $stage | Out-Null
 	$seenUse = @{ got = '' }
-	Wait-State -What 'the turret armed by Use' { $seenUse.got = Invoke-HostStage $use; $seenUse.got -eq 'armed' }
+	try { Wait-State -What 'the turret armed by Use' { $seenUse.got = Invoke-HostStage $use; $seenUse.got -eq 'armed' } }
+	catch { throw "$( $_.Exception.Message ); the last try: $( $seenUse.got )" }
 	Invoke-Code $script:HostGame $circle @{ OUT = $script:PictureFolder.Replace( '\', '/' ) } | Out-Null
 	$seen = Invoke-Code $script:GuestGame $watch @{ OUT = $script:PictureFolder.Replace( '\', '/' ) }
 	if ( $seen.problem ) { throw $seen.problem }
