@@ -5,8 +5,10 @@ public sealed class CircuitActionCaptions
 {
 	CircuitCaptionPanel panel;
 
+	/// <summary>The caption of <paramref name="key"/>, or null without one: the action has nothing to do.</summary>
 	public string For( ToolMode tool, string key )
 	{
+		if ( string.IsNullOrEmpty( key ) ) return null;
 		var local = Connection.Local;
 		if ( local is null || !tool.IsValid() || !tool.Active || tool.IsProxy || tool.Network.Owner != local )
 		{
@@ -58,6 +60,7 @@ public sealed class CircuitCaptionPanel : Panel
 
 	public string Caption( string key )
 	{
+		if ( string.IsNullOrEmpty( key ) ) return null;
 		if ( captions.TryGetValue( key, out var value ) ) return value;
 		// Re-tokenize even if this was the last key used before the language switch.
 		probe.Text = "";

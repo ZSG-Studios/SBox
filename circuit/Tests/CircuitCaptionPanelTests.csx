@@ -11,6 +11,8 @@ public static class CircuitCaptionPanelTests
 			var probe = panel.Descendants.OfType<Label>().Single();
 			var key = "#circuit.door.install";
 			probe.Text = key;
+			check.True( panel.Caption( null ) is null && panel.Caption( "" ) is null, "no key, no caption" );
+			check.True( new CircuitActionCaptions().For( null, null ) is null, "nor for a tool with nothing to do" );
 			var expected = probe.Text == key || probe.Text == "circuit.door.install" ? "Install hardware" : key;
 			check.Equal( expected, panel.Caption( key ), "missing caption or native token" );
 			probe.Text = "unchanged";
