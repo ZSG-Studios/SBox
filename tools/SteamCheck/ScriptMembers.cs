@@ -10,12 +10,54 @@ using Sandbox;
 
 // Scripts may use only some types and members of the engine and of .NET, and the script engine refuses one when its line
 // first runs ("Task.Result is unavailable to scripts"). This finds every one the scripts name and asks the engine's own
-// script runtime, so there is no list to keep here. It reads names, not overloads, operators or indexers.
+// script runtime, so there is no list to keep here. It reads names, not overloads, operators or indexers, but a member
+// that is not public must itself be one the engine offers, and a property is asked for what the line does with it.
 static class ScriptMembers
 {
 	const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
 
-	public sealed record Program( ScriptUses.Models Models, SyntaxTree[] Trees, List<ScriptUses.Snippet> Sent );
+	public sealed record Program( ScriptUses.Models Models, SyntaxTree[] Trees, List<ScriptUses.Snippet> Sent, SyntaxTree Planted );
+
+	const string PlantedName = "planted members";
+
+	// Controls: each line marked BAD is refused by the engine when it runs, and no other is.
+	static string Planted()
+	{
+		// Sandbox's own, when the game code checked has it.
+		var player = AppDomain.CurrentDomain.GetAssemblies().Where( x => x.GetName().Name.StartsWith( "package." ) ).Select( x => x.GetType( "Player" ) ).FirstOrDefault( x => x is not null );
+		var sandbox = player?.GetMethod( "ToggleNoclip", Hidden ) is { IsPublic: false } && player.GetProperty( "PlayerData" ) is not null;
+		if ( !sandbox ) Console.WriteLine( "note: this game code has no hidden Player.ToggleNoclip, so the controls are the engine's own members only" );
+		return """
+			using System; using Sandbox;
+			public class PlantedMembers : Component
+			{
+				protected override void OnUpdate() { base.OnUpdate(); var a = GameObject.WorldPosition; }
+				void Engine( Achievement one, AnimationGraph graph, GameObject go )
+				{
+					var a = one.Name;
+					var b = one.CanUnlock; // BAD
+					var c = one?.CanUnlock; // BAD
+					var d = graph.Name;
+					graph.Name = "x"; // BAD
+					go.Name = "x";
+					go.Name += "x";
+					var e = go.NoSuchMemberHere; // BAD
+					var f = new Sandbox.Audio.AudioMeter(); // BAD
+					var g = new GameObject();
+				}
+
+			""".Replace( "\r", "" ) + (sandbox ? """
+				void Game( Player player, GameObject go )
+				{
+					var a = player.PlayerData;
+					player.ToggleNoclip(); // BAD
+					player?.ToggleNoclip(); // BAD
+					go.GetComponent<Player>().ToggleNoclip(); // BAD
+					foreach ( var one in go.GetComponentsInChildren<Player>() ) one.ToggleNoclip(); // BAD
+				}
+
+			""".Replace( "\r", "" ) : "") + "}\n";
+	}
 
 	/// <summary>Reads every script with the C# compiler. Needs nothing of the engine, so it can run beside it.</summary>
 	public static Program Read( Dictionary<string, string> files, byte[] gameCode, string managed, string usings, string snippets )
@@ -28,7 +70,10 @@ static class ScriptMembers
 		var references = framework.Concat( engine ).GroupBy( Path.GetFileName ).Select( x => (MetadataReference)MetadataReference.CreateFromFile( x.First() ) )
 			.Append( MetadataReference.CreateFromImage( gameCode ) );
 		var sent = ScriptUses.Snippets( snippets, parse );
-		var compilation = CSharpCompilation.Create( "typed", trees.Concat( sent.Select( x => x.Tree ) ).Append( ScriptUses.PlantedTree( parse ) ), references, new CSharpCompilationOptions( OutputKind.ConsoleApplication ) );
+		var planted = CSharpSyntaxTree.ParseText( Planted(), parse, PlantedName );
+		// Without All the compiler leaves out what is internal or private, and a use of it looks like no member at all.
+		var compilation = CSharpCompilation.Create( "typed", trees.Concat( sent.Select( x => x.Tree ) ).Append( ScriptUses.PlantedTree( parse ) ).Append( planted ), references,
+			new CSharpCompilationOptions( OutputKind.ConsoleApplication, metadataImportOptions: MetadataImportOptions.All ) );
 		var models = new ScriptUses.Models( compilation );
 
 		// Reading every script is the slow part, and each can be read on its own. A model keeps what it has read.
@@ -36,7 +81,7 @@ static class ScriptMembers
 		{
 			foreach ( var name in x.GetRoot().DescendantNodes().OfType<IdentifierNameSyntax>() ) models.Of( x ).GetSymbolInfo( name );
 		} );
-		return new( models, trees, sent );
+		return new( models, trees, sent, planted );
 	}
 
 	/// <summary>Prints each type or member scripts can't use, by file and line. True when there is none.</summary>
@@ -56,19 +101,20 @@ static class ScriptMembers
 			return false;
 		}
 
-		var known = new Dictionary<(MethodInfo, Type), HashSet<string>>();
-		bool Has( MethodInfo ask, Type type, string member )
+		var known = new Dictionary<(MethodInfo, Type), ILookup<string, int>>();
+		// With a token, that very member and not another of its name.
+		bool Has( MethodInfo ask, Type type, string member, int token = 0 )
 		{
 			if ( type is null ) return false;
 			if ( !known.TryGetValue( (ask, type), out var names ) )
 			{
 				var members = new List<MemberInfo>();
 				ask.Invoke( resolver, new object[] { type, members } );
-				known[(ask, type)] = names = members.Select( x => x.Name ).ToHashSet();
+				known[(ask, type)] = names = members.ToLookup( x => x.Name, x => x.HasMetadataToken() ? x.MetadataToken : 0 );
 			}
-			return names.Contains( member );
+			return token == 0 ? names.Contains( member ) : names[member].Contains( token );
 		}
-		bool Allows( Type type, string member ) => Has( open, type, member );
+		bool Allows( Type type, string member, int token = 0 ) => Has( open, type, member, token );
 		// C# may pick another class's extension of the same name than the script engine does.
 		bool Extends( string member ) => ((MethodInfo[])extensions.Invoke( runtime, new object[] { member } )).Length > 0;
 		// A script binds to the object it gets, which can offer what its declared type does not.
@@ -107,7 +153,7 @@ static class ScriptMembers
 			return false;
 		}
 
-		var (models, trees, _) = reading.Result;
+		var (models, trees, sent, planted) = reading.Result;
 		var assemblies = AppDomain.CurrentDomain.GetAssemblies().GroupBy( x => x.GetName().Name ).ToDictionary( x => x.Key, x => x.Last() );
 		Type Real( ITypeSymbol type )
 		{
@@ -137,10 +183,18 @@ static class ScriptMembers
 		var asked = 0;
 		var unread = 0;
 		var refused = new SortedSet<string>( StringComparer.Ordinal );
-		foreach ( var tree in trees.SkipLast( 1 ) )
+		var seen = new HashSet<int>();
+		foreach ( var tree in trees.SkipLast( 1 ).Concat( sent.Select( x => x.Tree ) ).Append( planted ) )
 		{
 			var model = models.Of( tree );
-			void Refuse( SyntaxNode at, string what ) => refused.Add( $"{tree.FilePath}({tree.GetLineSpan( at.Span ).StartLinePosition.Line + 1}): {what}" );
+			void Refuse( SyntaxNode at, string what )
+			{
+				// A joint script's lines are given as they stand in its PowerShell file.
+				var place = tree.GetMappedLineSpan( at.Span );
+				var line = place.StartLinePosition.Line + 1;
+				if ( tree == planted ) seen.Add( line );
+				else refused.Add( $"{place.Path}({line}): {what}" );
+			}
 
 			foreach ( var node in tree.GetRoot().DescendantNodes( x => x is not (AttributeListSyntax or UsingDirectiveSyntax) ) )
 			{
@@ -154,7 +208,8 @@ static class ScriptMembers
 					var makes = Real( made );
 					if ( makes is null ) { unread++; continue; }
 					asked++;
-					if ( !Allows( makes, ".ctor" ) ) Refuse( create, "new " + made.ToDisplayString() );
+					var which = model.GetSymbolInfo( create );
+					if ( !Allows( makes, ".ctor" ) || Closed( which.Symbol ?? which.CandidateSymbols.FirstOrDefault() ) ) Refuse( create, "new " + made.ToDisplayString() );
 					continue;
 				}
 
@@ -162,7 +217,20 @@ static class ScriptMembers
 				if ( name.Ancestors().OfType<InvocationExpressionSyntax>().Any( x => x.Expression is IdentifierNameSyntax { Identifier.Text: "nameof" } ) ) continue;
 				var info = model.GetSymbolInfo( name );
 				var symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
-				if ( symbol is null || Ours( symbol ) ) continue;
+				if ( symbol is null )
+				{
+					// Not even hidden. The object may still offer what its declared type does not. A plain number stands
+					// in a joint script for what is known only when it runs.
+					if ( Receiver( name ) is { } from and not LiteralExpressionSyntax && model.GetTypeInfo( from ).Type is { TypeKind: not (TypeKind.Error or TypeKind.Dynamic or TypeKind.TypeParameter) } declared && !Ours( declared )
+						&& model.GetMemberGroup( name ).IsEmpty && Real( declared ) is { } given && given != typeof( object ) )
+					{
+						asked++;
+						var called = name.Identifier.Text;
+						if ( !Allows( given, called ) && !Offers( given, called ) && !Extends( called ) ) Refuse( name, $"{declared.ToDisplayString()}.{called}" );
+					}
+					continue;
+				}
+				if ( Ours( symbol ) ) continue;
 
 				if ( symbol is INamedTypeSymbol { TypeKind: not (TypeKind.Error or TypeKind.Dynamic) } type )
 				{
@@ -174,21 +242,29 @@ static class ScriptMembers
 					continue;
 				}
 
-				if ( symbol is IMethodSymbol { MethodKind: not (MethodKind.Ordinary or MethodKind.ReducedExtension) } or not (IMethodSymbol or IPropertySymbol or IFieldSymbol) ) continue;
+				if ( symbol is IMethodSymbol { MethodKind: not (MethodKind.Ordinary or MethodKind.ReducedExtension) } or not (IMethodSymbol or IPropertySymbol or IFieldSymbol or IEventSymbol) ) continue;
 				if ( symbol.ContainingType is not { } owner || owner.TypeKind == TypeKind.Enum || owner.IsTupleType || owner.IsAnonymousType ) continue;
 
 				var home = Real( owner );
 				if ( home is null ) { unread++; continue; }
 				asked++;
-				if ( symbol is IMethodSymbol { IsExtensionMethod: true } or IMethodSymbol { MethodKind: MethodKind.ReducedExtension } && Extends( symbol.Name ) ) continue;
+				if ( symbol is IMethodSymbol { IsExtensionMethod: true } or IMethodSymbol { MethodKind: MethodKind.ReducedExtension } && !Closed( symbol ) && Extends( symbol.Name ) ) continue;
+				// C# takes a hidden member only when no open one fits.
+				if ( Closed( symbol ) && symbol.OriginalDefinition.MetadataToken is var token && !Allows( home, symbol.Name, token ) && !Has( inherited, home, symbol.Name, token ) )
+				{
+					Refuse( name, $"{owner.ToDisplayString()}.{symbol.Name}, which is not public," );
+					continue;
+				}
+				if ( symbol is IEventSymbol ) continue;
+				if ( symbol is IPropertySymbol { ReturnsByRef: false } property )
+				{
+					var (reads, writes) = Uses( name );
+					if ( writes && Closed( property.SetMethod ) ) { Refuse( name, $"setting {owner.ToDisplayString()}.{symbol.Name}" ); continue; }
+					if ( reads && Closed( property.GetMethod ) ) { Refuse( name, $"reading {owner.ToDisplayString()}.{symbol.Name}" ); continue; }
+				}
 				if ( Allows( home, symbol.Name ) ) continue;
 
-				var on = name.Parent switch
-				{
-					MemberAccessExpressionSyntax access when access.Name == name => access.Expression,
-					MemberBindingExpressionSyntax binding => binding.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>()?.Expression,
-					_ => null
-				};
+				var on = Receiver( name );
 				if ( on is null or BaseExpressionSyntax or ThisExpressionSyntax )
 				{
 					// Our own class uses what it inherits, or one of the functions every script has.
@@ -201,11 +277,36 @@ static class ScriptMembers
 			}
 		}
 		foreach ( var line in refused ) Console.WriteLine( $"refused member: {line} is unavailable to scripts" );
-		var good = refused.Count == 0 && asked > 0;
-		Console.WriteLine( $"{(good ? "PASS" : "FAIL")} script members: {asked} uses checked, {refused.Count} refused, {unread} not read" );
-		// The scripts that PowerShell files send are only checked for what is refused when it runs.
-		var uses = ScriptUses.Check( models, models.Compilation.SyntaxTrees.Where( x => x.FilePath != "usings" ).ToArray(), Real );
+		var lines = planted.ToString().Split( '\n' );
+		var want = lines.Select( ( text, i ) => (text, Line: i + 1) ).Where( x => x.text.Contains( "// BAD" ) ).Select( x => x.Line ).ToHashSet();
+		foreach ( var line in want.Except( seen ) ) Console.WriteLine( $"blind: a refused member is not seen: {lines[line - 1].Trim()}" );
+		foreach ( var line in seen.Except( want ) ) Console.WriteLine( $"blind: a good member is refused: {lines[line - 1].Trim()}" );
+		var good = refused.Count == 0 && asked > 0 && want.Count > 0 && seen.SetEquals( want );
+		Console.WriteLine( $"{(good ? "PASS" : "FAIL")} script members: {asked} uses checked, {refused.Count} refused, {unread} not read, {want.Count} planted ones" );
+		var uses = ScriptUses.Check( models, models.Compilation.SyntaxTrees.Where( x => x.FilePath is not ("usings" or PlantedName) ).ToArray(), Real );
 		return good && uses;
+	}
+
+	static bool Closed( ISymbol symbol ) => symbol is { DeclaredAccessibility: Accessibility.Internal or Accessibility.Private or Accessibility.ProtectedAndInternal };
+
+	// What stands before the dot.
+	static ExpressionSyntax Receiver( SimpleNameSyntax name ) => name.Parent switch
+	{
+		MemberAccessExpressionSyntax access when access.Name == name => access.Expression,
+		MemberBindingExpressionSyntax binding => binding.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>()?.Expression,
+		_ => null
+	};
+
+	static (bool Reads, bool Writes) Uses( SimpleNameSyntax name )
+	{
+		var whole = name.Parent is MemberAccessExpressionSyntax access && access.Name == name ? access : name.Parent is MemberBindingExpressionSyntax binding ? binding : (ExpressionSyntax)name;
+		return whole.Parent switch
+		{
+			AssignmentExpressionSyntax set when set.Left == whole => (!set.IsKind( SyntaxKind.SimpleAssignmentExpression ), true),
+			PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PreIncrementExpression or (int)SyntaxKind.PreDecrementExpression } => (true, true),
+			PostfixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PostIncrementExpression or (int)SyntaxKind.PostDecrementExpression } => (true, true),
+			_ => (true, false)
+		};
 	}
 
 	// Forms C# takes and the script engine refuses when the line first runs. Each was tried in the engine itself.
