@@ -21,6 +21,7 @@ $out = Join-Path $root 'Exports\Joint'
 New-Item -ItemType Directory -Force $out | Out-Null
 $link = Join-Path $root 'play\Assets\turret'
 $summary = [Collections.Generic.List[string]]::new()
+$engineLogs = 'D:\SteamLibrary\steamapps\common\sbox\logs'
 
 if ( Get-HarnessProcess ) { throw 'Buildkit Play is already open. Close it first: this run opens and closes its own editor.' }
 
@@ -30,11 +31,24 @@ function Remove-TurretLink {
 	# Only the link goes, never the files behind it.
 	[IO.Directory]::Delete( $link, $false )
 }
+# A script that throws in the engine fails no case by itself, so each phase reads what the editor logged meanwhile.
+function Add-ScriptErrors( [string] $Name, [datetime] $Since ) {
+	$file = Join-Path $engineLogs 'sbox-dev.log'
+	if ( -not ( Test-Path -LiteralPath $file ) ) { $summary.Add( "NOT CHECKED | $Name | no editor log at $file" ); return }
+	$from = $Since.ToString( 'yyyy/MM/dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture )
+	$seen = @( Select-String -LiteralPath $file -Pattern "^(\S+ \d\d:\d\d:\d\d)\S*\s.*(Exception when calling .*)$" |
+		Where-Object { $_.Matches[0].Groups[1].Value -ge $from } | ForEach-Object { $_.Matches[0].Groups[2].Value.Trim() } )
+	foreach ( $group in $seen | Group-Object ) { $summary.Add( "FAIL | $Name | logged $( $group.Count ) times: $( $group.Name )" ) }
+}
 function Invoke-Phase( [string] $Name, [string[]] $Arguments ) {
 	Write-Host "== $Name"
 	$log = Join-Path $out "$Name.log"
+	$since = Get-Date
 	& powershell -NoProfile -ExecutionPolicy Bypass -File @Arguments *>&1 | Tee-Object -FilePath $log | Out-Host
-	$summary.Add( "$( if ( $LASTEXITCODE -eq 0 ) { 'PASS' } else { "FAIL ($LASTEXITCODE)" } ) | $Name" )
+	$code = $LASTEXITCODE
+	$summary.Add( "$( if ( $code -eq 0 ) { 'PASS' } else { "FAIL ($code)" } ) | $Name" )
+	Add-ScriptErrors $Name $since
+	$global:LASTEXITCODE = $code
 }
 function Open-Editor { & powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\Open-Play.ps1"; if ( $LASTEXITCODE ) { throw 'Open-Play failed.' } }
 function Close-Editor {
