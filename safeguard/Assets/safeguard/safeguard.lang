@@ -81,11 +81,14 @@
   "page.cancel": {
     "en": "Cancel"
   },
+  "page.away": {
+    "en": "Remembered, not here now"
+  },
   "page.build": {
     "en": "Build and wire"
   },
   "page.build_tip": {
-    "en": "Allow physgun, carry, tools and wiring, which includes removing and copying. Lasts until you revoke it."
+    "en": "Allow physgun, carry, tools and wiring, which includes removing and copying. Lasts until you revoke it. For all your builds, your game remembers the player."
   },
   "page.checks": {
     "en": "Sandbox Prop Protection is on. It refuses other players first, so Build and wire has no effect until the server turns it off."

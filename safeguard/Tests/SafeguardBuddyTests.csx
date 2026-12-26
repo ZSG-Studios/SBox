@@ -13,6 +13,8 @@ public static class SafeguardBuddyTests
 		try
 		{
 			Lists( check, root, other );
+			Walks( check, scene );
+			Remembered( check );
 			Host( check, holder.AddComponent<SafeguardHost>(), actor, root );
 		}
 		finally
@@ -42,11 +44,87 @@ public static class SafeguardBuddyTests
 		check.True( !buddies.All( "a", "b" ) && buddies.All( "z", "b" ), "clearing is the owner's own" );
 	}
 
+	// A full server: 64 players and 2000 builds, one buddy. Nobody else's builds are walked.
+	static void Walks( SafeguardCheck check, Scene scene )
+	{
+		var builds = new Dictionary<string, List<GameObject>>();
+		var owners = new Dictionary<GameObject, string>();
+		var online = new Dictionary<string, Guid>();
+		for ( var i = 0; i < 64; i++ )
+		{
+			builds["p" + i] = new();
+			online["p" + i] = Guid.NewGuid();
+		}
+		try
+		{
+			for ( var i = 0; i < 2000; i++ )
+			{
+				var go = scene.CreateObject( true );
+				builds["p" + i % 64].Add( go );
+				owners[go] = "p" + i % 64;
+			}
+			foreach ( var one in new[] { null, builds["p0"][0] } )
+			{
+				var buddies = new SafeguardBuddies();
+				var groups = new SafeguardGroups();
+				buddies.Set( "p0", "p1", one, true, 8 );
+				var opened = new HashSet<Guid>();
+				for ( var i = 0; i < 64; i++ )
+					buddies.Open( "p" + i, builds, online, new(), groups, go => owners[go], opened );
+				check.Equal( builds["p0"].Count, groups.Walks, "only the sharing owner's builds are walked" );
+				check.True( opened.SetEquals( new[] { one is null ? online["p0"] : one.Id } ), "and only the buddy is told" );
+			}
+		}
+		finally
+		{
+			foreach ( var go in owners.Keys ) go.DestroyImmediate();
+		}
+	}
+
+	// The player's own list, in a file of the test's own.
+	static void Remembered( SafeguardCheck check )
+	{
+		var real = SafeguardRemember.File();
+		const string scratch = "safeguard_buddies_test.json";
+		SafeguardRemember.Use( scratch );
+		try
+		{
+			SafeguardRemember.Add( "111", "one" );
+			SafeguardRemember.Add( "222", "two" );
+			SafeguardRemember.Add( Connection.Local.SteamId.ToString(), "me" );
+			check.True( SafeguardRemember.List().Count == 2 && SafeguardRemember.List()["111"] == "one", "others are remembered" );
+			SafeguardRemember.Asked( "drop", Guid.Empty, "111", 0 );
+			check.True( SafeguardRemember.List().Count == 1, "one who is away is forgotten" );
+			SafeguardRemember.Asked( "clear", Guid.Empty, "", 0 );
+			check.True( SafeguardRemember.List().Count == 0, "revoke all forgets everyone" );
+			FileSystem.Data.WriteAllText( scratch, "[]" );
+			SafeguardRemember.Add( "333", "three" );
+			check.True( SafeguardRemember.List().Count == 1, "a damaged file starts over" );
+		}
+		finally
+		{
+			SafeguardRemember.Use( real );
+			if ( FileSystem.Data.FileExists( scratch ) ) FileSystem.Data.DeleteFile( scratch );
+		}
+		check.True( SafeguardMenu.Valid( "drop", Guid.Empty, Guid.Empty, "76561198000000000", 0 ) &&
+			!SafeguardMenu.Valid( "drop", Guid.Empty, Guid.Empty, "bob", 0 ) &&
+			!SafeguardMenu.Valid( "drop", Guid.Empty, Guid.NewGuid(), "1", 0 ), "dropping takes an account only" );
+	}
+
 	static void Host( SafeguardCheck check, SafeguardHost host, Connection actor, GameObject root )
 	{
 		check.True( host.TrackSpawn( root, actor ), "tracked" );
 		check.True( !host.SetBuddy( actor, null, actor, true ) && !host.SetBuddy( actor, root, null, true ) &&
 			!host.Shared( actor, actor, root ), "no sharing with yourself or nobody" );
+
+		var limit = host.Limit;
+		host.Limit = 1;
+		check.True( !host.KeepBuddy( actor, actor.SteamId.ToString() ) && host.KeepBuddy( actor, "111" ) &&
+			!host.KeepBuddy( actor, "222" ), "a remembered player is checked like a click" );
+		host.DropBuddy( actor, "111" );
+		check.True( host.KeepBuddy( actor, "222" ), "and can be taken off while away" );
+		host.DropBuddy( actor, "222" );
+		host.Limit = limit;
 
 		var guest = Connection.All.FirstOrDefault( x => !x.IsHost );
 		if ( guest is null ) return;

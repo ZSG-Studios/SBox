@@ -75,6 +75,11 @@ public static class SafeguardUtilities
 			if ( !Permissions.Has( caller, Permissions.Admin ) ) return "denied";
 			return SafeguardAdminRules.SetRule( host, key, value ) ? "ok" : "denied";
 		}
+		if ( op == "drop" )
+		{
+			host.DropBuddy( caller, key );
+			return "ok";
+		}
 		if ( caller.Id == recipient ) return "denied";
 		if ( op == "prop" && (!root.IsValid() || target == Guid.Empty || target != root.Id) ) return "missing";
 		var peer = Connection.Find( recipient );

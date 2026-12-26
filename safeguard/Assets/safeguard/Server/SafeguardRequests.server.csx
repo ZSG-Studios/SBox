@@ -5,10 +5,24 @@ public sealed class SafeguardRequests : SafeguardMenuApi
 {
 	readonly Dictionary<Guid, int> counts = new();
 	double reset;
+	readonly Dictionary<Guid, double> offered = new();
 
 	public void Bind()
 	{
 		SafeguardMenu.Hooks().Host = this;
+	}
+
+	// Once a session or map is all a player's machine sends, so once every two seconds is plenty.
+	public override void Offer( Connection caller, string accounts )
+	{
+		if ( !Networking.IsHost || !SafeguardGrants.Online( caller ) || accounts is null || accounts.Length > 1400 ||
+			!SafeguardGameItems.Allows( "sharing" ) ) return;
+		if ( offered.TryGetValue( caller.Id, out var until ) && RealTime.Now < until && until < RealTime.Now + 3 ) return;
+		offered[caller.Id] = RealTime.Now + 2;
+		var host = SafeguardHost.For( Game.ActiveScene );
+		if ( !host.IsValid() || !host.Active ) return;
+		foreach ( var account in accounts.Split( ',' ).Take( 64 ) )
+			if ( SafeguardMenu.Account( account ) ) host.KeepBuddy( caller, account );
 	}
 
 	public override string Handle( Connection caller, SafeguardRequest request )

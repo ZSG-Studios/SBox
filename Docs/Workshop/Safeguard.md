@@ -3,7 +3,7 @@
 ## Change notes (release)
 
 ```text
-- New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on your builds, until you revoke it.
+- New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on your builds, until you revoke it. Players trusted with all your builds are remembered.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
 - Corrected a hint: tagged fixtures resist physgun grabs, and only tagged NPCs take no damage.
 ```
@@ -12,7 +12,7 @@
 
 ```text
 Development build.
-- New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on your builds, until you revoke it.
+- New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on your builds, until you revoke it. Players trusted with all your builds are remembered.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
 - Corrected a hint: tagged fixtures resist physgun grabs, and only tagged NPCs take no damage.
 ```
@@ -33,7 +33,7 @@ Nothing is shared until you choose it. Sandbox ownership rules still apply.
 [list]
 [*]Open [b]Utilities → Safeguard → Sharing[/b] and choose a connected builder.
 [*]Aim at an eligible, unpaid prop you own and select [b]Refresh[/b]. Under [b]Aimed prop[/b], select [b]Grant[/b] beside [b]Build and wire[/b] or [b]Keypad[/b].
-[*][b]Build and wire[/b] lets that player use the physgun, carry, tools and wiring on it, including removing and copying, until you revoke it. Paid builds are never shared.
+[*][b]Build and wire[/b] lets that player use the physgun, carry, tools and wiring on it, including removing and copying, until you revoke it. Players you share all your builds with are remembered for next time. Paid builds are never shared.
 [*][b]Keypad[/b] lets that builder use quick entry on a compatible Circuit keypad without learning your PIN.
 [*]When you switch props, aim at the new one and refresh before changing access.
 [/list]
@@ -84,7 +84,7 @@ Nothing is shared until you choose it. Sandbox ownership rules still apply.
 [list]
 [*]Open [b]Utilities → Safeguard → Sharing[/b] and choose a connected builder.
 [*]Aim at an eligible, unpaid prop you own and select [b]Refresh[/b]. Under [b]Aimed prop[/b], select [b]Grant[/b] beside [b]Build and wire[/b] or [b]Keypad[/b].
-[*][b]Build and wire[/b] lets that player use the physgun, carry, tools and wiring on it, including removing and copying, until you revoke it. Paid builds are never shared.
+[*][b]Build and wire[/b] lets that player use the physgun, carry, tools and wiring on it, including removing and copying, until you revoke it. Players you share all your builds with are remembered for next time. Paid builds are never shared.
 [*][b]Keypad[/b] lets that builder use quick entry on a compatible Circuit keypad without learning your PIN.
 [*]When you switch props, aim at the new one and refresh before changing access.
 [/list]

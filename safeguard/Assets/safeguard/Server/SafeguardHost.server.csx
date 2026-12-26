@@ -57,10 +57,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 	// What each guest was last told is open to them.
 	readonly Dictionary<Connection, string> told = new();
 	double retell;
-	// Walking the scene for welds and ropes is too dear for every physics step.
-	readonly List<GameObject> linkFrom = new();
-	readonly List<GameObject> linkTo = new();
-	double linksUntil;
+	readonly SafeguardGroups groups = new();
 	double sweep;
 	bool checking;
 	int revision;
@@ -325,31 +322,43 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		return true;
 	}
 
+	/// <summary>Take back one remembered player, by account, for all the caller's builds and single ones.</summary>
+	public void DropBuddy( Connection caller, string account )
+	{
+		if ( !Live( caller ) ) return;
+		revision++;
+		buddies.Remove( Account( caller ), account );
+		Tell();
+	}
+
+	/// <summary>The caller's own machine remembers sharing all their builds with this account. Taken like a
+	/// click on the page: the caller's builds only, within the limit.</summary>
+	public bool KeepBuddy( Connection caller, string account )
+	{
+		if ( !Live( caller ) || account == caller.SteamId.ToString() ) return false;
+		revision++;
+		if ( !buddies.Set( Account( caller ), account, null, true, Limit ) ) return false;
+		Tell();
+		return true;
+	}
+
 	/// <summary>Whether <paramref name="owner"/> lets <paramref name="caller"/> build and wire on this root.
 	/// Sharing one build covers what is joined to it. A paid build is never shared.</summary>
 	public bool Shared( Connection owner, Connection caller, GameObject root )
 	{
 		if ( !buddies.Any || owner is null || caller is null || owner == caller || !root.IsValid() ) return false;
-		if ( members.TryGetValue( root, out var build ) && build.Paid ) return false;
 		var from = Account( owner );
 		var to = Account( caller );
-		if ( buddies.All( from, to ) ) return true;
-		foreach ( var part in Assembly( root ) )
-			if ( buddies.Has( from, to, part ) ) return true;
-		return false;
+		if ( !buddies.Knows( from, to ) || members.TryGetValue( root, out var build ) && build.Paid ) return false;
+		groups.Refresh( Scene );
+		return buddies.Covers( from, to, root, groups );
 	}
 
 	/// <summary>A root and what is joined to it, as of the last half second.</summary>
 	public List<GameObject> Assembly( GameObject root )
 	{
-		if ( RealTime.Now >= linksUntil )
-		{
-			linksUntil = RealTime.Now + 0.5;
-			linkFrom.Clear();
-			linkTo.Clear();
-			SafeguardLinks.Collect( Scene, linkFrom, linkTo );
-		}
-		return SafeguardLinks.Assembly( linkFrom, linkTo, root );
+		groups.Refresh( Scene );
+		return groups.Of( root );
 	}
 
 	static Connection OwnerOf( GameObject go ) => go.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner;
@@ -366,24 +375,25 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 				if ( !Live( guest ) ) told.Remove( guest );
 				else if ( told[guest].Length > 0 ) told[guest] = null;
 		}
+		var online = new Dictionary<string, Guid>();
+		foreach ( var owner in Connection.All ) online[Account( owner )] = owner.Id;
+		var builds = new Dictionary<string, List<GameObject>>();
+		var paid = new HashSet<GameObject>();
+		foreach ( var build in roots.Values )
+		{
+			if ( !build.Root.IsValid() || !Live( build.Owner ) ) continue;
+			if ( build.Paid ) paid.Add( build.Root );
+			var key = Account( build.Owner );
+			if ( !builds.TryGetValue( key, out var list ) ) builds[key] = list = new();
+			list.Add( build.Root );
+		}
+		groups.Refresh( Scene );
 		foreach ( var guest in Connection.All )
 		{
 			if ( guest.IsHost || !Live( guest ) ) continue;
 			var open = new HashSet<Guid>();
-			foreach ( var owner in Connection.All )
-				if ( owner != guest && buddies.All( Account( owner ), Account( guest ) ) ) open.Add( owner.Id );
-			foreach ( var build in roots.Values )
-			{
-				if ( !build.Root.IsValid() || !Live( build.Owner ) ) continue;
-				if ( build.Owner != guest )
-				{
-					if ( Shared( build.Owner, guest, build.Root ) ) open.Add( build.Root.Id );
-					continue;
-				}
-				// What the guest's buddies joined to the guest's own build.
-				foreach ( var part in Assembly( build.Root ) )
-					if ( OwnerOf( part ) is { } other && Shared( guest, other, build.Root ) ) open.Add( part.Id );
-			}
+			buddies.Open( Account( guest ), builds, online, paid, groups,
+				part => OwnerOf( part ) is { } other ? Account( other ) : null, open );
 			var wire = string.Join( ",", open.OrderBy( x => x ) );
 			told.TryGetValue( guest, out var last );
 			if ( wire == (last ?? "") && !(told.ContainsKey( guest ) && last == null) ) continue;

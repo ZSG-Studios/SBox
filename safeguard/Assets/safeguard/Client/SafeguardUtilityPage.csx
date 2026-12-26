@@ -251,10 +251,30 @@ public sealed class SafeguardUtilityPage : UtilityPage
 			Note( "#safeguard.page.broad" );
 			Permissions( "trust" );
 		}
+		Away();
 		Section( "#safeguard.page.reset" );
 		Note( "#safeguard.page.clearhint" );
 		Button( body, confirm ? "#safeguard.page.confirm" : "#safeguard.page.clear", "clear", confirm ).AddClass( "sg-clear" );
 		if ( confirm ) Button( body, "#safeguard.page.cancel", "cancel", false );
+	}
+
+	// Remembered players who are not here can still be taken off.
+	void Away()
+	{
+		var here = Connection.All.Select( x => x.SteamId.ToString() ).ToHashSet();
+		var first = true;
+		foreach ( var pair in SafeguardRemember.List() )
+		{
+			if ( here.Contains( pair.Key ) ) continue;
+			if ( first ) Section( "#safeguard.page.away" );
+			first = false;
+			var line = body.AddChild<Panel>( "sg-line" );
+			line.AddClass( "sg-permission" );
+			var name = line.AddChild<Label>( "sg-copy" );
+			name.Tokenize = false;
+			name.Text = pair.Value;
+			Button( line, "#safeguard.page.revoke", "drop", true, key: pair.Key );
+		}
 	}
 
 	void Permissions( string op )

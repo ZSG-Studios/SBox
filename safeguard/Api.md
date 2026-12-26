@@ -97,7 +97,9 @@ if ( !ledger.Can( caller, target, SafeguardAction.Collisions ) ) return;
 | `SetGrant(caller, target, recipient, action, allow)` | Grant or revoke one action on a tracked build. |
 | `Trust(caller, recipient, action, allow)` | Grant or revoke one action across eligible builds for the session. |
 | `RevokeAll(caller)` | Clear the owner's build grants, trusted builders and buddies. |
-| `SetBuddy(caller, target, recipient, allow)` | Build and wire on one owned, unpaid build, or on all when `target` is null. Lasts until removed, by Steam account. |
+| `SetBuddy(caller, target, recipient, allow)` | Build and wire on one owned, unpaid build, or on all when `target` is null. Lasts until removed, by Steam account, for as long as this scene's host runs. |
+| `KeepBuddy(caller, account)` | Share all the caller's builds with a SteamId given as text. The caller's machine sends its remembered list through this when it joins. |
+| `DropBuddy(caller, account)` | Remove that account from all the caller's sharing, also while the player is away. |
 | `Shared(owner, caller, root)` | Whether that sharing covers the root. It then passes `Edit`, `Delete`, `Duplicate` and the physical actions, never `Keypad`. |
 | `MarkPaid(target)` | Clear the build's direct grants and prevent delegation, deletion and duplication through the ledger. |
 | `Install(deny, allow, tool)` | Replace the host callbacks together. True from deny vetoes the action. Allow can grant only axis locks and collisions. The tool callback checks the tool and caller. Pass null for an unused callback. |

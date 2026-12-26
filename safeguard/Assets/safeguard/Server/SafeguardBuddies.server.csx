@@ -41,6 +41,53 @@ public sealed class SafeguardBuddies
 
 	public bool Has( string owner, string guest, GameObject root ) => Find( owner, guest )?.Roots.Contains( root ) ?? false;
 
+	/// <summary>Stop sharing everything of the owner's with this account.</summary>
+	public void Remove( string owner, string guest ) => buddies.RemoveAll( x => x.Owner == owner && x.Guest == guest );
+
+	public bool Knows( string owner, string guest ) => Find( owner, guest ) != null;
+
+	/// <summary>All the owner's builds, or one that is joined to this root.</summary>
+	public bool Covers( string owner, string guest, GameObject root, SafeguardGroups groups )
+	{
+		var entry = Find( owner, guest );
+		if ( entry == null ) return false;
+		if ( entry.All ) return true;
+		if ( entry.Roots.Count == 0 ) return false;
+		foreach ( var part in groups.Of( root ) )
+			if ( entry.Roots.Contains( part ) ) return true;
+		return false;
+	}
+
+	/// <summary>What this guest's own machine should not refuse early: owners' connection ids and single object
+	/// ids. Only owners and builds with a buddy entry are looked at.</summary>
+	public void Open( string guest, Dictionary<string, List<GameObject>> builds, Dictionary<string, Guid> online,
+		HashSet<GameObject> paid, SafeguardGroups groups, System.Func<GameObject, string> ownerOf, HashSet<Guid> open )
+	{
+		var gives = false;
+		foreach ( var entry in buddies )
+		{
+			gives |= entry.Owner == guest;
+			if ( entry.Guest != guest || !online.TryGetValue( entry.Owner, out var id ) ) continue;
+			if ( entry.All )
+			{
+				open.Add( id );
+				continue;
+			}
+			foreach ( var root in entry.Roots )
+			{
+				if ( !root.IsValid() ) continue;
+				foreach ( var part in groups.Of( root ) )
+					if ( !paid.Contains( part ) && ownerOf( part ) == entry.Owner ) open.Add( part.Id );
+			}
+		}
+
+		// What the guest's buddies joined to the guest's own builds.
+		if ( !gives || !builds.TryGetValue( guest, out var mine ) ) return;
+		foreach ( var root in mine )
+			foreach ( var part in groups.Of( root ) )
+				if ( ownerOf( part ) is { } other && other != guest && Covers( guest, other, root, groups ) ) open.Add( part.Id );
+	}
+
 	public void Clear( string owner ) => buddies.RemoveAll( x => x.Owner == owner );
 
 	/// <summary>Cut every list to the limit, newest first, and forget builds that are gone.</summary>
@@ -62,5 +109,41 @@ public sealed class SafeguardBuddies
 			counts[(owner, root)] = used + 1;
 			return used >= limit;
 		}
+	}
+}
+
+/// <summary>Joined groups, each walked once for as long as the links it was read from are kept.</summary>
+public sealed class SafeguardGroups
+{
+	// Walking the scene for welds and ropes is too dear for every physics step.
+	readonly List<GameObject> from = new();
+	readonly List<GameObject> to = new();
+	readonly Dictionary<GameObject, List<GameObject>> groups = new();
+	double until;
+
+	/// <summary>How many groups have been walked.</summary>
+	public int Walks { get; private set; }
+
+	public void Refresh( Scene scene )
+	{
+		if ( RealTime.Now < until ) return;
+		until = RealTime.Now + 0.5;
+		from.Clear();
+		to.Clear();
+		groups.Clear();
+		SafeguardLinks.Collect( scene, from, to );
+	}
+
+	/// <summary>A root and what is joined to it. Do not change the list.</summary>
+	public List<GameObject> Of( GameObject root )
+	{
+		if ( groups.TryGetValue( root, out var found ) && found.All( x => x.IsValid() ) ) return found;
+		Walks++;
+		groups[root] = found = SafeguardLinks.Assembly( from, to, root );
+		// Every member of a group of loose bodies reaches the same group.
+		if ( !SafeguardBodies.IsCityRoot( root ) && !SafeguardPhysicsTags.IsPlayer( root ) &&
+			root.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) is not null )
+			foreach ( var part in found ) groups[part] = found;
+		return found;
 	}
 }

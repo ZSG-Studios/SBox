@@ -30,6 +30,7 @@ public sealed class SafeguardGhostView : Component
 		{
 			SafeguardCollisionRules.Ensure( Scene );
 			SafeguardGuard.Ensure( Scene );
+			SafeguardRemember.Tick();
 			nextCheck = RealTime.Now + 1;
 		}
 		RefreshTint();

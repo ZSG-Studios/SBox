@@ -7,9 +7,10 @@ public static class SafeguardPhrase
         {
             case "#safeguard.page.aim": return "Aim at one of your props and select Refresh.";
             case "#safeguard.page.apply": return "Apply";
+            case "#safeguard.page.away": return "Remembered, not here now";
             case "#safeguard.page.broad": return "Applies to all eligible props you own, including future ones.";
             case "#safeguard.page.build": return "Build and wire";
-            case "#safeguard.page.build_tip": return "Allow physgun, carry, tools and wiring, which includes removing and copying. Lasts until you revoke it.";
+            case "#safeguard.page.build_tip": return "Allow physgun, carry, tools and wiring, which includes removing and copying. Lasts until you revoke it. For all your builds, your game remembers the player.";
             case "#safeguard.page.builder_tip": return "Select this player to review their permissions. Selecting a name grants nothing.";
             case "#safeguard.page.builders": return "Choose a builder";
             case "#safeguard.page.busy": return "Too many requests. Refresh shortly.";

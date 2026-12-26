@@ -3,6 +3,7 @@
 public class SafeguardMenuApi
 {
 	public virtual string Handle( Connection caller, SafeguardRequest request ) => null;
+	public virtual void Offer( Connection caller, string accounts ) { }
 }
 
 /// <summary>Host-only handler bound at script startup. Clients have none.</summary>

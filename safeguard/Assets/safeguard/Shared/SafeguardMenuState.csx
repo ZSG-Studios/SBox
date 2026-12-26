@@ -42,5 +42,6 @@ public sealed class SafeguardMenuState
 		}
 		Reply = wire;
 		Revision++;
+		SafeguardRemember.Confirm( wire );
 	}
 }

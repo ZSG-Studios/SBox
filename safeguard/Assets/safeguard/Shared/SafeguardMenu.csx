@@ -23,10 +23,26 @@ public static class SafeguardMenu
 		var empty = target == Guid.Empty && recipient == Guid.Empty;
 		if ( op == "read" || op == "clear" ) return empty && key.Length == 0 && value == 0;
 		if ( op == "rule" ) return empty && key.Length > 0;
+		// A remembered player who is not here, by account.
+		if ( op == "drop" ) return empty && value == 0 && Account( key );
 		if ( op != "prop" && op != "trust" ) return false;
 		return (target != Guid.Empty) == (op == "prop") && recipient != Guid.Empty &&
 			(key == "keypad" || key == "build") && (value == 0 || value == 1);
 	}
+
+	/// <summary>A Steam account id as text.</summary>
+	public static bool Account( string text ) => text is { Length: > 0 and <= 20 } && text.All( char.IsAsciiDigit );
+
+	/// <summary>Tell the host which players this machine remembers sharing with.</summary>
+	internal static void Offer( string accounts )
+	{
+		if ( Connection.Local == null ) return;
+		if ( Networking.IsHost ) hooks.Host?.Offer( Connection.Local, accounts );
+		else SubmitOffer( accounts );
+	}
+
+	[Rpc.Host]
+	static void SubmitOffer( string accounts ) => hooks.Host?.Offer( Rpc.Caller, accounts );
 
 	public static void Request( string op, Guid target, Guid recipient, string key, int value )
 	{
@@ -35,6 +51,7 @@ public static class SafeguardMenu
 			State().Accept( Denied );
 			return;
 		}
+		SafeguardRemember.Asked( op, recipient, key, value );
 		if ( Networking.IsHost ) Dispatch( Connection.Local, op, target, recipient, key, value );
 		else Submit( op, target, recipient, key, value );
 	}
