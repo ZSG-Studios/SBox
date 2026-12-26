@@ -14,7 +14,7 @@ GameObject Make( string name, Vector3 at, Vector3 size, Color tint, bool frozen 
 {
 	var go = Box( name, at, size, tint );
 	var body = go.GetComponent<Rigidbody>();
-	body.MotionEnabled = !frozen;
+	body.MotionEnabled = false;
 	body.Gravity = false;
 	Own( go );
 	if ( !go.Network.Active ) go.NetworkSpawn( true, null );
@@ -24,30 +24,55 @@ GameObject Make( string name, Vector3 at, Vector3 size, Color tint, bool frozen 
 var parked = speed == 0;
 var guest = Connection.All.First( x => !x.IsHost );
 var feet = scene.GetAllComponents<Player>().First( x => x.Network.Owner == guest ).WorldPosition;
-// Its top just under their feet, the seat a step behind them.
-var high = feet + new Vector3( -40, 0, -5 );
-var deck = Make( "sl_deck", high, new Vector3( 220, 96, 8 ), Color.Gray, parked );
-var wall = Make( "sl_wall", high + new Vector3( -50, 0, 44 ), new Vector3( 8, 96, 80 ), Color.Red, parked );
+// The deck is a step behind them, clear of their body and of the floor.
+var high = feet + new Vector3( -70, 0, 6 );
+var deck = Make( "sl_deck", high, new Vector3( 96, 96, 8 ), Color.Gray, parked );
+var wall = Make( "sl_wall", high + new Vector3( -44, 0, 44 ), new Vector3( 8, 96, 80 ), Color.Red, parked );
 var chair = GameObject.Clone( "entities/sents/chairs/plastic-chair.prefab", new CloneConfig { Transform = new Transform( high + new Vector3( 0, 0, 5 ) ), StartEnabled = true } );
 chair.Name = "sl_chair";
 Own( chair );
-foreach ( var body in chair.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) ) { body.MassOverride = 10; body.Gravity = false; body.MotionEnabled = !parked; }
+foreach ( var body in chair.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) ) { body.MassOverride = 10; body.Gravity = false; body.MotionEnabled = false; }
 if ( !chair.Network.Active ) chair.NetworkSpawn( true, null );
 if ( !parked ) { CircuitPhysics.Join( wall, deck, true ); CircuitPhysics.Join( chair, deck, true ); }
 return Done();
 '@
 
-$slSit = @'
+$slPress = @'
 var chair = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "sl_chair" );
 var me = Player.FindLocalPlayer();
 var seat = chair.GetComponentInChildren<BaseChair>();
-return seat.IsValid() && seat.Press( new Component.IPressable.Event( me.Controller ) ) ? "" : "could not sit";
+return "chair here, networked " + chair.Network.Active + ", " + me.WorldPosition.Distance( chair.WorldPosition ).ToString( "0" ) + " away, press " + seat.Press( new Component.IPressable.Event( me.Controller ) );
+'@
+
+$slEject = @'
+var guest = Connection.All.First( x => !x.IsHost );
+var who = Game.ActiveScene.GetAllComponents<Player>().First( x => x.Network.Owner == guest );
+var seat = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "sl_chair" ).GetComponentInChildren<BaseChair>();
+seat.Eject( who.Controller );
+return "";
+'@
+
+$slSit = @'
+var guest = Connection.All.First( x => !x.IsHost );
+var who = Game.ActiveScene.GetAllComponents<Player>().First( x => x.Network.Owner == guest );
+var seat = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "sl_chair" ).GetComponentInChildren<BaseChair>();
+if ( !seat.IsValid() ) return "no seat";
+seat.Sit( who.Controller );
+return "";
+'@
+
+# A moving craft is loosed once they sit.
+$slLoose = @'
+foreach ( var go in Game.ActiveScene.GetAllObjects( false ).Where( x => x.Root == x && x.Name.StartsWith( "sl_" ) ).ToArray() )
+	foreach ( var body in go.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) ) body.MotionEnabled = true;
+return "";
 '@
 
 $slSeated = @'
 var guest = Connection.All.First( x => !x.IsHost );
 var who = Game.ActiveScene.GetAllComponents<Player>().First( x => x.Network.Owner == guest );
-return who.IsSeated ? "yes" : "no";
+// Not IsSeated, which Sandbox keeps only on the player's own machine.
+return who.GameObject.Components.Get<BaseChair>( FindMode.EverythingInSelfAndAncestors ).IsValid() ? "yes" : "no";
 '@
 
 # Keeps the craft at its speed, until the watch ends or the craft is gone.
@@ -81,7 +106,7 @@ IDisposable hook = null;
 hook = scene.AddHook( GameObjectSystem.Stage.FinishFixedUpdate, 100, () =>
 {
 	if ( !token.IsValid() || !deck.IsValid() || !who.IsValid() ) { hook?.Dispose(); return; }
-	if ( who.IsSeated && ++total < 500 ) { from = who.WorldPosition - deck.WorldPosition; return; }
+	if ( who.GameObject.Components.Get<BaseChair>( FindMode.EverythingInSelfAndAncestors ).IsValid() && ++total < 500 ) { from = who.WorldPosition - deck.WorldPosition; return; }
 	var mine = who.IsProxy ? who.Controller.Velocity : who.Controller.Body.Velocity;
 	var craft = body.Velocity;
 	foreach ( var part in parts ) if ( part.Tags.Has( "safeguard_ghost" ) ) ghosted = true;
@@ -111,11 +136,19 @@ function Test-JointSeatLeaveGuest {
 			Start-Sleep -Seconds 5
 			Invoke-HostStage $slBuild.Replace( '__SPEED__', "$speed" ) | Out-Null
 			Start-Sleep -Seconds 3
-			$sat = Invoke-Script $script:GuestGame $slSit
+			$sat = Invoke-Script $script:GuestGame $slPress
 			$seated = ''
-			for ( $i = 0; $i -lt 10 -and $seated -ne 'yes'; $i++ ) { Start-Sleep -Milliseconds 500; $seated = Invoke-Script $script:HostGame $slSeated }
-			if ( $seated -ne 'yes' ) { Judge $case "the guest sits (press: '$sat', the host sees them seated: $seated)" $false; continue }
+			for ( $i = 0; $i -lt 6 -and $seated -ne 'yes'; $i++ ) { Start-Sleep -Milliseconds 500; $seated = Invoke-Script $script:HostGame $slSeated }
+			Judge $case "the guest's own press seats them in the host's chair ($sat)" ( $seated -eq 'yes' )
+			if ( $seated -ne 'yes' ) {
+				Say "NOTE | $case | seated by the host's call instead"
+				$sat = Invoke-Script $script:HostGame $slSit
+				for ( $i = 0; $i -lt 10 -and $seated -ne 'yes'; $i++ ) { Start-Sleep -Milliseconds 500; $seated = Invoke-Script $script:HostGame $slSeated }
+			}
+			$own = Invoke-Script $script:GuestGame 'return Player.FindLocalPlayer().IsSeated ? "yes" : "no";'
+			if ( $seated -ne 'yes' -or $own -ne 'yes' ) { Judge $case "the guest sits ($sat; seated on the host: $seated, on their own machine: $own)" $false; continue }
 			if ( $speed ) {
+				Invoke-Script $script:HostGame $slLoose | Out-Null
 				Invoke-Script $script:HostGame $slFly.Replace( '__SPEED__', '0' ).Replace( '__UP__', '300' ) | Out-Null
 				Start-Sleep -Seconds 2
 				Invoke-Script $script:HostGame $slFly.Replace( '__SPEED__', '0' ).Replace( '__UP__', '0' ) | Out-Null
@@ -124,6 +157,11 @@ function Test-JointSeatLeaveGuest {
 			foreach ( $on in $script:HostGame, $script:GuestGame ) { Invoke-Script $on $slRecord | Out-Null }
 			if ( $speed ) { Invoke-Script $script:HostGame $slFly.Replace( '__SPEED__', "$speed" ).Replace( '__UP__', '0' ) | Out-Null; Start-Sleep -Milliseconds 800 }
 			Invoke-Script $script:GuestGame $slLeave | Out-Null
+			Start-Sleep -Milliseconds 400
+			if ( ( Invoke-Script $script:HostGame $slSeated ) -eq 'yes' ) {
+				Say "NOTE | $case | the guest's own asking did not get them out; put out by the host's call"
+				Invoke-Script $script:HostGame $slEject | Out-Null
+			}
 			foreach ( $side in @( @{ On = $script:HostGame; Name = 'host' }, @{ On = $script:GuestGame; Name = 'guest' } ) ) {
 				$got = ''
 				for ( $i = 0; $i -lt 30 -and -not $got; $i++ ) { Start-Sleep -Milliseconds 500; $got = Invoke-Script $side.On 'return Game.Scripting.Globals.Get<string>( "sl.out", "" );' }

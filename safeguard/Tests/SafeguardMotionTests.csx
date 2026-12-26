@@ -594,7 +594,8 @@ public static class SafeguardMotionTests
 				var other = props( 1, false, false );
 				bus[0].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 30;
 				other[0].GameObject.WorldPosition = beside;
-				Body( other[0] ).Velocity = Vector3.Backward * 400;
+				// Faster than the craft: at its speed it would be at rest for them.
+				Body( other[0] ).Velocity = Vector3.Backward * 800;
 				bus.AddRange( other );
 				part = 2;
 			}
