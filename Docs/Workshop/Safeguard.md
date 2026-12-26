@@ -6,7 +6,10 @@
 - Fixed: props ghosting when you sit, walk on or hold them. Only the part coming at or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
 - Fixed: bumping into or leaning on props no longer makes them ghost, and neither does walking on a moving plate.
 - A floor you stand on stays solid whatever is held elsewhere in the build.
+- Fixed: parts of your own builds freezing or moving wrong. A joined build freezes whole.
+- The throw limit acts only for a moment after you let go, and freeze-on-throw is off unless the owner turns it on. New limit: unfrozen parts per player.
 - Less work on servers with hundreds of props.
+- New: a notice when Safeguard freezes something of yours, saying why.
 - New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on one of your builds or all of them, until you revoke it. Players you trust with all your builds are remembered.
 - Another player's copy of a shared build leaves out builds that aren't shared with them, also when wired together, and says so. Once you take a share back, adding to a copy drops what's closed.
 - With Circuit, force parts leave other players' protected builds alone.
@@ -15,7 +18,7 @@
 - Fixed: a physgun mounted in the world could pull anyone's build. It now counts as its owner.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
 - Known issue: a tray set down on a moving deck can briefly turn passable.
-- Known issue: something spawned right on another player can nudge them a little, with no damage.
+- Known issue: something spawned right on another player, or a big paste beside them, can nudge them a little, with no damage.
 - Known issue: adding a loose map prop to a copy with Run makes it impossible to paste.
 ```
 
@@ -26,7 +29,10 @@ Development build.
 - Fixed: props ghosting when you sit, walk on or hold them. Only the part coming at or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
 - Fixed: bumping into or leaning on props no longer makes them ghost, and neither does walking on a moving plate.
 - A floor you stand on stays solid whatever is held elsewhere in the build.
+- Fixed: parts of your own builds freezing or moving wrong. A joined build freezes whole.
+- The throw limit acts only for a moment after you let go, and freeze-on-throw is off unless the owner turns it on. New limit: unfrozen parts per player.
 - Less work on servers with hundreds of props.
+- New: a notice when Safeguard freezes something of yours, saying why.
 - New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on one of your builds or all of them, until you revoke it. Players you trust with all your builds are remembered.
 - Another player's copy of a shared build leaves out builds that aren't shared with them, also when wired together, and says so. Once you take a share back, adding to a copy drops what's closed.
 - With Circuit, force parts leave other players' protected builds alone.
@@ -35,7 +41,7 @@ Development build.
 - Fixed: a physgun mounted in the world could pull anyone's build. It now counts as its owner.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
 - Known issue: a tray set down on a moving deck can briefly turn passable.
-- Known issue: something spawned right on another player can nudge them a little, with no damage.
+- Known issue: something spawned right on another player, or a big paste beside them, can nudge them a little, with no damage.
 - Known issue: adding a loose map prop to a copy with Run makes it impossible to paste.
 ```
 
