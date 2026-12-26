@@ -12,6 +12,7 @@ public static class SafeguardBuddyTests
 		var holder = scene.CreateObject( true );
 		try
 		{
+			Accounts( check, actor );
 			Lists( check, root, other );
 			Walks( check, scene );
 			Remembered( check );
@@ -24,6 +25,51 @@ public static class SafeguardBuddyTests
 			if ( holder.IsValid() && !holder.IsDestroyed ) holder.DestroyImmediate();
 		}
 		return check.Result();
+	}
+
+	// The host is never asked which server it is on, so alone the guests' half only runs when it is called for.
+	static void Accounts( SafeguardCheck check, Connection actor )
+	{
+		var steam = actor.SteamId.ToString();
+		check.Equal( steam, SafeguardHost.Account( actor, null ), "the host goes by its Steam account" );
+		var local = SafeguardHost.Account( actor, actor );
+		check.True( local != steam && local.StartsWith( steam + "/" ), "a second client on the host's account is told apart" );
+		// The host and two guests on one account, as in a local test.
+		var buddies = new SafeguardBuddies();
+		check.True( buddies.Set( steam, local, null, true, 8 ) && buddies.Set( local, steam + "/2", null, true, 8 ), "they can share" );
+		check.True( buddies.All( steam, local ) && !buddies.All( local, steam ) && !buddies.All( steam, steam + "/2" ) &&
+			buddies.All( local, steam + "/2" ), "and none is taken for another" );
+		buddies.Clear( steam );
+		check.True( !buddies.All( steam, local ) && buddies.All( local, steam + "/2" ), "one clearing leaves the others' lists" );
+	}
+
+	// Everything a player's own list goes through, for any two players.
+	static void Between( SafeguardCheck check, SafeguardHost ledger, Connection from, Connection to, GameObject build )
+	{
+		var who = $"{(from.IsHost ? "host" : "guest")} to {(to.IsHost ? "host" : "guest")}: ";
+		check.True( !ledger.SharesAll( from, to ) && !ledger.Shared( from, to, build ), who + "nothing at first" );
+		check.True( ledger.SetBuddy( from, null, to, true ) && ledger.SharesAll( from, to ) && ledger.Shared( from, to, build ) &&
+			!ledger.SharesAll( to, from ), who + "all builds, one way" );
+		check.True( Listed( ledger, from, build, $"trust.{to.Id:D}.build=1" ) && !Listed( ledger, to, build, $"trust.{from.Id:D}.build=1" ),
+			who + "only the owner's page lists it" );
+		check.True( ledger.SetBuddy( from, null, to, false ) && !ledger.SharesAll( from, to ), who + "taken back" );
+		check.True( ledger.SetBuddy( from, build, to, true ) && ledger.Shared( from, to, build ) && !ledger.SharesAll( from, to ) &&
+			Listed( ledger, from, build, $"prop.{to.Id:D}.build=1" ), who + "one build" );
+		ledger.DropBuddy( from, SafeguardHost.Account( to, to.IsHost ? null : Connection.Host ) );
+		check.True( !ledger.Shared( from, to, build ), who + "dropped by account" );
+		check.True( ledger.SetBuddy( from, null, to, true ) && ledger.SetBuddy( to, null, from, true ), who + "both ways" );
+		ledger.RevokeAll( from );
+		check.True( !ledger.SharesAll( from, to ) && ledger.SharesAll( to, from ), who + "revoke all is one's own" );
+		ledger.RevokeAll( to );
+		check.True( ledger.KeepBuddy( from, "111" ), who + "a remembered player" );
+		ledger.RevokeAll( from );
+	}
+
+	static bool Listed( SafeguardHost ledger, Connection caller, GameObject target, string line )
+	{
+		var lines = new List<string>();
+		ledger.AppendGrants( caller, target, lines );
+		return lines.Contains( line );
 	}
 
 	static void Lists( SafeguardCheck check, GameObject root, GameObject other )
@@ -130,6 +176,23 @@ public static class SafeguardBuddyTests
 		if ( guest is null ) return;
 		var protection = new SafeguardProtectionHost();
 		var ledger = SafeguardHost.For( root.Scene );
+		var players = Connection.All.Where( x => SafeguardGrants.Online( x ) ).Take( 3 ).ToList();
+		// This revokes what these players shared, so it must not run on a server with real shares.
+		foreach ( var from in players )
+		{
+			var build = root.Scene.CreateObject( true );
+			try
+			{
+				check.True( ledger.TrackSpawn( build, from ), "a build of their own" );
+				foreach ( var to in players )
+					if ( to != from ) Between( check, ledger, from, to, build );
+			}
+			finally
+			{
+				ledger.RevokeAll( from );
+				build.DestroyImmediate();
+			}
+		}
 		try
 		{
 			check.True( ledger.TrackSpawn( root, actor ) && !protection.Allows( guest, root ), "locked out without sharing" );

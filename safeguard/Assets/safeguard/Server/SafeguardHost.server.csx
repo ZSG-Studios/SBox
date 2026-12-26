@@ -304,8 +304,15 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 
 	// Who a share is kept under. A second local client runs on the host's own Steam account, so it is told
 	// apart by its connection; real players never share an account.
-	static string Account( Connection actor ) => !actor.IsHost && Connection.Host is { } server && server.SteamId == actor.SteamId
-		? $"{actor.SteamId}/{actor.Id:N}" : actor.SteamId.ToString();
+	static string Account( Connection actor ) => Account( actor, actor.IsHost ? null : Connection.Host );
+
+	/// <summary>The same for a player on this server, or for the server itself when that is null. Compared as text:
+	/// the script engine has no == for a SteamId, and only says so when it runs.</summary>
+	public static string Account( Connection actor, Connection server )
+	{
+		var steam = actor.SteamId.ToString();
+		return server is not null && server.SteamId.ToString() == steam ? steam + "/" + actor.Id.ToString( "N" ) : steam;
+	}
 
 	/// <summary>Let <paramref name="recipient"/> build and wire on the caller's things, or stop them: on the one
 	/// build holding <paramref name="target"/>, or on all of them when it is null. It lasts until removed.</summary>
