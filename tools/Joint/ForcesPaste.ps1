@@ -241,8 +241,11 @@ Box( "fs_base", new Vector3( 220, 0, 12 ), new Vector3( 40, 40, 24 ), Color.Whit
 var arm = Box( "fs_arm", new Vector3( 220, 75, 40 ), new Vector3( 20, 100, 10 ), Color.Green );
 arm.GetComponent<Rigidbody>().MassOverride = 100;
 player.GetComponent<PlayerInventory>().SetToolMode( "MotorTool" );
+// A constraint tool keeps its first click. With that object gone it takes no left click until it is put away.
+var stage = HeldTool()?.Description ?? "no tool in hand";
+if ( HeldTool() is MotorTool held ) { held.Enabled = false; held.Enabled = true; }
 Look( new Vector3( 0, 0, 0 ), new Vector3( 215, 0, 24 ) );
-return Done();
+return problems.Count == 0 ? stage : Done();
 '@
 
 # The base's top, then the arm: the hinge's axis is the first surface's normal.
@@ -273,6 +276,7 @@ return Done();
 
 # Links the clicked motor to a new Servo. A motor the Servo refuses is only reported; one it takes is driven out and
 # back, then run by the motor's own input, after which the Servo has to leave it alone.
+# The motor starts slowly: about 1 degree in the first quarter second it is watched, 15 in one and a half.
 $motorTrial = @'
 var frame = scene.GetAllObjects( false ).First( x => x.Name == "fs_base" );
 var arm = scene.GetAllObjects( false ).First( x => x.Name == "fs_arm" );
@@ -312,11 +316,12 @@ Action step = () =>
 	if ( stage == 1 && t > 3.5 ) { read.Add( Now() ); read.Add( joint.Angle.ToString( "0", c ) ); on.Value = 0; on.RunEvaluate(); stage = 2; }
 	else if ( stage == 2 && t > 6 ) { read.Add( joint.Angle.ToString( "0", c ) ); motor.ForwardSignal( 1 ); stage = 3; }
 	else if ( stage == 3 && t > 6.5 ) { again = servo.Toggle( joint ); angle = joint.Angle; on.Value = 1; on.RunEvaluate(); stage = 4; }
-	else if ( stage == 4 && t > 6.75 )
+	else if ( stage == 4 && t > 8 )
 	{
 		read.Add( Now() );
 		read.Add( again.ToString() );
 		read.Add( MathF.Abs( joint.Angle - angle ).ToString( "0", c ) );
+		read.Add( "spring " + joint.Frequency.ToString( "0.##", c ) + " " + joint.DampingRatio.ToString( "0.##", c ) + " torque " + joint.MaxTorque.ToString( "0", c ) + " of the motor's " + (motor.Torque * 200000).ToString( "0", c ) );
 		Game.Scripting.Globals.Set( "joint.motor", reached.ToString( "0.00", c ) + ";" + string.Join( ";", read ) );
 		arm.GetComponent<Rigidbody>().MotionEnabled = false;
 		token.Destroy();
@@ -331,7 +336,8 @@ function Test-ToolMotor( [bool] $Active ) {
 	$was = ''
 	try {
 		Invoke-HostStage $pasteClear | Out-Null
-		Invoke-HostStage $motorBuild | Out-Null
+		$stage = Invoke-HostStage $motorBuild
+		Say "NOTE | $case | the Motor tool before it was put away: $stage (stage1: it was still waiting for a second click)"
 		Start-Sleep -Milliseconds 500
 		$got = Invoke-Code $script:HostGame ( $pasteInput + "`n" + $motorClicks.Replace( '__ACTIVE__', "$Active".ToLowerInvariant() ) )
 		$was = $got.was
@@ -346,12 +352,13 @@ function Test-ToolMotor( [bool] $Active ) {
 		if ( $first -ne 'taken' ) { throw "Toggle does not take the idle motor ($first)" }
 		$read = @{ got = '' }
 		Wait-State -What 'the motor read' -Seconds 20 { $read.got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.motor", "" );'; $read.got }
-		# reached after; state and angle at 3.5 s; angle after off; state once the motor runs; taken again; degrees moved.
+		# reached after; state and angle at 3.5 s; angle after off; state once the motor runs; taken again; degrees moved; its spring and torque.
 		$n = @( $read.got.Split( ';' ) )
 		Say "FORCE | $case | $($n -join ' | ')"
 		Judge $case "the Servo takes it and moves it to 90 degrees in 1 to 2.5 s (reached $($n[0]) s, $($n[1]), angle $($n[2]))" ( [double] $n[0] -ge 0.8 -and [double] $n[0] -le 2.5 -and $n[1] -eq 'count 1 mode TargetAngle' )
 		Judge $case "On off brings it back to where it started (angle $($n[3]))" ( [math]::Abs( [double] $n[3] ) -le 2 )
 		Judge $case "a motor in use is left alone: it keeps running, Toggle refuses it ($($n[4]), taken again $($n[5]), moved $($n[6]) degrees)" ( $n[4] -eq 'count 0 mode TargetVelocity' -and $n[5] -eq 'False' -and [double] $n[6] -gt 5 )
+		Judge $case "the motor runs on the hinge's own spring and its own torque ($($n[7]))" ( $n[7] -match '^spring 1 1 torque (\d+) of the motor.s (\d+)$' -and $Matches[1] -eq $Matches[2] )
 	}
 	catch { $script:Failed.Add( "$case`: $_" ); Say "FAIL | $case | $_" }
 	finally {
