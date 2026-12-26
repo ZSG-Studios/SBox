@@ -2,6 +2,8 @@
 
 ## Direction and power
 
+- **Hoverball:** holds under a load, stops where you release it and no longer leaps after being blocked. New inputs **Climb** and **Offset**. New hoverballs start at Stiffness 10 and also switch on from ZVelocity. (not yet checked in game)
+- **Gyroscope and Motion Sensor:** new ones read the prop they are attached to, so Pitch, Yaw and Roll make sense on top of a deck. Ones you saved before still read themselves. (not yet checked in game)
 - **Thruster:** new thrusters push into what they sit on, like Sandbox's, move everything joined to them, start at Thrust 1500 and wait for a wire. **Push at mount point** is now **Turns the build (pushes where it sits)**. Thrusters you saved before keep pushing out of their face. (not yet checked in game)
 - **Wheel:** new setting **Pull**, shared by the wheels that drive. Brake torque 0 is automatic, **Reversed** is now **Swap forward and back**, and Reverse alone drives back. (not yet checked in game)
 - **Servo and Hydraulic Controller:** Servos now link to hinges made with Sandbox's Motor tool (Start Active off). Copies of a Servo or Hydraulic Controller return to where the first one started. **Reverse** goes to the other end of the travel, and a wired **Speed** of 0 stops. Parts you saved before keep the old rules: Reverse alone does nothing, a limited Servo turns to minus Angle, and a wired Speed of 0 is slow on a Servo and instant on a hydraulic. (not yet checked in game)

@@ -238,6 +238,7 @@ public static class CircuitSheetPhrase
             case "#circuit.setting.flat": label.Text = "Only turn"; return;
             case "#circuit.setting.follow": label.Text = "Follow aim"; return;
             case "#circuit.setting.grip": label.Text = "Grip"; return;
+            case "#circuit.setting.hold_stiffness": label.Text = "Stiffness (1 soft, 20 stiff)"; return;
             case "#circuit.setting.in_max": label.Text = "In to"; return;
             case "#circuit.setting.in_min": label.Text = "In from"; return;
             case "#circuit.setting.index": label.Text = "Entry"; return;
@@ -322,6 +323,7 @@ public static class CircuitSheetPhrase
             case "#circuit.tip.decimals": label.Text = "Choose how many digits to show after the decimal point in converted text."; return;
             case "#circuit.tip.fov": label.Text = "Increase the field of view to see more around the edges. Reduce it for a closer view."; return;
             case "#circuit.tip.grip": label.Text = "Higher grips the ground better. Lower slides."; return;
+            case "#circuit.tip.hold_stiffness": label.Text = "How firmly it holds the height. It isn't lifting power: one ball carries the whole build."; return;
             case "#circuit.tip.interval": label.Text = "Set the time between successive pulses in seconds."; return;
             case "#circuit.tip.key": label.Text = "Choose the input binding that drives this control."; return;
             case "#circuit.tip.length": label.Text = "Set how far the device reaches along its aiming direction."; return;
@@ -461,6 +463,7 @@ public static class CircuitSheetPhrase
             case "Decimals": return Resolve( "#circuit.tip.decimals" );
             case "Field of view": return Resolve( "#circuit.tip.fov" );
             case "Grip": return Resolve( "#circuit.tip.grip" );
+            case "Stiffness (1 soft, 20 stiff)": return Resolve( "#circuit.tip.hold_stiffness" );
             case "Interval (seconds)": return Resolve( "#circuit.tip.interval" );
             case "Key": return Resolve( "#circuit.tip.key" );
             case "Beam length (units)": return Resolve( "#circuit.tip.length" );

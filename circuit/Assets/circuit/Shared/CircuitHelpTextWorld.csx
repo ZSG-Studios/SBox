@@ -4,14 +4,14 @@ public static class CircuitHelpTextWorld
 	public static void Add( List<CircuitHelpEntry> list )
 	{
 		list.Add( new CircuitHelpEntry( "sensor.gps",
-			"Reports where the part is, how it is turned and how fast it moves. The Relative to itself setting makes Velocity follow the part's facing, and Show on device picks the reading on its face.",
+			"Reports where the part is, how it is turned and how fast it moves. The Relative to itself setting makes Velocity follow the part's facing, and Show on device picks the reading on its face. A new part reads the prop it is attached to; an old one reads itself, so on top of a deck its Pitch stays near -90. Not yet checked in game.",
 			"Shows the height of a flying build." )
 			.Port( "Angle", false, CircuitType.Angle, false, "degrees", "current", "The part's rotation." )
-			.Port( "Pitch", false, CircuitType.Number, false, "degrees", "current", "One part of the rotation." )
-			.Port( "Yaw", false, CircuitType.Number, false, "degrees", "current", "One part of the rotation." )
-			.Port( "Roll", false, CircuitType.Number, false, "degrees", "current", "One part of the rotation." )
+			.Port( "Pitch", false, CircuitType.Number, false, "degrees", "current", "Positive when the prop's front points down." )
+			.Port( "Yaw", false, CircuitType.Number, false, "degrees", "current", "Positive when it is turned left." )
+			.Port( "Roll", false, CircuitType.Number, false, "degrees", "current", "Positive when it leans right." )
 			.Port( "Speed", false, CircuitType.Number, false, "units per second, 0 or more", "0", "How fast the part moves." )
-			.Port( "Velocity", false, CircuitType.Vector, false, "units per second", "0, 0, 0", "Movement direction and speed." )
+			.Port( "Velocity", false, CircuitType.Vector, false, "units per second", "0, 0, 0", "In world directions, or in the part's own with Relative to itself. A new Motion Sensor uses the prop's directions there. A thruster fed a world Velocity needs its own Relative switched off." )
 			.Port( "Position", false, CircuitType.Vector, false, "world position", "current", "Where the part is." )
 			.Port( "X", false, CircuitType.Number, false, "world units", "current", "One part of the position. Z is height." )
 			.Port( "Y", false, CircuitType.Number, false, "world units", "current", "One part of the position. Z is height." )
@@ -19,12 +19,12 @@ public static class CircuitHelpTextWorld
 			.Wire( "sensor.gps", "Z", "display.text_screen", "Value" )
 		);
 		list.Add( new CircuitHelpEntry( "sensor.gyroscope",
-			"Reports how the part is turned.",
+			"Reports how the part is turned. A new part reads the prop it is attached to; an old one reads itself, so on top of a deck its Pitch stays near -90. Not yet checked in game.",
 			"A warning light when a build rolls further than a set number of degrees." )
 			.Port( "Angle", false, CircuitType.Angle, false, "degrees", "current", "The part's rotation." )
-			.Port( "Pitch", false, CircuitType.Number, false, "degrees", "current", "One part of the rotation." )
-			.Port( "Yaw", false, CircuitType.Number, false, "degrees", "current", "One part of the rotation." )
-			.Port( "Roll", false, CircuitType.Number, false, "degrees", "current", "One part of the rotation." )
+			.Port( "Pitch", false, CircuitType.Number, false, "degrees", "current", "Positive when the prop's front points down." )
+			.Port( "Yaw", false, CircuitType.Number, false, "degrees", "current", "Positive when it is turned left." )
+			.Port( "Roll", false, CircuitType.Number, false, "degrees", "current", "Positive when it leans right." )
 			.Wire( "sensor.gyroscope", "Roll", "gate.abs", "A" )
 			.Wire( "gate.abs", "Out", "gate.greater", "A" )
 			.Wire( "input.constant", "Out", "gate.greater", "B" )
@@ -34,7 +34,7 @@ public static class CircuitHelpTextWorld
 			"Reports how fast the part moves. The Relative to itself setting makes Velocity follow the part's facing.",
 			"A speed readout for a vehicle." )
 			.Port( "Speed", false, CircuitType.Number, false, "units per second, 0 or more", "0", "Total speed." )
-			.Port( "Velocity", false, CircuitType.Vector, false, "units per second", "0, 0, 0", "Movement direction and speed." )
+			.Port( "Velocity", false, CircuitType.Vector, false, "units per second", "0, 0, 0", "In world directions, or in the part's own with Relative to itself. A thruster fed a world Velocity needs its own Relative switched off." )
 			.Wire( "sensor.speedometer", "Speed", "display.gauge", "Value" )
 		);
 		list.Add( new CircuitHelpEntry( "sensor.ranger",
@@ -133,15 +133,17 @@ public static class CircuitHelpTextWorld
 			.Wire( "input.button", "Out", "physics.vector_thruster", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.hoverball",
-			"Holds the prop it is attached to, and everything joined to it, at a height. Wire a button to On, or only Up and Down. It takes the current height when switched on. Settings: Strength (1 to 20, default 5; higher holds harder against knocks), Speed for Up and Down (1 to 1000, default 100) and Toggle, where one press on On starts it and the next stops it.",
+			"Holds the prop it is attached to, and everything joined to it, at a height. Wire a button to On, or only Up and Down; Height, Climb, Offset and, on a new part, ZVelocity switch it on too. It takes the current height when switched on. One ball carries the whole build. Several share the weight, and on new parts they climb together when only one is wired. Somebody stepping on dips it for a moment; a load much heavier than the build still leaves it low. Blocked, or moved with the Physgun, it stays where it got to (old parts only when frozen). Settings: Stiffness (1 soft to 20 stiff; new parts 10, old ones 5), Speed (1 to 1000, default 100) and Toggle, where one press on On starts it and the next stops it. Not yet checked in game.",
 			"Two buttons move a floating platform up and down." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Hover while on." )
-			.Port( "ZVelocity", true, CircuitType.Number, false, "units per second, up to 1000 either way", "0", "Raises the target height when positive, lowers it when negative." )
+			.Port( "ZVelocity", true, CircuitType.Number, false, "units per second, up to 1000 either way", "0", "Moves the height, in units per second. A button gives only 1 unit per second; use Up, Down or Climb for buttons. On a new part, wiring this is enough to switch it on." )
 			.Port( "Up", true, CircuitType.Bool, false, "on/off", "off", "Moves the height at the Speed setting while on. With On unwired, wiring this is enough to switch it on." )
 			.Port( "Down", true, CircuitType.Bool, false, "on/off", "off", "Moves the height at the Speed setting while on. With On unwired, wiring this is enough to switch it on." )
-			.Port( "Height", true, CircuitType.Number, false, "world height", "the height when switched on", "The height to hold. With On unwired, wiring this is enough to switch it on." )
+			.Port( "Height", true, CircuitType.Number, false, "world height", "the height when switched on", "The height on the map to hold, the same number as Z. It overrides Offset, Climb, Up, Down and ZVelocity. A new part moves there at Speed." )
 			.Port( "Speed", true, CircuitType.Number, false, "0 to 1000 units per second", "the Speed setting", "How fast Up and Down move it. Replaces the setting while wired." )
 			.Port( "Strength", true, CircuitType.Number, false, "1 to 20", "the Strength setting", "Replaces the setting while wired." )
+			.Port( "Climb", true, CircuitType.Number, false, "-1 to 1", "0", "Moves the height at that share of Speed. For a stick or a Seat Controller." )
+			.Port( "Offset", true, CircuitType.Number, false, "units", "0", "The height to hold, above where it switched on. It moves there at Speed. Height overrides it." )
 			.Port( "TargetZ", false, CircuitType.Number, false, "world height", "0", "The height it is holding." )
 			.Port( "Z", false, CircuitType.Number, false, "world height", "0", "The height it is at now." )
 			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it hovers." )

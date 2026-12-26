@@ -63,7 +63,7 @@ public static class CircuitHelpTextControls
 			.Port( "Driver", false, CircuitType.Entity, false, "a player", "none", "The player in control." )
 			.Port( "Drive", false, CircuitType.Number, false, "-1, 0 or 1", "0", "1 while the driver holds forward, -1 for backward, 0 for both or neither. Wire it to Throttle or Power. Not yet checked in game." )
 			.Port( "Turn", false, CircuitType.Number, false, "-1, 0 or 1", "0", "1 while the driver holds right, -1 for left, 0 for both or neither. Wire it to Steer. Not yet checked in game." )
-			.Port( "Climb", false, CircuitType.Number, false, "-1, 0 or 1", "0", "1 while the driver holds jump, -1 for duck, 0 for both or neither. Not yet checked in game." )
+			.Port( "Climb", false, CircuitType.Number, false, "-1, 0 or 1", "0", "1 while the driver holds jump, -1 for duck, 0 for both or neither. Wire it to a hoverball's Climb. Not yet checked in game." )
 			.Wire( "input.pod", "Drive", "physics.wheel", "Throttle" )
 			.Wire( "input.pod", "Turn", "physics.wheel", "Steer" )
 		);
