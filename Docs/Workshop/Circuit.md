@@ -3,10 +3,13 @@
 ## Change notes (release)
 
 ```text
-- Thrusters, wheels, hoverballs, force beams and magnets follow one rule for direction and power, and a red arrow shows which way each one pushes. Parts you saved before keep the old rules; tick "Use the new direction and power" on a part to switch it, then check which way it pushes.
+- Thrusters, wheels, hoverballs, force beams and magnets follow one rule for direction and power. Parts you saved before keep the old rules; tick "Use the new direction and power" on a part to switch it, then check which way it pushes.
 - New thrusters push into what they sit on, like Sandbox's. A part pushes everything joined to it.
 - Hoverballs hold under a load and stop where you release them. New inputs: Climb and Offset.
-- Servos link to hinges made with Sandbox's Motor tool. Seat Controller has new Drive, Turn and Climb outputs. Chips get entity:accelerate.
+- Servos link to hinges made with Sandbox's Motor tool, and a new Servo holds its angle without swinging past. Very long arms still swing past.
+- Seat Controller has new Drive, Turn and Climb outputs.
+- Force parts that are switched off cost next to nothing.
+- With Safeguard on, force parts leave other players' protected builds alone.
 - Sharing with a player covers wiring, and they can't pass a Secret value on. They see stars there.
 - Parts move with your build: move one with the physgun and it is welded where you let go, and buttons, screens and thrusters no longer hold an aircraft to the world.
 ```
@@ -15,10 +18,13 @@
 
 ```text
 Development build.
-- Thrusters, wheels, hoverballs, force beams and magnets follow one rule for direction and power, and a red arrow shows which way each one pushes. Parts you saved before keep the old rules; tick "Use the new direction and power" on a part to switch it, then check which way it pushes.
+- Thrusters, wheels, hoverballs, force beams and magnets follow one rule for direction and power. Parts you saved before keep the old rules; tick "Use the new direction and power" on a part to switch it, then check which way it pushes.
 - New thrusters push into what they sit on, like Sandbox's. A part pushes everything joined to it.
 - Hoverballs hold under a load and stop where you release them. New inputs: Climb and Offset.
-- Servos link to hinges made with Sandbox's Motor tool. Seat Controller has new Drive, Turn and Climb outputs. Chips get entity:accelerate.
+- Servos link to hinges made with Sandbox's Motor tool, and a new Servo holds its angle without swinging past. Very long arms still swing past.
+- Seat Controller has new Drive, Turn and Climb outputs.
+- Force parts that are switched off cost next to nothing.
+- With Safeguard on, force parts leave other players' protected builds alone.
 - Sharing with a player covers wiring, and they can't pass a Secret value on. They see stars there.
 - Parts move with your build: move one with the physgun and it is welded where you let go, and buttons, screens and thrusters no longer hold an aircraft to the world.
 ```

@@ -3,28 +3,30 @@
 ## Change notes (release)
 
 ```text
-- Fixed: props ghosting when you sit, walk on, hold or lightly bump them. Only the part coming at or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
-- Fixed: parts of your own builds freezing or moving wrong. A joined build freezes whole, one in use is spared, and the throw limit acts only for a moment after you let go. Freeze-on-throw is now off unless the owner turns it on. New limit: unfrozen parts per player.
-- New: a notice whenever Safeguard freezes or removes something of yours, saying why.
+- Fixed: props ghosting when you sit, walk on or hold them. Only the part coming at or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
+- Less work on servers with hundreds of props.
 - New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on one of your builds or all of them, until you revoke it. Players you trust with all your builds are remembered.
+- With Circuit, force parts leave other players' protected builds alone.
 - Fixed: being locked out of your own build when the host, an admin or a player you shared with joined something to it, and chosen players' welds and ropes disappearing.
 - Fixed: mouse tools in the context menu and placing your own parts in front of someone else's build were refused, and a passenger's weapon made you drop your vehicle.
 - Fixed: a physgun mounted in the world could pull anyone's build. It now counts as its owner.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
+- Known issue: for a few seconds after you set something down on a moving deck, stepping on it may not hold you.
 ```
 
 ## Change notes (DEV)
 
 ```text
 Development build.
-- Fixed: props ghosting when you sit, walk on, hold or lightly bump them. Only the part coming at or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
-- Fixed: parts of your own builds freezing or moving wrong. A joined build freezes whole, one in use is spared, and the throw limit acts only for a moment after you let go. Freeze-on-throw is now off unless the owner turns it on. New limit: unfrozen parts per player.
-- New: a notice whenever Safeguard freezes or removes something of yours, saying why.
+- Fixed: props ghosting when you sit, walk on or hold them. Only the part coming at or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
+- Less work on servers with hundreds of props.
 - New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on one of your builds or all of them, until you revoke it. Players you trust with all your builds are remembered.
+- With Circuit, force parts leave other players' protected builds alone.
 - Fixed: being locked out of your own build when the host, an admin or a player you shared with joined something to it, and chosen players' welds and ropes disappearing.
 - Fixed: mouse tools in the context menu and placing your own parts in front of someone else's build were refused, and a passenger's weapon made you drop your vehicle.
 - Fixed: a physgun mounted in the world could pull anyone's build. It now counts as its owner.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
+- Known issue: for a few seconds after you set something down on a moving deck, stepping on it may not hold you.
 ```
 
 ## Page description (release)
@@ -60,7 +62,7 @@ Nothing is shared until you choose it. Sandbox ownership rules still apply.
 [*]Admins can open [b]Utilities → Safeguard → Server → Access[/b] to turn build protection on or off, set whether others can pick locks, and set grant duration and recipient limits.
 [*]Rules the server owner changes are saved and stay after restarts.
 [*]Use [b]Movement[/b] and [b]Damage[/b] to tune ghosting, push protection and throw speeds.
-[*]A welded build freezes whole or not at all, one build in use is spared, and you are told when something of yours is frozen.
+[*]A welded build freezes whole or not at all, one build of each player stays loose, and you are told when something of yours is frozen.
 [*]Set physics limits under [b]Guards[/b]. Choose [b]Freeze[/b] over [b]Remove[/b] if you want to preserve builds during slowdowns.
 [/list]
 
