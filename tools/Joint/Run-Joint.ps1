@@ -197,7 +197,9 @@ function Invoke-Case( $Phase, [string] $Function ) {
 	[IO.File]::AppendAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
 	$summary.Add( "$( if ( $bad ) { "FAIL ($bad)" } else { 'PASS' } ) | $Function | $( [int]$clock.Elapsed.TotalSeconds ) s" )
 	if ( $bad -and $broken -notcontains $name ) { $broken.Add( $name ) }
-	Add-ScriptErrors $name $since
+	# The smoke phase reads from before the editor opened: the engine logs a repeated error five times and then mutes it,
+	# so one that starts as Play starts would be over before the phase begins.
+	Add-ScriptErrors $name $( if ( $name -eq 'smoke' ) { $script:Opened } else { $since } )
 }
 
 function Open-Editor { & powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\Open-Play.ps1"; if ( $LASTEXITCODE ) { throw 'Open-Play failed.' } }
@@ -229,6 +231,7 @@ try {
 	if ( $turretNeeded ) { Initialize-TurretAssets "$turretRoot\Assets\turret" 'current' }
 	if ( $plan.Count -or $tests ) {
 		$clock = [Diagnostics.Stopwatch]::StartNew()
+		$script:Opened = Get-Date
 		Open-Editor
 		$summary.Add( "TIME | opening the editor | $( [int]$clock.Elapsed.TotalSeconds ) s" )
 		try {
