@@ -261,15 +261,19 @@ try {
 					Invoke-Case @{ Name = 'smoke'; Path = "$PSScriptRoot\Smoke.ps1"; Covers = @( 'safeguard' ) } 'Test-JointSmoke'
 					# A first hold alone that catches nothing is recorded but does not stop: what matters is that later ones work.
 					if ( $script:Exceptions -or @( $script:Failed | Where-Object { $_ -notlike '*the first hold*' } ).Count ) { Write-Host 'STOPPED: the smoke phase failed.'; throw 'STOPPED: the smoke phase failed. Nothing else was run.' }
-					# Ghosting, guards and the aircraft are what the player complained of, so they run first. Everything that needs
-					# the second player goes before the rest. The motion unit tests make players of their own in the live scene,
-					# so they run last.
-					$first = 'ghosting', 'guards', 'parts', 'sharing', 'protect', 'blueprint', 'forces', 'forcespull', 'forcesdrive', 'forcespaste', 'turret', 'mount'
-					$ordered = @( foreach ( $name in $first ) { $plan | Where-Object { $_.Name -eq $name } } ) + @( $plan | Where-Object { $_.Name -notin $first } )
-					$rest = @( $ordered | Where-Object { $_.Solo -and $_.Name -ne 'riders' } )
-					$last = @( $ordered | Where-Object { $_.Solo -and $_.Name -eq 'riders' } )
-					$withGuest = @( $ordered | Where-Object { $_.Guest } )
-					if ( -not $withGuest.Count ) { foreach ( $phase in $rest + $last ) { Invoke-Case $phase $phase.Solo }; return }
+					# First what one player can show, then what needs the second. The motion unit tests make players of their
+					# own in the live scene, so they run last.
+					$soloFirst = 'parts', 'forces', 'forcespull', 'forcesdrive', 'forcespaste', 'blueprint', 'turret', 'mount', 'alignstack'
+					$guestFirst = 'sharing', 'protect', 'riders', 'forces', 'ghosting', 'guards', 'menu', 'page', 'turretguest'
+					$sort = { param( $names ) @( foreach ( $name in $names ) { $plan | Where-Object { $_.Name -eq $name } } ) + @( $plan | Where-Object { $_.Name -notin $names } ) }
+					$solo = @( & $sort $soloFirst | Where-Object { $_.Solo } )
+					$rest = @( $solo | Where-Object { $_.Name -ne 'riders' } )
+					$last = @( $solo | Where-Object { $_.Name -eq 'riders' } )
+					$withGuest = @( & $sort $guestFirst | Where-Object { $_.Guest } )
+					foreach ( $phase in $rest ) { Invoke-Case $phase $phase.Solo }
+					Invoke-Again $rest 'Solo'
+					Write-Host 'PART | the one-player phases are done'
+					if ( -not $withGuest.Count ) { foreach ( $phase in $last ) { Invoke-Case $phase $phase.Solo }; return }
 					$kept = $null
 					try {
 						$clock = [Diagnostics.Stopwatch]::StartNew()
@@ -296,8 +300,8 @@ try {
 						if ( $null -ne $kept ) { Restore-Shares $kept }
 						Stop-JointGuest
 					}
-					foreach ( $phase in $rest ) { Invoke-Case $phase $phase.Solo }
-					Invoke-Again $ordered 'Solo'
+					Write-Host 'PART | the two-player phases are done'
+					Invoke-Again $solo 'Solo'
 					foreach ( $phase in $last ) { Invoke-Case $phase $phase.Solo }
 				}
 				if ( $script:Edited ) { $summary.Add( "NOTE | scripts changed during the run | $( $script:Edited -join ', ' )" ) }
