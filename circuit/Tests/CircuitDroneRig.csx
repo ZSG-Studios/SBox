@@ -99,7 +99,7 @@ public static class CircuitDroneRig
 				var ball = Part( "physics.hoverball", at + Vector3.Down * 6, Vector3.Down );
 				if ( state.refusal.Length > 0 ) return state.refusal;
 				Wire( state.chip, "On", ball, "On" );
-				Wire( state.chip, "Climb", ball, "ZVelocity" );
+				Wire( state.chip, "ZVelocity", ball, "ZVelocity" );
 			}
 		}
 

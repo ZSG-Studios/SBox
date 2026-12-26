@@ -92,14 +92,14 @@ The Hoverball carries the weight; the thrusters only level, drive and turn.
 ```
 @name Hover Drone
 @inputs Forward Backward Left Right Jump Duck
-@outputs F1:vector F2:vector F3:vector F4:vector On Climb
+@outputs F1:vector F2:vector F3:vector F4:vector On ZVelocity
 
 runOnTick(1)
 B = chassis()
 
 # the hoverball holds the height; Jump and Duck move it
 On = 1
-Climb = (Jump - Duck) * 120
+ZVelocity = (Jump - Duck) * 120
 
 U = B:dirToLocal(vec(0, 0, 1))
 W = B:angVelL()

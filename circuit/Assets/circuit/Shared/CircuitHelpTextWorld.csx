@@ -133,7 +133,7 @@ public static class CircuitHelpTextWorld
 			.Wire( "input.button", "Out", "physics.vector_thruster", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.hoverball",
-			"Holds the prop it is attached to, and everything joined to it, at a height. Wire a button to On, or only Up and Down; Height, Climb, Offset and, on a new part, ZVelocity switch it on too. It takes the current height when switched on. One ball carries the whole build. Several share the weight, and on new parts they climb together when only one is wired. Somebody stepping on dips it for a moment; a load much heavier than the build still leaves it low. Blocked, or moved with the Physgun, it stays where it got to (old parts only when frozen). Settings: Stiffness (1 soft to 20 stiff; new parts 10, old ones 5), Speed (1 to 1000, default 100) and Toggle, where one press on On starts it and the next stops it. Not yet checked in game.",
+			"Holds the prop it is attached to, and everything joined to it, at a height. Wire a button to On, or only Up and Down; Height, Climb, Offset and, on a new part, ZVelocity switch it on too. It takes the current height when switched on. One ball carries the whole build. Several share the weight, and on new parts they climb together when only one is wired. Somebody stepping on dips it for a moment; a load much heavier than the build still leaves it low. Holding Up on a new ball lifts up to about five times the weight of the build. Blocked, or moved with the Physgun, it stays where it got to (old parts only when frozen). Settings: Stiffness (1 soft to 20 stiff; new parts 10, old ones 5), Speed (1 to 1000, default 100) and Toggle, where one press on On starts it and the next stops it. Not yet checked in game.",
 			"Two buttons move a floating platform up and down." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Hover while on." )
 			.Port( "ZVelocity", true, CircuitType.Number, false, "units per second, up to 1000 either way", "0", "Moves the height, in units per second. A button gives only 1 unit per second; use Up, Down or Climb for buttons. On a new part, wiring this is enough to switch it on." )
@@ -141,7 +141,7 @@ public static class CircuitHelpTextWorld
 			.Port( "Down", true, CircuitType.Bool, false, "on/off", "off", "Moves the height at the Speed setting while on. With On unwired, wiring this is enough to switch it on." )
 			.Port( "Height", true, CircuitType.Number, false, "world height", "the height when switched on", "The height on the map to hold, the same number as Z. It overrides Offset, Climb, Up, Down and ZVelocity. A new part moves there at Speed." )
 			.Port( "Speed", true, CircuitType.Number, false, "0 to 1000 units per second", "the Speed setting", "How fast Up and Down move it. Replaces the setting while wired." )
-			.Port( "Strength", true, CircuitType.Number, false, "1 to 20", "the Strength setting", "Replaces the setting while wired." )
+			.Port( "Strength", true, CircuitType.Number, false, "1 to 20", "the Stiffness setting", "Replaces the setting while wired." )
 			.Port( "Climb", true, CircuitType.Number, false, "-1 to 1", "0", "Moves the height at that share of Speed. For a stick or a Seat Controller." )
 			.Port( "Offset", true, CircuitType.Number, false, "units", "0", "The height to hold, above where it switched on. It moves there at Speed. Height overrides it." )
 			.Port( "TargetZ", false, CircuitType.Number, false, "world height", "0", "The height it is holding." )
