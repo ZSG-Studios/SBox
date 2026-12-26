@@ -51,15 +51,20 @@ $script:GuestGame = 0
 function Judge( [string] $Case, [string] $What, [bool] $Ok ) {
 	if ( $Ok ) { Say "PASS | $Case | $What" } else { Say "FAIL | $Case | $What"; $script:Failed.Add( "$Case`: $What" ) }
 }
-function Wait-State( [Parameter( Mandatory )][scriptblock] $Is, [string] $What = 'the state', [double] $Seconds = 10 ) {
-	$limit = [Diagnostics.Stopwatch]::StartNew()
+# The block runs inside this function and would see its variables, so theirs carry names no case file uses.
+function Wait-State {
+	param(
+		[Parameter( Mandatory, Position = 0 )][Alias( 'Is' )][scriptblock] $waitBlock,
+		[Alias( 'What' )][string] $waitText = 'the state',
+		[Alias( 'Seconds' )][double] $waitLimit = 10
+	)
+	$waitClock = [Diagnostics.Stopwatch]::StartNew()
 	while ( $true ) {
-		if ( & $Is ) { return }
-		if ( $limit.Elapsed.TotalSeconds -ge $Seconds ) { throw "not reached in $Seconds s: $What" }
+		if ( & $waitBlock ) { return }
+		if ( $waitClock.Elapsed.TotalSeconds -ge $waitLimit ) { throw "not reached in $waitLimit s: $waitText" }
 		Start-Sleep -Milliseconds 100
 	}
 }
-
 function Get-ChangedFiles( [string] $Repo, [string] $From ) {
 	$done = @( & git -C $Repo diff --name-only $From )
 	if ( $LASTEXITCODE ) { throw "git could not compare $Repo with $From." }
