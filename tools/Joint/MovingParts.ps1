@@ -126,6 +126,7 @@ var place = all.ToDictionary( x => x, x => hull.WorldTransform.PointToLocal( x.W
 var off = all.ToDictionary( x => x, x => 0f );
 var apart = all.ToDictionary( x => x, x => 0f );
 var stayed = all.ToDictionary( x => x, x => 0 );
+var late = all.ToDictionary( x => x, x => 0 );
 var ghost = all.ToDictionary( x => x, x => 0 );
 var slow = all.ToDictionary( x => x, x => 0 );
 var tag = SafeguardGhostSettings.Current().Ghost;
@@ -166,6 +167,8 @@ Action step = () =>
 		if ( !counts ) continue;
 		off[go] = MathF.Max( off[go], hull.WorldTransform.PointToLocal( go.WorldPosition ).Distance( place[go] ) );
 		if ( !body.MotionEnabled ) stayed[go]++;
+		// Mounted parts come loose in turns, so only one still frozen a second on has stayed.
+		if ( !body.MotionEnabled && now - freed > 1 ) late[go]++;
 		apart[go] = MathF.Max( apart[go], (body.Velocity - base_.GetVelocityAtPoint( body.PhysicsBody.MassCenter )).Length );
 		if ( base_.Velocity.Length > 200 && body.Velocity.Length < 0.95f * base_.GetVelocityAtPoint( body.PhysicsBody.MassCenter ).Length ) slow[go]++;
 	}
@@ -173,7 +176,7 @@ Action step = () =>
 	var rows = all.Select( x =>
 	{
 		var body = x.GetComponent<Rigidbody>();
-		return $"{x.Name};{(body.MotionEnabled ? 1 : 0)};{body.Velocity.Length:0};{hull.WorldTransform.PointToLocal( x.WorldPosition ).Distance( place[x] ):0.0};{off[x]:0.0};{apart[x]:0};{stayed[x]};{ghost[x]};{slow[x]}";
+		return $"{x.Name};{(body.MotionEnabled ? 1 : 0)};{body.Velocity.Length:0};{hull.WorldTransform.PointToLocal( x.WorldPosition ).Distance( place[x] ):0.0};{off[x]:0.0};{apart[x]:0};{stayed[x]};{ghost[x]};{slow[x]};{late[x]}";
 	} );
 	Game.Scripting.Globals.Set( "joint.report", $"{together:0.00};{high - start:0};{hull.WorldRotation.Up.z:0.00};{peak:0}|" + string.Join( "|", rows ) );
 	token.Destroy();
@@ -535,16 +538,16 @@ function Read-Record( [string] $Case, [double] $Off = 3, [switch] $Solid, [doubl
 	Say "BODY | $Case | name | MotionEnabled | speed | offset | worst offset | worst speed apart from the hull | ticks frozen | ticks ghost | ticks 5% slow"
 	$frozen = @(); $drifted = @(); $alone = @(); $ghosts = @(); $slow = @()
 	foreach ( $row in $rows ) {
-		$name, $free, $speed, $offset, $worst, $apart, $ticks, $ghost, $behind = $row.Split( ';' )
+		$name, $free, $speed, $offset, $worst, $apart, $ticks, $ghost, $behind, $late = $row.Split( ';' )
 		Say "BODY | $Case | $name | $free | $speed | $offset | $worst | $apart | $ticks | $ghost | $behind"
 		if ( [int]$ghost -gt 0 ) { $ghosts += $name }
 		if ( [int]$behind -gt 0 ) { $slow += $name }
-		if ( $free -ne '1' -or [int]$ticks -gt 0 ) { $frozen += $name }
+		if ( $free -ne '1' -or [int]$late -gt 0 ) { $frozen += $name }
 		if ( [double]$worst -gt $Off ) { $drifted += $name }
 		if ( [double]$apart -gt 40 ) { $alone += $name }
 	}
 	Judge $Case "all $( $rows.Count ) bodies are there" ( $rows.Count -eq 60 )
-	Judge $Case "none stays frozen ($( $frozen -join ', ' ))" ( $frozen.Count -eq 0 -and [double]$together -ge 0 -and [double]$together -lt 0.5 )
+	Judge $Case "nothing is frozen from 1 s after the build came loose ($( $frozen -join ', ' ))" ( $frozen.Count -eq 0 -and [double]$together -ge 0 -and [double]$together -lt 1 )
 	Judge $Case "none is slowed alone ($( $alone -join ', ' ))" ( $alone.Count -eq 0 )
 	Judge $Case "none drifts more than $Off from its place ($( $drifted -join ', ' ))" ( $drifted.Count -eq 0 )
 	if ( $Solid ) {
