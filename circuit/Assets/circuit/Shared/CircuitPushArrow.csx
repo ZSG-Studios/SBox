@@ -13,20 +13,6 @@ public static class CircuitPushArrow
 	public static float Length( float push ) => Math.Clamp( 20 + push / 75, 24, 60 );
 
 	/// <summary>
-	/// The space a part's push is published in: its own, but for a wheel the prop's it is on, because the
-	/// wheel itself rolls.
-	/// </summary>
-	public static Rotation Frame( CircuitForcePart part )
-	{
-		if ( part is CircuitWheel wheel )
-		{
-			var joint = wheel.Joint;
-			if ( joint.IsValid() && joint.Body.IsValid() ) return joint.Body.WorldRotation;
-		}
-		return part.WorldRotation;
-	}
-
-	/// <summary>
 	/// Where an arrow along <paramref name="push"/> starts. One that points into the prop would be hidden
 	/// inside it, so it ends at the part's face (<paramref name="face"/> is the way out) instead.
 	/// </summary>

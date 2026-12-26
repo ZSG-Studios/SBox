@@ -90,7 +90,7 @@ public static class CircuitDebugView
 		var push = pushing ? part.PushNow : part.PushIdle;
 		if ( push.IsNearZeroLength || !CircuitPlacement.IsFinite( push ) ) return false;
 
-		var along = CircuitPushArrow.Frame( part ) * push;
+		var along = part.PushFrame * push;
 		var from = CircuitPushArrow.Tail( part.WorldPosition, part.WorldRotation.Forward, along );
 		var tip = from + along.Normal * CircuitPushArrow.Length( along.Length );
 		var color = CircuitPushArrow.Tone().WithAlpha( pushing ? (focus ? 1f : 0.8f) : (focus ? 0.4f : 0.25f) );
