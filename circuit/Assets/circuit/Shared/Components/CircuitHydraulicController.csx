@@ -43,6 +43,25 @@ public sealed class CircuitHydraulicController : CircuitForcePart
 	}
 	[Property, Hide] public bool Selected { get; set; }
 	[Property, Hide] public List<LengthConstraintEntity> Linked { get; set; } = new();
+	// The starts of Linked in the same order, -1 for one not driven yet, so On off still finds them after a
+	// copy or a load. Empty in older saves.
+	[Property, Hide] public List<float> LinkedStart { get; set; } = new();
+	bool recalled;
+
+	void Recall()
+	{
+		if ( recalled ) return;
+		recalled = true;
+		if ( LinkedStart.Count != Linked.Count ) return;
+		for ( int i = 0; i < Linked.Count; i++ )
+			if ( Linked[i].IsValid() && LinkedStart[i] >= 0 && LinkedStart[i] <= 1 ) starts[Linked[i]] = LinkedStart[i];
+	}
+
+	void KeepStarts()
+	{
+		LinkedStart.Clear();
+		foreach ( var item in Linked ) LinkedStart.Add( item.IsValid() && starts.TryGetValue( item, out var start ) ? start : -1 );
+	}
 
 	bool AllowedEnd( GameObject end )
 	{
@@ -68,12 +87,14 @@ public sealed class CircuitHydraulicController : CircuitForcePart
 	public bool Toggle( LengthConstraintEntity item )
 	{
 		if ( !Networking.IsHost || !Eligible( item ) ) return false;
+		Recall();
 		for ( int i = Linked.Count - 1; i >= 0; i-- ) if ( !Eligible( Linked[i] ) ) Linked.RemoveAt( i );
 		if ( !Linked.Remove( item ) )
 		{
 			if ( Linked.Count >= CircuitMechanism.Limit ) return false;
 			Linked.Add( item );
 		}
+		KeepStarts();
 		Selected = true;
 		RunEvaluate();
 		return true;
@@ -96,7 +117,23 @@ public sealed class CircuitHydraulicController : CircuitForcePart
 	/// <summary>
 	/// Whether it drives its hydraulics: once Length has a wire or a stock signal has set it.
 	/// </summary>
-	public bool Driving => driven || WireInto( "Length" ) is not null || WireInto( "On" ) is not null;
+	public bool Driving => driven || WireInto( "Length" ) is not null || WireInto( "On" ) is not null || (NewPush && WireInto( "Reverse" ) is not null);
+
+	/// <summary>Slow enough to see, and not to throw what stands on it.</summary>
+	protected override void OnFresh() => Speed = 50;
+
+	// The input that switches it. On a new part Reverse alone is the switch, and runs it the other way.
+	string Switch() => IsWired( "On" ) ? "On" : NewPush && !driven && !IsWired( "Length" ) && IsWired( "Reverse" ) ? "Reverse" : null;
+
+	// A setting of 0 sets the length at once. A 0 on the wire stops a new part; on an older one it is at once too.
+	bool AtOnce() => Rate() <= 0 && !(NewPush && IsWired( "Speed" ));
+
+	// Reverse goes to the other end of the travel. On an older part a wired Length ignores it.
+	float ToLength( LengthConstraintEntity hydraulic )
+	{
+		var part = Fraction( hydraulic, Number( "Length" ) );
+		return NewPush && Bool( "Reverse" ) ? 1 - part : part;
+	}
 
 	float Rate() => Clean( SettingNumber( "Speed", Speed ), 0, 10000, 0 );
 
@@ -104,11 +141,17 @@ public sealed class CircuitHydraulicController : CircuitForcePart
 	// back to where each one started while off. Without On the Length drives, as it always has.
 	float Goal( LengthConstraintEntity hydraulic )
 	{
-		if ( !starts.ContainsKey( hydraulic ) ) starts[hydraulic] = hydraulic.Length;
-		if ( !IsWired( "On" ) ) return Fraction( hydraulic, Number( "Length" ) );
-		if ( !power.Read( Bool( "On" ), ToggleOn ) ) return starts[hydraulic];
-		if ( driven || IsWired( "Length" ) ) return Fraction( hydraulic, Number( "Length" ) );
-		return Bool( "Reverse" ) ? 0 : 1;
+		Recall();
+		if ( !starts.ContainsKey( hydraulic ) )
+		{
+			starts[hydraulic] = hydraulic.Length;
+			KeepStarts();
+		}
+		var key = Switch();
+		if ( key is null ) return ToLength( hydraulic );
+		if ( !power.Read( Bool( key ), ToggleOn ) ) return starts[hydraulic];
+		if ( driven || IsWired( "Length" ) ) return ToLength( hydraulic );
+		return key == "Reverse" || Bool( "Reverse" ) ? 0 : 1;
 	}
 
 	void Move( float delta )
@@ -130,7 +173,7 @@ public sealed class CircuitHydraulicController : CircuitForcePart
 	{
 		var first = targets.FirstOrDefault( x => x.IsValid() );
 		Set( "Length", first is null ? 0.0 : Math.Round( first.MinLength + first.Length * (first.MaxLength - first.MinLength), 1 ) );
-		Set( "Active", targets.Count > 0 && (IsWired( "On" ) ? power.Read( Bool( "On" ), ToggleOn ) : Driving) );
+		Set( "Active", targets.Count > 0 && (Switch() is { } key ? power.Read( Bool( key ), ToggleOn ) : Driving) );
 	}
 
 	/// <summary>Says what is missing before it can move.</summary>
@@ -154,6 +197,7 @@ public sealed class CircuitHydraulicController : CircuitForcePart
 	public List<LengthConstraintEntity> Targets()
 	{
 		if ( !Networking.IsHost ) return Linked.ToList();
+		Recall();
 		if ( Linked.Count > 0 ) Selected = true;
 		if ( Selected )
 		{
@@ -164,7 +208,11 @@ public sealed class CircuitHydraulicController : CircuitForcePart
 				if ( i >= CircuitMechanism.Limit || !Eligible( item ) || Linked.IndexOf( item ) != i ) Linked.RemoveAt( i );
 				else i++;
 			}
-			if ( previous != Linked.Count ) CircuitMechanism.Refresh( this );
+			if ( previous != Linked.Count )
+			{
+				KeepStarts();
+				CircuitMechanism.Refresh( this );
+			}
 			return Linked.ToList();
 		}
 		if ( Time.NowDouble > setupUntil ) { Selected = true; return Linked.ToList(); }
@@ -199,8 +247,8 @@ public sealed class CircuitHydraulicController : CircuitForcePart
 		if ( !Networking.IsHost ) return;
 		var targets = Targets();
 		Set( "Count", (double)targets.Count );
-		if ( IsWired( "On" ) ) power.Read( Bool( "On" ), ToggleOn );
-		if ( Driving && Rate() <= 0 )
+		if ( Switch() is { } key ) power.Read( Bool( key ), ToggleOn );
+		if ( Driving && AtOnce() )
 			foreach ( var hydraulic in targets ) hydraulic.Length = Goal( hydraulic );
 		Report( targets );
 	}

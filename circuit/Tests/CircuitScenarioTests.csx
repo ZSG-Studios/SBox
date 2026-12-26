@@ -99,6 +99,7 @@ public static class CircuitScenarioTests
 		var b = (CircuitHydraulicController)rig.Spawn( "physics.hydraulic", at );
 		foreach ( var unit in new[] { a, b } )
 		{
+			unit.Speed = 0;
 			unit.GameObject.AddComponent<FixedJoint>( false ).Body = stand;
 			unit.RunEvaluate();
 		}

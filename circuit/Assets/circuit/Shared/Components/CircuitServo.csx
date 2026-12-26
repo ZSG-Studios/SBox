@@ -3,12 +3,14 @@ public sealed class CircuitServo : CircuitForcePart
 {
 	float ownTorque = 10000;
 	float ownSpeed = 90;
-	[Property, ClientEditable, Range( 1, 360 ), Title( "#circuit.setting.speed" )] public float Speed { get => ownSpeed; set { if ( MayEditSettings( Rpc.Caller ) ) ownSpeed = value; } }
-	[Property, ClientEditable, Range( 1, 100000 ), Title( "#circuit.setting.torque" )] public float Torque { get => ownTorque; set { if ( MayEditSettings( Rpc.Caller ) ) ownTorque = value; } }
+	[Property, ClientEditable, Range( 1, 360 ), Title( "#circuit.setting.speed" )] public float Speed { get => ownSpeed; set { if ( MayEditSettings( Rpc.Caller ) ) ownSpeed = Clean( value, 1, 360, 90 ); } }
+	[Property, ClientEditable, Range( 1, 200000 ), Title( "#circuit.setting.torque" )] public float Torque { get => ownTorque; set { if ( MayEditSettings( Rpc.Caller ) ) ownTorque = Clean( value, 1, 200000, 10000 ); } }
 	[Property, Hide] public List<HingeJoint> Targets { get; set; } = new();
 	[Property, Hide] public bool Selected { get; set; }
 	// Saved, so a copy or a load knows which hinge motors this Servo left on.
 	[Property, Hide] public List<HingeJoint> Driven { get; set; } = new();
+	// Where each hinge in Driven stood when it was taken up, in the same order. Empty in older saves.
+	[Property, Hide] public List<float> DrivenStart { get; set; } = new();
 	readonly List<HingeJoint> driving = new();
 	readonly Dictionary<HingeJoint, float> oldTorque = new();
 	readonly Dictionary<HingeJoint, float> oldTarget = new();
@@ -54,7 +56,7 @@ public sealed class CircuitServo : CircuitForcePart
 
 	/// <summary>Says what is missing before it can move.</summary>
 	public override string Describe() =>
-		(Targets.Count == 0 ? "No hinge linked: use Link mechanisms in the spawn tool | " : "") + (WireInto( "Angle" ) is null && WireInto( "On" ) is null ? "Wire On or Angle to drive | " : "") + base.Describe();
+		(Targets.Count == 0 ? "No hinge linked: place a Sandbox Motor with Start Active off, then use Link mechanisms in the spawn tool | " : "") + (WireInto( "Angle" ) is null && WireInto( "On" ) is null && (!NewPush || WireInto( "Reverse" ) is null) ? "Wire On or Angle to drive | " : "") + base.Describe();
 
 	protected override void DefinePorts( CircuitPorts ports )
 	{
@@ -69,28 +71,36 @@ public sealed class CircuitServo : CircuitForcePart
 		ports.Setting( "Torque", CircuitType.Number );
 	}
 
+	/// <summary>As strong as a Sandbox motor starts out.</summary>
+	protected override void OnFresh() => Torque = 100000;
+
+	// The input that switches it. On a new part Reverse alone is the switch, and turns it the other way.
+	string Switch() => IsWired( "On" ) ? "On" : NewPush && !IsWired( "Angle" ) && IsWired( "Reverse" ) ? "Reverse" : null;
+
 	protected override void Evaluate()
 	{
-		if ( IsWired( "On" ) ) power.Read( Bool( "On" ), ToggleOn );
+		if ( Switch() is { } key ) power.Read( Bool( key ), ToggleOn );
 	}
 
 	// A wired On goes to the Angle, or to the hinge's far limit (Reverse: its near one; 90 degrees
 	// without limits) and back to where it started while off. Without On the Angle drives.
 	float Goal( HingeJoint joint, bool on )
 	{
-		var reverse = Bool( "Reverse" );
-		if ( IsWired( "On" ) )
+		var key = Switch();
+		var reverse = key == "Reverse" || Bool( "Reverse" );
+		if ( key is not null )
 		{
 			if ( !on ) return startAngle.TryGetValue( joint, out var start ) ? start : joint.Angle;
 			if ( !IsWired( "Angle" ) )
 			{
-				var limited = (joint.LimitEnabled ?? (joint.MinAngle < joint.MaxAngle)) && joint.MinAngle <= joint.MaxAngle;
-				if ( limited ) return reverse ? joint.MinAngle : joint.MaxAngle;
+				if ( Limits( joint, out var min, out var max ) ) return reverse ? min : max;
 				return reverse ? -90 : 90;
 			}
 		}
 
 		var angle = (float)Number( "Angle" );
+		// Reverse goes to the other end of the travel; an older part turns to the opposite angle instead.
+		if ( reverse && NewPush && Limits( joint, out var low, out var high ) ) return low + high - angle;
 		return reverse ? -angle : angle;
 	}
 
@@ -100,12 +110,35 @@ public sealed class CircuitServo : CircuitForcePart
 		return CircuitMechanism.Allowed( this, end ) && (end == end.Root || CircuitMechanism.Allowed( this, end.Root ));
 	}
 
-	bool StockMotor( HingeJoint joint )
+	// Sandbox's Motor tool is the only one that makes a hinge, and it puts its motor on the same object.
+	static MotorEntity StockMotor( HingeJoint joint )
 	{
-		// MotorTool mounts its controller on the hinge object, including when idle.
 		foreach ( var motor in joint.GameObject.Components.GetAll<MotorEntity>( FindMode.EverythingInSelf ) )
-			if ( motor.IsValid() && motor.Joint == joint ) return true;
-		return false;
+			if ( motor.IsValid() && motor.Joint == joint ) return motor;
+		return null;
+	}
+
+	// One that starts by itself runs as soon as anybody sits down. Any other is idle until a key or a signal
+	// runs it, which changes the hinge's mode, and Eligible then lets go.
+	static bool Reserved( HingeJoint joint )
+	{
+		var motor = StockMotor( joint );
+		return motor.IsValid() && motor.StartActive;
+	}
+
+	// Sandbox's motor writes its limits to the hinge only once it is used, and 100000 degrees for none.
+	static bool Limits( HingeJoint joint, out float min, out float max )
+	{
+		var motor = StockMotor( joint );
+		if ( motor.IsValid() )
+		{
+			min = motor.MinAngle;
+			max = motor.MaxAngle;
+			return motor.Limited && min <= max;
+		}
+		min = joint.MinAngle;
+		max = joint.MaxAngle;
+		return (joint.LimitEnabled ?? (min < max)) && min <= max;
 	}
 
 	public bool Eligible( HingeJoint joint )
@@ -115,7 +148,7 @@ public sealed class CircuitServo : CircuitForcePart
 			&& (joint.AnchorBody is null || AllowedEnd( joint.AnchorBody ))
 			&& (joint.Object1 is null || AllowedEnd( joint.Object1 ))
 			&& (joint.Object2 is null || AllowedEnd( joint.Object2 ))
-			&& !StockMotor( joint )
+			&& !Reserved( joint )
 			&& (joint.Motor == HingeJoint.MotorMode.Disabled || (joint.Motor == HingeJoint.MotorMode.TargetAngle
 				&& (Networking.IsHost ? driving.Contains( joint ) : Targets.Contains( joint ))));
 	}
@@ -128,6 +161,7 @@ public sealed class CircuitServo : CircuitForcePart
 		{
 			if ( Targets.Count >= CircuitMechanism.Limit ) return false;
 			Targets.Add( item );
+			if ( !driving.Contains( item ) ) startAngle.Remove( item );
 		}
 		Selected = true;
 		RunThink( 0 );
@@ -136,7 +170,7 @@ public sealed class CircuitServo : CircuitForcePart
 
 	void Release( HingeJoint joint )
 	{
-		if ( joint.IsValid() && joint.Motor == HingeJoint.MotorMode.TargetAngle )
+		if ( joint.IsValid() && joint.Motor != HingeJoint.MotorMode.TargetVelocity )
 		{
 			joint.Motor = HingeJoint.MotorMode.Disabled;
 			joint.MaxTorque = oldTorque[joint];
@@ -146,6 +180,13 @@ public sealed class CircuitServo : CircuitForcePart
 		oldTarget.Remove( joint );
 		startAngle.Remove( joint );
 		Driven.Remove( joint );
+		KeepStarts();
+	}
+
+	void KeepStarts()
+	{
+		DrivenStart.Clear();
+		foreach ( var joint in Driven ) DrivenStart.Add( joint.IsValid() && startAngle.TryGetValue( joint, out var start ) ? start : 0 );
 	}
 
 	protected override void OnDisabled()
@@ -177,14 +218,18 @@ public sealed class CircuitServo : CircuitForcePart
 			if ( found.Count == 1 ) Targets.Add( found[0] );
 			if ( found.Count > 0 ) Selected = true;
 		}
+		var kept = DrivenStart.Count == Driven.Count;
 		for ( var i = Driven.Count - 1; i >= 0; i-- )
 		{
 			var joint = Driven[i];
 			if ( driving.Contains( joint ) ) continue;
+			// On off still returns it to where the first one started, not to where the copy was made.
+			if ( kept && joint.IsValid() && Targets.Contains( joint ) && float.IsFinite( DrivenStart[i] ) ) startAngle[joint] = DrivenStart[i];
 			// This motor arrived with a copy or a load. Switch it off so it can be taken up again.
 			if ( joint.IsValid() && Targets.Contains( joint ) && joint.Motor == HingeJoint.MotorMode.TargetAngle )
 				joint.Motor = HingeJoint.MotorMode.Disabled;
 			Driven.RemoveAt( i );
+			if ( kept ) DrivenStart.RemoveAt( i );
 		}
 		for ( int i = 0; i < Targets.Count; )
 		{
@@ -193,15 +238,21 @@ public sealed class CircuitServo : CircuitForcePart
 			else i++;
 		}
 		if ( previous != Targets.Count ) CircuitMechanism.Refresh( this );
-		var on = !IsWired( "On" ) || power.Read( Bool( "On" ), ToggleOn );
+		var key = Switch();
+		var on = key is null || power.Read( Bool( key ), ToggleOn );
 		var rate = SettingNumber( "Speed", Speed );
 		var torque = SettingNumber( "Torque", Torque );
-		var active = (IsWired( "Angle" ) || IsWired( "On" )) && float.IsFinite( (float)Number( "Angle" ) )
+		var active = (IsWired( "Angle" ) || key is not null) && float.IsFinite( (float)Number( "Angle" ) )
 			&& float.IsFinite( rate ) && float.IsFinite( torque );
 		for ( var i = driving.Count - 1; i >= 0; i-- )
 		{
 			var joint = driving[i];
-			if ( active && Targets.Contains( joint ) && joint.Motor == HingeJoint.MotorMode.TargetAngle ) continue;
+			if ( active && Targets.Contains( joint ) )
+			{
+				// While anybody sits on the build, an idle Sandbox motor switches the hinge off every tick.
+				if ( joint.Motor == HingeJoint.MotorMode.Disabled && StockMotor( joint ).IsValid() ) joint.Motor = HingeJoint.MotorMode.TargetAngle;
+				if ( joint.Motor == HingeJoint.MotorMode.TargetAngle ) continue;
+			}
 			Release( joint );
 			driving.RemoveAt( i );
 		}
@@ -218,14 +269,15 @@ public sealed class CircuitServo : CircuitForcePart
 				oldTorque[joint] = joint.MaxTorque;
 				driving.Add( joint );
 				Driven.Add( joint );
-				startAngle[joint] = joint.Angle;
+				if ( !startAngle.ContainsKey( joint ) ) startAngle[joint] = joint.Angle;
+				KeepStarts();
 				joint.TargetAngle = joint.Angle;
 				joint.Motor = HingeJoint.MotorMode.TargetAngle;
 			}
 			var target = Math.Clamp( Goal( joint, on ), -360, 360 );
-			if ( (joint.LimitEnabled ?? (joint.MinAngle < joint.MaxAngle)) && joint.MinAngle <= joint.MaxAngle ) target = Math.Clamp( target, joint.MinAngle, joint.MaxAngle );
-			var step = Math.Clamp( rate, 1, 360 ) * (float.IsFinite( delta ) ? Math.Max( delta, 0 ) : 0);
-			joint.MaxTorque = Math.Clamp( torque, 1, 100000 );
+			if ( Limits( joint, out var min, out var max ) ) target = Math.Clamp( target, min, max );
+			var step = Math.Clamp( rate, NewPush ? 0 : 1, 360 ) * (float.IsFinite( delta ) ? Math.Max( delta, 0 ) : 0);
+			joint.MaxTorque = Math.Clamp( torque, 1, NewPush ? 200000 : 100000 );
 			joint.TargetAngle += Math.Clamp( target - joint.TargetAngle, -step, step );
 			if ( Math.Abs( target - joint.Angle ) > 1 ) reached = false;
 		}

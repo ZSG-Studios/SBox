@@ -243,8 +243,7 @@ public class CircuitComponent : Component, IPhysgunEvent
 		if ( this is CircuitConstant c ) FieldText = c.Secret ? CircuitSecrets.Stars : $"{c.Value:0.###}";
 		else if ( this is CircuitNumpadOutput key ) FieldText = $"{key.Pad}   {(key.On ? "ON" : "OFF")}";
 		else if ( this is CircuitWeight ) FieldText = $"{Output( "Mass" ).Number:0.##}";
-		else if ( this is CircuitHydraulicController actuator )
-			FieldText = actuator.Driving && Output( "Count" ).Number > 0 ? $"{actuator.Length:0.#}" : "IDLE";
+		else if ( this is CircuitHydraulicController ) FieldText = CircuitField.Reading( this );
 	}
 
 	/// <summary>

@@ -20,6 +20,7 @@ public static class CircuitField
 		if ( c is CircuitPulseGate pulse ) return pulse.Frequency;
 		if ( c is CircuitWirelessRadio radio ) return radio.Conflicts.Length > 0 ? $"BUSY {radio.Conflicts}" : $"{radio.Channel:000}   {(radio.Shared ? "PUBLIC" : "LOCAL")}";
 		if ( c is CircuitNumpadInput n ) return $"{n.Pad}   {(n.IsOn ? "ON" : "OFF")}";
+		if ( c is CircuitHydraulicController ram ) return ram.Driving && c.Output( "Count" ).Number > 0 ? $"{c.Output( "Length" ).Number:0.#}" : "IDLE";
 		if ( c is CircuitForcer force ) return force.LastForce.Length > 0 ? $"{force.LastForce.Length:0}" : "";
 		if ( c is CircuitVectorThruster thruster ) return thruster.LastForce.Length > 0 ? $"{thruster.LastForce.Length:0}" : "";
 		return null;

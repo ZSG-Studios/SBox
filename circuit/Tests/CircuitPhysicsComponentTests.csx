@@ -144,6 +144,7 @@ public static class CircuitPhysicsComponentTests
 	static void Hydraulic( CircuitCheck check, CircuitTestRig rig )
 	{
 		var controller = (CircuitHydraulicController)rig.Spawn( "physics.hydraulic" );
+		controller.Speed = 0;
 		var holder = new GameObject( controller.GameObject, true, "circuit_test_hydraulic" );
 		var hydraulic = holder.AddComponent<LengthConstraintEntity>( false );
 		hydraulic.MinLength = 10;

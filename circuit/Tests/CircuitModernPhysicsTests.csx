@@ -7,6 +7,7 @@ public static class CircuitModernPhysicsTests
 		try
 		{
 			var unit = (CircuitHydraulicController)rig.Spawn( "physics.hydraulic" );
+			unit.Speed = 0;
 			var a = new GameObject( unit.GameObject, true, "boom" ).AddComponent<LengthConstraintEntity>( false );
 			var b = new GameObject( unit.GameObject, true, "winch" ).AddComponent<LengthConstraintEntity>( false );
 			a.MinLength = b.MinLength = 0;

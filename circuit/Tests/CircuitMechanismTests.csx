@@ -8,6 +8,7 @@ public static class CircuitMechanismTests
 		{
 			var at = new Vector3( 2800, 2100, 3200 );
 			var unit = (CircuitHydraulicController)rig.Spawn( "physics.hydraulic", at );
+			unit.Speed = 0;
 			var stand = rig.Object( "stand", at );
 			stand.AddComponent<Rigidbody>().MotionEnabled = false;
 			var weld = unit.GameObject.AddComponent<FixedJoint>( false );
@@ -41,6 +42,7 @@ public static class CircuitMechanismTests
 			first.MinAngle = -5;
 			first.MaxAngle = 5;
 			first.MaxTorque = 321;
+			servo.NewPush = false;
 			servo.Torque = 200000;
 			servo.Speed = 400;
 			check.True( servo.Toggle( first ) && servo.Toggle( second ), "select two arms" );

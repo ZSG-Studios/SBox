@@ -25,6 +25,7 @@ public static class CircuitMechanismAccessTests
 	static void Hydraulic( CircuitCheck check, CircuitTestRig rig, Vector3 at )
 	{
 		var control = (CircuitHydraulicController)rig.Spawn( "physics.hydraulic", at );
+		control.Speed = 0;
 		var stand = Body( rig, "ram base", at, false );
 		var load = Body( rig, "ram load", at + Vector3.Forward * 20, true );
 		var pin = new GameObject( stand, true, "ram pin" );
@@ -67,6 +68,54 @@ public static class CircuitMechanismAccessTests
 		joint.Body = null;
 		control.RunThink( 0.21f );
 		check.True( control.Linked.Count == 0 && !control.Eligible( item ), "lost endpoint drops slider" );
+		RamStart( check, rig, at + Vector3.Up * 40, 0.2f, 0.2f, "a copied ram goes back to where the first one started" );
+		RamStart( check, rig, at + Vector3.Up * 60, -1, 0.9f, "an older save goes back to where it was loaded, as before" );
+		Face( check, rig, at + Vector3.Up * 80 );
+	}
+
+	// A wired number, as only a wire makes a part listen to On or Reverse.
+	static CircuitConstant Dial( CircuitCheck check, CircuitTestRig rig, CircuitComponent control, string input, double value )
+	{
+		var dial = (CircuitConstant)rig.Spawn( "input.constant", control.WorldPosition );
+		dial.Value = (float)value;
+		dial.RunEvaluate();
+		check.True( rig.Wire( dial, "Out", control, input ) is null, input + " wired" );
+		CircuitSystem.Step( 0 );
+		return dial;
+	}
+
+	static LengthConstraintEntity Ram( CircuitTestRig rig, Vector3 at, float length )
+	{
+		var item = Body( rig, "ram", at, false ).AddComponent<LengthConstraintEntity>( false );
+		item.MinLength = 0;
+		item.MaxLength = 100;
+		item.Length = length;
+		return item;
+	}
+
+	static void RamStart( CircuitCheck check, CircuitTestRig rig, Vector3 at, float start, float expected, string what )
+	{
+		var control = (CircuitHydraulicController)rig.Spawn( "physics.hydraulic", at );
+		control.Speed = 0;
+		var item = Ram( rig, at, 0.9f );
+		control.Linked.Add( item );
+		if ( start >= 0 ) control.LinkedStart.Add( start );
+		control.Selected = true;
+		Dial( check, rig, control, "On", 0 );
+		check.Near( expected, item.Length, 0.001f, what );
+		check.True( control.LinkedStart.Count == 1 && control.LinkedStart[0] == expected, "and the start is kept for the next copy" );
+	}
+
+	static void Face( CircuitCheck check, CircuitTestRig rig, Vector3 at )
+	{
+		var control = (CircuitHydraulicController)rig.Spawn( "physics.hydraulic", at );
+		control.Speed = 0;
+		var item = Ram( rig, at, 0.1f );
+		check.True( control.Toggle( item ), "a ram for the face" );
+		control.Speed = 10;
+		control.Length = 100;
+		control.RunThink( 1 );
+		check.Equal( "20", CircuitField.Reading( control ), "the face shows the length it has, not the one it is going to" );
 	}
 
 	static void Servo( CircuitCheck check, CircuitTestRig rig, Vector3 at )
@@ -102,6 +151,76 @@ public static class CircuitMechanismAccessTests
 		check.True( control.Targets.Count == 0 && joint.Motor == HingeJoint.MotorMode.TargetVelocity &&
 			velocity > 0 && joint.TargetVelocity == velocity && joint.MaxTorque == torque, "stock velocity and torque survive takeover" );
 		motor.ForwardSignal( 0 );
-		check.True( joint.Motor == HingeJoint.MotorMode.Disabled && !control.Toggle( joint ), "idle stock motor remains reserved" );
+		check.True( joint.Motor == HingeJoint.MotorMode.Disabled && control.Toggle( joint ), "an idle Sandbox motor's hinge links" );
+		control.RunThink( 0.1f );
+		check.True( joint.Motor == HingeJoint.MotorMode.TargetAngle, "and is driven" );
+		var turned = joint.TargetAngle;
+		motor.ForwardSignal( 0 );
+		check.True( joint.Motor == HingeJoint.MotorMode.Disabled, "with somebody seated the idle motor switches the hinge off" );
+		control.RunThink( 0.1f );
+		check.True( control.Targets.Count == 1 && joint.Motor == HingeJoint.MotorMode.TargetAngle && joint.TargetAngle > turned, "and the Servo carries on" );
+		motor.ReverseSignal( 1 );
+		control.RunThink( 0.1f );
+		check.True( control.Targets.Count == 0 && joint.Motor == HingeJoint.MotorMode.TargetVelocity && joint.TargetVelocity == -velocity, "a held motor key takes the hinge" );
+		motor.ReverseSignal( 0 );
+		motor.StartActive = true;
+		check.True( !control.Toggle( joint ), "a motor that starts by itself keeps its hinge" );
+		motor.StartActive = false;
+		Limits( check, rig, at + Vector3.Up * 100 );
+		Starts( check, rig, at + Vector3.Up * 200 );
+	}
+
+	static HingeJoint Motored( CircuitTestRig rig, Vector3 at )
+	{
+		var stand = Body( rig, "motor base", at, false );
+		var arm = Body( rig, "motor arm", at + Vector3.Left * 10, true );
+		var joint = arm.AddComponent<HingeJoint>();
+		joint.Body = new GameObject( stand, true, "motor end" );
+		var motor = arm.AddComponent<MotorEntity>( false );
+		motor.Joint = joint;
+		motor.StartActive = false;
+		motor.Enabled = true;
+		return joint;
+	}
+
+	static void Limits( CircuitCheck check, CircuitTestRig rig, Vector3 at )
+	{
+		var control = (CircuitServo)rig.Spawn( "physics.servo", at );
+		var joint = Motored( rig, at );
+		var motor = joint.GetComponent<MotorEntity>();
+		check.True( control.Toggle( joint ), "a placed motor that was never used links" );
+		motor.ForwardSignal( 0 );
+		check.True( joint.MaxAngle == 100000, "Sandbox writes 100000 degrees for no limits" );
+		Dial( check, rig, control, "On", 1 );
+		control.RunThink( 10 );
+		check.Near( 90, joint.TargetAngle, 0.01f, "On without limits still turns 90 degrees" );
+		motor.Limited = true;
+		motor.MinAngle = -20;
+		motor.MaxAngle = 35;
+		control.RunThink( 10 );
+		check.Near( 35, joint.TargetAngle, 0.01f, "the motor's own limit counts before the motor is used" );
+	}
+
+	// A copy or a load brings the lists and a hinge that is still switched on, but no memory of the first build.
+	static void Starts( CircuitCheck check, CircuitTestRig rig, Vector3 at )
+	{
+		Copied( check, rig, at, 30, 30, "a copied Servo returns to where the first one started" );
+		Copied( check, rig, at + Vector3.Up * 40, float.NaN, 0, "an older save returns to where it was loaded, as before" );
+	}
+
+	static void Copied( CircuitCheck check, CircuitTestRig rig, Vector3 at, float start, float expected, string what )
+	{
+		var control = (CircuitServo)rig.Spawn( "physics.servo", at );
+		var joint = Motored( rig, at );
+		joint.TargetAngle = 80;
+		joint.Motor = HingeJoint.MotorMode.TargetAngle;
+		control.Targets.Add( joint );
+		control.Driven.Add( joint );
+		if ( float.IsFinite( start ) ) control.DrivenStart.Add( start );
+		control.Selected = true;
+		Dial( check, rig, control, "On", 0 );
+		control.RunThink( 10 );
+		check.Near( expected, joint.TargetAngle, 0.01f, what );
+		check.True( control.Driven.Count == 1 && control.DrivenStart.Count == 1, "and the start is kept for the next copy" );
 	}
 }
