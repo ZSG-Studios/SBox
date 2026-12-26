@@ -152,8 +152,8 @@ function Add-ScriptErrors( [string] $Name, [datetime] $From ) {
 	$stamp = $From.ToString( 'yyyy/MM/dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture )
 	foreach ( $log in 'sbox-dev.log', 'sbox.log' ) {		$file = Join-Path $engineLogs $log
 		if ( -not ( Test-Path -LiteralPath $file ) ) { $summary.Add( "NOT CHECKED | $Name | no $log in $engineLogs" ); continue }
-		$seen = @( Select-String -LiteralPath $file -Pattern "^(\S+ \d\d:\d\d:\d\d)\S*\s.*?(Exception when calling .*|Breen\.ScriptException.*)$" |
-			Where-Object { $_.Matches[0].Groups[1].Value -ge $stamp } | ForEach-Object { $_.Matches[0].Groups[2].Value.Trim() } )
+		$seen = @( Select-String -LiteralPath $file -Pattern "^(\S+ \d\d:\d\d:\d\d)\S*\s.*?(Exception when calling .*|Breen\.ScriptException.*|Error calculating hash on .*|[\w.]+Exception: .*)$" |
+			Where-Object { $_.Matches[0].Groups[1].Value -ge $stamp } | ForEach-Object { $said = $_.Matches[0].Groups[2].Value.Trim(); $said.Substring( 0, [Math]::Min( 300, $said.Length ) ) } )
 		foreach ( $group in $seen | Group-Object ) { $summary.Add( "FAIL | $Name | $log logged $( $group.Count ) times: $( $group.Name )" ) }
 		$script:Exceptions += $seen.Count
 		foreach ( $one in $seen ) {
