@@ -146,6 +146,7 @@ string Where()
 			+ ", on " + (one.Controller.GroundObject?.Root?.Name ?? "nothing") + " moving " + At( one.Controller.GroundVelocity ) + ", body " + (body.IsValid() && body.Enabled && body.MotionEnabled ? "on" : "off")
 			+ ", input " + (one.Controller.UseInputControls ? "on" : "off") + ", seated " + one.IsSeated + ", health " + one.Health.ToString( "0", culture ) + ", tags " + string.Join( " ", one.Controller.GameObject.Tags.TryGetAll() ) + ". ";
 	}
+	if ( placeRefused ) text += "NOT MOVED to " + At( placeAt ) + ": the game did not turn noclip on or off. ";
 	text += "Walking " + walking + ", aiming " + aiming + ", asked " + At( Input.AnalogMove ) + ", keys " + string.Join( " ", keys.Keys ) + ". ";
 	var shown = things.Values.Where( x => x.IsValid() ).ToList();
 	if ( walkOn.IsValid() && !shown.Contains( walkOn ) ) shown.Add( walkOn );
@@ -163,21 +164,31 @@ string Where()
 
 // The guest is moved in noclip. The host's game drags their body to the new place within a tick, also with the interpolation
 // cleared, and what lies between is shot away at thousands of units a second.
-void Noclip( Player who, bool on ) { if ( who.IsNoclipping != on ) who.ToggleNoclip(); }
-var placeStage = 0; var placeBegan = 0.0; var placeFrom = Vector3.Zero; var placeAt = Vector3.Zero;
+// Scripts cannot call the toggle, so its key is pressed until the game has done it. 1: until it is on, 2: held where they were
+// while the host's game hears of it, 3: held at the new place likewise, 4: until it is off again.
+var placeStage = 0; var placeBegan = 0.0; var placeFrom = Vector3.Zero; var placeAt = Vector3.Zero; var placeRefused = false;
 void Place( Player who )
 {
 	if ( placeStage == 0 ) return;
-	var past = Time.NowDouble - placeBegan;
-	if ( placeStage == 1 && past >= 0.3 )
+	var now = Time.NowDouble;
+	var past = now - placeBegan;
+	var wrong = who.IsNoclipping != (placeStage < 4);
+	// Pressed anew each fifth of a second: a press while they still count as seated does nothing.
+	Input.SetAction( "noclip", wrong && (int)(past * 10) % 2 == 0 );
+	if ( past > 3 ) { placeRefused = true; placeStage = 0; Input.SetAction( "noclip", false ); return; }
+	if ( placeStage == 4 && !wrong ) { placeStage = 0; return; }
+	if ( placeStage == 1 && !wrong || (placeStage == 2 || placeStage == 3) && past >= 0.3 )
 	{
-		placeStage = 2;
-		who.WorldPosition = placeAt;
-		who.Transform.ClearInterpolation();
+		placeStage++;
+		placeBegan = now;
+		if ( placeStage == 3 )
+		{
+			who.WorldPosition = placeAt;
+			who.Transform.ClearInterpolation();
+		}
 	}
-	who.WorldPosition = placeStage == 1 ? placeFrom : placeAt;
+	who.WorldPosition = placeStage < 3 ? placeFrom : placeAt;
 	if ( who.Controller.Body.IsValid() ) who.Controller.Body.Velocity = Vector3.Zero;
-	if ( placeStage == 2 && past >= 0.6 ) { placeStage = 0; Noclip( who, false ); }
 }
 void Steer()
 {
@@ -367,9 +378,8 @@ string Do( string command )
 			walking = false; aiming = false;
 			if ( !Networking.IsHost )
 			{
-				placeFrom = who.WorldPosition; placeAt = V( 1 ); placeBegan = Time.NowDouble; placeStage = 1;
-				Noclip( who, true );
-				return who.IsNoclipping ? "" : "the guest may not noclip, so they cannot be moved";
+				placeFrom = who.WorldPosition; placeAt = V( 1 ); placeBegan = Time.NowDouble; placeStage = 1; placeRefused = false;
+				return "";
 			}
 			who.WorldPosition = V( 1 );
 			who.Transform.ClearInterpolation();
@@ -460,10 +470,11 @@ string Do( string command )
 			return "";
 		case "read": return Read();
 		case "where": return Where();
+		case "placing": return placeStage > 0 ? "yes" : "no";
 		case "after": return after.ContainsKey( words[1] ) ? after[words[1]] : "nothing";
 		case "end":
 			names.Clear(); pending.Clear(); rides.Clear(); flown.Clear(); walking = false; aiming = false;
-			if ( placeStage > 0 ) { placeStage = 0; Noclip( who, false ); }
+			placeStage = 0; Input.SetAction( "noclip", false );
 			Input.AnalogMove = Vector3.Zero;
 			foreach ( var action in keys.Keys ) Input.SetAction( action, false );
 			keys.Clear();
@@ -480,7 +491,7 @@ string All( string commands )
 	foreach ( var command in commands.Split( ';', StringSplitOptions.RemoveEmptyEntries ) )
 	{
 		var answer = Do( command );
-		if ( command.Trim() == "read" || command.Trim() == "where" || command.Trim().StartsWith( "after " ) ) said = answer;
+		if ( command.Trim() == "read" || command.Trim() == "where" || command.Trim() == "placing" || command.Trim().StartsWith( "after " ) ) said = answer;
 		else if ( answer != "" ) return "FAILED " + answer;
 	}
 	return said;
@@ -851,6 +862,8 @@ function Set-GhostShared( [bool] $On ) {
 }
 function Stop-GhostScene( [Collections.ArrayList] $Rigged ) {
 	foreach ( $on in $Rigged ) {
+		# Not while they are being moved, or they are left in noclip.
+		try { Wait-State -What 'moved' -Seconds 10 { ( Invoke-Rig $on 'placing' ) -eq 'no' } } catch { }
 		try { Invoke-Rig $on 'end' | Out-Null } catch { Judge 'Clean up' "the rig is taken off: $_" $false }
 	}
 	try { Invoke-Script $script:HostGame 'SafeguardMenu.Request( "clear", Guid.Empty, Guid.Empty, "", 0 ); return "";' | Out-Null } catch { Judge 'Clean up' "the guest is a stranger again: $_" $false }
