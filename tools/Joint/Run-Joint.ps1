@@ -12,7 +12,7 @@ Tools/Check.ps1 is run last. Logs go to Exports/Joint.
 -Only picks phases: old, turret, guest, sharing, protect, pages, tests.
 -OldCopy is where the old turret code goes. -Refusal is what a guest must be told when a secret wire is refused.
 #>
-param( [string] $Only = 'old,turret,guest,sharing,protect,pages,tests', [string] $OldCopy = ( Join-Path ( [IO.Path]::GetTempPath() ) 'buildkit-joint-turret-d095711' ), [string] $Refusal = '' )
+param( [string] $Only = 'old,turret,guest,sharing,protect,blueprint,pages,tests', [string] $OldCopy = ( Join-Path ( [IO.Path]::GetTempPath() ) 'buildkit-joint-turret-d095711' ), [string] $Refusal = '' )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
 . "$root\tools\Harness.ps1"
@@ -95,8 +95,9 @@ try {
 		if ( $phases -contains 'guest' ) { Invoke-Phase 'turret-guest' @( "$PSScriptRoot\TurretGuest.ps1" ); Assert-TurretPlaced 'turret-guest' }
 		if ( $phases -contains 'sharing' ) { Invoke-Phase 'sharing' @( "$PSScriptRoot\Sharing.ps1" ) }
 		if ( $phases -contains 'protect' ) { Invoke-Phase 'protect' ( @( "$PSScriptRoot\Protect.ps1" ) + $( if ( $Refusal ) { '-Refusal', $Refusal } ) ) }
+		if ( $phases -contains 'blueprint' ) { Invoke-Phase 'blueprint' @( "$PSScriptRoot\BlueprintZone.ps1" ) }
 		if ( $phases -contains 'pages' ) { Invoke-Phase 'sharing-pages' @( "$PSScriptRoot\SharingPage.ps1" ) }
-		if ( $phases -contains 'tests' ) { Invoke-Phase 'addon-tests' @( "$root\tools\Test.ps1", '-Only', 'safeguard,circuit' ) }
+		if ( $phases -contains 'tests' ) { Invoke-Phase 'addon-tests' @( "$root\tools\Test.ps1", '-Only', 'safeguard,circuit,blueprint' ) }
 	}
 	finally { Close-Editor }
 }
