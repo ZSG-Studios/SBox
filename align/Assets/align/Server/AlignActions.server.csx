@@ -48,6 +48,7 @@ public static class AlignActions
 		// A game callback can change its restrictions during authorization.
 		if ( request.Mode != mode || !AlignActionRequest.Permitted( mode ) )
 			return AlignActionResult.Refuse( "align.refuse.unavailable" );
+		if ( AlignMover.Held( target ) ) return AlignActionResult.Refuse( "align.refuse.joined" );
 		if ( AlignMover.BlocksPlayer( target, result ) ) return AlignActionResult.Refuse( "align.refuse.player_in_way" );
 		var marker = AlignMover.Move( caller, target, result );
 		return new AlignActionResult { UndoMarker = marker.GameObject, UndoName = UndoName( request.Mode ), Moved = target };

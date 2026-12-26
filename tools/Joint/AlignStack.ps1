@@ -56,6 +56,26 @@ Game.ActiveScene.GetAllObjects( false ).First( x => x.Id == id ).GetComponent<Al
 return "";
 '@
 
+# The deck itself is moved by Align with the button on it, then welded to a post and moved again.
+$carryPart = @'
+var all = scene.GetAllObjects( false ).ToList();
+var deck = all.First( x => x.Name == "ja_deck" );
+var button = all.First( x => x.Name == "ja_button" );
+var was = deck.WorldTransform.PointToLocal( button.WorldPosition );
+var from = deck.WorldPosition;
+var request = new AlignActionRequest { Mode = AlignActionMode.Offset, Target = deck, Constructs = new AlignConstructSet(),
+	OffsetPosition = new Vector3( 0, 40, 20 ), Space = AlignSpace.World };
+var moved = AlignHost.Hooks().Act( me, request );
+var off = deck.WorldTransform.PointToLocal( button.WorldPosition ).Distance( was );
+var rose = deck.WorldPosition.z - from.z;
+var post = Box( "ja_post", new Vector3( 200, -200, 30 ), new Vector3( 12, 12, 60 ), Color.Blue );
+var holder = new GameObject( deck, true, "weld" ); holder.Tags.Add( "constraint" );
+holder.AddComponent<FixedJoint>().Body = post;
+var held = AlignHost.Hooks().Act( me, request );
+holder.Destroy();
+return $"{moved.Reason};{off:0.0};{rose:0.0};{held.Reason}";
+'@
+
 # Stack welds two copies, Freeze on, onto a loose and a frozen prop.
 $stack = @'
 foreach ( var (name, at, loose) in new[] { ("ja_loose", new Vector3( 300, -200, 60 ), true), ("ja_frozen", new Vector3( 300, 200, 60 ), false) } )
@@ -110,6 +130,19 @@ function Test-JointAlignStack {
 		Save-Picture 'align-part'
 	}
 	catch { Judge $part "$_" $false }
+
+	$whole = 'Align a prop with a part on it'
+	try {
+		$got = ( Invoke-HostStage $carryPart ).Split( ';' )
+		Judge $whole "the prop is moved (refused '$( $got[0] )', rose $( $got[2] ))" ( $got[0] -eq '' -and [double]$got[2] -gt 15 )
+		Judge $whole "the button comes along (off its place by $( $got[1] ))" ( [double]$got[1] -lt 1 )
+		Judge $whole "welded to a post it is refused (reason '$( $got[3] )')" ( $got[3] -eq 'align.refuse.joined' )
+		Start-Sleep -Seconds 1
+		$after = Read-AlignStack $where
+		Judge $whole "the button is still in its place a second later (from the deck $( $after[0] ))" ( [math]::Abs( [double]$after[0] + 20 ) -lt 3 )
+		Save-Picture 'align-prop'
+	}
+	catch { Judge $whole "$_" $false }
 
 	$case = 'Stack with Weld'
 	try {

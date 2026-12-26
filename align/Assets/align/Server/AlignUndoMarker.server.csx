@@ -51,8 +51,9 @@ public sealed class AlignUndoMarker : Component
 	}
 
 	/// <summary>
-	/// Puts every recorded object that still exists back where it was. Runs once. One whose old place a
-	/// player now stands in stays where it is, and the marker's owner is told.
+	/// Puts every recorded object that still exists back where it was, with the parts on it. Runs once. One
+	/// welded to something else since, or whose old place a player now stands in, stays where it is, and the
+	/// marker's owner is told.
 	/// </summary>
 	public void Restore()
 	{
@@ -61,7 +62,9 @@ public sealed class AlignUndoMarker : Component
 
 		for ( int i = targets.Count - 1; i >= 0; i-- )
 		{
-			if ( AlignMover.BlocksPlayer( targets[i], before[i] ) )
+			if ( targets[i].IsValid() && AlignMover.Held( targets[i] ) )
+				AlignRefuse.Send( Connection.All.FirstOrDefault( x => x.Id == OwnerId ), "align.refuse.joined" );
+			else if ( AlignMover.BlocksPlayer( targets[i], before[i] ) )
 				AlignRefuse.Send( Connection.All.FirstOrDefault( x => x.Id == OwnerId ), "align.refuse.player_in_way" );
 			else AlignMover.Place( targets[i], before[i] );
 		}

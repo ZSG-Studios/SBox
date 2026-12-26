@@ -16,58 +16,124 @@ public static class AlignMover
 
 	/// <summary>
 	/// Sets <paramref name="target"/>'s world position and rotation (its scale is kept) and stops its
-	/// physics body, so it stays where it was put. A Circuit part's or sign's own weld is made anew, so
-	/// it holds the part in the new place instead of pulling it back.
+	/// physics body, so it stays where it was put. Circuit parts, signs and turret mounts held on it by
+	/// their own weld come along and keep their place on it. A part's own weld is made anew, so it holds
+	/// the part in the new place instead of pulling it back.
 	/// </summary>
 	public static void Place( GameObject target, Transform world )
 	{
 		if ( !target.IsValid() ) return;
 
-		var mount = Mount( target );
-		var support = mount?.Body;
-		// A wheel's joint keeps its own settings: switched off for the move, it is built again in the new place.
-		var wheel = mount is WheelJoint ? mount : null;
-		if ( wheel is not null ) wheel.Enabled = false;
-		else if ( mount is not null )
+		var moves = new List<(GameObject Object, Transform To)> { (target, world.WithScale( target.WorldScale )) };
+		foreach ( var rider in Riders( target ) ) moves.Add( (rider, Carried( target, world, rider )) );
+
+		// Every weld is let go before anything moves, and made again when everything is in place.
+		var welds = new List<(GameObject Part, GameObject Support, Joint Wheel)>();
+		foreach ( var move in moves )
 		{
-			if ( mount.GameObject == target ) mount.Destroy();
+			var mount = Mount( move.Object );
+			if ( mount is null ) continue;
+
+			// A wheel's joint keeps its own settings: switched off for the move, it is built again in the new place.
+			var wheel = mount is WheelJoint ? mount : null;
+			welds.Add( (move.Object, mount.Body, wheel) );
+			if ( wheel is not null ) wheel.Enabled = false;
+			else if ( mount.GameObject == move.Object ) mount.Destroy();
 			else mount.GameObject.DestroyImmediate();
 		}
 
-		target.WorldTransform = world.WithScale( target.WorldScale );
-
-		var body = target.GetComponent<Rigidbody>();
-		if ( body.IsValid() )
+		foreach ( var move in moves )
 		{
-			body.Velocity = Vector3.Zero;
-			body.AngularVelocity = Vector3.Zero;
+			move.Object.WorldTransform = move.To;
+			foreach ( var body in move.Object.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) )
+			{
+				body.Velocity = Vector3.Zero;
+				body.AngularVelocity = Vector3.Zero;
+			}
 		}
 
-		if ( mount is null ) return;
-
-		if ( wheel is not null ) wheel.Enabled = true;
-		else
+		foreach ( var weld in welds )
 		{
-			// As Circuit and Sign weld a placed part.
-			var joint = target.AddComponent<FixedJoint>();
-			joint.Attachment = Joint.AttachmentMode.LocalFrames;
-			joint.LocalFrame1 = new Transform();
-			joint.LocalFrame2 = Joint.GetBodyLocalFrame( support, target.WorldTransform );
-			joint.AngularFrequency = 0;
-			joint.LinearFrequency = 0;
-			joint.Body = support;
-			joint.EnableCollision = false;
-		}
+			if ( weld.Wheel is not null ) weld.Wheel.Enabled = true;
+			else
+			{
+				// As Circuit and Sign weld a placed part.
+				var joint = weld.Part.AddComponent<FixedJoint>();
+				joint.Attachment = Joint.AttachmentMode.LocalFrames;
+				joint.LocalFrame1 = new Transform();
+				joint.LocalFrame2 = Joint.GetBodyLocalFrame( weld.Support, weld.Part.WorldTransform );
+				joint.AngularFrequency = 0;
+				joint.LinearFrequency = 0;
+				joint.Body = weld.Support;
+				joint.EnableCollision = false;
+			}
 
-		if ( target.Network.Active ) target.Network.Refresh();
+			if ( weld.Part.Network.Active ) weld.Part.Network.Refresh();
+		}
 	}
 
-	// The weld that holds a Circuit part or sign to what it is on, or a wheel's joint: on the part itself
-	// or on its own child, as PartMount.Mounted finds it. A prop has none: welds players made are theirs.
+	/// <summary>
+	/// The parts that move with <paramref name="target"/>: those its own weld holds to it, and those held
+	/// the same way to them.
+	/// </summary>
+	public static List<GameObject> Riders( GameObject target )
+	{
+		var found = new List<GameObject> { target };
+		for ( var i = 0; i < found.Count; i++ )
+		{
+			foreach ( var joint in Joints( found[i] ) )
+			{
+				var part = Root( joint.GameObject );
+				if ( part is null || found.Contains( part ) ) continue;
+
+				var mount = Mount( part );
+				if ( mount is not null && Root( mount.Body ) == found[i] ) found.Add( part );
+			}
+		}
+
+		found.RemoveAt( 0 );
+		return found;
+	}
+
+	/// <summary>
+	/// Whether a joint that is not a part's own weld ties <paramref name="target"/>, or a part that moves
+	/// with it, to something that stays: moving it would leave that joint pulling it back.
+	/// </summary>
+	public static bool Held( GameObject target )
+	{
+		var moving = Riders( target );
+		moving.Add( target );
+		// The object's own weld is made anew where it lands.
+		var own = Mount( target );
+		return moving.Any( member => Joints( member ).Any( joint => joint != own &&
+			(!moving.Contains( Root( joint.Object1 ) ) || !moving.Contains( Root( joint.Object2 ) )) ) );
+	}
+
+	// Every working joint that ties this object to anything, wherever the joint itself sits.
+	static List<Joint> Joints( GameObject root )
+	{
+		var found = root.Components.GetAll<Joint>( FindMode.EverythingInSelfAndDescendants ).ToList();
+		foreach ( var body in root.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) )
+			found.AddRange( body.Joints );
+		return found.Where( x => x.IsValid() && x.Active ).Distinct().ToList();
+	}
+
+	static GameObject Root( GameObject go ) => go.IsValid() ? go.Network.RootGameObject ?? go.Root : null;
+
+	// Where a part lands when what it is on goes to world.
+	static Transform Carried( GameObject target, Transform world, GameObject rider )
+	{
+		var turn = world.Rotation * target.WorldRotation.Inverse;
+		return new Transform( world.Position + turn * (rider.WorldPosition - target.WorldPosition), turn * rider.WorldRotation, rider.WorldScale );
+	}
+
+	// The weld that holds a Circuit part, sign or turret mount to what it is on, or a wheel's joint: on the
+	// part itself or on its own child, as PartMount.Mounted finds it. A prop has none: welds players made
+	// are theirs.
 	static Joint Mount( GameObject target )
 	{
 		var part = target.Components.GetAll( FindMode.EverythingInSelf ).Any( x => x.Serialize() is System.Text.Json.Nodes.JsonObject saved &&
-			(saved.ContainsKey( "CircuitFormat" ) || saved["__type"]?.ToString() == "SignScreen") );
+			(saved.ContainsKey( "CircuitFormat" ) || saved["__type"]?.ToString() is "SignScreen" or "KestrelTurret") );
 		if ( !part ) return null;
 
 		foreach ( var joint in target.Components.GetAll<Joint>( FindMode.EverythingInSelfAndDescendants ) )
@@ -82,20 +148,27 @@ public static class AlignMover
 	}
 
 	/// <summary>
-	/// Whether <paramref name="target"/>, set down at <paramref name="world"/>, would be inside a player,
-	/// who it would then push or trap. A seated or noclipping player can't be.
+	/// Whether <paramref name="target"/>, set down at <paramref name="world"/> with the parts that move
+	/// with it, would be inside a player, who it would then push or trap. A seated or noclipping player
+	/// can't be.
 	/// </summary>
 	public static bool BlocksPlayer( GameObject target, Transform world )
 	{
 		if ( !target.IsValid() ) return false;
 
+		var moves = new List<(GameObject Object, Transform To)> { (target, world) };
+		foreach ( var rider in Riders( target ) ) moves.Add( (rider, Carried( target, world, rider )) );
+
 		foreach ( var player in target.Scene.GetAll<Player>() )
 		{
-			if ( !player.IsValid() || player.Health <= 0 || player.GameObject.Root == target || player.GameObject.Tags.Has( "noclip" ) ||
+			if ( !player.IsValid() || player.Health <= 0 || player.GameObject.Tags.Has( "noclip" ) ||
+				moves.Any( x => player.GameObject.Root == x.Object ) ||
 				player.GameObject.Components.Get<BaseChair>( FindMode.EverythingInSelfAndAncestors ).IsValid() ) continue;
 
 			var controller = player.Controller;
-			if ( Overlaps( target, world, player.WorldPosition, (controller?.BodyRadius ?? 16f) * 0.5f, controller?.CurrentHeight ?? 72f ) ) return true;
+			var radius = (controller?.BodyRadius ?? 16f) * 0.5f;
+			var height = controller?.CurrentHeight ?? 72f;
+			if ( moves.Any( x => Overlaps( x.Object, x.To, player.WorldPosition, radius, height ) ) ) return true;
 		}
 
 		return false;

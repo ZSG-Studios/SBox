@@ -3,6 +3,7 @@
 ## 26 December 2026
 
 - With **Freeze** and **Weld** on, copies of a loose prop move with it instead of holding it still.
+- A copy that would start inside a player is frozen.
 
 ## 24 December 2026
 

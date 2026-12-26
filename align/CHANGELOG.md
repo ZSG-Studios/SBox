@@ -3,6 +3,8 @@
 ## 26 December 2026
 
 - A welded Circuit part or sign stays where you align it, instead of being pulled back by its weld.
+- Parts, signs and turret mounts welded on a prop move with it when you align it.
+- A prop joined to something that stays is not aligned.
 - A move or undo that would put a prop inside a player is refused.
 
 ## 24 December 2026

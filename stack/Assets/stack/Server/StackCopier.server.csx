@@ -20,7 +20,8 @@ public static class StackCopier
 	/// <paramref name="at"/>, owned by <paramref name="owner"/>. Model, skin and body groups are always
 	/// copied; material (with any <see cref="LookComponents"/>), colour and physics surface only when
 	/// <paramref name="request"/> asks. A copy that will be welded to a loose prop is left loose and given
-	/// its motion, so it moves with it instead of holding it still.
+	/// its motion, so it moves with it instead of holding it still. A copy that starts inside a player is
+	/// frozen.
 	/// </summary>
 	public static GameObject Spawn( GameObject source, Transform at, StackRequest request, Connection owner )
 	{
@@ -60,6 +61,8 @@ public static class StackCopier
 		var carrier = request.Weld == StackWeld.None ? null : Loose( source );
 		if ( carrier is not null ) Carry( go, carrier );
 		else if ( request.Freeze ) Freeze( go );
+		// A loose copy inside a player would be thrown out of them, and them with it.
+		if ( InPlayer( go ) ) Freeze( go );
 
 		if ( go.Network.Active ) go.Network.Refresh();
 		return go;
@@ -124,6 +127,38 @@ public static class StackCopier
 	{
 		var body = copy.GetComponent<Rigidbody>();
 		if ( body.IsValid() ) body.Velocity = carrier.GetVelocityAtPoint( copy.WorldPosition );
+	}
+
+	static bool InPlayer( GameObject copy )
+	{
+		foreach ( var player in copy.Scene.GetAll<Player>() )
+		{
+			if ( !player.IsValid() || player.Health <= 0 || player.GameObject.Tags.Has( "noclip" ) ||
+				player.GameObject.Components.Get<BaseChair>( FindMode.EverythingInSelfAndAncestors ).IsValid() ) continue;
+
+			var controller = player.Controller;
+			if ( Overlaps( copy, player.WorldPosition, (controller?.BodyRadius ?? 16f) * 0.5f, controller?.CurrentHeight ?? 72f ) ) return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Whether <paramref name="copy"/>'s solid colliders reach into an upright body of
+	/// <paramref name="radius"/> and <paramref name="height"/> standing at <paramref name="feet"/>. What
+	/// only lies under its feet does not count.
+	/// </summary>
+	public static bool Overlaps( GameObject copy, Vector3 feet, float radius, float height )
+	{
+		var colliders = copy.Components.GetAll<Collider>( FindMode.EnabledInSelfAndDescendants ).Where( x => !x.IsTrigger ).ToList();
+		radius = MathF.Max( radius, 4 );
+		var top = height - radius;
+		for ( var z = radius + 2; ; z += radius )
+		{
+			var point = feet + Vector3.Up * MathF.Min( z, top );
+			if ( colliders.Any( x => x.FindClosestPoint( point ).Distance( point ) < radius - 0.5f ) ) return true;
+			if ( z >= top ) return false;
+		}
 	}
 
 	/// <summary>

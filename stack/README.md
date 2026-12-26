@@ -33,7 +33,7 @@ The secondary hint names the current direction ("Change direction (now up)"). Wh
 - **Add rotation per copy**: copy 1 is turned once, copy 2 twice, and so on. In prop space the stack follows the turn, so a yaw while stacking forward makes an arc or a ring.
 
 **Options**
-- **Freeze**: copies don't move. Copies welded to a prop that can move are left loose, so they move with it and don't hold it in the air.
+- **Freeze**: copies don't move. Copies welded to a prop that can move are left loose, so they move with it and don't hold it in the air. A copy that would start inside a player is frozen.
 - **Weld**: *Chain* welds each copy to the one before it (the first to the original); *To original* welds every copy to the original.
 - **Disable adjacent collisions**: each copy ignores the one before it (and the first ignores the original). With a chain weld the weld itself does this (no separate no-collide object), so removing that weld also lets the pair collide again.
 - **Copy material / colour / physics material**: take the original's material override, tint and physics surface. *Copy material* also takes a [Surface](../surface) look, including the surface Surface set.

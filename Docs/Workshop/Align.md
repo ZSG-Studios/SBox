@@ -36,7 +36,7 @@ Align lets you move, turn and mirror props using marks you place on your build. 
 [*]Mark a line along each of two beams to match their direction. Reverse one line if the ends face the wrong way.
 [*]Use a plane down the middle of a chassis to mirror a panel across it.
 [*]Nudge a prop one step at a time for small adjustments. Undo reverses one action.
-[*]Welded Circuit parts and signs stay welded where you move them. Align refuses a move that would put a prop inside a player.
+[*]Welded Circuit parts and signs stay welded where you move them, and parts on a prop come with it. Align refuses a move that would put a prop inside a player. Remove welds to other things before you move a prop.
 [*]Marks follow the props you place them on. Press [b]Reload[/b] to clear all marks and unfinished picks.
 [/list]
 
@@ -79,7 +79,7 @@ Align lets you move, turn and mirror props using marks you place on your build. 
 [*]Mark a line along each of two beams to match their direction. Reverse one line if the ends face the wrong way.
 [*]Use a plane down the middle of a chassis to mirror a panel across it.
 [*]Nudge a prop one step at a time for small adjustments. Undo reverses one action.
-[*]Welded Circuit parts and signs stay welded where you move them. Align refuses a move that would put a prop inside a player.
+[*]Welded Circuit parts and signs stay welded where you move them, and parts on a prop come with it. Align refuses a move that would put a prop inside a player. Remove welds to other things before you move a prop.
 [*]Marks follow the props you place them on. Press [b]Reload[/b] to clear all marks and unfinished picks.
 [/list]
 
