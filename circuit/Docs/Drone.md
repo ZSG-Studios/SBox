@@ -18,8 +18,9 @@ wheels over ordinary wires.
 | Hoverball | Outputs into its `On` and `ZVelocity` |
 | Wheels | Outputs into `Throttle`, `Brake` and `Steer` |
 
-A part faces out of the surface it sits on, so a Gyroscope or the chip itself on top of a frame
-reads as pitched up. Read `chassis()` for the vehicle's own angles.
+A part faces out of the surface it sits on, so the chip itself on top of a frame reads as
+pitched up. Read `chassis()` for the vehicle's own angles. A new Gyroscope reads the prop it is
+attached to.
 
 ## Building one
 
@@ -27,7 +28,8 @@ reads as pitched up. Read `chassis()` for the vehicle's own angles.
 2. Weld a chair to its top.
 3. Place the Pod Controller and the Expression Chip on the frame.
 4. **Flying and hovering:** place four Vector Thrusters on top, one near each corner. In each,
-   turn off **Local** (the program gives world directions) and turn on **Push at mount point**.
+   turn off **Relative to itself** (the program gives world directions) and turn on
+   **Turns the build (pushes where it sits)**.
    **Hovering** also needs a Hoverball under the frame.
    **Driving:** place four wheels on the left and right sides instead.
 5. Put the program below in the chip and wire ports of the same name. `F1` to `F4` go to the
@@ -139,8 +141,10 @@ Brake = Jump
 
 - A heavier or wider frame turns more slowly: raise `85` and `60`, keeping the damping (`42`)
   at about half the level gain.
-- On a light vehicle, set each wheel's **Torque limit** to about 40000 and **Top speed** to 300. The
-  default torque lifts the nose and flips it.
+- On a light vehicle, leave each wheel's **Torque limit** at 0. If the nose lifts, lower **Pull**
+  and set **Top speed** to 300.
+- New thrusters push by the weight of everything joined together, so the chair counts too. If the
+  drone shakes, lower `85`, `60` and `42`. (not yet checked in game)
 - `250` is the flying and hovering top speed in units per second.
 - The chip shares a small time budget per player. When it's over, thrusters and wheels keep the
   last command, so a busy drone reacts late rather than falling.

@@ -10,6 +10,7 @@
 - You can now select a part placed on a Fading Door or on another part. Middle mouse steps through everything under the crosshair.
 - Constant: switch Secret off and on without losing the value. It shows as stars.
 - Players you share your build with can't wire a secret value onward or change the parts it goes through.
+- Thrusters, wheels, hoverballs, beams and magnets follow one rule for direction and power, with an arrow showing the push. Parts you saved before keep the old rules.
 ```
 
 ## Change notes (DEV)
@@ -23,6 +24,7 @@ Development build.
 - You can now select a part placed on a Fading Door or on another part. Middle mouse steps through everything under the crosshair.
 - Constant: switch Secret off and on without losing the value. It shows as stars.
 - Players you share your build with can't wire a secret value onward or change the parts it goes through.
+- Thrusters, wheels, hoverballs, beams and magnets follow one rule for direction and power, with an arrow showing the push. Parts you saved before keep the old rules.
 ```
 
 ## Page description (release)
@@ -85,7 +87,7 @@ One output can drive several parts. Edit a specific connection to move either en
 
 [h2]Drive and fly[/h2]
 [list]
-[*]Hang [b]Wheels[/b] on a prop and wire [b]Throttle[/b], [b]Brake[/b] and [b]Steer[/b]. Their torque matches the weight they move, unless you set a [b]Torque limit[/b].
+[*]Hang [b]Wheels[/b] on a prop and wire [b]Throttle[/b], [b]Brake[/b] and [b]Steer[/b]. Their torque matches the weight they move, unless you set a [b]Torque limit[/b]. [b]Pull[/b] sets how quickly they speed it up.
 [*]One Expression Chip can fly, hover or drive a whole build from a Seat Controller, with Vector Thrusters, a Hoverball and wheels.
 [*]The Hoverball carries everything joined to its prop, so a loaded build no longer sinks it.
 [/list]
@@ -177,7 +179,7 @@ One output can drive several parts. Edit a specific connection to move either en
 
 [h2]Drive and fly[/h2]
 [list]
-[*]Hang [b]Wheels[/b] on a prop and wire [b]Throttle[/b], [b]Brake[/b] and [b]Steer[/b]. Their torque matches the weight they move, unless you set a [b]Torque limit[/b].
+[*]Hang [b]Wheels[/b] on a prop and wire [b]Throttle[/b], [b]Brake[/b] and [b]Steer[/b]. Their torque matches the weight they move, unless you set a [b]Torque limit[/b]. [b]Pull[/b] sets how quickly they speed it up.
 [*]One Expression Chip can fly, hover or drive a whole build from a Seat Controller, with Vector Thrusters, a Hoverball and wheels.
 [*]The Hoverball carries everything joined to its prop, so a loaded build no longer sinks it.
 [/list]

@@ -210,13 +210,13 @@ Parts that do something have an **On** input, so one button runs them. Hold the 
 
 | Part | Button’s **Out** into | A number into | What you get |
 | --- | --- | --- | --- |
-| Vector Thruster | On | Power | Pushes out of its face. 1 is full, -1 is backwards. |
-| Force Beam | On | Strength | Pushes what is in front. **Reverse** pulls. |
+| Vector Thruster | On | Power | Pushes into what it sits on. 1 is full, -1 is backwards. |
+| Force Beam | On | Force | Pushes what is in front. **Reverse** pulls. |
 | Hoverball | Up, Down | Speed | Moves the platform up and down. |
 | Hydraulic Controller | On | Speed | Goes out, and back when you let go. |
 | Servo | On | Angle | Turns to the angle, and back when you let go. |
 | Wheel | On | Top speed | Drives. **Reverse** drives back. |
-| Magnet | On | Strength | Grabs props. **Throw** throws them. |
+| Magnet | On | Pull | Grabs props. **Throw** throws them. |
 | Weld Latch | On | Range | Holds the prop in front. |
 | Adjustable Weight | On | Mass | Heavy while on. |
 | Prop Control | On | – | Colours a prop, hides it or lets things pass through. |
@@ -226,17 +226,35 @@ Parts that do something have an **On** input, so one button runs them. Hold the 
 
 Many settings are inputs as well, such as **Range**, **Speed**, **Colour** or **Text size**. Leave the input alone and the setting counts. Wire it and the wire counts.
 
+### Direction and power
+
+Every push is a speed gain each second, in units/s². Gravity is normally 850, so 850 upwards holds a build and more lifts it. A part pushes everything joined to it, and two parts push twice as hard. (not yet checked in game)
+
+| Input | 1 | 0 | -1 | Nothing wired |
+| --- | --- | --- | --- | --- |
+| On, Up, Down, Reverse (on/off) | on | off | on | not pressed |
+| Thruster **Power** | full | off | full, backwards | full |
+| Force Beam **Force** | full push | off | full pull | full while On is on |
+| Wheel **Throttle** | full forward | rolls freely | full back | full while On is on |
+| Wheel **Steer** | full right | straight | full left | straight |
+| Hoverball **Climb** | up at Speed | holds | down at Speed | holds |
+| Wheel **Brake** | full brake | no brake | no brake | no brake |
+
+A new part waits for a wire. **Reverse** on its own, with neither On nor an amount wired, runs a new thruster, beam, wheel, magnet, servo or hydraulic the other way.
+
+**Parts you saved before** keep the old rules. Tick **Use the new direction and power** on the part to switch it, then check which way it pushes.
+
 **Ready examples.** Press **H** for the guide and open a part’s page to place a working build: a turret with a Player Filter, a door for chosen players only, an alarm zone that shows who is there, a light that follows you and a lift on one button. Undo removes the whole build.
 
 **Edit placed device** applies the selected configuration to an existing part. Settings such as Hold and Toggle keep wires. When changing a function or mode, review the incoming and outgoing connections in tool settings. An asterisk marks a native Sandbox link. A reset supports up to 16 of these links by default. Click the same device again within 6 seconds to confirm removal of all listed connections. If the host cannot safely remove a native link, disconnect it in Sandbox before trying again.
 
 **Link mechanisms** lets you select a placed Servo or Hydraulic Controller and click nearby compatible mechanisms to add or remove them. Green lines show the selection. A single eligible mechanism can be selected automatically. Connect Angle for Servo or Length for Hydraulic Controller.
 
-**Wheel** hangs from the prop you place it on with a suspended wheel joint, so a vehicle is one prop with wheels on its sides. Wire **Throttle** (-1 to 1, positive drives forward), **Brake** (0 to 1, overrides throttle) and **Steer** (-1 to 1, positive turns right). A wheel with **Steer** unwired stays straight. It reports **Speed**, **Rpm** and **Grounded**. A wheel placed on the world is frozen. You can edit its settings with Wire while it is placed. **Torque limit** is 0 by default, which matches the torque to the weight of everything joined to the wheel; a number sets it exactly, and a high one can flip a light build. A car saved from a test build with 150000 keeps that limit, so set it to 0 with **Wire**. Driving works from wired values, a chip and seat keys. Driving with a second player and changing settings on a placed wheel are not confirmed yet.
+**Wheel** hangs from the prop you place it on with a suspended wheel joint, so a vehicle is one prop with wheels on its sides. Wire **Throttle** (-1 to 1, positive drives forward), **Brake** (0 to 1, overrides throttle) and **Steer** (-1 to 1, positive turns right). A wheel with **Steer** unwired stays straight. It reports **Speed**, **Rpm** and **Grounded**. A wheel placed on the world is frozen. You can edit its settings with Wire while it is placed. **Pull** (500 by default) is how hard the driven wheels speed the build up, shared between them. **Torque limit** is 0 by default, which matches the torque to the weight of everything joined to the wheel; a number sets it exactly, and a high one can flip a light build. A car saved from a test build with 150000 keeps that limit, so set it to 0 with **Wire**. Driving works from wired values, a chip and seat keys. Driving with a second player and changing settings on a placed wheel are not confirmed yet.
 
 **Notifier** shows a short on-screen notice each time **Send** turns on. The text is the wired **Message** or the **Notice text** setting, up to 48 characters. Its owner always gets the notice. Turn on **Others can subscribe** to let another player press **Use** on it to get the notices, and press Use again to stop. The host limits how often it sends. Subscribing with **Use** has not been confirmed in game yet.
 
-**Vector Thruster** pushes with its **Thrust** setting (units/s², gravity is normally 850), or with 1500 while that is 0. **Force** pushes any way you like, for experts. **Push at mount point** lets it turn the build. (not yet checked in game)
+**Vector Thruster** pushes into what it sits on, away from its nozzle, and moves everything joined to it. **Thrust** starts at 1500 and 0 is off. **Force** pushes any way you like, for experts. **Turns the build (pushes where it sits)** lets it turn the build. (not yet checked in game)
 
 **Zone** knows which players stand around it. **Inside** switches a light, and **Players** wired to a Screen’s **Text** shows their names. A Zone doesn’t look through walls: a wall or door hides a player, chairs and crates don’t, and any part of the player in view is enough. If the server allows hidden players, everybody in range counts. **Player Info** and **Object Info** give the name, health, position or owner of whatever you wire into them. (not yet checked in game)
 
