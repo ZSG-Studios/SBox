@@ -4,7 +4,7 @@
 
 - A screen you let go on a protected build is welded there only if your tool gun may select that build. (not yet checked in game)
 - A pasted screen that was moved with the physgun and lost its prop now stays where it is, not deleted. (not yet checked in game)
-- A screen moved with the physgun onto a build is welded where you let go, and a frozen screen unfreezes when its build starts to move. (not yet checked in game)
+- A screen moved with the physgun onto a build is welded where you let go, and a screen unfreezes whenever what it is welded to can move. (not yet checked in game)
 
 ## 26 December 2026
 

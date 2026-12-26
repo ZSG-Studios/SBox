@@ -15,6 +15,10 @@ public static class CircuitPartMountTests
 			Unfreeze( check, rig, new Vector3( 6000, 1600, 3000 ) );
 			OnAPart( check, rig, new Vector3( 6000, 2400, 3000 ) );
 			Protected( check, rig, new Vector3( 6000, 3200, 3000 ) );
+			Catching( check, rig, new Vector3( 6000, 4000, 3000 ) );
+			Filters( check, rig, new Vector3( 6000, 4400, 3000 ) );
+			Dead( check, rig, new Vector3( 6000, 4800, 3000 ) );
+			Passable( check, rig, new Vector3( 6000, 5200, 3000 ) );
 			Resting( check, rig, new Vector3( 6000, 6000, 3000 ) );
 		}
 		finally { rig.Dispose(); }
@@ -80,7 +84,7 @@ public static class CircuitPartMountTests
 
 		body.MotionEnabled = false;
 		circuit.FollowBuild();
-		check.True( !body.MotionEnabled, "frozen by hand on a moving build, it stays" );
+		check.True( body.MotionEnabled, "frozen by hand on a moving build, it comes free again: a part is never the brake" );
 
 		var loose = Place( rig, check, at + Vector3.Up * 200, null );
 		loose.GetComponent<CircuitComponent>().FollowBuild();
@@ -126,6 +130,103 @@ public static class CircuitPartMountTests
 		Drop( part );
 		check.True( Weld( part ) == theirs, "allowed, it is welded there" );
 	}
+
+	// A latch or socket on the map that catches something stays on the map.
+	static void Catching( CircuitCheck check, CircuitTestRig rig, Vector3 at )
+	{
+		var part = Place( rig, check, at, null );
+		var circuit = part.GetComponent<CircuitComponent>();
+		var body = part.GetComponent<Rigidbody>();
+		circuit.FollowBuild();
+		var mass = body.MassOverride;
+
+		var caught = Wall( rig, at, true );
+		var holder = new GameObject( part, true, "circuit_weld" );
+		holder.Flags |= GameObjectFlags.NotSaved;
+		holder.AddComponent<FixedJoint>().Body = caught;
+		circuit.FollowBuild();
+		check.True( !body.MotionEnabled, "catching a loose prop doesn't pull it off the map" );
+		check.Near( mass, body.MassOverride, 0.01f, "and leaves its mass" );
+	}
+
+	static void Filters( CircuitCheck check, CircuitTestRig rig, Vector3 at )
+	{
+		var wall = Wall( rig, at, true );
+		var part = Place( rig, check, at, wall );
+		var circuit = part.GetComponent<CircuitComponent>();
+		circuit.FollowBuild();
+
+		// Touches the part, and is welded to the wall only afterwards.
+		var beside = Wall( rig, at + Vector3.Left * 1, true );
+		circuit.FollowBuild();
+		check.Equal( 0, Passing( part ), "what isn't joined to its build still collides" );
+		var weld = beside.AddComponent<FixedJoint>();
+		weld.Body = wall;
+		circuit.FollowBuild();
+		check.Equal( 1, Passing( part ), "a later weld elsewhere in the build is seen" );
+
+		weld.Destroy();
+		circuit.FollowBuild();
+		check.Equal( 0, Passing( part ), "and it collides again when that weld is gone" );
+	}
+
+	// Destroyed children stay until the frame ends, without their filter's object.
+	static int Passing( GameObject part ) => part.Children.Count( x => x.IsValid() && !x.IsDestroyed && x.Name == "part_nocollide" );
+
+	static void Dead( CircuitCheck check, CircuitTestRig rig, Vector3 at )
+	{
+		var wall = Wall( rig, at, false );
+		var part = Place( rig, check, at, wall );
+		Pickup( part );
+		part.WorldPosition = at + Vector3.Up * 20;
+		Drop( part );
+		var weld = part.GetComponent<FixedJoint>();
+		check.True( weld is not null, "moved, it has its own weld" );
+		if ( weld is null ) return;
+
+		weld.Enabled = false;
+		wall.DestroyImmediate();
+		part.GetComponent<CircuitComponent>().FollowBuild();
+		check.True( weld.IsValid(), "a weld held back by a paste is left" );
+		weld.Enabled = true;
+		CircuitPartMount.DropDead( part );
+		check.True( part.GetComponent<FixedJoint>() is null, "a weld with no other end goes" );
+	}
+
+	static void Passable( CircuitCheck check, CircuitTestRig rig, Vector3 at )
+	{
+		var craft = Wall( rig, at, true );
+		var door = Wall( rig, at + Vector3.Up * 200, true );
+		var other = Wall( rig, at + Vector3.Up * 400, true );
+		var passage = new CircuitPassage( "test" );
+		var second = new CircuitPassage( "second" );
+		try
+		{
+			passage.Pass( door );
+			check.True( !Moves( door ), "a free-standing open door is held where it is" );
+
+			passage.Block();
+			var weld = door.AddComponent<FixedJoint>();
+			weld.Body = craft;
+			passage.Pass( door );
+			check.True( Moves( door ), "welded to a craft, it goes along" );
+
+			passage.Block();
+			weld.Body = other;
+			passage.Pass( door );
+			second.Pass( other );
+			passage.Block();
+			passage.Pass( door );
+			check.True( !Moves( door ) && !Moves( other ), "two open doors welded together don't fall" );
+		}
+		finally
+		{
+			passage.Block();
+			second.Block();
+		}
+	}
+
+	static bool Moves( GameObject go ) => go.GetComponent<Rigidbody>().PhysicsBody.MotionEnabled;
 
 	// Parts at rest cost a share of one call a tick, and no joint walks once each has been seen.
 	static void Resting( CircuitCheck check, CircuitTestRig rig, Vector3 at )

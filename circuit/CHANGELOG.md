@@ -3,9 +3,11 @@
 ## Parts on moving builds
 
 - A part, Sign screen or turret you let go on a protected build is welded there only if your tool gun may select that build. Weld Latch and Data Socket welds ask the same for their owner. (not yet checked in game)
+- An open Fading Door or passable prop welded to a moving build goes with it instead of stopping it. (not yet checked in game)
+- A part no longer keeps passing through a prop that was unwelded from its build, and no longer collides with one welded on later. A weld left behind by a deleted prop is removed. (not yet checked in game)
 - Parts on builds are checked in turns from one place, so resting parts cost next to nothing.
 - A part you move with the physgun onto or along a build is welded where you let go, also on a frozen build. (not yet checked in game)
-- A frozen part unfreezes when something welded to it starts to move, so buttons, screens and thrusters no longer hold an aircraft to the world. A part you freeze on the world stays put. (not yet checked in game)
+- A part unfreezes whenever what it is welded to can move, also if it alone was frozen, so buttons, screens and thrusters no longer hold an aircraft to the world. A part you freeze on the world stays put, and so does a Weld Latch or Data Socket there when it catches something. (not yet checked in game)
 - A welded part weighs next to nothing and doesn't collide with its own build. An Adjustable Weight and a Wheel keep their mass. (not yet checked in game)
 
 ## 26 December 2026, second update

@@ -1,7 +1,8 @@
 /// <summary>
 /// Lets players and props through an object without touching its body or shapes: what hangs on it
 /// by a weld or rope would fall off a disabled body. The object keeps its place, the joints on it
-/// and its hits by aim traces; the "noclip" tag makes movement and contacts ignore it.
+/// and its hits by aim traces; the "noclip" tag makes movement and contacts ignore it. One welded
+/// to something solid moves with it; only one nothing carries is held still, so it doesn't fall.
 /// </summary>
 public sealed class CircuitPassage
 {
@@ -14,6 +15,7 @@ public sealed class CircuitPassage
 	Rigidbody held;
 	Vector3 velocity;
 	Vector3 spin;
+	Rigidbody carrier;
 	float scan;
 
 	/// <param name="name">Who asks: two askers on one object don't undo each other.</param>
@@ -29,10 +31,13 @@ public sealed class CircuitPassage
 
 		root = target;
 		Tag( target );
-		Hold( target );
 
 		scan -= Time.Delta;
-		if ( scan > 0f ) return;
+		var due = scan <= 0f;
+		if ( due ) carrier = Carrier( target );
+		if ( carrier.IsValid() ) Carry( carrier );
+		else Hold( target );
+		if ( !due ) return;
 		scan = 0.25f;
 
 		// Our own things welded to it would still fill the doorway.
@@ -53,6 +58,7 @@ public sealed class CircuitPassage
 		parts.Clear();
 		Untag( root );
 		root = null;
+		carrier = null;
 		scan = 0f;
 
 		var physics = held.IsValid() ? held.PhysicsBody : null;
@@ -99,6 +105,35 @@ public sealed class CircuitPassage
 
 		return go.Components.GetAll<Component>( FindMode.EverythingInSelf )
 			.Any( x => x.Serialize()?["__type"]?.ToString() is "SignScreen" or "KestrelTurret" );
+	}
+
+	// Something solid welded to it, directly or through other welds, that isn't one of its fittings
+	// or open itself. Two open doors welded only to each other carry nothing.
+	static Rigidbody Carrier( GameObject target )
+	{
+		var body = target.Components.Get<Rigidbody>( FindMode.EverythingInSelf );
+		if ( !body.IsValid() ) return null;
+
+		foreach ( var other in CircuitPartMount.Build( body ) )
+		{
+			var go = other.GameObject;
+			if ( other == body || go.Tags.Has( Through ) ) continue;
+			if ( !Ours( go ) || go.Components.Get<CircuitFadingDoor>( FindMode.EverythingInSelf ).IsValid() ) return other;
+		}
+		return null;
+	}
+
+	// The weld holds it now. A body held before takes the carrier's motion, not what it had then.
+	void Carry( Rigidbody by )
+	{
+		var physics = held.IsValid() ? held.PhysicsBody : null;
+		if ( Networking.IsHost && physics is not null && held.MotionEnabled )
+		{
+			physics.MotionEnabled = true;
+			physics.Velocity = by.Velocity;
+			physics.AngularVelocity = by.AngularVelocity;
+		}
+		held = null;
 	}
 
 	// Only the native body: the saved setting stays, so a copy taken now isn't frozen.

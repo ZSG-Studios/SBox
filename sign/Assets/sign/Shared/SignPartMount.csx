@@ -15,7 +15,7 @@ public sealed class SignPartLift
 /// <summary>
 /// The weld that holds a placed part to the build it is on. A part never stays behind: the physgun
 /// lifts it off a build that can't move and welds it to whatever it is let go on, and a frozen part
-/// unfreezes when something welded to it starts to move.
+/// unfreezes when what its own weld holds can move.
 /// </summary>
 public static class SignPartMount
 {
@@ -46,11 +46,29 @@ public static class SignPartMount
 		return null;
 	}
 
+	/// <summary>
+	/// Removes the part's own welds that have no other end, which would hold it to the world. A
+	/// disabled one is left alone: a running paste holds its welds back on purpose.
+	/// </summary>
+	public static void DropDead( GameObject part )
+	{
+		foreach ( var joint in part.Components.GetAll<FixedJoint>( FindMode.EverythingInSelfAndDescendants ).ToList() )
+		{
+			if ( !joint.IsValid() || !joint.Active || joint.Body.IsValid() ) continue;
+			var holder = joint.GameObject;
+			if ( holder == part ) joint.Destroy();
+			else if ( holder.Parent == part && holder.Name == "weld" && !holder.Flags.HasFlag( GameObjectFlags.NotSaved ) ) holder.Destroy();
+			else continue;
+			part.Network.Refresh();
+		}
+	}
+
 	/// <summary>The physgun took hold. A part on a build that can't move comes free of it.</summary>
 	public static SignPartLift Lift( GameObject part )
 	{
 		if ( !part.IsValid() ) return null;
 
+		DropDead( part );
 		var lifted = new SignPartLift { Pose = part.WorldTransform };
 		var joint = Mounted( part );
 		if ( joint is null || !Anchored( part, joint.Body ) ) return lifted;
@@ -72,6 +90,7 @@ public static class SignPartMount
 	public static bool Drop( GameObject part, SignPartLift lifted, Connection by, System.Func<GameObject, bool> may )
 	{
 		if ( lifted is null || !part.IsValid() || part.IsDestroyed ) return false;
+		DropDead( part );
 
 		var moved = part.WorldPosition.Distance( lifted.Pose.Position ) > MovedDistance ||
 			Rotation.Difference( part.WorldRotation, lifted.Pose.Rotation ).Angle() > MovedAngle;
@@ -202,68 +221,118 @@ public static class SignPartMount
 	}
 }
 
+/// <summary>A build as walked at one moment, shared by the parts on it.</summary>
+public sealed class SignPartBuild
+{
+	public HashSet<Rigidbody> Bodies;
+	public int Stamp;
+	public double At;
+}
+
+/// <summary>Walks each build once a second at most, however many parts are on it.</summary>
+public sealed class SignPartBuilds
+{
+	const double Fresh = 1;
+	const double Forget = 10;
+
+	readonly Dictionary<Rigidbody, SignPartBuild> known = new();
+	double forgotAt;
+
+	/// <summary>How often a build has been walked. For tests.</summary>
+	public int Walks { get; private set; }
+
+	public SignPartBuild Of( Rigidbody body )
+	{
+		var now = Time.NowDouble;
+		if ( now - forgotAt > Forget )
+		{
+			known.Clear();
+			forgotAt = now;
+		}
+		if ( known.TryGetValue( body, out var note ) && now - note.At < Fresh ) return note;
+
+		Walks++;
+		note = Walk( body );
+		foreach ( var each in note.Bodies ) known[each] = note;
+		return note;
+	}
+
+	public static SignPartBuild Walk( Rigidbody body )
+	{
+		var bodies = SignPartMount.Build( body );
+		var stamp = bodies.Count;
+		// The same bodies give the same stamp in any order.
+		foreach ( var each in bodies ) stamp = unchecked(stamp + each.GetHashCode() * 397);
+		return new SignPartBuild { Bodies = bodies, Stamp = stamp, At = Time.NowDouble };
+	}
+}
+
 /// <summary>
-/// Keeps one placed part from holding its build back. Host only; not saved. A part that rides its
-/// build costs one look at its body and joint count; joints are walked only when they changed.
+/// Keeps one placed part from holding its build back. Host only; not saved. A part at rest costs
+/// one look at its body and joint count; joints are walked only when they changed.
 /// </summary>
 public sealed class SignPartFollow
 {
-	readonly HashSet<Rigidbody> before = new();
+	// Visits between two looks at the rest of the build, about a second in the shared round.
+	const int Slow = 5;
+
 	readonly HashSet<Rigidbody> passed = new();
 	List<Rigidbody> neighbours;
 	Rigidbody body;
+	Rigidbody carrier;
+	bool mounted;
 	int joints = -1;
-	bool rode;
+	int stamp;
+	int visits;
 
 	/// <summary>How often the joints have been walked. For tests.</summary>
 	public int Walks { get; private set; }
 
-	/// <summary>A new weld: look again, and let a frozen part come with a build that is moving.</summary>
-	public void Changed()
-	{
-		joints = -1;
-		rode = false;
-		before.Clear();
-	}
+	/// <summary>A new weld: look again.</summary>
+	public void Changed() => joints = -1;
 
 	/// <summary>
-	/// A frozen part unfreezes when something welded to it starts to move; one frozen by hand on a
-	/// build that was already moving stays. A welded part also takes <paramref name="mass"/> (0 keeps
-	/// its own) and stops colliding with the rest of the build where it touches it.
+	/// A part is never the brake: frozen while what its own weld holds can move, it unfreezes. Other
+	/// welds, a latch's, a socket's or a player's, don't count. A mounted part also takes
+	/// <paramref name="mass"/> (0 keeps its own), and a welded one stops colliding with the rest of
+	/// its build where it touches it. Without <paramref name="builds"/> the build is looked at now.
 	/// </summary>
-	public void Step( GameObject part, float mass )
+	public void Step( GameObject part, float mass, SignPartBuilds builds = null )
 	{
 		if ( !body.IsValid() ) body = part.Components.Get<Rigidbody>( FindMode.EverythingInSelf );
 		if ( !body.IsValid() ) return;
 
 		var count = body.Joints.Count();
-		if ( count != joints || neighbours is null || neighbours.Any( x => !x.IsValid() ) )
+		var walked = count != joints || neighbours is null || neighbours.Any( x => !x.IsValid() ) || (mounted && !carrier.IsValid());
+		if ( walked )
 		{
 			joints = count;
 			Rewalk( part, mass );
 		}
 		if ( neighbours.Count == 0 ) return;
-		if ( body.MotionEnabled ) { rode = true; return; }
 
-		// Frozen since the last visit while riding: by hand, so what moves now is not news.
-		var started = false;
-		if ( !rode )
-			foreach ( var other in neighbours )
-				if ( other.MotionEnabled && !before.Contains( other ) ) started = true;
-		rode = false;
-		before.Clear();
-		foreach ( var other in neighbours )
-			if ( other.MotionEnabled ) before.Add( other );
+		if ( !body.MotionEnabled && carrier.IsValid() && carrier.MotionEnabled )
+		{
+			body.MotionEnabled = true;
+			part.Network.Refresh();
+		}
 
-		if ( !started ) return;
-
-		body.MotionEnabled = true;
-		part.Network.Refresh();
+		// Welds made or removed elsewhere in the build. A part at rest need not look.
+		if ( walked ) return;
+		if ( builds is not null && (!body.MotionEnabled || body.Sleeping || ++visits < Slow) ) return;
+		visits = 0;
+		var build = builds is null ? SignPartBuilds.Walk( body ) : builds.Of( body );
+		if ( build.Stamp != stamp ) PassThrough( part, build );
 	}
 
 	void Rewalk( GameObject part, float mass )
 	{
 		Walks++;
+		SignPartMount.DropDead( part );
+		var mount = SignPartMount.Mounted( part );
+		mounted = mount is not null;
+		carrier = mounted ? mount.Body.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ) : null;
+		mounted = carrier.IsValid();
 		neighbours = SignPartMount.Neighbours( body );
 		if ( neighbours.Count == 0 )
 		{
@@ -274,19 +343,29 @@ public sealed class SignPartFollow
 			return;
 		}
 
-		if ( mass > 0 && body.MassOverride <= 0 ) body.MassOverride = mass;
-		PassThrough( part );
+		if ( mounted && mass > 0 && body.MassOverride <= 0 ) body.MassOverride = mass;
+		PassThrough( part, SignPartBuilds.Walk( body ) );
 	}
 
 	// The direct weld doesn't collide already; the rest of the build gets a filter where it touches.
-	void PassThrough( GameObject part )
+	void PassThrough( GameObject part, SignPartBuild build )
 	{
+		stamp = build.Stamp;
+		foreach ( var child in part.Children.Where( x => x.Name == "part_nocollide" ).ToList() )
+		{
+			var target = child.GetComponent<PhysicsFilter>()?.Body;
+			var theirs = target.IsValid() ? target.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ) : null;
+			if ( theirs.IsValid() && build.Bodies.Contains( theirs ) ) continue;
+
+			if ( theirs is not null ) passed.Remove( theirs );
+			child.Destroy();
+		}
+
 		var bounds = part.GetBounds();
-		var build = SignPartMount.Build( body );
 		foreach ( var found in part.Scene.FindInPhysics( new Sphere( bounds.Center, bounds.Size.Length * 0.5f + SignPartMount.Reach ) ) )
 		{
 			var other = found.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors );
-			if ( !other.IsValid() || other == body || !build.Contains( other ) || neighbours.Contains( other ) || !passed.Add( other ) ) continue;
+			if ( !other.IsValid() || other == body || !build.Bodies.Contains( other ) || neighbours.Contains( other ) || !passed.Add( other ) ) continue;
 
 			var go = new GameObject( part, true, "part_nocollide" );
 			go.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
@@ -322,6 +401,7 @@ public sealed class SignPartTurns
 
 	readonly List<SignPartTurn> parts = new();
 	readonly Dictionary<Component, int> places = new();
+	readonly SignPartBuilds builds = new();
 	int next;
 
 	public int Count => parts.Count;
@@ -361,7 +441,7 @@ public sealed class SignPartTurns
 			}
 
 			next++;
-			turn.Follow.Step( turn.Owner.GameObject, turn.Mass );
+			turn.Follow.Step( turn.Owner.GameObject, turn.Mass, builds );
 		}
 		return share;
 	}
