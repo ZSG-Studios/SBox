@@ -92,6 +92,10 @@ $known = @(
 	@{ Name = 'mount'; File = 'TurretMount.ps1'; Function = 'TurretMount' }
 	@{ Name = 'parts'; File = 'MovingParts.ps1'; Function = 'Parts' }
 	@{ Name = 'forces'; File = 'Forces.ps1'; Function = 'Forces' }
+	@{ Name = 'forcespull'; File = 'ForcesPull.ps1'; Function = 'ForcesPull' }
+	@{ Name = 'forcesdrive'; File = 'ForcesDrive.ps1'; Function = 'ForcesDrive' }
+	@{ Name = 'forcespaste'; File = 'ForcesPaste.ps1'; Function = 'ForcesPaste' }
+	@{ Name = 'riders'; File = 'Riders.ps1'; Function = 'Riders' }
 	@{ Name = 'blueprint'; File = 'BlueprintZone.ps1'; Function = 'Blueprint' }
 	@{ Name = 'alignstack'; File = 'AlignStack.ps1'; Function = 'AlignStack' }
 	@{ Name = 'extras'; File = 'Extras.ps1'; Function = 'Extras' }
@@ -173,11 +177,7 @@ function Get-Blocker( $Phase ) {
 # One phase's function, in a scope of its own, followed by the cleanup of the scene.
 function Invoke-Case( $Phase, [string] $Function ) {
 	$name = $Phase.Name
-	if ( $addon = Get-Blocker $Phase ) {
-		$summary.Add( "NOT RUN | $Function | $addon threw in $( $script:Thrown[$addon] )" )
-		if ( $broken -notcontains $name ) { $broken.Add( $name ) }
-		return
-	}
+	if ( $addon = Get-Blocker $Phase ) { $summary.Add( "NOTE | $Function | runs although $addon threw in $( $script:Thrown[$addon] ): read its results with that in mind" ) }
 	Write-Host "== $name ($Function)$( if ( $Phase.Files ) { ', covers ' + ( $Phase.Files -join ', ' ) } )"
 	$clock = [Diagnostics.Stopwatch]::StartNew()
 	$since = Get-Date
@@ -240,10 +240,10 @@ try {
 				Invoke-PictureRun 'joint' {
 					$script:HostGame = $script:HarnessEditorId
 					Invoke-Case @{ Name = 'smoke'; Path = "$PSScriptRoot\Smoke.ps1"; Covers = @( 'safeguard' ) } 'Test-JointSmoke'
-					if ( $script:Exceptions ) { throw 'STOPPED: a script threw in the first few seconds. Nothing else was run.' }
+					if ( $script:Exceptions ) { $summary.Add( 'NOTE | a script threw in the first few seconds; everything still runs, and each phase lists what was logged' ) }
 					# Ghosting, guards and the aircraft are what the player complained of, so they run first: the aircraft alone, then
 					# everything with the second player in that order, and only then the rest with one player.
-					$first = 'ghosting', 'guards', 'parts', 'forces'
+					$first = 'ghosting', 'guards', 'riders', 'parts', 'forces', 'forcespull', 'forcesdrive', 'forcespaste'
 					$ordered = @( foreach ( $name in $first ) { $plan | Where-Object { $_.Name -eq $name } } ) + @( $plan | Where-Object { $_.Name -notin $first } )
 					foreach ( $phase in $ordered | Where-Object { $_.Solo -and $_.Name -in $first } ) { Invoke-Case $phase $phase.Solo }
 					$rest = @( $ordered | Where-Object { $_.Solo -and $_.Name -notin $first } )
@@ -260,7 +260,10 @@ try {
 							Restore-Shares $kept
 						}
 					}
-					catch { $summary.Add( "FAIL | second player | $_" ); foreach ( $phase in $withGuest ) { $broken.Add( $phase.Name ) } }
+					catch {
+						$summary.Add( "FAIL | second player | $_" )
+						foreach ( $phase in $withGuest ) { $summary.Add( "NOT RUN | $( $phase.Guest ) | it needs the second player, which failed (or a phase before it did)" ); $broken.Add( $phase.Name ) }
+					}
 					finally {
 						$script:HarnessEditorId = $script:HostGame
 						if ( $null -ne $kept ) { Restore-Shares $kept }
@@ -270,8 +273,7 @@ try {
 				}
 				if ( $script:Edited ) { $summary.Add( "NOTE | scripts changed during the run | $( $script:Edited -join ', ' )" ) }
 			}
-			if ( $tests -and $script:Thrown.Count ) { $summary.Add( "NOT RUN | unit tests | $( $script:Thrown.Keys -join ', ' ) threw during the run" ); $broken.Add( 'tests' ) }
-			elseif ( $tests ) {
+			if ( $tests ) {
 				$clock = [Diagnostics.Stopwatch]::StartNew()
 				$since = Get-Date
 				& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\Test.ps1" -Changed -Commit $testsSince *>&1 | Tee-Object -FilePath ( Join-Path $out 'addon-tests.log' ) | Out-Host

@@ -420,10 +420,10 @@ function Test-Servo {
 }
 
 function Test-JointForces {
-	Test-JointHinge
-	Test-Hover
-	Test-OldNew
-	Test-Servo
+	foreach ( $part in 'Test-JointHinge', 'Test-Hover', 'Test-OldNew', 'Test-Servo' ) {
+		try { & $part }
+		catch { $script:Failed.Add( "forces: ${part}: $_" ); Say "FAIL | $part | $_" }
+	}
 	$trials = @(
 		@{ Part = 'physics.vector_thruster'; Label = 'thruster, unwired'; Feeds = @{} }
 		@{ Part = 'physics.vector_thruster'; Label = 'thruster, On 1'; Feeds = @{ On = 1 } }
