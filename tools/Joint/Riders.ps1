@@ -50,7 +50,7 @@ up.Value = float.Parse( "__UP__", System.Globalization.CultureInfo.InvariantCult
 up.RunEvaluate();
 return "";
 '@
-$script:RiderHoverActive = 'return Game.ActiveScene.GetAllComponents<CircuitHoverball>().First( x => x.WireLabel == "jd_ball" ).Output( "Active" ).Bool ? "yes" : "no";'
+$script:RiderHoverActive = 'return Game.ActiveScene.GetAllComponents<CircuitHoverball>().First( x => x.WireLabel == "jd_ball" ).Output( "Active" ).IsOn ? "yes" : "no";'
 
 # B with a Button and C with a Light, two separate builds of the host's, frozen.
 $script:RiderShare = @'
