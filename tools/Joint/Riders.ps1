@@ -44,6 +44,13 @@ foreach ( var go in all )
 	foreach ( var body in go.GetComponentsInChildren<Rigidbody>() ) { body.Gravity = true; body.MotionEnabled = true; }
 return "";
 '@
+# Where the plate and its one hoverball are, to tell a sinking or tipping platform from one that lifts.
+$script:RiderHoverSay = @'
+var plate = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jd_hov" && x.Root == x );
+var ball = Game.ActiveScene.GetAllComponents<CircuitHoverball>().First( x => x.WireLabel == "jd_ball" );
+var c = System.Globalization.CultureInfo.InvariantCulture;
+return "plate z " + plate.WorldPosition.z.ToString( "0.#", c ) + " up.z " + plate.WorldRotation.Up.z.ToString( "0.###", c ) + ", ball z " + ball.WorldPosition.z.ToString( "0.#", c ) + " says Z " + ball.Output( "Z" ).Number.ToString( "0.#", c );
+'@
 $script:RiderHoverUp = @'
 var up = Game.ActiveScene.GetAllComponents<CircuitConstant>().First( x => x.WireLabel == "jd_up" );
 up.Value = float.Parse( "__UP__", System.Globalization.CultureInfo.InvariantCulture );
@@ -146,9 +153,11 @@ function Test-RiderHover {
 		Start-GhostAttack 'jd_hov', 'jd_load'
 		Invoke-Script $script:HostGame $script:RiderHoverGo | Out-Null
 		Wait-State -What 'it holds for a second and a half' { ( Read-Rig $script:HostGame ).Props['jd_hov'].Ticks -ge 75 }
+		Say "NOTE | $case | held, before Up: $( Invoke-Script $script:HostGame $script:RiderHoverSay )"
 		Invoke-Script $script:HostGame $script:RiderHoverUp.Replace( '__UP__', '1' ) | Out-Null
 		Start-Sleep -Seconds 3
 		$active = Invoke-Script $script:HostGame $script:RiderHoverActive
+		Say "NOTE | $case | after 3 s of Up: $( Invoke-Script $script:HostGame $script:RiderHoverSay )"
 		Invoke-Script $script:HostGame $script:RiderHoverUp.Replace( '__UP__', '0' ) | Out-Null
 		Start-Sleep -Seconds 1
 		$h = ( Read-Rig $script:HostGame ).Props['jd_hov']
