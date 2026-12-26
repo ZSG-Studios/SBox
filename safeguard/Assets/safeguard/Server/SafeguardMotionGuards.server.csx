@@ -32,10 +32,23 @@ public sealed class SafeguardMotionGuards
 		var max = (float)current.MaxThrowSpeed;
 		// Only what is above the floor it was let go on was thrown.
 		var carrier = safety.Carrier;
-		var speed = 0f;
+		var moving = new List<Rigidbody>();
+		var sum = Vector3.Zero;
+		var mass = 0f;
 		foreach ( var part in group )
 			foreach ( var body in part.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) )
-				if ( body.MotionEnabled ) speed = MathF.Max( speed, (body.Velocity - carrier).Length );
+			{
+				if ( !body.MotionEnabled ) continue;
+				moving.Add( body );
+				sum += body.Velocity * MathF.Max( body.Mass, 0.001f );
+				mass += MathF.Max( body.Mass, 0.001f );
+			}
+		// A spinning build turns a part's swing into its flight a moment later, so the two are added up: how fast the
+		// whole flies, and the fastest swing about that. One body swings about itself by nothing.
+		var flight = moving.Count > 0 ? sum / mass : Vector3.Zero;
+		var swing = 0f;
+		foreach ( var body in moving ) swing = MathF.Max( swing, (body.Velocity - flight).Length );
+		var speed = moving.Count > 0 ? (flight - carrier).Length + swing : 0f;
 		if ( speed <= max || SafeguardUse.Held( group ) ) return;
 
 		if ( current.FreezeThrowAbove > 0 && speed > current.FreezeThrowAbove && !SafeguardUse.InUse( group ) )
@@ -88,16 +101,17 @@ public sealed class SafeguardMotionGuards
 		{
 			if ( !safety.IsValid() ) continue;
 			var root = safety.GameObject;
-			if ( !root.IsValid() || root.IsDestroyed || Finite( root ) ) continue;
+			if ( !root.IsValid() || root.IsDestroyed || Finite( safety ) ) continue;
 			Log.Warning( $"[safeguard.physics] removed {Describe( root )}: its physics state is not a finite number" );
 			root.Destroy();
 		}
 	}
 
-	private static bool Finite( GameObject root )
+	private static bool Finite( SafeguardPropSafety safety )
 	{
+		var root = safety.GameObject;
 		if ( !root.WorldPosition.IsFinite || !root.WorldRotation.IsFinite ) return false;
-		foreach ( var body in root.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) )
+		foreach ( var body in safety.Bodies() )
 		{
 			if ( !body.WorldPosition.IsFinite || (body.MotionEnabled && (!body.Velocity.IsFinite || !body.AngularVelocity.IsFinite)) ) return false;
 		}
@@ -196,7 +210,7 @@ public sealed class SafeguardMotionGuards
 		{
 			if ( !safety.IsValid() ) continue;
 			var root = safety.GameObject;
-			if ( !Unfrozen( root ) ) continue;
+			if ( !safety.Bodies().Any( x => x.MotionEnabled ) ) continue;
 			unfrozen.Add( safety );
 			signature = signature * 31 + root.Id.GetHashCode();
 			foreach ( var body in root.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) )

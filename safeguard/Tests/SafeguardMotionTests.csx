@@ -115,6 +115,17 @@ public static class SafeguardMotionTests
 			check.Equal( 3, Frozen( thrown ), "a saved freeze speed takes the whole build" );
 			Clear();
 
+			// No part is over the limit yet, but the swing will line up with the flight.
+			var spun = Props( 2, true, true );
+			spun[0].GameObject.Components.Get<Rigidbody>().Velocity = new Vector3( 450, 200, 0 );
+			spun[1].GameObject.Components.Get<Rigidbody>().Velocity = new Vector3( 450, -200, 0 );
+			spun[0].SinceReleased = 0;
+			guards = new SafeguardMotionGuards();
+			guards.LimitThrow( spun[0], rules );
+			var along = (spun[0].GameObject.Components.Get<Rigidbody>().Velocity + spun[1].GameObject.Components.Get<Rigidbody>().Velocity) * 0.5f;
+			check.True( along.Length + (spun[0].GameObject.Components.Get<Rigidbody>().Velocity - along).Length < 501, "a thrown build's flight and swing together stay within the limit" );
+			Clear();
+
 			// What any weld holds to something frozen takes no place; a rope or spring joins nothing.
 			foreach ( var rigid in new[] { false, true } )
 			{
@@ -497,6 +508,31 @@ public static class SafeguardMotionTests
 		Judge( rising, bus );
 		check.True( !bus[1].Ghosted && Body( bus[1] ).Velocity.Length > 399, "standing up from a seat on a moving build ghosts nothing" );
 		Done( bus );
+
+		// A long prop that only spins still hits with its end, also with its weight far from its origin.
+		// The third is drawn small and turns slowly: only its collider's size says that its end is fast. Each is new,
+		// as a paste is, so its bodies are looked up again while its size is asked.
+		foreach ( var kind in new[] { 0, 1, 2 } )
+		{
+			var off = kind == 1 ? 100f : 0f;
+			var length = kind == 2 ? 400f : 200f;
+			var beam = props( 1, false, false );
+			beam[0].SinceAdopted = 0;
+			if ( kind == 2 ) beam[0].GameObject.Components.Create<ModelRenderer>().Model = Model.Load( "models/dev/box.vmdl" );
+			var at = player.WorldPosition + Vector3.Down * 40 + new Vector3( -(off + length / 2 - 10), -30, 0 );
+			beam[0].GameObject.WorldPosition = at;
+			var box = beam[0].GameObject.Components.Get<BoxCollider>();
+			box.Scale = new Vector3( length, 10, 10 );
+			box.Center = new Vector3( off, 0, 0 );
+			Body( beam[0] ).Velocity = Vector3.Zero;
+			Body( beam[0] ).AngularVelocity = new Vector3( 0, 0, kind == 2 ? 0.35f : 5 );
+			var spun = new SafeguardGhosting();
+			spun.NewTick();
+			spun.Meet( beam[0].GameObject, player, false, false );
+			Judge( spun, beam );
+			check.True( beam[0].Ghosted, $"a spinning beam's end gives way, case {kind}" );
+			Done( beam );
+		}
 
 		// Two on a held plate do not cover for each other.
 		var lifted = props( 1, false, false );

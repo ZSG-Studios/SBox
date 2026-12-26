@@ -15,6 +15,9 @@ public sealed class SafeguardPhysics
 	public SafeguardPhysicsRules Rules => rules;
 	readonly SafeguardPickups pickups = new();
 
+	/// <summary>Set by a timing case; null otherwise. See <see cref="SafeguardCost"/>.</summary>
+	public SafeguardCost Cost;
+
 	public void Start( Scene scene )
 	{
 		Scene = scene;
@@ -98,11 +101,12 @@ public sealed class SafeguardPhysics
 	private SafeguardPropSafety Adopt( GameObject root )
 	{
 		if ( !root.IsValid() || root.IsDestroyed || SafeguardPhysicsTags.IsPlayer( root ) ||
-			root.GetComponent<Player>( true ).IsValid() || IsWeapon( root ) ) return null;
+			root.GetComponent<Player>( true ).IsValid() ) return null;
 		if ( root.Tags.Has( PickupTag() ) || pickups.Contains( root ) ) return null;
 		if ( root.Tags.Has( FixtureTag() ) ) return null;
-		if ( root.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) is null ) return null;
 		var safety = root.GetComponent<SafeguardPropSafety>( true );
+		// One taken up before is not searched through again, twice a second, for a weapon or a body.
+		if ( safety is null && (IsWeapon( root ) || root.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) is null) ) return null;
 		if ( SafeguardBodies.IsCityRoot( root ) )
 		{
 			// Locked after it was adopted (map props at startup): hand it back to the city as it was.
@@ -137,10 +141,15 @@ public sealed class SafeguardPhysics
 	{
 		if ( !Networking.IsHost || Scene is null || Scene.IsDestroyed || Scene != Game.ActiveScene ) return;
 		var current = rules;
+		ghosting.Cost = Cost;
+		Cost?.Start();
 		pickups.Tick( current );
 		fixtures.Tick( Scene, current, guards.LogState );
+		Cost?.Mark( "pickups" );
 		AdoptOwned();
+		Cost?.Mark( "adopt" );
 		CollectTracked();
+		Cost?.Mark( "list" );
 
 		if ( !current.Enabled )
 		{
@@ -150,10 +159,13 @@ public sealed class SafeguardPhysics
 		}
 
 		ghosting.Collect( Scene, tracked, fixtures, current );
+		Cost?.Mark( "held" );
 		ghosting.Evaluate( tracked, current, guards.Bodies );
 		if ( current.ThrowOn )
 			foreach ( var safety in tracked ) guards.LimitThrow( safety, current );
+		Cost?.Mark( "throw" );
 		if ( current.GuardsOn ) guards.Guard( tracked, current );
+		Cost?.Mark( "guard" );
 	}
 
 	private void CollectTracked()

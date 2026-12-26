@@ -41,6 +41,57 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 
 	public bool Held => Holders > 0 || HeldBySync;
 
+	// What the tick asks of every prop, looked up once and kept: a walk of the prop's tree each time is what
+	// the tick cost most.
+	readonly List<Rigidbody> bodies = new();
+	int children = -1;
+	double readAt;
+	double readTick = -1;
+	float span = -1;
+	Vector3 spanScale;
+
+	/// <summary>Its bodies, disabled ones left out. A prop near, under or in the hand of anyone is looked through
+	/// each tick (<see cref="Forget"/>). Any other keeps the list until its children change or a body goes, or its
+	/// own beat within a second comes round. Read what the bodies are doing from them, never from before. Do not
+	/// change the list.</summary>
+	public List<Rigidbody> Bodies()
+	{
+		var count = GameObject.Children.Count;
+		// One just taken up may still be growing its bodies: once a tick then.
+		var fresh = bodies.Count > 0 && count == children && (SinceAdopted >= 1 ? RealTime.Now < readAt : readTick == Time.NowDouble);
+		if ( fresh )
+			foreach ( var body in bodies )
+				if ( !body.IsValid() || !body.Active || body.GameObject.Root != GameObject ) fresh = false;
+		if ( fresh ) return bodies;
+		children = count;
+		readAt = RealTime.Now + 0.5 + Order % 25 * 0.02;
+		readTick = Time.NowDouble;
+		span = -1;
+		bodies.Clear();
+		bodies.AddRange( GameObject.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) );
+		return bodies;
+	}
+
+	/// <summary>Look the bodies up again at the next ask.</summary>
+	public void Forget()
+	{
+		readAt = 0;
+		readTick = -1;
+	}
+
+	/// <summary>No two points of it are further apart than this. Call <see cref="Bodies"/> first: this does not, so
+	/// it may be asked while the list is walked.</summary>
+	public float Span()
+	{
+		if ( span >= 0 && spanScale == GameObject.WorldScale ) return span;
+		spanScale = GameObject.WorldScale;
+		// What is drawn and what physics has: the bounds of an object need not hold its colliders.
+		var box = GameObject.GetBounds();
+		foreach ( var body in bodies )
+			if ( body.IsValid() && body.PhysicsBody is { } physical ) box = box.AddBBox( physical.GetBounds() );
+		return span = box.Size.Length;
+	}
+
 	protected override void OnAwake()
 	{
 		Flags |= ComponentFlags.NotNetworked | ComponentFlags.NotSaved | ComponentFlags.NotCloned | ComponentFlags.Hidden;
