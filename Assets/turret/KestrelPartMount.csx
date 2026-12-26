@@ -1,0 +1,251 @@
+//
+// Copied from Buildkit's shared/PartMount.csx.tmpl, so the turret works without Circuit. Copy it again when that changes.
+// Shared: lives in turret/Assets/turret/Shared. The host runs it.
+//
+
+/// <summary>What a pickup remembers until the part is let go.</summary>
+public sealed class KestrelPartLift
+{
+	/// <summary>What the weld was let go of, or null when the part kept it or had none.</summary>
+	public GameObject Support;
+	public Transform SupportFrame;
+	public Transform Pose;
+}
+
+/// <summary>
+/// The weld that holds a placed part to the build it is on. A part never stays behind: the physgun
+/// lifts it off a build that can't move and welds it to whatever it is let go on, and a frozen part
+/// unfreezes when something welded to it starts to move.
+/// </summary>
+public static class KestrelPartMount
+{
+	// Closer than this to where it was picked up, and turned less, counts as a click, not a move.
+	const float MovedDistance = 4;
+	const float MovedAngle = 5;
+
+	/// <summary>How far from a surface a dropped part still counts as touching it.</summary>
+	public const float Reach = 3;
+
+	// A walk along welds never visits more bodies than this.
+	const int MaxBodies = 256;
+
+	/// <summary>
+	/// The part's own mounting joint: the weld placing it made, or a wheel's joint. Welds that
+	/// players or latches make are theirs and are left alone.
+	/// </summary>
+	public static Joint Mounted( GameObject part )
+	{
+		foreach ( var joint in part.Components.GetAll<Joint>( FindMode.EverythingInSelfAndDescendants ) )
+		{
+			if ( !joint.IsValid() || !joint.Body.IsValid() ) continue;
+			var holder = joint.GameObject;
+			if ( holder == part ) { if ( joint is FixedJoint ) return joint; continue; }
+			if ( holder.Parent != part || holder.Flags.HasFlag( GameObjectFlags.NotSaved ) ) continue;
+			if ( (holder.Name == "weld" && joint is FixedJoint) || (holder.Name == "circuit_wheel_hub" && joint is WheelJoint) ) return joint;
+		}
+		return null;
+	}
+
+	/// <summary>The physgun took hold. A part on a build that can't move comes free of it.</summary>
+	public static KestrelPartLift Lift( GameObject part )
+	{
+		if ( !part.IsValid() ) return null;
+
+		var lifted = new KestrelPartLift { Pose = part.WorldTransform };
+		var joint = Mounted( part );
+		if ( joint is null || !Anchored( part, joint.Body ) ) return lifted;
+
+		lifted.Support = joint.Body;
+		lifted.SupportFrame = global::Sandbox.Joint.GetBodyLocalFrame( joint.Body, lifted.Pose );
+		if ( joint.GameObject == part ) joint.Destroy();
+		else joint.GameObject.DestroyImmediate();
+		part.Network.Refresh();
+		return lifted;
+	}
+
+	/// <summary>
+	/// The physgun let go. A part that was never moved goes back on its weld. A moved part with no
+	/// weld is welded to what it touches, if <paramref name="may"/> allows it.
+	/// </summary>
+	public static void Drop( GameObject part, KestrelPartLift lifted, System.Func<GameObject, bool> may )
+	{
+		if ( lifted is null || !part.IsValid() || part.IsDestroyed ) return;
+
+		var moved = part.WorldPosition.Distance( lifted.Pose.Position ) > MovedDistance ||
+			Rotation.Difference( part.WorldRotation, lifted.Pose.Rotation ).Angle() > MovedAngle;
+		if ( !moved )
+		{
+			// A screen that is also a Circuit part is told twice.
+			if ( !lifted.Support.IsValid() || Mounted( part ) is not null ) return;
+			part.WorldTransform = lifted.Pose;
+			Still( part, Vector3.Zero );
+			Weld( part, lifted.Support, lifted.SupportFrame );
+			return;
+		}
+
+		if ( Mounted( part ) is not null ) return;
+		var support = Touching( part, may );
+		if ( !support.IsValid() ) return;
+
+		var body = support.Components.Get<Rigidbody>( FindMode.EverythingInSelf );
+		Still( part, body.IsValid() ? body.Velocity : Vector3.Zero );
+		Weld( part, support, global::Sandbox.Joint.GetBodyLocalFrame( support, part.WorldTransform ) );
+	}
+
+	static void Still( GameObject part, Vector3 velocity )
+	{
+		if ( part.Components.Get<Rigidbody>( FindMode.EverythingInSelf ) is not { } body ) return;
+		body.Velocity = velocity;
+		body.AngularVelocity = Vector3.Zero;
+	}
+
+	static void Weld( GameObject part, GameObject support, Transform frame )
+	{
+		var joint = part.AddComponent<FixedJoint>();
+		joint.Attachment = global::Sandbox.Joint.AttachmentMode.LocalFrames;
+		joint.LocalFrame1 = new Transform();
+		joint.LocalFrame2 = frame;
+		joint.AngularFrequency = 0;
+		joint.LinearFrequency = 0;
+		joint.Body = support;
+		joint.EnableCollision = false;
+		part.Network.Refresh();
+	}
+
+	// The body nearest the part's surface, within reach. Only something with a body: the map stays free.
+	static GameObject Touching( GameObject part, System.Func<GameObject, bool> may )
+	{
+		var body = part.Components.Get<Rigidbody>( FindMode.EverythingInSelf );
+		if ( !body.IsValid() ) return null;
+
+		// What already hangs on this part can't carry it.
+		var own = Build( body );
+		GameObject best = null;
+		var bestGap = float.MaxValue;
+		var bestMass = 0f;
+		var bounds = part.GetBounds();
+		foreach ( var found in part.Scene.FindInPhysics( new Sphere( bounds.Center, bounds.Size.Length * 0.5f + Reach ) ) )
+		{
+			var other = found.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors );
+			if ( !other.IsValid() || own.Contains( other ) || other.GameObject.Root == part.Root ) continue;
+			var gap = Gap( body, other, bounds.Center );
+			if ( gap > Reach || gap > bestGap + 0.1f || (gap > bestGap - 0.1f && other.Mass <= bestMass) || !may( other.GameObject ) ) continue;
+			best = other.GameObject;
+			bestGap = gap;
+			bestMass = other.Mass;
+		}
+		return best;
+	}
+
+	static float Gap( Rigidbody part, Rigidbody other, Vector3 centre )
+	{
+		var theirs = other.FindClosestPoint( centre );
+		return part.FindClosestPoint( theirs ).Distance( theirs );
+	}
+
+	/// <summary>The bodies a weld or wheel joint ties straight to <paramref name="body"/>.</summary>
+	public static List<Rigidbody> Neighbours( Rigidbody body )
+	{
+		var found = new List<Rigidbody>();
+		foreach ( var joint in body.Joints )
+		{
+			if ( !joint.IsValid() || joint is not (FixedJoint or WheelJoint) ) continue;
+			foreach ( var end in new[] { joint.Object1, joint.Object2 } )
+			{
+				var other = end.IsValid() ? end.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ) : null;
+				if ( other.IsValid() && other != body && !found.Contains( other ) ) found.Add( other );
+			}
+		}
+		return found;
+	}
+
+	/// <summary><paramref name="body"/> and everything welded to it.</summary>
+	public static HashSet<Rigidbody> Build( Rigidbody body ) => Build( body, null );
+
+	static HashSet<Rigidbody> Build( Rigidbody body, Rigidbody without )
+	{
+		var seen = new HashSet<Rigidbody> { body };
+		var queue = new Queue<Rigidbody>();
+		queue.Enqueue( body );
+		while ( queue.Count > 0 && seen.Count < MaxBodies )
+		{
+			foreach ( var next in Neighbours( queue.Dequeue() ) )
+				if ( next != without && seen.Add( next ) ) queue.Enqueue( next );
+		}
+		return seen;
+	}
+
+	// Whether something frozen holds the support, other than through the part itself.
+	static bool Anchored( GameObject part, GameObject support )
+	{
+		var body = support.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors );
+		if ( !body.IsValid() ) return true;
+
+		return Build( body, part.Components.Get<Rigidbody>( FindMode.EverythingInSelf ) ).Any( x => !x.MotionEnabled );
+	}
+}
+
+/// <summary>
+/// Keeps one placed part from holding its build back. Host only; not saved.
+/// </summary>
+public sealed class KestrelPartFollow
+{
+	readonly HashSet<Rigidbody> moving = new();
+	readonly HashSet<Rigidbody> passed = new();
+	int joined;
+
+	/// <summary>
+	/// A frozen part unfreezes when something welded to it starts to move; one frozen by hand on a
+	/// build that was already moving stays. A welded part also takes <paramref name="mass"/> (0 keeps
+	/// its own) and stops colliding with the rest of the build where it touches it.
+	/// </summary>
+	public void Step( GameObject part, float mass )
+	{
+		var body = part.Components.Get<Rigidbody>( FindMode.EverythingInSelf );
+		if ( !body.IsValid() ) return;
+
+		var neighbours = KestrelPartMount.Neighbours( body );
+		var started = neighbours.Any( x => x.MotionEnabled && !moving.Contains( x ) );
+		moving.Clear();
+		foreach ( var other in neighbours )
+			if ( other.MotionEnabled ) moving.Add( other );
+
+		if ( started && !body.MotionEnabled )
+		{
+			body.MotionEnabled = true;
+			part.Network.Refresh();
+		}
+
+		if ( neighbours.Count == 0 )
+		{
+			// Let go of its build, it collides with that build again.
+			joined = 0;
+			if ( passed.Count == 0 ) return;
+			passed.Clear();
+			foreach ( var child in part.Children.Where( x => x.Name == "part_nocollide" ).ToList() ) child.Destroy();
+			return;
+		}
+		if ( mass > 0 && body.MassOverride <= 0 ) body.MassOverride = mass;
+		if ( neighbours.Count == joined ) return;
+
+		joined = neighbours.Count;
+		PassThrough( part, body, neighbours );
+	}
+
+	// The direct weld doesn't collide already; the rest of the build gets a filter where it touches.
+	void PassThrough( GameObject part, Rigidbody body, List<Rigidbody> neighbours )
+	{
+		var bounds = part.GetBounds();
+		var build = KestrelPartMount.Build( body );
+		foreach ( var found in part.Scene.FindInPhysics( new Sphere( bounds.Center, bounds.Size.Length * 0.5f + KestrelPartMount.Reach ) ) )
+		{
+			var other = found.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors );
+			if ( !other.IsValid() || other == body || !build.Contains( other ) || neighbours.Contains( other ) || !passed.Add( other ) ) continue;
+
+			var go = new GameObject( part, true, "part_nocollide" );
+			go.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+			go.Tags.Add( "constraint" );
+			go.AddComponent<PhysicsFilter>().Body = other.GameObject;
+		}
+	}
+}

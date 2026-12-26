@@ -1,6 +1,6 @@
 /// Kestrel uses Sandbox signals directly, so no addon mount order is required.
 [Title( "Kestrel Turret Mount" ), Icon( "track_changes" )]
-public sealed class KestrelTurret : Component, Component.IPressable
+public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEvent
 {
     [Sync( SyncFlags.FromHost )] public BaseSandboxWeapon Gun { get; private set; }
     [Sync( SyncFlags.FromHost )] public bool Armed { get; private set; }
@@ -208,6 +208,28 @@ public sealed class KestrelTurret : Component, Component.IPressable
     {
         var group = Mode >= 2 ? "Hostile NPCs + other players" : "Hostile NPCs";
         return group + (Mode % 2 == 1 ? " / Signal" : " / Auto");
+    }
+
+    KestrelPartLift lifted;
+    readonly KestrelPartFollow follow = new();
+    double nextFollow;
+
+    // The mount moves with the build it is on. Circuit does the same for its parts, and two of them do no harm.
+    public void OnPhysgunPickup() => lifted = KestrelPartMount.Lift( GameObject );
+
+    public void OnPhysgunDrop()
+    {
+        KestrelPartMount.Drop( GameObject, lifted, MayMountOn );
+        lifted = null;
+    }
+
+    bool MayMountOn( GameObject target )
+    {
+        var player = OwnableExtensions.FindPlayer( target );
+        if ( player is not null || target.Root.Tags.Has( "player" ) || ToolMode.IsWorldObject( target ) ) return false;
+
+        return !target.Components.Get<Ownable>( FindMode.EverythingInSelfAndAncestors ).IsValid() ||
+            OwnableExtensions.HasAccess( target, GameObject.Components.Get<Ownable>()?.Owner );
     }
 
     public bool CanPress( IPressable.Event e ) => Health > 0;
@@ -565,6 +587,12 @@ public sealed class KestrelTurret : Component, Component.IPressable
         {
             nextCircuit = Time.NowDouble + 1;
             KestrelCircuitLoader.Load();
+        }
+        if ( Networking.IsHost && !IsProxy && Time.NowDouble >= nextFollow )
+        {
+            nextFollow = Time.NowDouble + 0.1;
+            // The mount keeps its own mass.
+            follow.Step( GameObject, 0 );
         }
         if ( !Networking.IsHost || !Ready() ) return;
         Report();

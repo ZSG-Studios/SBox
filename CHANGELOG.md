@@ -8,6 +8,7 @@
 - A reload no longer makes it forget its target. (not yet checked in game)
 - **Ammo** no longer reads 0 for a mounted gun, which does not run dry. (not yet checked in game)
 - If the mount's files do not load, it says why once in the console and waits longer between tries instead of trying four times a second. (not yet checked in game)
+- Moving the mount with the physgun welds it to what you put it on, and a frozen mount unfreezes when that build starts to move. (not yet checked in game)
 
 ## 1.3.0 (2026-12-26)
 
