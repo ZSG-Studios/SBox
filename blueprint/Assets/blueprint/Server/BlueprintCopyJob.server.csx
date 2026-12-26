@@ -169,6 +169,7 @@ public sealed class BlueprintCopyJob
 			for ( var i = 0; i < slice.Count && i < made.Objects.Count; i++ )
 			{
 				BlueprintLeftOut.DropPlayers( slice[i], made.Objects[i], made.PreviewModels, origin );
+				BlueprintConstraints.DropDead( made.Objects[i], slice[i] );
 				if ( BlueprintLeftOut.DropMapJoints( made.Objects[i], inside, sceneObjects ) ) mapped.Add( slice[i] );
 				if ( made.Objects[i] is JsonObject entry && posed.TryGetValue( slice[i], out var pose ) )
 				{

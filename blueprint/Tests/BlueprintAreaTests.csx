@@ -58,6 +58,32 @@ public static class BlueprintAreaTests
 			BlueprintConstraints.LetGo( held, new List<GameObject>() );
 			check.True( loosePart.GetComponent<Rigidbody>().MotionEnabled && !body.MotionEnabled, "and let go, the frozen one staying frozen" );
 
+			// A part whose prop is gone keeps its weld; on again, that weld would hold it to the world.
+			var lone = world.Prop( new Vector3( 0f, -120f, 0f ) );
+			var moved = world.Prop( new Vector3( 40f, -120f, 0f ) );
+			var carrier = world.Prop( new Vector3( 80f, -120f, 0f ) );
+			var dead = lone.AddComponent<FixedJoint>( false );
+			var stale = moved.AddComponent<FixedJoint>( false );
+			var live = moved.AddComponent<FixedJoint>( false );
+			live.Body = carrier;
+			var mounted = new List<GameObject>();
+			BlueprintConstraints.Mounts( lone, mounted );
+			BlueprintConstraints.Mounts( moved, mounted );
+			var coming = new List<Rigidbody>();
+			BlueprintConstraints.Hold( lone, coming );
+			BlueprintConstraints.Hold( moved, coming );
+			var joints = new List<Component> { dead, stale, live };
+			BlueprintConstraints.DropLoose( new List<GameObject>(), joints, mounted, coming, new List<GameObject>() );
+			BlueprintConstraints.LetGo( coming, new List<GameObject>() );
+			check.True( joints.Count == 1 && joints[0] == live, "only the weld with its other end is left" );
+			check.True( !lone.GetComponent<Rigidbody>().MotionEnabled, "what lost its only mount stays frozen" );
+			check.True( moved.GetComponent<Rigidbody>().MotionEnabled, "what still has one is let go" );
+
+			var spare = carrier.AddComponent<FixedJoint>( false );
+			var entry = new JsonObject { ["Components"] = new JsonArray( new JsonObject { [BlueprintSanitizer.IdKey] = spare.Id.ToString(), ["__type"] = "Sandbox.FixedJoint" } ) };
+			BlueprintConstraints.DropDead( entry, carrier );
+			check.Equal( 0, entry["Components"].AsArray().Count, "a copy leaves a dead weld out" );
+
 			var bridged = new JsonObject { ["Components"] = new JsonArray( new JsonObject { ["__type"] = "CircuitWireBridge" }, new JsonObject { ["__type"] = "CircuitWireReceiver" } ) };
 			check.Equal( 0, BlueprintCircuitFormat.Check( bridged ), "what Circuit adds for a Sandbox wire is no unsupported part" );
 

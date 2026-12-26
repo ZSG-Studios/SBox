@@ -3,6 +3,8 @@
 // freezing bodies, and holding constraints back until every body of a queued paste is in.
 //
 
+using System.Text.Json.Nodes;
+
 /// <summary>
 /// Constraint and body handling for pasted objects.
 /// </summary>
@@ -81,11 +83,46 @@ public static class BlueprintConstraints
 		held.Clear();
 	}
 
+	// A joint on the object itself or on a constraint object below it. One with no other end holds that
+	// object to the world once it is on, and no unfreeze frees it. A joint inside a prefab is left alone.
+	static bool Holds( Joint joint, GameObject root ) => joint.GameObject == root || joint.GameObject.Tags.Has( "constraint" );
+
 	/// <summary>
-	/// Removes a weld or rope whose other end isn't there: left on, it holds its part to the world, and no
-	/// unfreeze frees it. Only Sandbox's own constraint objects are looked at.
+	/// Takes the joints that have no other end out of a copy of <paramref name="root"/>, such as the weld a part
+	/// keeps after its prop is deleted.
 	/// </summary>
-	public static void DropLoose( List<GameObject> objects )
+	public static void DropDead( JsonNode entry, GameObject root )
+	{
+		var dead = root.GetComponentsInChildren<Joint>( true, true ).Where( x => Holds( x, root ) && !x.Body.IsValid() ).Select( x => x.Id ).ToHashSet();
+		if ( dead.Count > 0 ) Remove( entry, dead );
+	}
+
+	static void Remove( JsonNode entry, HashSet<Guid> dead )
+	{
+		if ( entry is not JsonObject obj ) return;
+		if ( obj["Children"] is JsonArray children )
+			foreach ( var child in children ) Remove( child, dead );
+		if ( obj["Components"] is not JsonArray components ) return;
+		for ( var i = components.Count - 1; i >= 0; i-- )
+			if ( components[i] is JsonObject component && Guid.TryParse( BlueprintSanitizer.ReadGuid( component[BlueprintSanitizer.IdKey] ), out var id ) && dead.Contains( id ) )
+				components.RemoveAt( i );
+	}
+
+	/// <summary>
+	/// Adds <paramref name="root"/> to <paramref name="mounted"/> when it came with a joint of its own. Asked before
+	/// anything can remove one: Sign drops a dead weld itself when its screen arrives.
+	/// </summary>
+	public static void Mounts( GameObject root, List<GameObject> mounted )
+	{
+		if ( root.IsValid() && root.GetComponentsInChildren<Joint>( true, true ).Any( x => Holds( x, root ) ) ) mounted.Add( root );
+	}
+
+	/// <summary>
+	/// Removes every joint whose other end isn't there, before the joints are switched on. A root of
+	/// <paramref name="mounted"/> that is left joined to nothing stays frozen where it is: its bodies leave
+	/// <paramref name="held"/>. Changed roots are added to <paramref name="targets"/> to be re-sent.
+	/// </summary>
+	public static void DropLoose( List<GameObject> objects, List<Component> components, List<GameObject> mounted, List<Rigidbody> held, List<GameObject> targets )
 	{
 		for ( var i = objects.Count - 1; i >= 0; i-- )
 		{
@@ -96,6 +133,23 @@ public static class BlueprintConstraints
 			objects.RemoveAt( i );
 			go.Destroy();
 		}
+
+		for ( var i = components.Count - 1; i >= 0; i-- )
+		{
+			if ( components[i] is not Joint joint || !joint.IsValid() || joint.Body.IsValid() ) continue;
+			components.RemoveAt( i );
+			var root = joint.GameObject.Root;
+			joint.Destroy();
+			if ( root.Network.Active && !targets.Contains( root ) ) targets.Add( root );
+		}
+
+		// What another object is welded or roped to is still joined.
+		var reached = objects.Where( x => x.IsValid() ).SelectMany( x => x.GetComponents<Joint>( true ) )
+			.Concat( components.OfType<Joint>() ).Where( x => x.IsValid() && x.Body.IsValid() ).Select( x => x.Body.Root ).ToHashSet();
+		var lost = mounted.Where( x => x.IsValid() && !reached.Contains( x ) &&
+			!x.GetComponentsInChildren<Joint>( true, true ).Any( j => j.Body.IsValid() ) ).ToHashSet();
+		if ( lost.Count > 0 ) held.RemoveAll( x => x.IsValid() && lost.Contains( x.GameObject.Root ) );
+		mounted.Clear();
 	}
 
 	/// <summary>

@@ -311,13 +311,26 @@ public static class SignServerHost
 		return null;
 	}
 
-	// A weld whose prop wasn't copied would leave a loose body: drop it and hold the screen still.
+	// A weld whose prop wasn't copied would leave a loose body: drop it and, with no other weld, hold the screen
+	// still. A screen that was moved by physgun has its weld on itself, so only the joint goes there.
 	static void Unweld( GameObject go )
 	{
-		var joint = go.GetComponentInChildren<FixedJoint>( true );
-		if ( !joint.IsValid() || (joint.Body.IsValid() && joint.Body != go) ) return;
+		var welded = false;
+		var dropped = false;
+		foreach ( var joint in go.GetComponentsInChildren<FixedJoint>( true ).ToList() )
+		{
+			if ( joint.Body.IsValid() && joint.Body != go )
+			{
+				welded = true;
+				continue;
+			}
 
-		joint.GameObject.Destroy();
+			if ( joint.GameObject == go ) joint.Destroy();
+			else joint.GameObject.Destroy();
+			dropped = true;
+		}
+		if ( welded || !dropped ) return;
+
 		var body = go.GetComponent<Rigidbody>();
 		if ( body.IsValid() ) body.MotionEnabled = false;
 	}

@@ -62,6 +62,17 @@ public static class SignCopyTests
 			SignServerHost.Arrived( loose );
 			check.True( !welded.GetComponent<Rigidbody>().MotionEnabled, "without its weld target a screen is frozen" );
 			SignFixture.Destroy( welded );
+
+			// Moved by physgun, the weld is on the screen itself.
+			var moved = SignServerHost.Spawn( Connection.Local, SignFixture.Design( "Moved" ), new Transform( origin + Vector3.Forward * 160f ), prop );
+			moved.GetComponentInChildren<FixedJoint>().GameObject.DestroyImmediate();
+			var own = moved.AddComponent<FixedJoint>();
+			own.Body = null;
+			moved.GetComponent<SignScreen>().Admitted = false;
+			SignServerHost.Arrived( moved.GetComponent<SignScreen>() );
+			check.True( moved.IsValid() && !moved.IsDestroyed && !own.IsValid(), "only the dead weld is removed, not the screen" );
+			check.True( !moved.GetComponent<Rigidbody>().MotionEnabled, "which stays where it is" );
+			SignFixture.Destroy( moved );
 			SignFixture.Destroy( prop );
 		}
 		finally

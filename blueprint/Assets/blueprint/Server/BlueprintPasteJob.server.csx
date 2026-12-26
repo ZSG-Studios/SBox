@@ -44,6 +44,8 @@ public sealed class BlueprintPasteJob
 	readonly bool keepConstraints;
 	readonly List<GameObject> deferredObjects = new();
 	readonly List<Rigidbody> heldBodies = new();
+	// Roots that came with a joint of their own: one left with none stays frozen.
+	readonly List<GameObject> mountedRoots = new();
 	readonly List<Component> deferredComponents = new();
 	readonly List<int> sizes = new();
 	readonly List<GameObject> refresh = new();
@@ -517,6 +519,7 @@ public sealed class BlueprintPasteJob
 			if ( !keepConstraints ) BlueprintConstraints.Strip( root );
 			if ( frozen ) BlueprintConstraints.Freeze( root );
 			else BlueprintConstraints.Hold( root, heldBodies );
+			BlueprintConstraints.Mounts( root, mountedRoots );
 			BlueprintConstraints.Defer( root, deferredObjects, deferredComponents );
 			SetOwner( root );
 			CollectLinks( root );
@@ -799,7 +802,7 @@ public sealed class BlueprintPasteJob
 
 			if ( StopIfExpired() ) return true;
 			if ( StopIfDenied() ) return true;
-			BlueprintConstraints.DropLoose( deferredObjects );
+			BlueprintConstraints.DropLoose( deferredObjects, deferredComponents, mountedRoots, heldBodies, refresh );
 			BlueprintConstraints.Enable( deferredObjects, deferredComponents, refresh );
 			// Joined now: what was loose in the original moves again.
 			BlueprintConstraints.LetGo( heldBodies, refresh );
