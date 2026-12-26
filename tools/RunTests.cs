@@ -2,10 +2,13 @@
 // Play mounts test classes at startup. Never republish scripts during a running scene.
 var root = @"__ROOT__";
 var addons = "__ADDONS__".Split( ',', StringSplitOptions.RemoveEmptyEntries );
+// Comma separated: a part of a class name, or =TheWholeName.
 var filter = "__FILTER__";
 var strictCrowd = "__SCALE__" == "64";
 var scale = strictCrowd || "__SCALE__" == "1";
 var report = new Dictionary<string, object>();
+// Per test: all its time in ms, the part it worked, and the frames it lasted. The rest is waiting.
+var times = new Dictionary<string, object>();
 
 
 
@@ -71,7 +74,7 @@ foreach ( var addon in addons )
 		.Select( file => System.IO.Path.GetFileNameWithoutExtension( file ) )
 		.Select( name => name.EndsWith( ".server" ) ? name.Substring( 0, name.Length - ".server".Length ) : name )
 		.Where( name => name.EndsWith( "Tests" ) )
-		.Where( name => (filter.Length == 0 || filter.Split( ',' ).Any( part => name.Contains( part.Trim() ) )) && (scale || !name.StartsWith( "BuildkitScale" )) );
+		.Where( name => (filter.Length == 0 || filter.Split( ',' ).Any( part => part.StartsWith( "=" ) ? name == part.Substring( 1 ) : name.Contains( part.Trim() ) )) && (scale || !name.StartsWith( "BuildkitScale" )) );
 	var results = new Dictionary<string, object>();
 	// The inspector needs a stationary local player through several real input frames.
 	// Run it on the fresh spawn before physics fixtures can throw the pawn out of reach.
@@ -97,6 +100,9 @@ foreach ( var addon in addons )
 			for ( var wait = 0; wait < 2; wait++ ) await NextPlayFrame();
 		}
 
+		var whole = System.Diagnostics.Stopwatch.StartNew();
+		var began = Sandbox.Application.FrameCount;
+		var worked = 0.0;
 		string Measure( string body, bool cleanup = false )
 		{
 			ConfirmPlayScene( cleanup );
@@ -106,6 +112,7 @@ foreach ( var addon in addons )
 			finally
 			{
 				var ms = timer.Elapsed.TotalMilliseconds;
+				worked += ms;
 				if ( ms >= 8 )
 					Log.Info( $"[buildkit test] {addon}/{test} frame={first} inclusive_ms={ms:0.000}" );
 			}
@@ -203,9 +210,14 @@ foreach ( var addon in addons )
 			var trace = e.ToString().Split( '\n' ).Select( x => x.Trim() ).Where( x => x.Length > 0 ).Take( 8 );
 			results[test] = "threw: " + e.Message + " || " + string.Join( " | ", trace );
 		}
+		finally
+		{
+			times[addon + "/" + test] = new { all = Math.Round( whole.Elapsed.TotalMilliseconds ), work = Math.Round( worked ), frames = (long)(Sandbox.Application.FrameCount - began) };
+		}
 	}
 	report[addon] = results;
 }
 
 report["player moved"] = moved;
+if ( "__TIMES__" == "1" ) report["test times"] = times;
 return report;

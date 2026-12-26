@@ -204,10 +204,11 @@ function Wait-HarnessEditor {
 	$cli = Get-SboxCli
 	Push-Location $script:HarnessFolder
 	try {
-		for ( $i = 0; $i -lt 60; $i++ ) {
+		$until = ( Get-Date ).AddMinutes( 10 )
+		while ( ( Get-Date ) -lt $until ) {
 			& $cli --connect $script:HarnessFolder --call editor_status *> $null
 			if ( $LASTEXITCODE -eq 0 ) { return }
-			Start-Sleep -Seconds 10
+			Start-Sleep -Seconds 2
 		}
 		throw 'The Buildkit Play editor did not answer within 10 minutes.'
 	}
