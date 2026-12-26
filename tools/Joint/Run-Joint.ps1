@@ -5,7 +5,7 @@ The joint editor run: one editor, one Play session, one second player, every cas
 .DESCRIPTION
 Turns the released Workshop addons off and compiles the turret's assets if a source is newer than its compiled file.
 Then: the cases that need no second player, the second player joins once and the Guest cases run, and the unit tests
-of the addons covered. Steam's game is left alone; only the editor and the guest this run opened are closed, and the
+that cover what differs from -Since (tools/Test.ps1 -Changed). Steam's game is left alone; only the editor and the guest this run opened are closed, and the
 addon settings are put back, also after a failure. Logs and pictures go to Exports/Joint/<phase>.
 
 A case file is tools/Joint/<name>.ps1: first line "# Covers: <folders>", only definitions, and a function
@@ -95,6 +95,8 @@ if ( $Again ) {
 	$before = Get-Content -Raw -LiteralPath $last | ConvertFrom-Json
 	$retry = @( $before.failed )
 	$Since = $before.commit
+	# Unit tests that failed are picked again only against the commit they were picked against.
+	$testsSince = if ( $retry -contains 'tests' -and $before.since ) { $before.since } else { $before.commit }
 	$TurretSince = $before.turret
 	$Changed = $true
 }
@@ -119,9 +121,8 @@ foreach ( $phase in $known ) {
 	$item.Files = $files
 	$plan += $item
 }
-$addons = @( 'safeguard', 'circuit', 'blueprint', 'sign', 'surface' )
-if ( $Changed ) { $addons = @( $addons | Where-Object { @( Get-Covered @( $_ ) $Since $TurretSince ).Count -or $retry -contains 'tests' } ) }
-$tests = ( -not $wanted.Count -or $wanted -contains 'tests' ) -and $addons.Count
+if ( -not $testsSince ) { $testsSince = $Since }
+$tests = -not $wanted.Count -or $wanted -contains 'tests'
 $turretNeeded = @( $plan | Where-Object { $_.Name -in 'turret', 'mount', 'turretguest' } ).Count -gt 0
 
 if ( Get-HarnessProcess ) { throw 'Buildkit Play is already open. Close it first: this run opens and closes its own editor.' }
@@ -230,8 +231,9 @@ try {
 			if ( $tests ) {
 				$clock = [Diagnostics.Stopwatch]::StartNew()
 				$since = Get-Date
-				& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\Test.ps1" -Only ( $addons -join ',' ) *>&1 | Tee-Object -FilePath ( Join-Path $out 'addon-tests.log' ) | Out-Host
-				$summary.Add( "$( if ( $LASTEXITCODE ) { "FAIL ($LASTEXITCODE)" } else { 'PASS' } ) | tests of $( $addons -join ', ' ) | $( [int]$clock.Elapsed.TotalSeconds ) s" )
+				& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\Test.ps1" -Changed -Commit $testsSince *>&1 | Tee-Object -FilePath ( Join-Path $out 'addon-tests.log' ) | Out-Host
+				$result = if ( $LASTEXITCODE ) { "FAIL ($LASTEXITCODE)" } elseif ( Select-String -LiteralPath ( Join-Path $out 'addon-tests.log' ) -SimpleMatch 'nothing was run' -Quiet ) { 'NOTHING RUN' } else { 'PASS' }
+				$summary.Add( "$result | unit tests of what differs from $testsSince | $( [int]$clock.Elapsed.TotalSeconds ) s" )
 				if ( $LASTEXITCODE ) { $broken.Add( 'tests' ) }
 				Add-ScriptErrors 'tests' $since
 			}
@@ -279,7 +281,7 @@ finally {
 	$summary.Add( "TIME | whole run | $( [int]$started.Elapsed.TotalSeconds ) s" )
 	# Written for a run that stopped early too.
 	$summary | Set-Content -LiteralPath ( Join-Path $out 'summary.txt' )
-	@{ commit = "$( & git -C $root rev-parse HEAD )"; turret = "$( & git -C $turretRoot rev-parse HEAD )"; failed = @( $broken ) } |
+	@{ commit = "$( & git -C $root rev-parse HEAD )"; since = $testsSince; turret = "$( & git -C $turretRoot rev-parse HEAD )"; failed = @( $broken ) } |
 		ConvertTo-Json | Set-Content -LiteralPath $last
 }
 $summary | ForEach-Object { Write-Host $_ }
