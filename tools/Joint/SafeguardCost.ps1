@@ -2,7 +2,8 @@
 # Safeguard's step over __N__ loose boxes in front of the host's player, in ms a tick, settled and then nudged.
 # Run on the host with Invoke-Script: CostSetup (replace __N__ with 91, then 300), wait 6 s, CostMeasure, then read
 # Game.Scripting.Globals.Get<string>( "cost", "" ) until it is not empty. On 6d647f8 use CostMeasureLive instead.
-# The boxes have an Ownable with no owner, so no per-player limit freezes them on either version.
+# The boxes have an Ownable with no owner, so no per-player limit freezes them on either version. __NEAR__ puts them
+# round the player, so that some are judged: read judged, which must be well above 0 there.
 $script:CostSetup = @'
 foreach ( var old in Game.ActiveScene.GetAllObjects( false ).Where( x => x.Root == x && x.Name.StartsWith( "cost_" ) ).ToArray() ) old.DestroyImmediate();
 var me = Player.FindLocalPlayer();
@@ -10,7 +11,10 @@ var model = Model.Load( "models/dev/box.vmdl" );
 for ( var i = 0; i < __N__; i++ )
 {
 	var go = new GameObject( true, "cost_" + i );
-	go.WorldPosition = me.WorldPosition + new Vector3( 80 + (i / 15) * 40, (i % 15 - 7) * 40, 20 );
+	// Round the player, rows on both sides from 26 units out; or all in front from 80.
+	go.WorldPosition = me.WorldPosition + (__NEAR__
+		? new Vector3( (i % 2 == 0 ? 1 : -1) * (26 + (i / 30) * 24), ((i / 2) % 15 - 7) * 24, 20 )
+		: new Vector3( 80 + (i / 15) * 40, (i % 15 - 7) * 40, 20 ));
 	go.WorldScale = 0.4f;
 	go.AddComponent<ModelRenderer>().Model = model;
 	go.AddComponent<BoxCollider>().Scale = new Vector3( 50, 50, 50 );
@@ -34,7 +38,7 @@ Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -2000, () =>
 {
 	if ( !token.IsValid() ) return;
 	if ( ticks >= 100 && ticks % 25 == 0 )
-		foreach ( var body in bodies ) if ( body.IsValid() && body.MotionEnabled ) body.Velocity = new Vector3( 0, 0, 60 );
+		foreach ( var body in bodies ) if ( body.IsValid() && body.MotionEnabled ) { body.Velocity = new Vector3( 0, 0, 60 ); body.AngularVelocity = new Vector3( 0, 0, 6 ); }
 	physics.Cost = cost;
 	var clock = DateTime.UtcNow;
 	physics.FixedTick();
@@ -66,7 +70,7 @@ Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -2000, () =>
 {
 	if ( !token.IsValid() ) return;
 	if ( ticks >= 100 && ticks % 25 == 0 )
-		foreach ( var body in bodies ) if ( body.IsValid() && body.MotionEnabled ) body.Velocity = new Vector3( 0, 0, 60 );
+		foreach ( var body in bodies ) if ( body.IsValid() && body.MotionEnabled ) { body.Velocity = new Vector3( 0, 0, 60 ); body.AngularVelocity = new Vector3( 0, 0, 6 ); }
 	var clock = DateTime.UtcNow;
 	physics.FixedTick();
 	var took = (DateTime.UtcNow - clock).TotalMilliseconds;
@@ -83,15 +87,18 @@ Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -2000, () =>
 return "";
 '@
 
-# Dot-source after tools/Joint/Guest.ps1 with a host game running. Prints both sizes.
+# Dot-source after tools/Joint/Guest.ps1 with a host game running. Prints both sizes: round the player, far from
+# them, and round them measured from the moment of spawning.
 function Measure-SafeguardCost( [switch] $Live ) {
 	foreach ( $count in 91, 300 ) {
-		Invoke-Script $script:HostGame $script:CostSetup.Replace( '__N__', "$count" ) | Out-Null
-		Start-Sleep -Seconds 6
-		if ( $Live ) { Invoke-Script $script:HostGame $script:CostMeasureLive | Out-Null } else { Invoke-Script $script:HostGame $script:CostMeasure | Out-Null }
-		$limit = [Diagnostics.Stopwatch]::StartNew()
-		do { Start-Sleep -Seconds 1; $got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "cost", "" );' } while ( -not $got -and $limit.Elapsed.TotalSeconds -lt 30 )
-		"COST | $count props | $got"
+		foreach ( $case in @( @{ Is = "near"; Near = "true"; Wait = 6 }, @{ Is = "far"; Near = "false"; Wait = 6 }, @{ Is = "near, just spawned"; Near = "true"; Wait = 0 } ) ) {
+			Invoke-Script $script:HostGame $script:CostSetup.Replace( "__N__", "$count" ).Replace( "__NEAR__", $case.Near ) | Out-Null
+			Start-Sleep -Seconds $case.Wait
+			if ( $Live ) { Invoke-Script $script:HostGame $script:CostMeasureLive | Out-Null } else { Invoke-Script $script:HostGame $script:CostMeasure | Out-Null }
+			$limit = [Diagnostics.Stopwatch]::StartNew()
+			do { Start-Sleep -Seconds 1; $got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "cost", "" );'; } while ( -not $got -and $limit.Elapsed.TotalSeconds -lt 30 )
+			"COST | $count props, $( $case.Is ) | $got"
+		}
 	}
 }
 
