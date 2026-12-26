@@ -90,9 +90,11 @@ CircuitLimits.Reset();
 var made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = guest, Entry = "input.button", WeldTo = plank,
 	Surface = new Transform( new Vector3( 250, 30, 20 ), Rotation.LookAt( Vector3.Up, Vector3.Forward ) ) } );
 var placed = made is { Ok: true } ? "placed" : made?.Reason;
-own.RunEvent<IPhysgunEvent>( x => x.OnPhysgunPickup() );
+// SafeguardGuard has no such method of its own, and the script engine refuses to call the interface's empty one on it.
+var listeners = own.Components.GetAll<IPhysgunEvent>( FindMode.EnabledInSelfAndDescendants ).Where( x => x is not SafeguardGuard ).ToArray();
+foreach ( var x in listeners ) x.OnPhysgunPickup();
 own.WorldPosition = new Vector3( 190, -30, 20.5f );
-own.RunEvent<IPhysgunEvent>( x => x.OnPhysgunDrop() );
+foreach ( var x in listeners ) x.OnPhysgunDrop();
 var on = CircuitPartMount.Mounted( own )?.Body;
 return placed + "|" + (on.IsValid() ? on.Root.Name : "");
 '@
