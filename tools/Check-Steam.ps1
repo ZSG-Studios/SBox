@@ -1,13 +1,14 @@
 # Compiles the addons as players will, with Steam's s&box: plain Sandbox (code whitelist on), then every addon script
 # on it, then asks Steam's script resolver for the engine type names they use. The Server pass also asks it for every
 # engine and .NET member they use, as the script engine refuses one only when its line first runs (SteamCheck/ScriptMembers.cs).
+# It also finds lines that compile and are refused when they run with real values (SteamCheck/ScriptUses.cs).
 # Each pass has the engine compile every method body too, which the game leaves until the first call (SteamCheck/ScriptBodies.cs).
 # Compile only: Steam's folder is only read and copied from, nothing there is started.
 #   .\tools\Check-Steam.ps1                     Steam's engine with Steam's own Sandbox, what players have
 #   .\tools\Check-Steam.ps1 -Sandbox <folder>   another addons/sandbox folder
 #   -Code <folder>              check on this game code (a host game's whole Code) instead of Sandbox's
 #   -Scripts <folder>,<folder>  check the scripts under these folders too, along with ours, which they may use
-#   -Tests                      check all test scripts too, in the Server pass (tests run on the host)
+#   -Tests                      check all test scripts and the scripts in tools/Joint too, in the Server pass (they run on the host)
 #   -Realm Client|Server|Both   a client has no SERVER symbol and no .server.csx; Both (default) checks each
 param(
 	[string] $Steam,
@@ -17,7 +18,7 @@ param(
 	[ValidateSet( 'Client', 'Server', 'Both' )][string] $Realm = 'Both',
 	# Leaves the Kestrel turret, a project of its own, out.
 	[switch] $NoTurret,
-	# Checks every addon's tests and the integration tests too.
+	# Checks every addon's tests, the integration tests and the joint run's scripts too.
 	[switch] $Tests
 )
 
@@ -73,6 +74,30 @@ try {
 	# -File hands a list over as one string.
 	if ( $Scripts ) { $addons += @( $Scripts | ForEach-Object { $_ -split ',' } | ForEach-Object { (Resolve-Path -LiteralPath $_).Path } ) }
 
+	# The scripts the joint run sends are PowerShell text: written out for the Server pass, which checks them too.
+	if ( $Tests -and $Realm -ne 'Client' ) {
+		$folder = Join-Path $work 'snippets'
+		New-Item -ItemType Directory $folder | Out-Null
+		$command = "`$ErrorActionPreference = 'Stop'; . '$( $PSScriptRoot.Replace( "'", "''" ) )\ScriptSnippets.ps1'; Export-ScriptSnippets '$( $root.Replace( "'", "''" ) )' '$( $folder.Replace( "'", "''" ) )'"
+		$snippets = Start-Process -FilePath powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', "`"$command`"" -PassThru -NoNewWindow -RedirectStandardOutput ( Join-Path $work 'snippets.txt' ) -RedirectStandardError ( Join-Path $work 'snippets-errors.txt' )
+		[void]$snippets.Handle
+	}
+
+	$tool = Join-Path $work 'tool'
+	& $dotnet build ( Join-Path $PSScriptRoot 'SteamCheck/Sandbox.Test.Engine.csproj' ) "-p:Managed=$( Join-Path $cache 'bin/managed' )" --artifacts-path $tool -nologo -v:q | Out-Null
+	if ( $LASTEXITCODE -ne 0 ) { throw 'The Steam check tool did not build.' }
+	$names = Join-Path $work 'names.txt'
+	# The passes share nothing, so they run at the same time. They compile the game code while the names are collected.
+	$runs = [ordered]@{}
+	foreach ( $pass in $passes ) {
+		$folders = @( $addons; if ( $pass -eq 'Server' ) { $testFolders } )
+		$given = @( $cache, ( Join-Path $work "$pass/sandbox/Code" ), $names, $pass.ToLowerInvariant() ) + $folders | ForEach-Object { "`"$_`"" }
+		$run = Start-Process -FilePath ( Join-Path $tool 'bin/Sandbox.Test.Engine/debug/Sandbox.Test.Engine.exe' ) -ArgumentList $given -PassThru -NoNewWindow -RedirectStandardOutput ( Join-Path $work "$pass.txt" ) -RedirectStandardError ( Join-Path $work "$pass-errors.txt" )
+		# Without its handle taken now, a finished process gives no exit code.
+		[void]$run.Handle
+		$runs[$pass] = $run
+	}
+
 	# The names to ask for, collected as tools/ScriptTypes.ps1 does: words that stand where only a type can.
 	$texts = [ordered]@{}
 	foreach ( $file in Get-ChildItem -LiteralPath ( $addons + $testFolders ) -Recurse -File | Where-Object { $_.Extension -eq '.csx' -or ( $_.Extension -eq '.txt' -and $_.FullName -match '[\\/](turret|sign)[\\/]circuit[\\/]' ) } ) {
@@ -91,24 +116,16 @@ try {
 			if ( -not $ours.Contains( $name ) -and -not $members.Contains( $name ) ) { [void]$used.Add( $name ) }
 		}
 	}
-	$names = Join-Path $work 'names.txt'
-	Set-Content -LiteralPath $names -Value @( $used | Sort-Object )
-
-	$tool = Join-Path $work 'tool'
-	& $dotnet build ( Join-Path $PSScriptRoot 'SteamCheck/Sandbox.Test.Engine.csproj' ) "-p:Managed=$( Join-Path $cache 'bin/managed' )" --artifacts-path $tool -nologo -v:q | Out-Null
-	if ( $LASTEXITCODE -ne 0 ) { throw 'The Steam check tool did not build.' }
 	$exit = 0
 	$expected = @( Get-Content -LiteralPath ( Join-Path $PSScriptRoot 'SteamCheck/csharp-expected.txt' ) | Where-Object { $_ -and -not $_.StartsWith( '#' ) } )
-	# The passes share nothing, so they run at the same time.
-	$runs = [ordered]@{}
-	foreach ( $pass in $passes ) {
-		$folders = @( $addons; if ( $pass -eq 'Server' ) { $testFolders } )
-		$given = @( $cache, ( Join-Path $work "$pass/sandbox/Code" ), $names, $pass.ToLowerInvariant() ) + $folders | ForEach-Object { "`"$_`"" }
-		$run = Start-Process -FilePath ( Join-Path $tool 'bin/Sandbox.Test.Engine/debug/Sandbox.Test.Engine.exe' ) -ArgumentList $given -PassThru -NoNewWindow -RedirectStandardOutput ( Join-Path $work "$pass.txt" ) -RedirectStandardError ( Join-Path $work "$pass-errors.txt" )
-		# Without its handle taken now, a finished process gives no exit code.
-		[void]$run.Handle
-		$runs[$pass] = $run
+	if ( $snippets ) {
+		$snippets.WaitForExit()
+		Get-Content -LiteralPath ( Join-Path $work 'snippets.txt' ), ( Join-Path $work 'snippets-errors.txt' ) | ForEach-Object { Write-Host $_ }
+		if ( $snippets.ExitCode -ne 0 -or -not ( Get-ChildItem -LiteralPath $folder ) ) { throw 'The scripts in tools/Joint could not be read.' }
 	}
+	# The passes wait for this file, so it comes last and whole.
+	Set-Content -LiteralPath "$names.part" -Value @( $used | Sort-Object )
+	Move-Item -LiteralPath "$names.part" -Destination $names
 	foreach ( $pass in $passes ) {
 		$runs[$pass].WaitForExit()
 		Write-Host "-- $pass"
@@ -131,7 +148,7 @@ try {
 }
 finally {
 	# Stopped halfway, a pass would still hold its files.
-	if ( $runs ) { foreach ( $run in $runs.Values ) { if ( -not $run.HasExited ) { $run.Kill(); $run.WaitForExit() } } }
+	foreach ( $run in @( $snippets; if ( $runs ) { $runs.Values } ) | Where-Object { $_ } ) { if ( -not $run.HasExited ) { $run.Kill(); $run.WaitForExit() } }
 	Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
 if ( $exit -ne 0 ) { Write-Host "FAIL Steam compile"; exit 1 }

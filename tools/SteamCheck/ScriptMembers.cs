@@ -15,8 +15,32 @@ static class ScriptMembers
 {
 	const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
 
+	public sealed record Program( ScriptUses.Models Models, SyntaxTree[] Trees, List<ScriptUses.Snippet> Sent );
+
+	/// <summary>Reads every script with the C# compiler. Needs nothing of the engine, so it can run beside it.</summary>
+	public static Program Read( Dictionary<string, string> files, byte[] gameCode, string managed, string usings, string snippets )
+	{
+		var parse = CSharpParseOptions.Default.WithLanguageVersion( LanguageVersion.Preview ).WithPreprocessorSymbols( "SANDBOX", "SERVER" );
+		var trees = files.Select( x => CSharpSyntaxTree.ParseText( x.Value, parse, x.Key ) ).Append( CSharpSyntaxTree.ParseText( usings, parse, "usings" ) ).ToArray();
+		var framework = ((string)AppContext.GetData( "TRUSTED_PLATFORM_ASSEMBLIES" )).Split( Path.PathSeparator )
+			.Where( x => Path.GetFileName( x ).StartsWith( "System." ) || Path.GetFileName( x ) is "mscorlib.dll" or "netstandard.dll" );
+		var engine = Directory.GetFiles( managed, "*.dll" ).Where( x => Path.GetFileName( x ).StartsWith( "Sandbox." ) || Path.GetFileName( x ).StartsWith( "Microsoft.AspNetCore." ) );
+		var references = framework.Concat( engine ).GroupBy( Path.GetFileName ).Select( x => (MetadataReference)MetadataReference.CreateFromFile( x.First() ) )
+			.Append( MetadataReference.CreateFromImage( gameCode ) );
+		var sent = ScriptUses.Snippets( snippets, parse );
+		var compilation = CSharpCompilation.Create( "typed", trees.Concat( sent.Select( x => x.Tree ) ).Append( ScriptUses.PlantedTree( parse ) ), references, new CSharpCompilationOptions( OutputKind.ConsoleApplication ) );
+		var models = new ScriptUses.Models( compilation );
+
+		// Reading every script is the slow part, and each can be read on its own. A model keeps what it has read.
+		System.Threading.Tasks.Parallel.ForEach( compilation.SyntaxTrees, x =>
+		{
+			foreach ( var name in x.GetRoot().DescendantNodes().OfType<IdentifierNameSyntax>() ) models.Of( x ).GetSymbolInfo( name );
+		} );
+		return new( models, trees, sent );
+	}
+
 	/// <summary>Prints each type or member scripts can't use, by file and line. True when there is none.</summary>
-	public static bool Check( Dictionary<string, string> files, byte[] gameCode, string managed, string usings )
+	public static bool Check( System.Threading.Tasks.Task<Program> reading )
 	{
 		var resolver = typeof( ScriptSystem ).GetField( "_resolver", Hidden )?.GetValue( Game.Scripting );
 		var runtime = typeof( ScriptSystem ).GetField( "_runtime", Hidden )?.GetValue( Game.Scripting );
@@ -83,15 +107,7 @@ static class ScriptMembers
 			return false;
 		}
 
-		var parse = CSharpParseOptions.Default.WithLanguageVersion( LanguageVersion.Preview ).WithPreprocessorSymbols( "SANDBOX", "SERVER" );
-		var trees = files.Select( x => CSharpSyntaxTree.ParseText( x.Value, parse, x.Key ) ).Append( CSharpSyntaxTree.ParseText( usings, parse, "usings" ) ).ToArray();
-		var framework = ((string)AppContext.GetData( "TRUSTED_PLATFORM_ASSEMBLIES" )).Split( Path.PathSeparator )
-			.Where( x => Path.GetFileName( x ).StartsWith( "System." ) || Path.GetFileName( x ) is "mscorlib.dll" or "netstandard.dll" );
-		var engine = Directory.GetFiles( managed, "*.dll" ).Where( x => Path.GetFileName( x ).StartsWith( "Sandbox." ) || Path.GetFileName( x ).StartsWith( "Microsoft.AspNetCore." ) );
-		var references = framework.Concat( engine ).GroupBy( Path.GetFileName ).Select( x => (MetadataReference)MetadataReference.CreateFromFile( x.First() ) )
-			.Append( MetadataReference.CreateFromImage( gameCode ) );
-		var compilation = CSharpCompilation.Create( "typed", trees, references, new CSharpCompilationOptions( OutputKind.ConsoleApplication ) );
-
+		var (models, trees, _) = reading.Result;
 		var assemblies = AppDomain.CurrentDomain.GetAssemblies().GroupBy( x => x.GetName().Name ).ToDictionary( x => x.Key, x => x.Last() );
 		Type Real( ITypeSymbol type )
 		{
@@ -115,6 +131,7 @@ static class ScriptMembers
 			try { return real.MakeGenericType( arguments.Select( x => Real( x ) ?? typeof( object ) ).ToArray() ); }
 			catch ( ArgumentException ) { return null; }
 		}
+
 		static bool Ours( ISymbol symbol ) => symbol.Locations.Any( x => x.IsInSource );
 
 		var asked = 0;
@@ -122,7 +139,7 @@ static class ScriptMembers
 		var refused = new SortedSet<string>( StringComparer.Ordinal );
 		foreach ( var tree in trees.SkipLast( 1 ) )
 		{
-			var model = compilation.GetSemanticModel( tree );
+			var model = models.Of( tree );
 			void Refuse( SyntaxNode at, string what ) => refused.Add( $"{tree.FilePath}({tree.GetLineSpan( at.Span ).StartLinePosition.Line + 1}): {what}" );
 
 			foreach ( var node in tree.GetRoot().DescendantNodes( x => x is not (AttributeListSyntax or UsingDirectiveSyntax) ) )
@@ -186,7 +203,9 @@ static class ScriptMembers
 		foreach ( var line in refused ) Console.WriteLine( $"refused member: {line} is unavailable to scripts" );
 		var good = refused.Count == 0 && asked > 0;
 		Console.WriteLine( $"{(good ? "PASS" : "FAIL")} script members: {asked} uses checked, {refused.Count} refused, {unread} not read" );
-		return good;
+		// The scripts that PowerShell files send are only checked for what is refused when it runs.
+		var uses = ScriptUses.Check( models, models.Compilation.SyntaxTrees.Where( x => x.FilePath != "usings" ).ToArray(), Real );
+		return good && uses;
 	}
 
 	// Forms C# takes and the script engine refuses when the line first runs. Each was tried in the engine itself.

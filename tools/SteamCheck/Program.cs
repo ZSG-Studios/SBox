@@ -79,20 +79,38 @@ static class Check
 				files[part ? key + ".csx" : key] = File.ReadAllText( file );
 			}
 
+		// Written while the game code compiled, and moved into place when it is whole.
+		for ( var i = 0; !File.Exists( names ); i++ )
+		{
+			if ( i > 1200 ) { Console.WriteLine( "FAIL no list of names came" ); return 1; }
+			await Task.Delay( 100 );
+		}
+
 		var result = Game.Scripting.LoadFiles( files );
 		foreach ( var e in result.Diagnostics ) Console.WriteLine( $"{e.ResourcePath}({e.Line},{e.Column}): {e.Message}" );
 		var scripts = result.Success && result.Diagnostics.Count == 0;
 		Console.WriteLine( $"{(scripts ? "PASS" : "FAIL")} {files.Count} scripts, {result.Diagnostics.Count} diagnostics" );
 
-		var types = TypeNames( names );
-		// Before anything is awaited: scripts belong to the thread that loaded them. Its controls take their place.
-		var bodies = ScriptBodies.Check();
-		await Members( group, compiler, gameCode, files, Path.Combine( code, "..", "..", "typed" ) );
-		// A client's scripts name host types that are not there.
-		var members = !server || ScriptMembers.Check( files, compiler.Output.AssemblyData, managed, Usings( gameCode ) );
-		return types && scripts && bodies && members ? 0 : 1;
-	}
+		// The rest asks about loaded scripts, and one bad file keeps every one of them out.
+		if ( !result.Success )
+		{
+			Console.WriteLine( "FAIL the scripts did not load: their bodies, members and uses are not checked" );
+			return 1;
+		}
 
+		// What only the C# compiler does runs beside what the engine is asked, which has to stay on this thread.
+		var plain = Task.Run( () => Members( group, compiler, gameCode, files, Path.Combine( code, "..", "..", "typed" ) ) );
+		var output = compiler.Output.AssemblyData;
+		var reading = server ? Task.Run( () => ScriptMembers.Read( files, output, managed, Usings( gameCode ), Path.Combine( Path.GetDirectoryName( names ), "snippets" ) ) ) : null;
+		var types = TypeNames( names );
+		// A client's scripts name host types that are not there.
+		var snippets = !server || ScriptUses.Compile( reading.Result.Sent );
+		var members = !server || ScriptMembers.Check( reading );
+		// After all that needs the scripts loaded: its controls take their place.
+		var bodies = ScriptBodies.Check();
+		await plain;
+		return types && snippets && scripts && bodies && members ? 0 : 1;
+	}
 
 	// The script engine binds members when a line first runs, so the same files also go through the C# compiler,
 	// which finds a member this engine does not have.

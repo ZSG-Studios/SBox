@@ -180,7 +180,7 @@ $declared | Group-Object { ( $_ -split ' ' )[0] } | Where-Object { $_.Count -gt 
 
 # Compiles everything from a copy and never starts Steam's s&box. Not filtered by -Only, so no later check can skip it.
 if ( $Compile ) {
-	$options = @( if ( $SeparateTurret ) { '-NoTurret' } )
+	$options = @( '-Tests'; if ( $SeparateTurret ) { '-NoTurret' } )
 	& powershell -NoProfile -ExecutionPolicy Bypass -File ( Join-Path $PSScriptRoot 'Check-Steam.ps1' ) @options
 	if ( $LASTEXITCODE -ne 0 ) { Fail "steam: does not compile with Steam's engine and its Sandbox (tools/Check-Steam.ps1 $options)" }
 	else { Write-Host "PASS steam: compiles with Steam's engine and its Sandbox" }
