@@ -342,7 +342,7 @@ public sealed class SafeguardGhosting
 	static bool Asleep( SafeguardPropSafety safety )
 	{
 		foreach ( var body in safety.Bodies() )
-			if ( body.MotionEnabled && !body.Sleeping ) return false;
+			if ( body.MotionEnabled && (body.IsProxy || !body.Sleeping) ) return false;
 		return true;
 	}
 

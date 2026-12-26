@@ -124,8 +124,9 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 	{
 		if ( !Idle || Holders > 0 || WasHeld || Ghosted || SpawnCheck || Thrown || SinceReleased <= 0.25f ) return false;
 		if ( RealTime.Now >= readAt || GameObject.Children.Count != children ) return false;
+		// Sleeping is the host's own body's word. A prop another machine simulates moves without it.
 		foreach ( var body in bodies )
-			if ( !body.IsValid() || body.MotionEnabled && !body.Sleeping ) return false;
+			if ( !body.IsValid() || body.MotionEnabled && (body.IsProxy || !body.Sleeping) ) return false;
 		return LastPosition is { } last && GameObject.WorldPosition == last && GameObject.Tags.Has( "noclip" ) == WasNoclip;
 	}
 
