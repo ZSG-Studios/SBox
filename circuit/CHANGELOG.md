@@ -14,6 +14,7 @@
 - You can select what you see: a part on a **Fading Door**, on another part or right beside one is picked before what is behind it, and **middle mouse** or **L** steps through everything under the crosshair from front to back.
 - **Constant:** **Secret** can be switched off and on without losing the value, and shows it as stars. Saves and copies keep it on the same server.
 - **Secret** also holds for players you share your build with: they can't wire a secret value onward, or change the parts it goes through. They see stars there. What you show on a screen or send on a public radio channel can still be read. (not yet checked in game)
+- The **Circuit** tab no longer logs errors while you are dead with the spawn menu open.
 - Connecting a wire does less work in large builds and in the open Wire settings.
 - A **Wire** started from an input can end on a Sandbox button.
 
