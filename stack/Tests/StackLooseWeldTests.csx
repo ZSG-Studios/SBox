@@ -11,9 +11,12 @@ public static class StackLooseWeldTests
 
 		try
 		{
-			foreach ( var (loose, weld) in new[] { (true, StackWeld.Chain), (true, StackWeld.Original), (true, StackWeld.None), (false, StackWeld.Chain) }
-				.Select( x => (x.Item1, x.Item2) ).ToList() )
+			var welds = new[] { StackWeld.Chain, StackWeld.Original, StackWeld.None, StackWeld.Chain };
+			for ( var n = 0; n < welds.Length; n++ )
 			{
+				// The last case is the frozen original.
+				var loose = n < 3;
+				var weld = welds[n];
 				var prop = StackFixture.Prop();
 				made.Add( prop );
 				var body = prop.GetComponent<Rigidbody>();

@@ -78,8 +78,10 @@ return $"{moved.Reason};{off:0.0};{rose:0.0};{held.Reason}";
 
 # Stack welds two copies, Freeze on, onto a loose and a frozen prop.
 $stack = @'
-foreach ( var (name, at, loose) in new[] { ("ja_loose", new Vector3( 300, -200, 60 ), true), ("ja_frozen", new Vector3( 300, 200, 60 ), false) } )
+foreach ( var loose in new[] { true, false } )
 {
+	var name = loose ? "ja_loose" : "ja_frozen";
+	var at = new Vector3( 300, loose ? -200 : 200, 60 );
 	var prop = Box( name, at, new Vector3( 24, 24, 24 ), Color.Green );
 	var body = prop.GetComponent<Rigidbody>(); body.Gravity = false; body.MotionEnabled = loose;
 	var request = new StackRequest { Count = 2, Freeze = true, Weld = StackWeld.Chain };

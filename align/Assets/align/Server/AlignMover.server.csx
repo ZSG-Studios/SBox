@@ -24,53 +24,69 @@ public static class AlignMover
 	{
 		if ( !target.IsValid() ) return;
 
-		var moves = new List<(GameObject Object, Transform To)> { (target, world.WithScale( target.WorldScale )) };
-		foreach ( var rider in Riders( target ) ) moves.Add( (rider, Carried( target, world, rider )) );
+		var moves = Moves( target, world );
 
 		// Every weld is let go before anything moves, and made again when everything is in place.
-		var welds = new List<(GameObject Part, GameObject Support, Joint Wheel)>();
-		foreach ( var move in moves )
+		var supports = new Dictionary<GameObject, GameObject>();
+		var wheels = new List<Joint>();
+		foreach ( var part in moves.Keys )
 		{
-			var mount = Mount( move.Object );
+			var mount = Mount( part );
 			if ( mount is null ) continue;
 
 			// A wheel's joint keeps its own settings: switched off for the move, it is built again in the new place.
-			var wheel = mount is WheelJoint ? mount : null;
-			welds.Add( (move.Object, mount.Body, wheel) );
-			if ( wheel is not null ) wheel.Enabled = false;
-			else if ( mount.GameObject == move.Object ) mount.Destroy();
+			if ( mount is WheelJoint )
+			{
+				wheels.Add( mount );
+				mount.Enabled = false;
+				continue;
+			}
+
+			supports.Add( part, mount.Body );
+			if ( mount.GameObject == part ) mount.Destroy();
 			else mount.GameObject.DestroyImmediate();
 		}
 
 		foreach ( var move in moves )
 		{
-			move.Object.WorldTransform = move.To;
-			foreach ( var body in move.Object.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) )
+			move.Key.WorldTransform = move.Value;
+			foreach ( var body in move.Key.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) )
 			{
 				body.Velocity = Vector3.Zero;
 				body.AngularVelocity = Vector3.Zero;
 			}
 		}
 
-		foreach ( var weld in welds )
+		foreach ( var weld in supports )
 		{
-			if ( weld.Wheel is not null ) weld.Wheel.Enabled = true;
-			else
-			{
-				// As Circuit and Sign weld a placed part.
-				var joint = weld.Part.AddComponent<FixedJoint>();
-				joint.Attachment = Joint.AttachmentMode.LocalFrames;
-				joint.LocalFrame1 = new Transform();
-				joint.LocalFrame2 = Joint.GetBodyLocalFrame( weld.Support, weld.Part.WorldTransform );
-				joint.AngularFrequency = 0;
-				joint.LinearFrequency = 0;
-				joint.Body = weld.Support;
-				joint.EnableCollision = false;
-			}
+			// As Circuit and Sign weld a placed part.
+			var joint = weld.Key.AddComponent<FixedJoint>();
+			joint.Attachment = Joint.AttachmentMode.LocalFrames;
+			joint.LocalFrame1 = new Transform();
+			joint.LocalFrame2 = Joint.GetBodyLocalFrame( weld.Value, weld.Key.WorldTransform );
+			joint.AngularFrequency = 0;
+			joint.LinearFrequency = 0;
+			joint.Body = weld.Value;
+			joint.EnableCollision = false;
+			if ( weld.Key.Network.Active ) weld.Key.Network.Refresh();
+		}
 
-			if ( weld.Part.Network.Active ) weld.Part.Network.Refresh();
+		foreach ( var wheel in wheels )
+		{
+			wheel.Enabled = true;
+			var part = Root( wheel.GameObject );
+			if ( part.Network.Active ) part.Network.Refresh();
 		}
 	}
+
+	// Where the object and each part on it go when the object goes to world.
+	static Dictionary<GameObject, Transform> Moves( GameObject target, Transform world )
+	{
+		var moves = new Dictionary<GameObject, Transform> { { target, world.WithScale( target.WorldScale ) } };
+		foreach ( var rider in Riders( target ) ) moves.Add( rider, Carried( target, world, rider ) );
+		return moves;
+	}
+
 
 	/// <summary>
 	/// The parts that move with <paramref name="target"/>: those its own weld holds to it, and those held
@@ -156,19 +172,17 @@ public static class AlignMover
 	{
 		if ( !target.IsValid() ) return false;
 
-		var moves = new List<(GameObject Object, Transform To)> { (target, world) };
-		foreach ( var rider in Riders( target ) ) moves.Add( (rider, Carried( target, world, rider )) );
+		var moves = Moves( target, world );
 
 		foreach ( var player in target.Scene.GetAll<Player>() )
 		{
-			if ( !player.IsValid() || player.Health <= 0 || player.GameObject.Tags.Has( "noclip" ) ||
-				moves.Any( x => player.GameObject.Root == x.Object ) ||
+			if ( !player.IsValid() || player.Health <= 0 || player.GameObject.Tags.Has( "noclip" ) || moves.ContainsKey( player.GameObject.Root ) ||
 				player.GameObject.Components.Get<BaseChair>( FindMode.EverythingInSelfAndAncestors ).IsValid() ) continue;
 
 			var controller = player.Controller;
 			var radius = (controller?.BodyRadius ?? 16f) * 0.5f;
 			var height = controller?.CurrentHeight ?? 72f;
-			if ( moves.Any( x => Overlaps( x.Object, x.To, player.WorldPosition, radius, height ) ) ) return true;
+			if ( moves.Any( x => Overlaps( x.Key, x.Value, player.WorldPosition, radius, height ) ) ) return true;
 		}
 
 		return false;
