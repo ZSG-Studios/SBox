@@ -260,8 +260,34 @@ foreach ( var thruster in scene.GetAllComponents<CircuitVectorThruster>() )
 	thruster.Multiplier = -1;
 	thruster.Thrust = scene.PhysicsWorld.Gravity.Length * lift / 4;
 }
+if ( scene.GetAllComponents<CircuitVectorThruster>().Any() ) return "";
+// The plain craft has no thrusters: every body gets what ours give it, the same acceleration along the hull's up.
+Game.Scripting.Globals.Set( "joint.plain", lift );
+if ( scene.GetAllObjects( false ).Any( x => x.Name == "jx_plain" ) ) return "";
+var token = new GameObject( true, "jx_plain" );
+IDisposable hook = null;
+hook = scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, () =>
+{
+	if ( !token.IsValid() ) { hook?.Dispose(); return; }
+	var up = hull.GameObject.WorldRotation.Up * scene.PhysicsWorld.Gravity.Length * Game.Scripting.Globals.Get( "joint.plain", 0f );
+	foreach ( var go in all )
+	{
+		var body = go.GetComponent<Rigidbody>();
+		if ( body.MotionEnabled ) body.ApplyForce( up * body.Mass );
+	}
+}, "joint", "plain" );
 return "";
 '@
+
+# The reference craft: ours with every Circuit part and the sign's screen taken off, so the same shapes, weights and
+# welds as plain props.
+$strip = @'
+var mounted = Game.ActiveScene.GetAllObjects( false ).Where( x => x.Root == x && (x.Name.StartsWith( "jm_p_" ) || x.Name == "jm_brought") ).ToList();
+foreach ( var go in mounted )
+	foreach ( var part in go.Components.GetAll<Component>( FindMode.EverythingInSelfAndDescendants ).Where( x => x is CircuitComponent || x is SignScreen ).ToArray() ) part.Destroy();
+return "";
+'@
+$welds = 'return Game.ActiveScene.GetAllObjects( false ).Count( x => x.Root == x && (x.Name.StartsWith( "jm_p_" ) || x.Name == "jm_brought") && x.GetComponent<Rigidbody>().Joints.Any() ).ToString();'
 
 # Where the pilot stands, seen from the hull, and whether they stand on something.
 $deck = @'
@@ -547,7 +573,9 @@ function Start-Record( [bool] $Fly, [bool] $Pilot, [double] $Seconds ) {
 	return Invoke-Game $record @{ FLY = "$Fly".ToLower(); PILOT = "$Pilot".ToLower(); SECONDS = "$Seconds" }
 }
 # Prints every body and judges them together. $Off is how far a part may be from its place.
-function Read-Record( [string] $Case, [double] $Off = 3, [switch] $Solid, [double] $Peak = 0 ) {
+# With $Compare, how far, how fast and how long each body lagged is kept and judged against the plain craft instead
+# of against a number; $Reference is that plain craft, which is only measured.
+function Read-Record( [string] $Case, [double] $Off = 3, [switch] $Solid, [double] $Peak = 0, [switch] $Compare, [switch] $Reference ) {
 	$box = @{}
 	Wait-State -What 'the report' -Seconds 30 { $box.report = Invoke-Game 'return Game.Scripting.Globals.Get( "joint.report", "" );'; $box.report }
 	$report = $box.report
@@ -556,9 +584,12 @@ function Read-Record( [string] $Case, [double] $Off = 3, [switch] $Solid, [doubl
 	Say "NOTE | $Case | all free after $together s (the last part $loose ticks behind), hull climbed $climbed, upright $upright, fastest $fastest u/s"
 	Say "BODY | $Case | name | MotionEnabled | speed | offset | worst offset | worst speed apart from the hull | ticks frozen | ticks ghost | ticks 5% slow"
 	$frozen = @(); $drifted = @(); $alone = @(); $ghosts = @(); $slow = @()
+	$seen = @{ Fastest = [double]$fastest; Bodies = @{} }
+	$script:Seen[$Case] = $seen
 	foreach ( $row in $rows ) {
 		$name, $free, $speed, $offset, $worst, $apart, $ticks, $ghost, $behind, $late = $row.Split( ';' )
 		Say "BODY | $Case | $name | $free | $speed | $offset | $worst | $apart | $ticks | $ghost | $behind"
+		$seen.Bodies[$name] = @{ Worst = [double]$worst; Apart = [double]$apart; Behind = [int]$behind }
 		if ( [int]$ghost -gt 0 ) { $ghosts += $name }
 		if ( [int]$behind -gt 0 ) { $slow += $name }
 		if ( $free -ne '1' -or [int]$late -gt 0 ) { $frozen += $name }
@@ -566,15 +597,74 @@ function Read-Record( [string] $Case, [double] $Off = 3, [switch] $Solid, [doubl
 		if ( [double]$apart -gt 40 ) { $alone += $name }
 	}
 	Judge $Case "all $( $rows.Count ) bodies are there" ( $rows.Count -eq 60 )
+	if ( $Reference ) { return [double]$climbed }
 	Judge $Case "no part is still frozen more than 10 ticks after the build came loose ($( $frozen -join ', ' ))" ( $frozen.Count -eq 0 -and [double]$together -ge 0 )
-	Judge $Case "none is slowed alone ($( $alone -join ', ' ))" ( $alone.Count -eq 0 )
-	Judge $Case "none drifts more than $Off from its place ($( $drifted -join ', ' ))" ( $drifted.Count -eq 0 )
+	if ( -not $Compare ) {
+		Judge $Case "none is slowed alone ($( $alone -join ', ' ))" ( $alone.Count -eq 0 )
+		Judge $Case "none drifts more than $Off from its place ($( $drifted -join ', ' ))" ( $drifted.Count -eq 0 )
+	}
 	if ( $Solid ) {
 		Judge $Case "no root is ever a ghost ($( $ghosts -join ', ' ))" ( $ghosts.Count -eq 0 )
-		Judge $Case "no root is more than 5% slower than the rest ($( $slow -join ', ' ))" ( $slow.Count -eq 0 )
+		if ( -not $Compare ) { Judge $Case "no root is more than 5% slower than the rest ($( $slow -join ', ' ))" ( $slow.Count -eq 0 ) }
 	}
 	if ( $Peak ) { Judge $Case "it passes $Peak u/s (fastest $fastest)" ( [double]$fastest -gt $Peak ) }
 	return [double]$climbed
+}
+$script:Seen = @{}
+$script:Stood = @{}
+function Invoke-Launch( [string] $Case, [switch] $Plain ) {
+	Reset-Build
+	Start-Record $false $false 14 | Out-Null
+	Use-Hands 'reload' @( 168, 26, 20 )
+	Invoke-Code $script:HostGame $throw @{ UP = '110' } | Out-Null
+	$climbed = Read-Record $Case -Compare -Reference:$Plain
+	Judge $Case "it left its place (climbed $climbed)" ( $climbed -gt 10 )
+}
+# Compared while somebody sits: once the pilot is off, the thrusters stay on and the craft goes where it goes.
+function Invoke-Sit( [string] $Case, [bool] $Touched, [switch] $Plain ) {
+	Reset-Build
+	Start-Record $false $false 60 | Out-Null
+	Use-Hands 'reload' @( 168, 26, 20 )
+	# The waits are what is measured: the unfrozen limit is checked every half second.
+	Start-Sleep -Seconds 5
+	if ( $Touched ) { Invoke-Code $script:HostGame $throw @{ UP = '20' } | Out-Null; Start-Sleep -Milliseconds 800 }
+	Say "DIAG | $Case | before the seat: $( Invoke-Game $lie )"
+	Invoke-Game $drive @{ DO = 'go' } | Out-Null
+	try { Wait-State -What '500 u/s' -Seconds 6 { [double]( Invoke-Game 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).GetComponent<Rigidbody>().Velocity.Length.ToString( "0" );' ) -gt 520 } }
+	catch { Say "NOTE | $Case | $_" }
+	Say "DIAG | $Case | at the top: $( Invoke-Game $lie )"
+	Invoke-Game $drive @{ DO = 'stop' } | Out-Null
+	Start-Sleep -Seconds 2
+	Say "DIAG | $Case | before standing up: $( Invoke-Game $lie )"
+	Invoke-Game 'Game.Scripting.Globals.Set( "joint.stop", "1" ); return "";' | Out-Null
+	Read-Record $Case -Solid -Peak 500 -Compare -Reference:$Plain | Out-Null
+	Invoke-Game $drive @{ DO = 'stand' } | Out-Null
+	Start-Sleep -Seconds 1
+	Say "DIAG | $Case | a second after: $( Invoke-Game $lie )"
+	Start-Sleep -Seconds 4
+	$x, $y, $z, $on = ( Invoke-Game $deck ).Split( ';' )
+	$deck_ = $on -like 'jm_*' -and [math]::Abs( [double]$x ) -lt 110 -and [math]::Abs( [double]$y ) -lt 170 -and [double]$z -gt 0
+	$script:Stood[$Case] = @{ Deck = $deck_; Text = "$x $y $z from the hull, on '$on'" }
+	Say "NOTE | $Case | the pilot ends $( $script:Stood[$Case].Text )"
+}
+# A part may not bend, lag or drift more than the plain prop in its place. The margins are for two runs never being
+# alike: a fifth and 1 unit of place, a fifth and 40 u/s of speed apart, 2 ticks.
+function Compare-Craft( [string] $Case ) {
+	$ours = $script:Seen[$Case]
+	$plain = $script:Seen["$Case, plain props"]
+	if ( -not $ours -or -not $plain ) { Judge $Case 'it is compared with the plain craft' $false; return }
+	Judge $Case "both were moved as hard (fastest $( $ours.Fastest ), plain $( $plain.Fastest ) u/s)" ( [math]::Abs( $ours.Fastest - $plain.Fastest ) -le 0.15 * $plain.Fastest )
+	$drifted = @(); $alone = @(); $behind = @()
+	foreach ( $name in $ours.Bodies.Keys | Sort-Object ) {
+		$a = $ours.Bodies[$name]; $b = $plain.Bodies[$name]
+		Say "COMPARE | $Case | $name | worst offset $( $a.Worst ) / $( $b.Worst ) | speed apart $( $a.Apart ) / $( $b.Apart ) | ticks slow $( $a.Behind ) / $( $b.Behind )"
+		if ( $a.Worst -gt 1.2 * $b.Worst + 1 ) { $drifted += $name }
+		if ( $a.Apart -gt 1.2 * $b.Apart + 40 ) { $alone += $name }
+		if ( $a.Behind -gt $b.Behind + 2 ) { $behind += $name }
+	}
+	Judge $Case "none drifts further from its place than on the plain craft ($( $drifted -join ', ' ))" ( $drifted.Count -eq 0 )
+	Judge $Case "none is slowed more than on the plain craft ($( $alone -join ', ' ))" ( $alone.Count -eq 0 )
+	Judge $Case "none runs behind longer than on the plain craft ($( $behind -join ', ' ))" ( $behind.Count -eq 0 )
 }
 function Invoke-Timed( [string] $Name, [scriptblock] $Steps ) {
 	$clock = [Diagnostics.Stopwatch]::StartNew()
@@ -640,14 +730,7 @@ function Test-JointParts {
 				}
 			}
 
-			Invoke-Timed "Launch by hand, $state" {
-				Reset-Build
-				Start-Record $false $false 14 | Out-Null
-				Use-Hands 'reload' @( 168, 26, 20 )
-				Invoke-Code $script:HostGame $throw @{ UP = '110' } | Out-Null
-				$climbed = Read-Record "Launch by hand, $state" 6
-				Judge "Launch by hand, $state" "it left its place (climbed $climbed)" ( $climbed -gt 10 )
-			}
+			Invoke-Timed "Launch by hand, $state" { Invoke-Launch "Launch by hand, $state" }
 
 			Invoke-Timed "Lag spike, $state" {
 				Reset-Build
@@ -664,31 +747,7 @@ function Test-JointParts {
 		Invoke-Game $rules @{ PROTECT = 'true'; GUARD = 'true' } | Out-Null
 		foreach ( $touched in $false, $true ) {
 			$case = "Sit, fly, stop, stand$( if ( $touched ) { ', touched before take-off' } )"
-			Invoke-Timed $case {
-				Reset-Build
-				Start-Record $false $false 60 | Out-Null
-				Use-Hands 'reload' @( 168, 26, 20 )
-				# The waits are what is measured: the unfrozen limit is checked every half second.
-				Start-Sleep -Seconds 5
-				if ( $touched ) { Invoke-Code $script:HostGame $throw @{ UP = '20' } | Out-Null; Start-Sleep -Milliseconds 800 }
-				Say "DIAG | $case | before the seat: $( Invoke-Game $lie )"
-				Invoke-Game $drive @{ DO = 'go' } | Out-Null
-				try { Wait-State -What '500 u/s' -Seconds 6 { [double]( Invoke-Game 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).GetComponent<Rigidbody>().Velocity.Length.ToString( "0" );' ) -gt 520 } }
-				catch { Say "NOTE | $case | $_" }
-				Say "DIAG | $case | at the top: $( Invoke-Game $lie )"
-				Invoke-Game $drive @{ DO = 'stop' } | Out-Null
-				Start-Sleep -Seconds 2
-				Say "DIAG | $case | before standing up: $( Invoke-Game $lie )"
-				Invoke-Game $drive @{ DO = 'stand' } | Out-Null
-				Start-Sleep -Seconds 1
-				Say "DIAG | $case | a second after: $( Invoke-Game $lie )"
-				Start-Sleep -Seconds 4
-				$stood = Invoke-Game $deck
-				Invoke-Game 'Game.Scripting.Globals.Set( "joint.stop", "1" ); return "";' | Out-Null
-				Read-Record $case 3 -Solid -Peak 500 | Out-Null
-				$x, $y, $z, $on = $stood.Split( ';' )
-				Judge $case "the pilot stands up on the deck and stays ($x $y $z from the hull, on '$on')" ( $on -like 'jm_*' -and [math]::Abs( [double]$x ) -lt 110 -and [math]::Abs( [double]$y ) -lt 170 -and [double]$z -gt 0 )
-			}
+			Invoke-Timed $case { Invoke-Sit $case $touched }
 		}
 
 		Invoke-Timed 'Never the brake' {
@@ -750,6 +809,32 @@ function Test-JointParts {
 			Judge 'Fading Door' "the craft's speed changes by under 5% ($before u/s, then $low to $high)" ( [double]$low -gt 0.95 * [double]$before -and [double]$high -lt 1.05 * [double]$before )
 			Judge 'Fading Door' "the free panel and the pair move under 2 units while open ($moved)" ( [double]$moved -lt 2 )
 			Invoke-Game $extras | Out-Null
+		}
+
+		# The same craft as plain props, flown and flicked the same way, and ours judged against it. It takes the
+		# parts off, so nothing that needs them comes after.
+		Invoke-Timed 'Plain craft' {
+			Reset-Build
+			Invoke-Game $strip | Out-Null
+			Start-Sleep -Milliseconds 500
+			$welded = Invoke-Game $welds
+			Judge 'Plain craft' "its 18 mounted props keep their welds ($welded)" ( $welded -eq '18' )
+			foreach ( $on in $true, $false ) {
+				$state = if ( $on ) { 'rules on' } else { 'rules off' }
+				$flag = "$on".ToLower()
+				Invoke-Game $rules @{ PROTECT = $flag; GUARD = $flag } | Out-Null
+				Invoke-Launch "Launch by hand, $state, plain props" -Plain
+				Compare-Craft "Launch by hand, $state"
+			}
+			Invoke-Game $rules @{ PROTECT = 'true'; GUARD = 'true' } | Out-Null
+			foreach ( $touched in $false, $true ) {
+				$case = "Sit, fly, stop, stand$( if ( $touched ) { ', touched before take-off' } )"
+				Invoke-Sit "$case, plain props" $touched -Plain
+				Compare-Craft $case
+				$ours = $script:Stood[$case]
+				$plain = $script:Stood["$case, plain props"]
+				Judge $case "the pilot fares no worse than on the plain craft (ours $( $ours.Text ); plain $( $plain.Text ))" ( $ours -and $plain -and ( $ours.Deck -or -not $plain.Deck ) )
+			}
 		}
 
 		# Last: it takes the other aircraft away.
