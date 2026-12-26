@@ -7,12 +7,14 @@ owner's Secret Constant.
 Needs the Buildkit Play editor open on Steam's s&box, stopped and saved. Hosts privately and joins one guest.
 Blueprint: the guest, not chosen, copies by aiming, by area and through a part of their own wired to the owner's
 lamp, and must get nothing of the owner's; chosen, the same copies take it, which shows the tries were real.
-Secret: the chosen guest wires the owner's Secret Constant to a console screen with their own Wire tool and reads the
-Wire panel. The wire must be refused and the number appear nowhere on the guest.
+Secret: the owner's Secret Constant text feeds a Join text. The chosen guest wires the Constant, and then the Join text,
+to a console screen with their own Wire tool and reads the Wire panel: refused, and the text appears nowhere on the
+guest. The guest's other two tries (wiring into the Join text, unplugging it) are asked of the host, and
+CircuitOwnerOnlyTests runs while the guest is here. The owner is the host: one guest is all this PC runs.
 Results and pictures go to Exports/Joint/protect.
 -Refusal gives text the guest must be told when the secret wire is refused.
 #>
-param( [string] $Refusal = '' )
+param( [string] $Refusal = 'A secret value goes through here. Only its owner can wire or change this.' )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
 . "$root\tools\Workshop\Pictures.ps1"
@@ -31,7 +33,9 @@ Box( "joint_block_a", new Vector3( 220, 90, 15 ), new Vector3( 24, 24, 24 ), Col
 Box( "joint_block_b", new Vector3( 220, 130, 15 ), new Vector3( 24, 24, 24 ), Color.Blue );
 var lamp = Part( "display.lamp", "Joint lamp", new Vector3( 260, -40, 60 ), away );
 var secret = Part( "input.constant", "Joint secret", new Vector3( 260, -150, 45 ), away ) as CircuitConstant;
-if ( secret is not null ) { secret.Value = 73912; if ( !secret.MakeSecret() ) problems.Add( "the Constant did not turn secret" ); secret.RunEvaluate(); }
+var join = Part( "gate.string_concat", "Joint join", new Vector3( 260, -200, 60 ), away );
+if ( secret is not null ) { secret.Message = "Q0420Q"; if ( !secret.MakeSecret() ) problems.Add( "the Constant did not turn secret" ); secret.RunEvaluate(); }
+Wire( secret, "Text", join, "A" );
 // The guest's own parts: a button wired to the owner's lamp, and a screen for the secret.
 var guest = Connection.All.First( x => !x.IsHost );
 var own = Part( "input.button", "Guest button", new Vector3( 260, 40, 60 ), away );
@@ -80,6 +84,10 @@ var controller = body.GetComponent<PlayerController>();
 var camera = Game.ActiveScene.Camera;
 Game.Scripting.Run<string>( "Player.FindLocalPlayer().GetComponent<PlayerInventory>().SetToolMode( \"circuit_wire\" ); return \"\";" );
 body.WorldPosition = new Vector3( 100, -110, 0 );
+await Task.Delay( 900, cancellationToken );
+Game.Scripting.Run<string>( "var i = Player.FindLocalPlayer().GetComponent<PlayerInventory>(); i.SwitchWeapon( i.GetWeapon<Physgun>() ); return \"\";" );
+await Task.Delay( 500, cancellationToken );
+Game.Scripting.Run<string>( "Player.FindLocalPlayer().GetComponent<PlayerInventory>().SetToolMode( \"circuit_wire\" ); return \"\";" );
 await Task.Delay( 900, cancellationToken );
 var router = typeof( Sandbox.Input ).Assembly.GetType( "Sandbox.Engine.InputRouter" );
 var send = router.GetMethods( System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic )
@@ -133,9 +141,9 @@ async Task<bool> Click( string label, string port, bool open )
 	for ( var i = 0; i < 10; i++ ) { await Task.Delay( 100, cancellationToken ); Read(); }
 	return seen;
 }
-var first = await Click( "Joint secret", "Out", true );
+var first = await Click( "__FROM__", "__PORT__", true );
 var second = await Click( "Guest screen", "Text", false );
-return new { text = string.Join( " / ", read ), cards = $"secret Out card shown={first}, screen Text card shown={second}" };
+return new { text = string.Join( " / ", read ), cards = $"__FROM__ __PORT__ card shown={first}, screen Text card shown={second}" };
 '@
 
 $wired = 'return Game.ActiveScene.GetAllComponents<CircuitComponent>().First( x => x.WireLabel == "Guest screen" ).IsWired( "Text" ).ToString();'
@@ -143,7 +151,7 @@ $wired = 'return Game.ActiveScene.GetAllComponents<CircuitComponent>().First( x 
 # What the guest's machine holds in the two parts that could carry the number.
 $peek = @'
 var found = new List<string>();
-foreach ( var label in new[] { "Joint secret", "Guest screen" } )
+foreach ( var label in new[] { "Joint secret", "Joint join", "Guest screen" } )
 {
 	var go = Game.Scripting.Run<GameObject>( "return Game.ActiveScene.GetAllComponents<CircuitComponent>().FirstOrDefault( x => x.WireLabel == \"" + label + "\" )?.GameObject;" );
 	if ( go is null ) { found.Add( label + " is not on the guest" ); continue; }
@@ -154,12 +162,20 @@ foreach ( var label in new[] { "Joint secret", "Guest screen" } )
 			if ( property.GetIndexParameters().Length > 0 ) continue;
 			try { text += " " + property.GetValue( part ); } catch ( Exception ) { }
 		}
-	if ( text.Contains( "73912" ) || text.Contains( "73,912" ) ) found.Add( label + " holds the number" );
+	if ( text.Contains( "Q0420Q" ) ) found.Add( label + " holds the text" );
 }
 return new { text = string.Join( "; ", found ) };
 '@
 
-$mine = 'joint_block_a', 'joint_block_b', 'Joint lamp', 'Joint secret'
+# What only the host can be asked directly: the guest's other tries, and what the owner still reads.
+$asks = @'
+var guest = Connection.All.First( x => !x.IsHost );
+CircuitComponent Named( string label ) => Game.ActiveScene.GetAllComponents<CircuitComponent>().First( x => x.WireLabel == label );
+var into = CircuitWiring.Link( new CircuitLinkRequest { Caller = guest, Source = Named( "Guest button" ), Output = "Out", Target = Named( "Joint join" ), Input = "B", Group = 9400 } );
+var cut = CircuitWiring.Unlink( guest, Named( "Joint join" ), "A" );
+return (into.Ok ? "wired" : into.Reason) + "|" + (cut ?? "cut") + "|" + Named( "Joint join" ).IsWired( "A" ) + "|" + Named( "Joint join" ).Output( "Out" ).Text;
+'@
+$mine = 'joint_block_a', 'joint_block_b', 'Joint lamp', 'Joint secret', 'Joint join'
 $ask = 'SafeguardMenu.Request( "__OP__", Guid.Empty, __WHO__, "__KEY__", __VALUE__ ); return "";'
 function Set-Chosen( [bool] $On ) {
 	if ( $On ) { $body = $ask.Replace( '__OP__', 'trust' ).Replace( '__WHO__', 'Connection.All.First( x => !x.IsHost ).Id' ).Replace( '__KEY__', 'build' ).Replace( '__VALUE__', '1' ) }
@@ -200,18 +216,29 @@ try {
 
 			Invoke-HostStage $build | Out-Null
 			Set-Chosen $true
-			$seen = Invoke-Code $script:GuestGame $wire
-			Say "NOTE | Secret | $( $seen.cards )"
-			Say "NOTE | Secret | the guest's screen read: $( $seen.text )"
-			$script:HarnessEditorId = $script:GuestGame
-			Save-Picture 'secret-guest'
-			$script:HarnessEditorId = $script:HostGame
-			Judge 'Secret' 'the guest reached the secret''s Out card and the screen''s Text card' ( $seen.cards -notmatch 'False' )
-			Judge 'Secret' 'the wire from the secret to the guest''s screen was refused' ( ( Invoke-Script $script:HostGame $wired ) -eq 'False' )
-			Judge 'Secret' 'the number is not in anything drawn for the guest' ( "$( $seen.text )" -notmatch '73[,. ]?912' )
+			foreach ( $from in @( @( 'Joint secret', 'Text', 'the secret Constant' ), @( 'Joint join', 'Out', 'the Join text it feeds' ) ) ) {
+				$label, $port, $name = $from
+				# Past the last refusal's notice.
+				Start-Sleep -Seconds 8
+				$seen = Invoke-Code $script:GuestGame $wire @{ FROM = $label; PORT = $port }
+				Say "NOTE | Secret | $( $seen.cards )"
+				Say "NOTE | Secret | drawn for the guest: $( $seen.text )"
+				$script:HarnessEditorId = $script:GuestGame
+				Save-Picture "secret-guest-$( $port.ToLower() )"
+				$script:HarnessEditorId = $script:HostGame
+				Judge 'Secret' "the guest reached $name's card and the screen's Text card" ( $seen.cards -notmatch 'False' )
+				Judge 'Secret' "the wire from $name to the guest's screen was refused" ( ( Invoke-Script $script:HostGame $wired ) -eq 'False' )
+				Judge 'Secret' "the text is not in anything drawn for the guest ($name)" ( "$( $seen.text )" -notmatch 'Q0420Q' )
+				Judge 'Secret' "the guest is told: $Refusal ($name)" ( "$( $seen.text )".Contains( $Refusal ) )
+			}
 			$leak = ( Invoke-Code $script:GuestGame $peek ).text
-			Judge 'Secret' "the number is not on the guest's machine $leak" ( -not $leak )
-			if ( $Refusal ) { Judge 'Secret' "the guest is told: $Refusal" ( "$( $seen.text )".Contains( $Refusal ) ) }
+			Judge 'Secret' "the text is not on the guest's machine $leak" ( -not $leak )
+			$into, $cut, $still, $owner = ( Invoke-Script $script:HostGame $asks ).Split( '|' )
+			Judge 'Secret' "wiring into the Join text is refused ($into)" ( $into -eq 'circuit.refuse.secret_owner' )
+			Judge 'Secret' "unplugging the Constant's wire is refused ($cut)" ( $cut -eq 'circuit.refuse.not_yours' -and $still -eq 'True' )
+			Judge 'Secret' 'the owner still reads the text on the Join text' ( $owner -eq 'Q0420Q' )
+			$tests = Invoke-Script $script:HostGame 'return CircuitOwnerOnlyTests.Run();'
+			Judge 'Secret' "CircuitOwnerOnlyTests with the guest here: $tests" ( $tests -match '^prop protection (on|off): $' )
 		}
 		catch { $script:Failed.Add( "$_" ); Say "FAIL | run | $_" }
 		finally {
