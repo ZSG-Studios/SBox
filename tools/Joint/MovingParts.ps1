@@ -221,6 +221,12 @@ Action step = () =>
 Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "hands" );
 Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", "hands" );
 while ( token.IsValid() ) await Task.Delay( 100, cancellationToken );
+// The flick is what is compared: the landing and the tumble after it never go the same way twice.
+if ( "__STOP__" == "1" )
+{
+	await Task.Delay( 500, cancellationToken );
+	Game.Scripting.Run<string>( "Game.Scripting.Globals.Set( \"joint.stop\", \"1\" ); return \"\";" );
+}
 return new { text = "done" };
 '@
 
@@ -260,22 +266,60 @@ foreach ( var thruster in scene.GetAllComponents<CircuitVectorThruster>() )
 	thruster.Multiplier = -1;
 	thruster.Thrust = scene.PhysicsWorld.Gravity.Length * lift / 4;
 }
-if ( scene.GetAllComponents<CircuitVectorThruster>().Any() ) return "";
-// The plain craft has no thrusters: every body gets what ours give it, the same acceleration along the hull's up.
-Game.Scripting.Globals.Set( "joint.plain", lift );
-if ( scene.GetAllObjects( false ).Any( x => x.Name == "jx_plain" ) ) return "";
-var token = new GameObject( true, "jx_plain" );
+return "";
+'@
+
+# The seat flight, timed in physics ticks so that ours and the plain craft fly exactly as long: sit, full lift to
+# 520 u/s, every body stopped, two seconds of hover lift, then the record ends. On the plain craft, which has no
+# thrusters, this gives every body the same acceleration along the hull's up, and goes on doing so as thrusters would.
+$seatFlight = @'
+var scene = Game.ActiveScene;
+var player = Player.FindLocalPlayer();
+var all = scene.GetAllObjects( false ).Where( x => x.Name.StartsWith( "jm_" ) && x.Root == x && x.Name != "jm_loose" ).ToList();
+var hull = all.First( x => x.Name == "jm_hull" ).GetComponent<Rigidbody>();
+var thrusters = scene.GetAllComponents<CircuitVectorThruster>().ToArray();
+var g = scene.PhysicsWorld.Gravity.Length;
+var lift = 1.25f;
+foreach ( var thruster in thrusters ) { thruster.Multiplier = -1; thruster.Thrust = g * lift / 4; }
+all.First( x => x.Name == "jm_s_seat" ).GetComponentInChildren<BaseChair>( true ).Sit( player.Controller );
+Game.Scripting.Globals.Set( "joint.flown", "" );
+var ticks = 0;
+var stopped = 0;
+// What tells the two craft apart if they fly differently: what they weigh, the force on them and how long.
+var mass = all.Sum( x => x.GetComponent<Rigidbody>().Mass );
+var force = 0f;
+var token = new GameObject( true, "jx_fly" );
 IDisposable hook = null;
-hook = scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, () =>
+hook = scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 4, () =>
 {
-	if ( !token.IsValid() ) { hook?.Dispose(); return; }
-	var up = hull.GameObject.WorldRotation.Up * scene.PhysicsWorld.Gravity.Length * Game.Scripting.Globals.Get( "joint.plain", 0f );
+	// Gone with the next reset, or with the craft.
+	if ( !token.IsValid() || !hull.IsValid() ) { hook?.Dispose(); return; }
+	ticks++;
+	// What the thrusters say they gave on the tick before.
+	if ( ticks == 10 && thrusters.Length > 0 ) force = thrusters.Sum( x => x.LastForce.Length );
+	if ( stopped == 0 && (hull.Velocity.Length > 520 || ticks >= 300) )
+	{
+		stopped = ticks;
+		Game.Scripting.Globals.Set( "joint.top", $"upright {hull.GameObject.WorldRotation.Up.z:0.00}, speed {hull.Velocity.Length:0}, mass {mass:0}, thrust {force:0} ({force / mass:0} u/s2), full lift {ticks} ticks ({ticks * Time.Delta:0.00} s)" );
+		foreach ( var go in all ) { var body = go.GetComponent<Rigidbody>(); body.Velocity = Vector3.Zero; body.AngularVelocity = Vector3.Zero; }
+		lift = 1f;
+		foreach ( var thruster in thrusters ) thruster.Thrust = g / 4;
+	}
+	if ( stopped > 0 && ticks == stopped + 100 )
+	{
+		Game.Scripting.Globals.Set( "joint.stop", "1" );
+		Game.Scripting.Globals.Set( "joint.flown", "1" );
+	}
+	if ( thrusters.Length > 0 ) return;
+	var up = hull.GameObject.WorldRotation.Up * g * lift;
 	foreach ( var go in all )
 	{
-		var body = go.GetComponent<Rigidbody>();
-		if ( body.MotionEnabled ) body.ApplyForce( up * body.Mass );
+		var body = go.IsValid() ? go.GetComponent<Rigidbody>() : null;
+		if ( body is null || !body.MotionEnabled ) continue;
+		body.ApplyForce( up * body.Mass );
+		if ( ticks == 10 ) force += up.Length * body.Mass;
 	}
-}, "joint", "plain" );
+}, "joint", "fly" );
 return "";
 '@
 
@@ -616,7 +660,7 @@ function Invoke-Launch( [string] $Case, [switch] $Plain ) {
 	Reset-Build
 	Start-Record $false $false 14 | Out-Null
 	Use-Hands 'reload' @( 168, 26, 20 )
-	Invoke-Code $script:HostGame $throw @{ UP = '110' } | Out-Null
+	Invoke-Code $script:HostGame $throw @{ UP = '110'; STOP = '1' } | Out-Null
 	$climbed = Read-Record $Case -Compare -Reference:$Plain
 	Judge $Case "it left its place (climbed $climbed)" ( $climbed -gt 10 )
 }
@@ -627,16 +671,13 @@ function Invoke-Sit( [string] $Case, [bool] $Touched, [switch] $Plain ) {
 	Use-Hands 'reload' @( 168, 26, 20 )
 	# The waits are what is measured: the unfrozen limit is checked every half second.
 	Start-Sleep -Seconds 5
-	if ( $Touched ) { Invoke-Code $script:HostGame $throw @{ UP = '20' } | Out-Null; Start-Sleep -Milliseconds 800 }
+	if ( $Touched ) { Invoke-Code $script:HostGame $throw @{ UP = '20'; STOP = '0' } | Out-Null; Start-Sleep -Milliseconds 800 }
 	Say "DIAG | $Case | before the seat: $( Invoke-Game $lie )"
-	Invoke-Game $drive @{ DO = 'go' } | Out-Null
-	try { Wait-State -What '500 u/s' -Seconds 6 { [double]( Invoke-Game 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).GetComponent<Rigidbody>().Velocity.Length.ToString( "0" );' ) -gt 520 } }
-	catch { Say "NOTE | $Case | $_" }
-	Say "DIAG | $Case | at the top: $( Invoke-Game $lie )"
-	Invoke-Game $drive @{ DO = 'stop' } | Out-Null
-	Start-Sleep -Seconds 2
+	Invoke-Game $seatFlight | Out-Null
+	Wait-State -What 'the flight' -Seconds 20 { ( Invoke-Game 'return Game.Scripting.Globals.Get( "joint.flown", "" );' ) -eq '1' }
+	$top = Invoke-Game 'return Game.Scripting.Globals.Get( "joint.top", "" );'
+	Say "DIAG | $Case | at the top: $top"
 	Say "DIAG | $Case | before standing up: $( Invoke-Game $lie )"
-	Invoke-Game 'Game.Scripting.Globals.Set( "joint.stop", "1" ); return "";' | Out-Null
 	Read-Record $Case -Solid -Peak 500 -Compare -Reference:$Plain | Out-Null
 	Invoke-Game $drive @{ DO = 'stand' } | Out-Null
 	Start-Sleep -Seconds 1
