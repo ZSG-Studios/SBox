@@ -108,6 +108,8 @@ Game.Scripting.Run<string>( "Player.FindLocalPlayer().GetComponent<PlayerInvento
 body.WorldPosition = new Vector3( 0, 0, 0 );
 await Until( () => Game.Scripting.Run<string>( "return (Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>()?.GetCurrentMode() is BlueprintTool).ToString();" ) == "True", 5 );
 var was = Game.Scripting.Run<string>( "var t = (BlueprintTool)Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>().GetCurrentMode(); var was = t.AreaSelect + \"|\" + t.PasteFrozen + \"|\" + t.PasteAtOriginal + \"|\" + t.KeepConstraints; t.Clipboard.Clear(); t.AreaSelect = false; t.PasteFrozen = true; t.PasteAtOriginal = false; t.KeepConstraints = true; return was;" );
+// A tool just switched to reads no button while it is still being drawn.
+await Task.Delay( 1500, cancellationToken );
 await Aim( new Vector3( 220, 0, 24 ) );
 await Tap( "attack2" );
 int Held() => int.Parse( Game.Scripting.Run<string>( "return ((BlueprintTool)Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>().GetCurrentMode()).CopyCount.ToString();" ) );
