@@ -64,6 +64,7 @@ up.Value = float.Parse( "__UP__", System.Globalization.CultureInfo.InvariantCult
 up.RunEvaluate();
 return "";
 '@
+$script:RiderHoverZ = 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jd_hov" && x.Root == x ).WorldPosition.z.ToString( "0.#", System.Globalization.CultureInfo.InvariantCulture );'
 $script:RiderHoverActive = 'return Game.ActiveScene.GetAllComponents<CircuitHoverball>().First( x => x.WireLabel == "jd_ball" ).Output( "Active" ).IsOn ? "yes" : "no";'
 
 # B with a Button and C with a Light, two separate builds of the host's, frozen.
@@ -151,6 +152,20 @@ function Test-RiderSolid( [string] $Case, [string[]] $Props ) {
 	}
 }
 
+function Get-RiderHeight { [double]::Parse( ( Invoke-Script $script:HostGame $script:RiderHoverZ ), [cultureinfo]::InvariantCulture ) }
+# How far the same platform climbs in three seconds of Up, told and not judged.
+function Show-RiderClimb( [string] $Case, [string] $Who ) {
+	$from = Get-RiderHeight
+	$clock = [Diagnostics.Stopwatch]::StartNew()
+	Invoke-Script $script:HostGame $script:RiderHoverUp.Replace( '__UP__', '1' ) | Out-Null
+	Start-Sleep -Seconds 3
+	$to = Get-RiderHeight
+	$took = $clock.Elapsed.TotalSeconds
+	Invoke-Script $script:HostGame $script:RiderHoverUp.Replace( '__UP__', '0' ) | Out-Null
+	Say "NOTE | $Case | climb at Speed 80 with $Who`: $( [math]::Round( $to - $from, 1 ) ) units in $( [math]::Round( $took, 1 ) ) s"
+	Start-Sleep -Seconds 1
+}
+
 function Test-RiderHover {
 	Invoke-RiderCase 'Passenger on a loaded hoverball platform' {
 		$case = 'Passenger on a loaded hoverball platform'
@@ -173,6 +188,17 @@ function Test-RiderHover {
 		Judge $case "the hoverball was on and lifted with Up held (active $active, platform moved $( $h.Moved ), guest rose $( $r.Up ))" ( $active -eq 'yes' -and $r.Up -ge 20 )
 		Judge $case "the passenger is still on it (on '$( $r.Ground )')" ( $r.Ground -eq 'jd_hov' )
 		Test-RiderSolid $case 'jd_hov', 'jd_load'
+		# What holds a climb back: the load, anybody aboard, or a guest aboard.
+		try {
+			Show-RiderClimb $case 'the guest and the load'
+			Invoke-Rig $script:GuestGame 'place -300 -60 1' | Out-Null
+			Wait-Placed
+			Show-RiderClimb $case 'only the load'
+			Invoke-Rig $script:HostGame "place -640 0 $( ( ( Get-RiderHeight ) + 7 ).ToString( '0.#', [cultureinfo]::InvariantCulture ) )" | Out-Null
+			Wait-State -What 'the host is on the platform' { ( Read-Rig $script:HostGame ).Ground -eq 'jd_hov' }
+			Show-RiderClimb $case 'the host and the load'
+		}
+		catch { Say "NOTE | $case | the climbs could not be compared: $_" }
 	}
 }
 

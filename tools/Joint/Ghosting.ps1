@@ -567,7 +567,8 @@ foreach ( var end in new[] { "h", "g" } )
 	var y = side * 400f;
 	Put( "jg_frozen_" + end, new Vector3( -300, y, 6 ), new Vector3( 140, 140, 12 ), false, 0, Color.White );
 	Put( "jg_loose_" + end, new Vector3( -80, y, 6.5f ), new Vector3( 140, 140, 12 ), true, 200, Color.Green );
-	Put( "jg_moving_" + end, new Vector3( 160, y, 8.5f ), new Vector3( 160, 140, 12 ), true, 500, Color.Cyan, null, false );
+	// Frozen until both stand on it.
+	Put( "jg_moving_" + end, new Vector3( 160, y, 8.5f ), new Vector3( 160, 140, 12 ), false, 500, Color.Cyan, null, false );
 	Put( "jg_light_" + end, new Vector3( -300, y + side * 190, 20.5f ), new Vector3( 40, 40, 40 ), true, 60, Color.Yellow );
 	Put( "jg_heavy_" + end, new Vector3( -80, y + side * 190, 30.5f ), new Vector3( 60, 60, 60 ), true, 2000, Color.Orange );
 	Put( "jg_hold_" + end, new Vector3( 160, y + side * 200, 15.5f ), new Vector3( 30, 30, 30 ), true, 25, Color.Red );
@@ -729,9 +730,14 @@ function Invoke-GhostCase( [string] $Case, [scriptblock] $Body ) {
 # Walk, stand and jump on one plate.
 function Test-GhostPlate( [string] $Kind, [string] $Place, [int] $Fastest ) {
 	Invoke-GhostCase "Walk on $Kind" {
-		if ( $Kind -eq 'moving' ) { Invoke-Rig $script:HostGame 'ride jg_moving_h jg_moving_g' | Out-Null }
 		Send-Actors "place $Place"
 		Wait-Actors 'on the ground' { param( $r ) $r.OnGround }
+		if ( $Kind -eq 'moving' ) {
+			# It sets off with them on it. Moving already, it may be elsewhere when they are put down, and then it runs into them.
+			Wait-Placed
+			Wait-Actors 'on the plate before it moves' { param( $r, $e ) $r.Ground -eq "jg_${Kind}_$e" }
+			Invoke-Rig $script:HostGame 'ride jg_moving_h jg_moving_g' | Out-Null
+		}
 		Start-GhostWatch $Kind
 		Send-Actors "walk jg_${Kind}___E__ 0 0 1"
 		Wait-Actors 'in the middle of the plate' { param( $r, $e ) $r.Gap -lt 12 -and $r.Ground -eq "jg_${Kind}_$e" }
@@ -814,11 +820,13 @@ function Test-SolidAgain( [string] $Case, [string[]] $Props, [string] $Away, [in
 	}
 }
 # How long after the host the guest's game made the prop a ghost, or after it appeared there.
-function Test-GhostDelay( [string] $Case, [string] $Prop, [int] $Most = 150 ) {
+function Test-GhostDelay( [string] $Case, [string] $Prop, [int] $Most = 150, [switch] $Spawned ) {
 	$h = ( Read-Rig $script:HostGame ).Props[$Prop]
 	$g = ( Read-Rig $script:GuestGame ).Props[$Prop]
 	if ( -not $h -or -not $g ) { Judge $Case "$Prop is watched on both games" $false; return }
 	$late = [math]::Round( $g.GhostAt - [math]::Max( $h.GhostAt, $g.Seen ) )
+	# Solid there from its arrival to its ghost: it pushes whoever is in it for that long. The host's own delay counts here.
+	if ( $Spawned ) { Say "NOTE | $Case | $Prop was solid on the guest's game for $( [math]::Round( $g.GhostAt - $g.Seen ) ) ms after it was first seen there" }
 	Judge $Case "the guest's game has the ghost soon after the host's ($late of $Most ms)" ( $h.GhostAt -gt 0 -and $g.GhostAt -gt 0 -and $late -le $Most )
 }
 function Remove-GhostProps( [string[]] $Props ) {
@@ -1258,7 +1266,7 @@ function Test-JointGhostingGuest {
 				$r = Read-Rig $script:GhostTo.On
 				$h = ( Read-Rig $script:HostGame ).Props["js_around_$( $side.End )"]
 				Judge 'Spawn at a player' "the box round the $name is a ghost at once ($( [int]( $h.GhostAt - $h.Seen ) ) of 100 ms)" ( $h.GhostAt -gt 0 -and $h.GhostAt - $h.Seen -le 100 )
-				Test-GhostDelay 'Spawn at a player' "js_around_$( $side.End )"
+				Test-GhostDelay 'Spawn at a player' "js_around_$( $side.End )" -Spawned
 				Judge 'Spawn at a player' "the $name is not moved or hurt (sideways $( $r.Side ), up $( $r.Up ), lowest health $( $r.Health ))" ( $r.Side -le 8 -and $r.Up -le 8 -and $r.Health -ge $r.HealthBefore )
 				foreach ( $kind in 'under', 'beside' ) {
 					foreach ( $on in $script:HostGame, $script:GuestGame ) {

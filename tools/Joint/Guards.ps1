@@ -391,7 +391,7 @@ function Test-JointGuardsGuest {
 			Wait-GuardNotice 'Pile' 'why'
 			# Spawned behind the whole pile, round the guest.
 			Wait-State -What 'the box is a ghost on the guest''s game' -Seconds 15 { $p = ( Read-Rig $script:GuestGame ).Props['jd_late']; $p -and $p.GhostAt -gt 0 }
-			Test-GhostDelay 'Ghost behind a big paste' 'jd_late'
+			Test-GhostDelay 'Ghost behind a big paste' 'jd_late' -Spawned
 			$r = Read-Rig $script:GuestGame
 			Judge 'Ghost behind a big paste' "the guest is not moved (sideways $( $r.Side ), up $( $r.Up ) of 8 units)" ( $r.Side -le 8 -and $r.Up -le 8 )
 		}
