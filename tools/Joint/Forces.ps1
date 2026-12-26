@@ -263,6 +263,89 @@ function Test-Hover {
 	}
 }
 
+# Up against a block for two seconds. Once Up is let go the block comes 6 units down on the prop in a fifth of a second and
+# stays there for two seconds, then it is gone. That is no load to learn: freed, the prop stays where it was pressed to.
+$pressTrial = @'
+foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
+	if ( old.IsValid() ) old.DestroyImmediate();
+var prop = Box( "jf_press", new Vector3( 300, 900, 200 ), new Vector3( 60, 60, 16 ), Color.White );
+prop.GetComponent<Rigidbody>().MassOverride = 100;
+var part = Part( "physics.hoverball", "jf_ball", new Vector3( 300, 900, 192 ), Vector3.Down, prop );
+var on = Part( "input.constant", "jf_on", new Vector3( 300, -300, 20 ), Vector3.Up ) as CircuitConstant;
+var up = Part( "input.constant", "jf_up", new Vector3( 300, -340, 20 ), Vector3.Up ) as CircuitConstant;
+if ( part is null || on is null || up is null ) return Done();
+var ball = part as CircuitHoverball;
+ball.Strength = 10;
+ball.Speed = 100;
+on.Value = 1; on.RunEvaluate(); Wire( on, "Out", part, "On" );
+up.Value = 0; up.RunEvaluate(); Wire( up, "Out", part, "Up" );
+if ( problems.Count > 0 ) return Done();
+foreach ( var go in new[] { prop, part.GameObject } ) { var b = go.GetComponent<Rigidbody>(); if ( b.IsValid() ) { b.Gravity = true; b.MotionEnabled = true; } }
+Game.Scripting.Globals.Set( "joint.press", "" );
+var token = new GameObject( true, "joint_press" );
+GameObject block = null;
+var above = Vector3.Zero;
+var began = Time.NowDouble;
+var stage = 0;
+var held = 0f;
+var at = 0f;
+var pressed = 0f;
+var after = -10000f;
+var next = 0.0;
+var trace = new List<string>();
+var c = System.Globalization.CultureInfo.InvariantCulture;
+Action step = () =>
+{
+	if ( !token.IsValid() ) return;
+	var t = Time.NowDouble - began;
+	var z = prop.WorldPosition.z;
+	if ( stage == 0 && t > 1 )
+	{
+		held = z;
+		above = prop.WorldPosition + new Vector3( 0, 0, 30 );
+		block = Box( "jf_presser", above, new Vector3( 60, 60, 16 ), Color.Red );
+		up.Value = 1; up.RunEvaluate(); stage = 1;
+	}
+	else if ( stage == 1 && t > 3 ) { at = z - held; up.Value = 0; up.RunEvaluate(); stage = 2; }
+	else if ( stage == 2 && t > 5 )
+	{
+		pressed = z - held;
+		block.Destroy();
+		stage = 3;
+	}
+	if ( stage == 2 && block.IsValid() ) block.WorldPosition = above + Vector3.Down * 6f * (float)Math.Clamp( (t - 3) / 0.2, 0, 1 );
+	if ( stage == 3 ) after = MathF.Max( after, z - held );
+	// Every twentieth of a second round the release and round the moment it is freed.
+	if ( (t > 2.8 && t < 3.7 || t > 4.8 && t < 6) && t >= next )
+	{
+		next = t + 0.045;
+		trace.Add( t.ToString( "0.00", c ) + "s H+" + (z - held).ToString( "0.0", c ) + " holds H+" + (ball.Target - held).ToString( "0.0", c )
+			+ " push " + (ball.LastForce.z / 100).ToString( "0", c ) );
+	}
+	if ( stage == 3 && t > 8 )
+	{
+		Game.Scripting.Globals.Set( "joint.press", at.ToString( "0.0", c ) + ";" + pressed.ToString( "0.0", c ) + ";" + after.ToString( "0.0", c )
+			+ ";" + (z - held).ToString( "0.0", c ) + ";" + string.Join( ", ", trace ) );
+		foreach ( var go in new[] { prop, part.GameObject } ) { var b = go.GetComponent<Rigidbody>(); if ( b.IsValid() ) b.MotionEnabled = false; }
+		token.Destroy();
+	}
+};
+scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "press" );
+return Done();
+'@
+
+function Test-HoverPressed {
+	Invoke-HostStage $pressTrial | Out-Null
+	$read = @{ got = '' }
+	Wait-State -What "the pressed hoverball read" -Seconds 20 { $read.got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.press", "" );'; $read.got }
+	$n = @( $read.got -split ';' )
+	Say "FORCE | hoverball pressed down after Up | at release H+$($n[0]) | pressed to H+$($n[1]) | highest once freed H+$($n[2]) | at the end H+$($n[3])"
+	Say "FORCE | hoverball pressed down after Up, Up let go at 3 s and freed at 5 s | $($n[4])"
+	$was = [double] $n[0]; $low = [double] $n[1]; $top = [double] $n[2]; $end = [double] $n[3]
+	Judge 'hoverball pressed down after Up' "the block pressed it down by 4 units or more (from H+$was to H+$low)" ( $was - $low -ge 4 )
+	Judge 'hoverball pressed down after Up' "freed, it stays within 2 units of where it was pressed to (H+$low, highest H+$top, end H+$end)" ( $top - $low -le 2 -and [math]::Abs( $end - $low ) -le 2 )
+}
+
 # The older rule keeps what it did: out of the nose with the old default, and only the one prop by its own mass.
 function Test-OldNew {
 	$old = Measure-Force 'physics.vector_thruster' 1 @{ On = 1 } $true
@@ -431,7 +514,7 @@ function Test-Servo {
 }
 
 function Test-JointForces {
-	foreach ( $part in 'Test-JointHinge', 'Test-Hover', 'Test-OldNew', 'Test-Servo' ) {
+	foreach ( $part in 'Test-JointHinge', 'Test-Hover', 'Test-HoverPressed', 'Test-OldNew', 'Test-Servo' ) {
 		try { & $part }
 		catch { $script:Failed.Add( "forces: ${part}: $_" ); Say "FAIL | $part | $_" }
 	}
