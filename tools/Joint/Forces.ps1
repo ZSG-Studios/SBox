@@ -32,7 +32,7 @@ void Weld( GameObject first, GameObject second )
 	anchor.Enabled = true; holder.Enabled = true;
 }
 var bodies = new List<GameObject>();
-var chain = __CHAIN__;
+var chain = "__CHAIN__" == "true";
 GameObject Slab( string name, Vector3 at, GameObject on )
 {
 	var go = Box( name, at, new Vector3( 40, 40, 16 ), Color.White );
@@ -50,7 +50,7 @@ if ( __COUNT__ == 10 ) bodies[9].WorldPosition = new Vector3( 340, 0, 600 );
 if ( chain ) Ownable.Set( bodies[1], Connection.All.First( x => !x.IsHost ) );
 var part = Part( "__PART__", "jf_part", new Vector3( 300, 0, 608 ), Vector3.Up, hull );
 if ( part is null ) return Done();
-if ( __OLD__ )
+if ( "__OLD__" == "true" )
 {
 	// As a save from before the new rules has it: the switch off and the old defaults.
 	var older = part as CircuitForcePart;
@@ -66,7 +66,11 @@ void Feed( string input, float value )
 	constant.RunEvaluate();
 	Wire( constant, "Out", part, input );
 }
-__FEEDS__
+foreach ( var feed in "__FEEDS__".Split( ';', StringSplitOptions.RemoveEmptyEntries ) )
+{
+	var pair = feed.Split( '=' );
+	if ( pair.Length == 2 ) Feed( pair[0], float.Parse( pair[1], System.Globalization.CultureInfo.InvariantCulture ) );
+}
 if ( problems.Count > 0 ) return Done();
 var all = scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Root == x && (x.Name.StartsWith( "jf_hull" ) || x.Name.StartsWith( "jf_more" ) || x == part.GameObject) ).ToArray();
 foreach ( var go in all ) { var body = go.GetComponent<Rigidbody>(); if ( body.IsValid() ) { body.Gravity = true; body.MotionEnabled = true; } }
@@ -102,7 +106,7 @@ return Done();
 
 # One trial: returns the push along x, y and z, what the part says along z, the mass and how upright the build stayed.
 function Measure-Force( [string] $Part, [int] $Count, [hashtable] $Feeds, [bool] $Old = $false, [bool] $Chain = $false ) {
-	$lines = @( foreach ( $name in $Feeds.Keys ) { "Feed( `"$name`", $($Feeds[$name])f );" } ) -join "`n"
+	$lines = @( foreach ( $name in $Feeds.Keys ) { "$name=$($Feeds[$name])" } ) -join ';'
 	Invoke-HostStage $forceTrial.Replace( '__PART__', $Part ).Replace( '__COUNT__', "$Count" ).Replace( '__FEEDS__', $lines ).Replace( '__OLD__', "$Old".ToLowerInvariant() ).Replace( '__CHAIN__', "$Chain".ToLowerInvariant() ) | Out-Null
 	$read = @{ got = '' }
 	Wait-State -What "the push of $Part on $Count" -Seconds 10 { $read.got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.force", "" );'; $read.got }
@@ -149,7 +153,7 @@ Action step = () =>
 	{
 		started = now;
 		joint.MaxTorque = __TORQUE__f;
-		joint.Motor = HingeJoint.MotorMode.__MODE__;
+		joint.Motor = "__MODE__" == "TargetVelocity" ? HingeJoint.MotorMode.TargetVelocity : HingeJoint.MotorMode.TargetAngle;
 		joint.TargetVelocity = 90;
 		joint.TargetAngle = 90;
 	}
@@ -198,7 +202,7 @@ up.Value = 0; up.RunEvaluate(); Wire( up, "Out", part, "Up" );
 if ( problems.Count > 0 ) return Done();
 var body = prop.GetComponent<Rigidbody>();
 foreach ( var go in new[] { prop, part.GameObject } ) { var b = go.GetComponent<Rigidbody>(); if ( b.IsValid() ) { b.Gravity = true; b.MotionEnabled = true; } }
-var blocked = __BLOCKED__;
+var blocked = "__BLOCKED__" == "true";
 GameObject block = null;
 Game.Scripting.Globals.Set( "joint.hover", "" );
 var token = new GameObject( true, "joint_hover" );
@@ -269,10 +273,157 @@ function Test-JointForcesGuest {
 	Judge 'stranger in the build' "neither the stranger's prop nor the one beyond is pushed (z $($m.Z), about -500)" ( [math]::Abs( $m.Z + 500 ) -le 75 )
 }
 
+# Finding 44's cases, from the Servo's owner. A Motor as Sandbox's tool makes it, Start Active off, linked to a new
+# Servo with a constant on On; and a ram linked to a new Hydraulic Controller. Duplicator copies are not covered here.
+$servoTrial = @'
+foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
+	if ( old.IsValid() ) old.DestroyImmediate();
+var frame = Box( "jf_base", new Vector3( 300, -600, 300 ), new Vector3( 24, 24, 24 ), Color.White );
+var arm = Box( "jf_arm", new Vector3( 350, -600, 322 ), new Vector3( 100, 20, 10 ), Color.Green );
+arm.GetComponent<Rigidbody>().MassOverride = 100;
+var first = new GameObject( false, "motor_a" );
+first.Parent = frame;
+first.WorldPosition = new Vector3( 300, -600, 322 );
+first.WorldRotation = Rotation.Identity;
+first.Tags.Add( "constraint" );
+var second = new GameObject( false, "motor_b" );
+second.Parent = arm;
+second.WorldTransform = first.WorldTransform;
+second.Tags.Add( "constraint" );
+var joint = first.AddComponent<HingeJoint>();
+joint.Attachment = Joint.AttachmentMode.Auto;
+joint.Body = second;
+joint.EnableCollision = false;
+var motor = first.AddComponent<MotorEntity>();
+motor.StartActive = "__ACTIVE__" == "true";
+motor.Limited = false;
+motor.Joint = joint;
+Ownable.Set( first, me );
+second.Enabled = true;
+first.Enabled = true;
+arm.GetComponent<Rigidbody>().MotionEnabled = true;
+var part = Part( "physics.servo", "jf_servo", new Vector3( 300, -600, 312 ), Vector3.Up, frame );
+var on = Part( "input.constant", "jf_on", new Vector3( 300, -300, 20 ), Vector3.Up ) as CircuitConstant;
+var servo = part as CircuitServo;
+if ( servo is null || on is null ) return Done();
+if ( !servo.Toggle( joint ) ) return "REFUSED";
+on.Value = 0; on.RunEvaluate(); Wire( on, "Out", part, "On" );
+if ( problems.Count > 0 ) return Done();
+var seated = "__SEATED__" == "true";
+Game.Scripting.Globals.Set( "joint.servo", "" );
+var token = new GameObject( true, "joint_servo" );
+var began = Time.NowDouble;
+var stage = 0;
+var reached = -1.0;
+var read = new List<string>();
+var c = System.Globalization.CultureInfo.InvariantCulture;
+string Now() => "count " + servo.Output( "Count" ).Number.ToString( "0", c ) + " angle " + joint.Angle.ToString( "0", c ) + " mode " + joint.Motor;
+Action step = () =>
+{
+	if ( !token.IsValid() ) return;
+	var t = Time.NowDouble - began;
+	if ( seated ) motor.ForwardSignal( 0 );
+	if ( stage == 0 && t > 0.5 ) { on.Value = 1; on.RunEvaluate(); stage = 1; }
+	else if ( stage == 1 && reached < 0 && MathF.Abs( joint.Angle - 90 ) <= 1 ) reached = t - 0.5;
+	if ( stage == 1 && t > 3.5 ) { read.Add( Now() ); read.Add( servo.Output( "Active" ).Bool ? "1" : "0" ); read.Add( servo.Output( "Reached" ).Bool ? "1" : "0" ); on.Value = 0; on.RunEvaluate(); stage = 2; }
+	else if ( stage == 2 && t > 6 ) { read.Add( joint.Angle.ToString( "0", c ) ); motor.ForwardSignal( 1 ); stage = 3; }
+	else if ( stage == 3 && t > 6.3 )
+	{
+		read.Add( Now() );
+		Game.Scripting.Globals.Set( "joint.servo", reached.ToString( "0.00", c ) + ";" + string.Join( ";", read ) );
+		arm.GetComponent<Rigidbody>().MotionEnabled = false;
+		token.Destroy();
+	}
+};
+scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "servo" );
+return Done();
+'@
+
+$ramTrial = @'
+foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
+	if ( old.IsValid() ) old.DestroyImmediate();
+var frame = Box( "jf_ram_base", new Vector3( 300, -900, 300 ), new Vector3( 24, 24, 24 ), Color.White );
+var load = Box( "jf_ram_load", new Vector3( 300, -900, 340 ), new Vector3( 24, 24, 24 ), Color.Green );
+var axis = Rotation.LookAt( Vector3.Up, Vector3.Forward );
+var first = new GameObject( false, "hydraulic_slider_a" );
+first.Parent = frame; first.WorldPosition = new Vector3( 300, -900, 312 ); first.WorldRotation = axis;
+var second = new GameObject( false, "hydraulic_slider_b" );
+second.Parent = load; second.WorldPosition = new Vector3( 300, -900, 328 ); second.WorldRotation = axis;
+var slider = first.AddComponent<SliderJoint>();
+slider.Body = second;
+slider.MinLength = 10; slider.MaxLength = 10;
+slider.EnableCollision = true;
+var ram = first.AddComponent<LengthConstraintEntity>();
+ram.Kind = LengthConstraintEntity.ConstraintKind.Hydraulic;
+ram.MinLength = 10; ram.MaxLength = 110; ram.Length = 0; ram.Animated = false;
+ram.Joint = slider;
+Ownable.Set( first, me );
+second.Enabled = true;
+first.Enabled = true;
+load.GetComponent<Rigidbody>().MotionEnabled = true;
+var part = Part( "physics.hydraulic", "jf_hydraulic", new Vector3( 312, -900, 300 ), Vector3.Forward, frame );
+var on = Part( "input.constant", "jf_on", new Vector3( 300, -300, 20 ), Vector3.Up ) as CircuitConstant;
+var control = part as CircuitHydraulicController;
+if ( control is null || on is null ) return Done();
+control.Speed = 50;
+if ( !control.Toggle( ram ) ) return "REFUSED";
+on.Value = 0; on.RunEvaluate(); Wire( on, "Out", part, "On" );
+if ( problems.Count > 0 ) return Done();
+Game.Scripting.Globals.Set( "joint.ram", "" );
+var token = new GameObject( true, "joint_ram" );
+var began = Time.NowDouble;
+var stage = 0;
+var there = -1.0;
+var back = -1.0;
+var c = System.Globalization.CultureInfo.InvariantCulture;
+Action step = () =>
+{
+	if ( !token.IsValid() ) return;
+	var t = Time.NowDouble - began;
+	var length = control.Output( "Length" ).Number;
+	if ( stage == 0 && t > 0.5 ) { on.Value = 1; on.RunEvaluate(); stage = 1; }
+	else if ( stage == 1 && there < 0 && length >= 109.5 ) there = t - 0.5;
+	if ( stage == 1 && t > 4 ) { on.Value = 0; on.RunEvaluate(); stage = 2; }
+	else if ( stage == 2 && back < 0 && length <= 10.5 ) back = t - 4;
+	if ( stage == 2 && t > 7.5 )
+	{
+		Game.Scripting.Globals.Set( "joint.ram", there.ToString( "0.00", c ) + ";" + back.ToString( "0.00", c ) );
+		load.GetComponent<Rigidbody>().MotionEnabled = false;
+		token.Destroy();
+	}
+};
+scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "ram" );
+return Done();
+'@
+
+function Read-Joint( [string] $Name ) {
+	$read = @{ got = '' }
+	Wait-State -What "the $Name read" -Seconds 20 { $read.got = Invoke-Script $script:HostGame "return Game.Scripting.Globals.Get<string>( `"joint.$Name`", `"`" );"; $read.got }
+	return $read.got
+}
+
+function Test-Servo {
+	foreach ( $seated in 'false', 'true' ) {
+		Invoke-HostStage $servoTrial.Replace( '__ACTIVE__', 'false' ).Replace( '__SEATED__', $seated ) | Out-Null
+		# reached after; at 3.5 s on: state, Active, Reached; angle after off; state after the motor's own key.
+		$n = @( (Read-Joint 'servo') -split ';' )
+		Say "FORCE | servo, seated $seated | $($n -join ' | ')"
+		Judge "servo, seated $seated" "count 1, at 90 degrees in 1 to 2.5 s, Active and Reached on, back to 0 (reached $($n[0]) s, $($n[1]), angle after off $($n[4]))" ( [double] $n[0] -ge 0.8 -and [double] $n[0] -le 2.5 -and $n[1] -like 'count 1 angle *' -and $n[2] -eq '1' -and $n[3] -eq '1' -and [math]::Abs( [double] $n[4] ) -le 2 )
+		Judge "servo, seated $seated" "the motor's own key takes the hinge back ($($n[5]))" ( $n[5] -like 'count 0 *TargetVelocity' )
+	}
+	$refused = Invoke-Script $script:HostGame ( [IO.File]::ReadAllText( "$script:BuildkitRoot\tools\Workshop\common.cs" ) + "`n" + $servoTrial.Replace( '__ACTIVE__', 'true' ).Replace( '__SEATED__', 'false' ) )
+	Judge 'servo, Start Active on' "the Servo does not take it ($refused)" ( $refused -eq 'REFUSED' )
+	Invoke-HostStage $ramTrial | Out-Null
+	$n = @( (Read-Joint 'ram') -split ';' )
+	Say "FORCE | hydraulic | out in $($n[0]) s, back in $($n[1]) s"
+	Judge 'hydraulic' "10 to 110 in about 2 s and back in about 2 s (out $($n[0]), back $($n[1]))" ( [math]::Abs( [double] $n[0] - 2 ) -le 0.3 -and [math]::Abs( [double] $n[1] - 2 ) -le 0.3 )
+}
+
 function Test-JointForces {
 	Test-JointHinge
 	Test-Hover
 	Test-OldNew
+	Test-Servo
 	$trials = @(
 		@{ Part = 'physics.vector_thruster'; Label = 'thruster, unwired'; Feeds = @{} }
 		@{ Part = 'physics.vector_thruster'; Label = 'thruster, On 1'; Feeds = @{ On = 1 } }
