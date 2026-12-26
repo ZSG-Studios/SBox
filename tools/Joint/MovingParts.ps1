@@ -151,36 +151,26 @@ scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "recor
 return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).WorldPosition.z.ToString( "0" );
 '@
 
-# One Physgun action on a world point, over as soon as it is done. "drag" carries it to another point, "throw" flicks it
-# there and lets go, "reload" unfreezes the whole build.
-$quickHands = @'
+# A hand throw, which Hands.ps1 has no mode for: take the point, flick it up to another and let go.
+$throw = @'
 var body = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer().GameObject;" );
 var controller = body.GetComponent<PlayerController>();
 Game.Scripting.Run<string>( "var i = Player.FindLocalPlayer().GetComponent<PlayerInventory>(); i.SwitchWeapon( i.GetWeapon<Physgun>() ); return \"\";" );
 body.WorldPosition = new Vector3( 20, 0, 0 );
 await Task.Delay( 300, cancellationToken );
-var from = new Vector3( __FX__f, __FY__f, __FZ__f );
-var to = new Vector3( __TX__f, __TY__f, __TZ__f );
-var mode = "__MODE__";
 Angles Toward( Vector3 at ) => Rotation.LookAt( at - Game.ActiveScene.Camera.WorldPosition ).Angles();
-for ( var i = 0; i < 10; i++ ) { controller.EyeAngles = Toward( from ); await Task.Delay( 30, cancellationToken ); }
-var start = Rotation.From( Toward( from ) );
-var end = Rotation.From( Toward( to ) );
-var turn = mode == "throw" ? 0.2f : 0.8f;
-var until = mode == "reload" ? 0.4f : mode == "throw" ? 0.8f : 1.6f;
+for ( var i = 0; i < 10; i++ ) { controller.EyeAngles = Toward( new Vector3( 168, 26, 20 ) ); await Task.Delay( 30, cancellationToken ); }
+var start = Rotation.From( Toward( new Vector3( 168, 26, 20 ) ) );
+var end = Rotation.From( Toward( new Vector3( 168, 26, 110 ) ) );
 var token = new GameObject( true, "joint_hands" );
 var began = Time.NowDouble;
 Action step = () =>
 {
 	if ( !token.IsValid() ) return;
 	var time = (float)(Time.NowDouble - began);
-	if ( mode == "reload" ) Sandbox.Input.SetAction( "reload", time > 0.1f && time < 0.3f );
-	else
-	{
-		Sandbox.Input.SetAction( "attack1", time > 0.1f && time < until );
-		controller.EyeAngles = Rotation.Slerp( start, end, Math.Clamp( (time - 0.6f) / turn, 0f, 1f ) ).Angles();
-	}
-	if ( time > until + 0.2f ) token.Destroy();
+	Sandbox.Input.SetAction( "attack1", time > 0.1f && time < 0.8f );
+	controller.EyeAngles = Rotation.Slerp( start, end, Math.Clamp( (time - 0.6f) / 0.2f, 0f, 1f ) ).Angles();
+	if ( time > 1f ) token.Destroy();
 };
 Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "hands" );
 Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", "hands" );
@@ -235,10 +225,6 @@ function Invoke-Game( [string] $Code, [hashtable] $With = @{} ) {
 	foreach ( $key in $With.Keys ) { $Code = $Code.Replace( "__${key}__", "$( $With[$key] )" ) }
 	return Invoke-Script $script:HostGame $Code
 }
-function Use-QuickHands( [string] $Mode, $From, $To = $From ) {
-	$with = @{ MODE = $Mode; FX = "$($From[0])"; FY = "$($From[1])"; FZ = "$($From[2])"; TX = "$($To[0])"; TY = "$($To[1])"; TZ = "$($To[2])" }
-	Invoke-Code $script:HostGame $quickHands $with | Out-Null
-}
 # Back to where every case starts. The wait lets each part see itself frozen before the next case moves the build.
 function Reset-Build {
 	Invoke-Game $reset | Out-Null
@@ -290,6 +276,16 @@ function Restore-Rules( [string] $Was ) {
 	catch { $script:Failed.Add( "Putting back Safeguard's rules: $_" ) }
 }
 
+# The runner removes the tagged objects next, so nobody may still sit on one and nothing may still be watching them.
+$leave = @'
+var player = Player.FindLocalPlayer();
+foreach ( var chair in Game.ActiveScene.GetAllComponents<BaseChair>().ToArray() )
+	if ( chair.IsOccupied && player.GameObject.Parent.IsValid() && chair.GameObject.Root == player.GameObject.Root ) chair.Eject( player.Controller );
+foreach ( var token in Game.ActiveScene.GetAllObjects( false ).Where( x => x.Name == "joint_record" ).ToArray() ) token.Destroy();
+player.WorldPosition = new Vector3( 20, 0, 0 );
+return "";
+'@
+
 function Test-JointParts {
 	$box = @{}
 	try {
@@ -297,7 +293,7 @@ function Test-JointParts {
 
 		Invoke-Timed 'Physgun onto it' {
 			# The target is as far from the eye as the button is, which is how the Physgun carries it.
-			Use-QuickHands 'drag' @( 117, -169, 2 ) @( 215, -30, 22 )
+			Use-Hands 'drag' @( 117, -169, 2 ) @( 215, -30, 22 )
 			Wait-State -What 'the brought button welded' -Seconds 5 { $box.on = Invoke-Game 'var on = CircuitPartMount.Mounted( Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_brought" ) )?.Body; return on.IsValid() ? on.Root.Name : "";'; $box.on }
 			Judge 'Physgun onto it' "the button brought from the floor is welded to the plane (on '$( $box.on )')" ( $box.on -like 'jm_*' )
 		}
@@ -323,9 +319,9 @@ function Test-JointParts {
 
 			Invoke-Timed "Launch by hand, $state" {
 				Reset-Build
-				Start-Record $false $false 7 | Out-Null
-				Use-QuickHands 'reload' @( 168, 26, 20 )
-				Use-QuickHands 'throw' @( 168, 26, 20 ) @( 168, 26, 110 )
+				Start-Record $false $false 14 | Out-Null
+				Use-Hands 'reload' @( 168, 26, 20 )
+				Invoke-Code $script:HostGame $throw | Out-Null
 				$climbed = Read-Record "Launch by hand, $state" 6
 				Judge "Launch by hand, $state" "it left its place (climbed $climbed)" ( $climbed -gt 10 )
 			}
@@ -342,7 +338,10 @@ function Test-JointParts {
 			}
 		}
 	}
-	finally { Restore-Rules $box.was }
+	finally {
+		try { Invoke-Game $leave | Out-Null } catch { $script:Failed.Add( "Leaving the aircraft: $_" ) }
+		Restore-Rules $box.was
+	}
 }
 
 # The runner puts the host's remembered players back after this.
