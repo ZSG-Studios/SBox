@@ -48,6 +48,9 @@ public static class CircuitSheetSettingsTests
 			}
 			check.Equal( 1, Count( live, "part-wired" ), "a wired setting shows its wire in place of the control" );
 			check.Equal( 1, Count( live, "wire-dot" ), "with the wire's colour beside it" );
+			// Settings whose title is not the input's name must still be found.
+			Wired( check, rig, root, number, "physics.magnet", "Strength" );
+			Wired( check, rig, root, number, "physics.hydraulic", "Speed" );
 			// Every basic physics control offers its hold-or-toggle choice before placing.
 			foreach ( var id in new[] { "vector_thruster", "forcer", "hoverball", "hydraulic", "servo", "magnet", "weight", "latch", "wheel", "prop_control" } )
 			{
@@ -78,6 +81,19 @@ public static class CircuitSheetSettingsTests
 			root.Delete( true );
 			rig.Dispose();
 		}
+	}
+
+	static void Wired( CircuitCheck check, CircuitTestRig rig, Panel root, CircuitComponent number, string id, string input )
+	{
+		var part = rig.Spawn( id );
+		check.Equal( null, rig.Wire( number, "Out", part, input ), id + ": wire " + input );
+		var sheet = root.AddChild( new CircuitCatalogSheet( CircuitCatalogSheet.LiveDraft( part ), true, true, part ) );
+		for ( var tick = 0; tick < 4; tick++ )
+		{
+			sheet.Tick();
+			foreach ( var fields in sheet.Descendants.OfType<UISheet>().ToList() ) fields.Tick();
+		}
+		check.Equal( 1, Count( sheet, "part-wired" ), id + ": the wired " + input + " replaces its control" );
 	}
 
 	static int Count( Panel panel, string name ) => panel.Descendants.Count( x => x.HasClass( name ) );

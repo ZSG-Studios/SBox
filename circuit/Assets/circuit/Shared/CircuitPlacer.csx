@@ -457,8 +457,7 @@ public sealed class CircuitPlacer
 			DrawBody( tool, look, CircuitTvSize.Place( surface, look, TvScale ), valid );
 		else if ( !DrawPieces( tool, make, CircuitLooks.GhostTint( look, valid ), CircuitExtensions.BodyPose( surface ) ) )
 			DrawBody( tool, look, CircuitExtensions.BodyPose( surface ), valid );
-		if ( valid )
-			CircuitPushArrow.Draw( tool, surface, CircuitPushArrow.Placed( Entry, surface.Rotation.Forward, push.Read( Settings ), ToolMode.IsWorldObject( select.GameObject ) ) );
+		if ( valid ) CircuitPushArrow.Draw( tool, Entry, surface, push.Read( Settings ), select.GameObject );
 	}
 
 	readonly CircuitPushSettings push = new();

@@ -48,10 +48,10 @@ public static class CircuitPushArrow
 
 	/// <summary>
 	/// What On would push with for part <paramref name="id"/> placed facing <paramref name="face"/> with the
-	/// copied <paramref name="settings"/>, or zero for a part without an arrow. Frozen on the world only a
-	/// Force Beam and a Magnet still move something.
+	/// copied <paramref name="settings"/> on a prop turned like <paramref name="prop"/>, or zero for a part
+	/// without an arrow. Frozen on the world only a Force Beam and a Magnet still move something.
 	/// </summary>
-	public static Vector3 Placed( string id, Vector3 face, CircuitPushSettings settings, bool onWorld )
+	public static Vector3 Placed( string id, Vector3 face, CircuitPushSettings settings, Rotation prop, bool onWorld )
 	{
 		switch ( id )
 		{
@@ -63,13 +63,19 @@ public static class CircuitPushArrow
 				if ( settings.NewPush ) return -face * settings.Thrust;
 				// The old rule: a Thrust of 0 stands for the default.
 				return face * (settings.Thrust == 0 ? CircuitVectorThruster.DefaultThrust : settings.Thrust);
+			case "physics.wheel":
+				if ( onWorld ) return Vector3.Zero;
+				return CircuitWheel.Heading( prop, face, out _ ) * (settings.Reversed ? -500 : 500);
 			default: return Vector3.Zero;
 		}
 	}
 
-	/// <summary>Draws the arrow of a part that is not placed yet.</summary>
-	public static void Draw( ToolMode tool, Transform part, Vector3 push )
+	/// <summary>Draws the arrow of part <paramref name="id"/>, about to be placed at <paramref name="part"/> on <paramref name="target"/>.</summary>
+	public static void Draw( ToolMode tool, string id, Transform part, CircuitPushSettings settings, GameObject target )
 	{
+		var carrier = target.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors );
+		var prop = carrier.IsValid() ? carrier.WorldRotation : target.WorldRotation;
+		var push = Placed( id, part.Rotation.Forward, settings, prop, ToolMode.IsWorldObject( target ) );
 		if ( push.IsNearZeroLength || !CircuitPlacement.IsFinite( push ) ) return;
 		var from = Tail( part.Position, part.Rotation.Forward, push );
 		var along = push.Normal;
@@ -93,6 +99,7 @@ public sealed class CircuitPushSettings
 
 	/// <summary>Missing means a new part, as in the settings sheet.</summary>
 	public bool NewPush { get; private set; } = true;
+	public bool Reversed { get; private set; }
 	public float Thrust { get; private set; } = CircuitVectorThruster.DefaultThrust;
 
 	public CircuitPushSettings Read( string settings )
@@ -100,12 +107,14 @@ public sealed class CircuitPushSettings
 		if ( settings == read ) return this;
 		read = settings;
 		NewPush = true;
+		Reversed = false;
 		Thrust = CircuitVectorThruster.DefaultThrust;
 		if ( string.IsNullOrEmpty( settings ) || settings.Length > 65536 ) return this;
 		try
 		{
 			if ( System.Text.Json.Nodes.JsonNode.Parse( settings ) is not System.Text.Json.Nodes.JsonObject row ) return this;
 			if ( row["NewPush"] is { } rule ) NewPush = Json.FromNode<bool>( rule );
+			if ( row["Reversed"] is { } reversed ) Reversed = Json.FromNode<bool>( reversed );
 			if ( row["Thrust"] is { } thrust ) Thrust = Json.FromNode<float>( thrust );
 			if ( !float.IsFinite( Thrust ) ) Thrust = 0;
 		}

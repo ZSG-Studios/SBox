@@ -116,18 +116,21 @@ public static class CircuitDebugViewTests
 	{
 		var fresh = new CircuitPushSettings();
 		var up = Vector3.Up;
-		check.Near( -up * 1500, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( null ), false ), 0.1f, "a new thruster pushes into its surface" );
-		check.Near( up * 700, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"Thrust\":-700}" ), false ), 0.1f, "a negative Thrust turns it round" );
-		check.Near( up * 900, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"NewPush\":false,\"Thrust\":900}" ), false ), 0.1f, "a copied old thruster keeps its direction" );
-		check.Near( up * 1500, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"NewPush\":false,\"Thrust\":0}" ), false ), 0.1f, "where 0 stands for the default" );
-		check.True( CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"Thrust\":0}" ), false ).IsNearZeroLength, "on a new one 0 is 0" );
-		check.Near( -up * 1500, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "not json" ), false ), 0.1f, "unreadable settings are the defaults" );
-		check.True( CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh, true ).IsNearZeroLength, "nothing moves a part frozen on the world" );
+		check.Near( -up * 1500, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( null ), Rotation.Identity, false ), 0.1f, "a new thruster pushes into its surface" );
+		check.Near( up * 700, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"Thrust\":-700}" ), Rotation.Identity, false ), 0.1f, "a negative Thrust turns it round" );
+		check.Near( up * 900, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"NewPush\":false,\"Thrust\":900}" ), Rotation.Identity, false ), 0.1f, "a copied old thruster keeps its direction" );
+		check.Near( up * 1500, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"NewPush\":false,\"Thrust\":0}" ), Rotation.Identity, false ), 0.1f, "where 0 stands for the default" );
+		check.True( CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"Thrust\":0}" ), Rotation.Identity, false ).IsNearZeroLength, "on a new one 0 is 0" );
+		check.Near( -up * 1500, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "not json" ), Rotation.Identity, false ), 0.1f, "unreadable settings are the defaults" );
+		check.True( CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh, Rotation.Identity, true ).IsNearZeroLength, "nothing moves a part frozen on the world" );
 		var side = Vector3.Forward;
-		check.True( Vector3.Dot( CircuitPushArrow.Placed( "physics.forcer", side, fresh, true ), side ) > 0, "the beam pushes away from its face" );
-		check.True( Vector3.Dot( CircuitPushArrow.Placed( "physics.magnet", side, fresh, true ), side ) < 0, "the magnet pulls to its face" );
-		check.True( CircuitPushArrow.Placed( "physics.hoverball", side, fresh, false ).z > 0, "a hoverball goes up on any side" );
-		check.True( CircuitPushArrow.Placed( "input.button", side, fresh, false ).IsNearZeroLength, "a button has no arrow" );
+		check.True( Vector3.Dot( CircuitPushArrow.Placed( "physics.forcer", side, fresh, Rotation.Identity, true ), side ) > 0, "the beam pushes away from its face" );
+		check.True( Vector3.Dot( CircuitPushArrow.Placed( "physics.magnet", side, fresh, Rotation.Identity, true ), side ) < 0, "the magnet pulls to its face" );
+		check.True( CircuitPushArrow.Placed( "physics.hoverball", side, fresh, Rotation.Identity, false ).z > 0, "a hoverball goes up on any side" );
+		check.True( CircuitPushArrow.Placed( "input.button", side, fresh, Rotation.Identity, false ).IsNearZeroLength, "a button has no arrow" );
+		var turned = Rotation.FromYaw( 90 );
+		check.Near( turned.Forward * 500, CircuitPushArrow.Placed( "physics.wheel", turned.Left, fresh.Read( null ), turned, false ), 0.1f, "a wheel on the side drives along the prop's forward" );
+		check.Near( turned.Backward * 500, CircuitPushArrow.Placed( "physics.wheel", turned.Left, fresh.Read( "{\"Reversed\":true}" ), turned, false ), 0.1f, "Reversed turns it round" );
 	}
 
 	// Cards 40 wide and 20 high, 100 ahead of an eye at the origin.
