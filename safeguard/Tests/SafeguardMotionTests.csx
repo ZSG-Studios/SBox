@@ -106,7 +106,8 @@ public static class SafeguardMotionTests
 	static void Ghosts( SafeguardCheck check, Player player, SafeguardPhysicsRules rules,
 		System.Func<int, bool, bool, List<SafeguardPropSafety>> props, System.Action clear )
 	{
-		// What happens to a build of this many parts: owned or not, moving at this speed towards the player.
+		// What happens to a build of this many parts: owned or not, moving at this speed towards the player,
+		// held, stood on, with the player inside it, sat in, thrown.
 		bool Case( bool owned, float speed, bool held, bool stands, bool inside, bool seated, bool thrown, int count, string what, bool ghost )
 		{
 			var build = props( count, true, owned );
@@ -127,22 +128,50 @@ public static class SafeguardMotionTests
 			return right;
 		}
 
-		// Blocked: killing and pushing, trapping, lifting; a joined build as one.
-		Case( false, 400, false, false, false, false, false, 1, "a prop driven at a stranger ghosts", true );
-		Case( false, 400, false, false, false, false, false, 2, "and a whole joined build with it", true );
+		// Blocked: killing and pushing, trapping, lifting; a joined build as one, sat in or not.
+		Case( false, 400, false, false, false, false, true, 1, "a prop flung at a stranger ghosts", true );
+		Case( false, 400, false, false, false, false, true, 2, "and a whole joined build with it", true );
+		Case( false, 400, false, false, false, true, false, 2, "a stranger may not ram with a build they sit in", true );
 		Case( false, 20, true, false, false, false, false, 1, "a held prop closing on a stranger ghosts", true );
-		Case( false, 0, true, false, true, false, false, 1, "so does one held into them", true );
+		Case( false, 20, true, false, false, false, false, 2, "so does a held joined build", true );
+		Case( false, 0, true, false, true, false, false, 1, "and one held into them", true );
 		Case( false, 0, true, true, false, false, false, 1, "and one lifting them", true );
 		Case( false, 300, false, true, false, false, true, 1, "and one thrown under them", true );
 
 		// Solid: your own, a nudge, standing, leaning, riding, sitting.
-		Case( true, 400, false, false, false, false, false, 2, "your own build stays solid", false );
+		Case( true, 400, false, false, false, false, true, 2, "your own build stays solid", false );
 		Case( true, 20, true, false, false, false, false, 1, "so does what you may hold as its owner", false );
-		Case( false, -400, false, false, false, false, false, 1, "a nudged prop moving away stays solid", false );
+		Case( false, 400, false, false, false, false, false, 1, "a prop nobody holds, threw or drives", false );
+		Case( false, -400, false, false, false, false, true, 1, "one moving away stays solid", false );
 		Case( false, 0, false, false, false, false, false, 1, "leaning on a still prop", false );
 		Case( false, 0, true, false, false, false, false, 1, "a prop held still beside someone", false );
 		Case( false, 400, false, true, false, false, false, 2, "the floor under a rider", false );
-		Case( false, 400, false, false, false, true, false, 2, "a build someone sits in", false );
+		Case( false, 0, false, false, false, true, false, 2, "a still build someone sits in", false );
+
+		// A thruster drives a build.
+		var rocket = props( 2, true, false );
+		new GameObject( rocket[1].GameObject, true, "engine" ).Components.Create<ThrusterEntity>( false );
+		check.True( SafeguardUse.Driven( rocket.Select( x => x.GameObject ).ToList() ), "a thruster is known as a drive" );
+		clear();
+
+		// The owner rides their flung build at a stranger: riding lets nobody off.
+		var bystander = new GameObject( true, "stranger" );
+		var victim = bystander.Components.Create<Player>( false );
+		var ram = props( 2, true, true );
+		var front = ram[1].GameObject;
+		bystander.WorldPosition = front.WorldPosition + new Vector3( 100, 0, -36 );
+		foreach ( var part in ram ) part.GameObject.Components.Get<Rigidbody>().Velocity = new Vector3( 400, 0, 0 );
+		DamageBlame.Blame( ram[0].GameObject, player );
+		var riding = new SafeguardGhosting();
+		riding.Meet( ram[0].GameObject, player, true, false );
+		riding.Evaluate( ram, rules, new SafeguardGroups() );
+		check.True( ram.All( x => !x.Ghosted ), "an owner riding their own build leaves it solid" );
+		riding.Meet( front, victim, false, false );
+		riding.Evaluate( ram, rules, new SafeguardGroups() );
+		check.True( ram.All( x => x.Ghosted ), "but it ghosts for a stranger in its way" );
+		foreach ( var part in ram ) SafeguardGhosting.SetGhost( part, false, null );
+		bystander.DestroyImmediate();
+		clear();
 
 		// Coming back: not at once, and not while someone is stuck in it, but with someone standing on it.
 		var prop = props( 1, false, false );

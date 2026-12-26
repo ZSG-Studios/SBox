@@ -185,25 +185,27 @@ public sealed class SafeguardGhosting
 	// Why a build must let players through, or null.
 	string Threat( List<GameObject> group, SafeguardPhysicsRules current )
 	{
-		// Never what someone sits in.
-		if ( SafeguardUse.Occupied( group ) ) return null;
+		// A driven vehicle may hit players where the server allows it.
+		if ( current.AllowVehicleDamage && group.Any( SafeguardBodies.DrivenVehicle ) ) return null;
 
 		var friend = Friends( group );
 		var parts = group.Select( x => x.Components.Get<SafeguardPropSafety>() ).Where( x => x.IsValid() ).ToList();
 		var held = parts.Any( x => x.Held );
+		var thrown = group.Any( x => DamageBlame.GetThrownVelocity( x ) is not null );
 		var riders = group.SelectMany( x => standing.TryGetValue( x, out var on ) ? on : new List<Player>() ).ToList();
 
-		// Lifting a stranger: the one case where the floor under someone gives way.
+		// Lifting a stranger: the floor under them gives way.
 		if ( riders.Any( x => !friend( x ) ) )
 		{
 			if ( current.AntiClimb && held ) return "held under a player";
-			if ( current.AntiSurf && group.Any( x => DamageBlame.GetThrownVelocity( x ) is not null && SafeguardBodies.Speed( x ) > current.SurfSpeed ) )
+			if ( current.AntiSurf && thrown && group.Any( x => SafeguardBodies.Speed( x ) > current.SurfSpeed ) )
 				return "thrown under a player";
 		}
-		// Otherwise never the floor under someone walking or riding on it.
-		if ( riders.Count > 0 ) return null;
 
-		var strangers = players.Where( x => !friend( x ) ).ToList();
+		// A stranger beside it, whoever rides it: nobody may stand on their own build and ram with it.
+		var strangers = players.Where( x => !friend( x ) && !riders.Contains( x ) ).ToList();
+		// Someone holds it, threw it or drives it; a prop set going any other way is left solid.
+		var driven = thrown || SafeguardUse.Occupied( group ) || SafeguardUse.Driven( group );
 		foreach ( var safety in parts )
 		{
 			var root = safety.GameObject;
@@ -218,7 +220,7 @@ public sealed class SafeguardGhosting
 						(coming.Toward > Closing || stuck.TryGetValue( root, out var caught ) && caught.Contains( player )) )
 						return "held against a player";
 				}
-				if ( current.AntiPush && near.TryGetValue( root, out var close ) && close.Contains( player ) )
+				if ( current.AntiPush && (driven || held) && near.TryGetValue( root, out var close ) && close.Contains( player ) )
 				{
 					var coming = Approach( root, player );
 					if ( coming.Toward > push && coming.Relative > push ) return "pushing a player";
@@ -226,11 +228,14 @@ public sealed class SafeguardGhosting
 			}
 		}
 
-		if ( current.AntiPush && group.Any( x => fixtureContacts.Contains( x ) && SafeguardBodies.HorizontalSpeed( x ) > current.PushSpeed ) )
+		// The floor under a rider stays for a city fixture.
+		if ( riders.Count == 0 && current.AntiPush && !SafeguardUse.Occupied( group ) &&
+			group.Any( x => fixtureContacts.Contains( x ) && SafeguardBodies.HorizontalSpeed( x ) > current.PushSpeed ) )
 			return "pushing a city fixture";
 		return null;
 	}
 
+	// How far the prop is from a player, how fast it comes at them, and how fast counting their own movement.
 	// A prop the player walked into moves away from them, so it never comes at them.
 	static SafeguardApproach Approach( GameObject root, Player player )
 	{

@@ -395,7 +395,7 @@
     "en": "How near a stranger must be for a held prop closing on them to ghost. 0 means any distance."
   },
   "rule.antipush_tip": {
-    "en": "Let a prop or build pass through a stranger it is coming at, so it cannot push them. Its owners, their Build and wire players and whoever holds it are never affected, and walking into a prop does nothing."
+    "en": "Let a thrown, sat-in or self-driven prop or build pass through a stranger it is coming at. Its owners, their Build and wire players and whoever holds it are never affected, and walking into a prop does nothing."
   },
   "rule.pushspeed_tip": {
     "en": "Speed in units per second above which push prevention activates. Lower values catch slower props."

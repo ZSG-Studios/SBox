@@ -74,7 +74,7 @@ public static class SafeguardPhrase
             case "#safeguard.rule.anticlimb": return "Prevent climbing";
             case "#safeguard.rule.anticlimb_tip": return "Let a held prop pass through a stranger standing on it, so it cannot lift them.";
             case "#safeguard.rule.antipush": return "Prevent pushing";
-            case "#safeguard.rule.antipush_tip": return "Let a prop or build pass through a stranger it is coming at, so it cannot push them. Its owners, their Build and wire players and whoever holds it are never affected, and walking into a prop does nothing.";
+            case "#safeguard.rule.antipush_tip": return "Let a thrown, sat-in or self-driven prop or build pass through a stranger it is coming at. Its owners, their Build and wire players and whoever holds it are never affected, and walking into a prop does nothing.";
             case "#safeguard.rule.antisurf": return "Prevent surfing";
             case "#safeguard.rule.antisurf_tip": return "Let a thrown prop pass through a stranger it is flung under. Walking on and riding props never ghosts them.";
             case "#safeguard.rule.blockpropdamage": return "Block prop impacts";

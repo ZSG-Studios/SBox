@@ -21,15 +21,30 @@ public static class SafeguardUse
 		return false;
 	}
 
-	/// <summary>It has thrusters, wheels, hoverballs or a vehicle of its own.</summary>
+	// What moves a build by itself, by saved type name, so Circuit's parts are known without needing Circuit.
+	static readonly string[] driveTypes =
+		{ "ThrusterEntity", "WheelEntity", "HoverballEntity", "CircuitVectorThruster", "CircuitForcer", "CircuitHoverball", "CircuitWheel" };
+	// A component never changes its type, and saving one to read it is not for every tick.
+	static readonly Dictionary<Component, bool> drives = new();
+
+	/// <summary>It has thrusters, wheels, hoverballs, forcers or a vehicle of its own.</summary>
 	public static bool Driven( List<GameObject> group )
 	{
 		foreach ( var part in group )
-			if ( part.Components.Get<ThrusterEntity>( FindMode.EverythingInSelfAndDescendants ).IsValid() ||
-				part.Components.Get<WheelEntity>( FindMode.EverythingInSelfAndDescendants ).IsValid() ||
-				part.Components.Get<HoverballEntity>( FindMode.EverythingInSelfAndDescendants ).IsValid() ||
-				SafeguardBodies.IsVehicle( part ) ) return true;
+		{
+			if ( SafeguardBodies.IsVehicle( part ) ) return true;
+			foreach ( var component in part.Components.GetAll<Component>( FindMode.EverythingInSelfAndDescendants ) )
+				if ( Drives( component ) ) return true;
+		}
 		return false;
+	}
+
+	static bool Drives( Component component )
+	{
+		if ( drives.TryGetValue( component, out var known ) ) return known;
+		if ( drives.Count >= 8192 ) drives.Clear();
+		var type = component.Serialize()?["__type"]?.ToString();
+		return drives[component] = type is not null && driveTypes.Contains( type.Split( '.' ).Last() );
 	}
 
 	public static Connection Owner( GameObject part ) => part.GetComponent<Ownable>( true )?.Owner;
