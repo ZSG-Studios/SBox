@@ -302,9 +302,18 @@ void Step()
 		npc.WorldRotation = Rotation.FromRoll( 90f );
 		foreach ( var body in npc.GetComponentsInChildren<Rigidbody>() ) body.Velocity = Vector3.Zero;
 		// The middle of its body, which the turret looks for, stays clear of the floor the turret stands on.
-		var under = centre.z + 16f - npc.GetBounds().Center.z;
+		// What its colliders take up, not the bounds of all it carries: those can lie far off in the air.
+		var shapes = npc.GetComponentsInChildren<Collider>().Where( x => !x.IsTrigger ).Select( x => x.GetWorldBounds() ).ToArray();
+		var middle = shapes.Aggregate( ( a, b ) => a.AddBBox( b ) ).Center;
+		var under = centre.z + 16f - middle.z;
 		if ( under > 0f ) npc.WorldPosition += Vector3.Up * under;
-		if ( tick % 25 == 1 ) notes.Add( $"{time:0.00} s lying target: root {npc.WorldPosition}, middle {npc.GetBounds().Center}" );
+		if ( tick % 25 == 1 )
+		{
+			notes.Add( $"{time:0.00} s lying target: root {npc.WorldPosition}, middle {middle}, middle of all its bounds {npc.GetBounds().Center}" );
+			if ( npc.GetBounds().Center.Distance( middle ) > 60f )
+				foreach ( var far in npc.GetComponentsInChildren<Component>().Where( x => x is Component.IHasBounds ) )
+					notes.Add( $"{time:0.00} s   bounds of {far.GetType().Name} on {far.GameObject.Name}, {far.WorldPosition.Distance( middle ):0} off, size {((Component.IHasBounds)far).LocalBounds.Size}" );
+		}
 	}
 	// A blast can tip the target over, and its body then lies below the point aimed at: stand it up, and say so.
 	if ( !tipped && npc.WorldRotation.Up.z < 0.99f ) { tipped = true; notes.Add( $"{time:0.00} s the target is tipped over, up {npc.WorldRotation.Up}" ); }
