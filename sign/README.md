@@ -53,7 +53,7 @@ On each client at most 96 screens are drawn, nearest first, and at most 24 anima
 
 ## Copying
 
-A screen keeps its text and settings in its own properties, which copies and saves carry. A pasted or loaded screen follows the server's limits: past the screen limit (or with Sign turned off) it is removed, and long lines and large sizes are cut. Pasted without the prop it was welded to, it stays frozen where it lands.
+A screen keeps its text and settings in its own properties, which copies and saves carry. A pasted or loaded screen follows the server's limits: past the screen limit (or with Sign turned off) it is removed, and long lines and large sizes are cut. Pasted without the prop it was welded to, it stays frozen where it lands. Move a screen with the physgun onto a build and it is welded where you let go; a frozen screen unfreezes when something welded to it starts to move.
 
 ## Server limits
 

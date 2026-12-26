@@ -1,5 +1,9 @@
 # Sign changelog
 
+## Screens on moving builds
+
+- A screen moved with the physgun onto a build is welded where you let go, and a frozen screen unfreezes when its build starts to move. (not yet checked in game)
+
 ## 26 December 2026
 
 - With Circuit installed, a screen is a Circuit part. Wire its text, number, colour, size, brightness and scroll speed, or show and hide it. Your own design comes back when you remove the wire.

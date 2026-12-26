@@ -3,6 +3,7 @@
 ## Change notes (release)
 
 ```text
+- Buttons, screens, thrusters and other parts move with your build: move one with the physgun and it is welded where you let go, and frozen parts no longer hold an aircraft to the world.
 - The Wire tool's port panel no longer snaps around while you walk. It stays in its spot and turns smoothly to face you.
 - The Wire tool opens a part's ports with middle mouse or a left click instead of by aiming, and nothing sticks after you connect. Turn on Open ports by aiming in the Wire settings for the old way.
 - A Target Finder wired to a Speaker plays it every time someone comes back. It no longer counts its own build and the parts wired to it.
@@ -15,6 +16,7 @@
 
 ```text
 Development build.
+- Buttons, screens, thrusters and other parts move with your build: move one with the physgun and it is welded where you let go, and frozen parts no longer hold an aircraft to the world.
 - The Wire tool's port panel no longer snaps around while you walk. It stays in its spot and turns smoothly to face you.
 - The Wire tool opens a part's ports with middle mouse or a left click instead of by aiming, and nothing sticks after you connect. Turn on Open ports by aiming in the Wire settings for the old way.
 - A Target Finder wired to a Speaker plays it every time someone comes back. It no longer counts its own build and the parts wired to it.

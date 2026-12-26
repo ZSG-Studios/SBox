@@ -4,8 +4,42 @@
 /// </summary>
 [Title( "#sign.screen.title" )]
 [Icon( "subtitles" )]
-public sealed class SignScreen : Component
+public sealed class SignScreen : Component, IPhysgunEvent
 {
+	SignPartLift lifted;
+	readonly SignPartFollow follow = new();
+	TimeUntil nextFollow;
+
+	/// <summary>The physgun took hold: a screen on a build that can't move comes free of it.</summary>
+	public void OnPhysgunPickup() => lifted = SignPartMount.Lift( GameObject );
+
+	/// <summary>The physgun let go: a moved screen is welded to what it touches, else it goes back.</summary>
+	public void OnPhysgunDrop()
+	{
+		SignPartMount.Drop( GameObject, lifted, MayMountOn );
+		lifted = null;
+	}
+
+	bool MayMountOn( GameObject target )
+	{
+		var player = OwnableExtensions.FindPlayer( target );
+		if ( player is not null || target.Root.Tags.Has( "player" ) || ToolMode.IsWorldObject( target ) ) return false;
+
+		return !target.Components.Get<Ownable>( FindMode.EverythingInSelfAndAncestors ).IsValid() ||
+			OwnableExtensions.HasAccess( target, GameObject.Components.Get<Ownable>()?.Owner );
+	}
+
+	protected override void OnFixedUpdate()
+	{
+		if ( IsProxy || nextFollow > 0 ) return;
+
+		nextFollow = 0.1f;
+		FollowBuild();
+	}
+
+	/// <summary>Keeps this screen from holding back the build it is on. Host only.</summary>
+	public void FollowBuild() => follow.Step( GameObject, 1 );
+
 	/// <summary>The design JSON (see <see cref="SignDesign"/>).</summary>
 	[Property, Hide, Sync( SyncFlags.FromHost )]
 	public string Design { get; set; }
