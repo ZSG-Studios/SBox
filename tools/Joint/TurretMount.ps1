@@ -1,15 +1,18 @@
 # Covers: circuit_turret, circuit
 # A turret mount with a gun is moved by the real Physgun onto a build, then the build moves. Only definitions:
 # Run-Joint.ps1 calls Test-JointTurretMount. Once with the mount placed from Circuit's parts list on a loose build,
+# which lies on the floor under its own weight as a parked aircraft does (a weightless one is shoved away by the mount
+# in the Physgun),
 # and once with the mount's prefab on a frozen build, which has to unfreeze with it (the Circuit addon stays loaded).
 
-# A deck with its top at 20, the mount on the floor beside it, and a rifle in the player's hands.
+# A deck with its top at 20 (12 when it lies loose on the floor), the mount on the floor beside it, and a rifle in the player's hands.
 $build = @'
 foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
 	if ( old.IsValid() ) old.DestroyImmediate();
 foreach ( var loose in scene.GetAllComponents<BaseCombatWeapon>().Where( x => x.IsDropped && !x.IsHeld ).ToArray() ) loose.GameObject.Destroy();
-var deck = Box( "jt_deck", new Vector3( 220, 80, 14 ), new Vector3( 160, 200, 12 ), Color.White );
-if ( __LOOSE__ ) { var free = deck.GetComponent<Rigidbody>(); free.Gravity = false; free.MotionEnabled = true; }
+var lies = __LOOSE__;
+var deck = Box( "jt_deck", new Vector3( 220, 80, lies ? 6 : 14 ), new Vector3( 160, 200, 12 ), Color.White );
+if ( lies ) { var free = deck.GetComponent<Rigidbody>(); free.Gravity = true; free.MotionEnabled = true; }
 var at = new Vector3( 20, 0, 0 ) + Rotation.FromYaw( -45 ) * new Vector3( 150, 0, 0 );
 GameObject turret;
 if ( __CIRCUIT__ )
@@ -75,7 +78,7 @@ var joint = go.Components.GetAll<FixedJoint>( FindMode.EverythingInSelfAndDescen
 var body = go.GetComponent<Rigidbody>();
 var gun = turret.Gun.IsValid() ? turret.Gun.GameObject.WorldPosition.Distance( go.WorldPosition ) : -1f;
 var aim = go.GetBounds().Center;
-return $"{local.x:0.0};{local.y:0.0};{local.z:0.0};{(joint?.Body is { } on ? on.Root.Name : "")};{(body is { MotionEnabled: true } ? 1 : 0)};{gun:0.0};{aim.x:0.0};{aim.y:0.0};{aim.z:0.0};{go.WorldRotation.Up.z:0.00}";
+return $"{local.x:0.0};{local.y:0.0};{local.z:0.0};{(joint?.Body is { } on ? on.Root.Name : "")};{(body is { MotionEnabled: true } ? 1 : 0)};{gun:0.0};{aim.x:0.0};{aim.y:0.0};{aim.z:0.0};{go.WorldRotation.Up.z:0.00};{deck.WorldPosition.WithZ( 0 ).Distance( new Vector3( 220, 80, 0 ) ):0}";
 '@
 
 # The deck is freed if it was frozen and flown for two seconds; the furthest the mount strays on it.
@@ -119,12 +122,12 @@ return "";
 
 function Get-Mount {
 	$f = ( Invoke-Script $script:HostGame $state ).Split( ';' )
-	[pscustomobject]@{ Local = [double[]]( $f[0], $f[1], $f[2] ); On = $f[3]; Free = $f[4] -eq '1'; Gun = [double]$f[5]; Aim = [double[]]( $f[6], $f[7], $f[8] ); Up = [double]$f[9] }
+	[pscustomobject]@{ Local = [double[]]( $f[0], $f[1], $f[2] ); On = $f[3]; Free = $f[4] -eq '1'; Gun = [double]$f[5]; Aim = [double[]]( $f[6], $f[7], $f[8] ); Up = [double]$f[9]; Deck = [double]$f[10] }
 }
 # On the deck at yaw 30, chosen so the point the Physgun holds keeps its distance from the eye.
-function Get-Target( $Aim ) {
+function Get-Target( $Aim, [double] $Top ) {
 	$flat = [math]::Sqrt( [math]::Pow( $Aim[0] - 20, 2 ) + [math]::Pow( $Aim[1], 2 ) )
-	$height = $Aim[2] + 21
+	$height = $Aim[2] + $Top + 1
 	$out = [math]::Sqrt( [math]::Max( 1, $flat * $flat + [math]::Pow( 64 - $Aim[2], 2 ) - [math]::Pow( 64 - $height, 2 ) ) )
 	return [double[]]( ( 20 + $out * [math]::Cos( [math]::PI / 6 ) ), ( $out * [math]::Sin( [math]::PI / 6 ) ), $height )
 }
@@ -143,13 +146,13 @@ function Test-JointTurretMount {
 			$hand = @{ got = '' }
 			Wait-State -What 'the Physgun in hand' { $hand.got = Invoke-HostStage $physgun; $hand.got -eq 'held' }
 			$was = Get-Mount
-			Use-Hands 'drag' $was.Aim ( Get-Target $was.Aim )
+			Use-Hands 'drag' $was.Aim ( Get-Target $was.Aim $( if ( $loose ) { 12 } else { 20 } ) )
 		$hand.got = Invoke-HostStage 'return player.GetComponent<PlayerInventory>().ActiveWeapon is Physgun ? "held" : "not held";'
 		if ( $hand.got -ne 'held' ) { throw 'the drag was not made with the Physgun' }
 			# A mount that is never welded is judged below, so running out of time here is not the failure.
 			try { Wait-State -What 'the weld' -Seconds 3 { ( Get-Mount ).On -eq 'jt_deck' } } catch { }
 			$put = Get-Mount
-			Judge $phase "the mount with its gun is welded to the build where it is let go (on '$( $put.On )', deck place $( $put.Local -join ' ' ), upright $( $put.Up ))" ( $put.On -eq 'jt_deck' )
+			Judge $phase "the mount with its gun is welded to the build where it is let go (on '$( $put.On )', deck place $( $put.Local -join ' ' ), upright $( $put.Up ), deck pushed $( $put.Deck ))" ( $put.On -eq 'jt_deck' )
 			Judge $phase "the gun stays on the mount (gun from mount $( $was.Gun ) before, $( $put.Gun ) after)" ( $put.Gun -ge 0 -and [math]::Abs( $put.Gun - $was.Gun ) -lt 8 )
 			Invoke-HostStage $look | Out-Null
 		Save-Picture "mount-$short-put" -Free

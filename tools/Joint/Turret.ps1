@@ -178,7 +178,7 @@ if ( mode == "track" )
 	post.AddComponent<BoxCollider>().Scale = new Vector3( 60, 60, 240 );
 }
 
-var frames = new List<string> { "tick,seconds,pan,tilt,locked,rockets_alive,firing,hidden,trail,clip,reserve" };
+var frames = new List<string> { "tick,seconds,pan,tilt,locked,rockets_alive,firing,hidden,trail,clip,reserve,down" };
 var seen = new HashSet<Guid>();
 var tick = 0; var lockedAt = -1; var launched = 0;
 var lost = 0; var lostRocket = 0; var hiddenRun = 0; var longest = 0; var through = 0;
@@ -217,9 +217,11 @@ void Explain( Vector3 aim, Ray muzzle )
 	// The second point the turret tries, and what the look at it meets.
 	var middle = npc.GetBounds().Center;
 	var low = Game.ActiveScene.Trace.Ray( mount.WorldPosition, middle ).WithoutTags( "projectile" ).IgnoreGameObjectHierarchy( turret.GameObject ).Run();
-	var sighted = $"middle {middle} {(!low.Hit ? "hits nothing" : $"hits {low.GameObject?.Name} of {low.GameObject?.Root.Name}")}, down={Down()}";
-	var key = $"{Get( turret, "Status" )}|{Get( turret, "Armed" )}|{sight}|{eligible}|{sighted}|{shape?.Enabled}|{along:0.0}";
-	if ( key == saidWhy || whys >= 20 ) return;
+	var meets = !low.Hit ? "hits nothing" : $"hits {low.GameObject?.Name} of {low.GameObject?.Root.Name}";
+	var sighted = $"middle {middle} {meets}, down={Down()}, up {npc.WorldRotation.Up}";
+	// No positions in the key, or a moving target uses up every line in the first half second.
+	var key = $"{Get( turret, "Armed" )}|{sight}|{meets}|{Down()}|{(int)(time * 2f)}";
+	if ( key == saidWhy || whys >= 40 ) return;
 	saidWhy = key; whys++;
 	notes.Add( $"{time:0.00} s target at {npc.WorldPosition}, enabled={npc.Enabled}, brain valid={brain.IsValid()}, colliders on={npc.GetComponentsInChildren<Collider>( true ).Count( x => x.Enabled && x.Active )}" );
 	notes.Add( $"{time:0.00} s NO LOCK: status \"{Get( turret, "Status" )}\", armed={Get( turret, "Armed" )}, mode={Get( turret, "Mode" )}, wired command={Get( turret, "command" ) is not null}; " +
@@ -291,13 +293,14 @@ void Step()
 	}
 	if ( locked && lockedAt < 0 ) lockedAt = tick;
 	was = locked; pan = nowPan; tilt = nowTilt;
-	frames.Add( FormattableString.Invariant( $"{tick},{time:0.00},{nowPan:0.###},{nowTilt:0.###},{(locked ? 1 : 0)},{alive},{(shooting ? 1 : 0)},{(covered ? 1 : 0)},{trail:0.###},{clip},{reserve}" ) );
+	frames.Add( FormattableString.Invariant( $"{tick},{time:0.00},{nowPan:0.###},{nowTilt:0.###},{(locked ? 1 : 0)},{alive},{(shooting ? 1 : 0)},{(covered ? 1 : 0)},{trail:0.###},{clip},{reserve},{(Down() ? 1 : 0)}" ) );
 	// The turret has already run this tick, with the target where it stood: it moves on for the next one.
 	if ( !Down() ) npc.WorldPosition = Place() + lift;
 	if ( lying ) npc.WorldRotation = Rotation.FromRoll( 90f );
 	// A blast can tip the target over, and its body then lies below the point aimed at: stand it up, and say so.
 	if ( !tipped && npc.WorldRotation.Up.z < 0.99f ) { tipped = true; notes.Add( $"{time:0.00} s the target is tipped over, up {npc.WorldRotation.Up}" ); }
-	if ( mode is "track" or "byhandupright" ) npc.WorldRotation = Rotation.Identity;
+	// Turning the root of a knocked down target drags its ragdoll about, which the game never does.
+	if ( !Down() && mode is "track" or "byhandupright" ) npc.WorldRotation = Rotation.Identity;
 	if ( locked ) locks++;
 }
 var seconds = mode == "track" ? 8.0 : mode == "tipped" ? 6.0 : 20.0;
