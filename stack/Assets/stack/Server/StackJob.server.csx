@@ -59,6 +59,8 @@ public sealed class StackJob
 	public const int CopiesCheckedPerStep = 8;
 
 	readonly List<Transform> placements;
+	// Where the original stood when the places were worked out.
+	readonly Transform start;
 	readonly List<GameObject> copies = new();
 	readonly List<GameObject> stepCopies = new();
 	int ticks;
@@ -119,6 +121,7 @@ public sealed class StackJob
 		Request = request;
 		Events = events ?? new StackJobEvents();
 		this.placements = placements;
+		if ( source.IsValid() ) start = source.WorldTransform;
 	}
 
 	/// <summary>
@@ -187,7 +190,14 @@ public sealed class StackJob
 						denied = true;
 						break;
 					}
-					PlaceNext( sample );
+					var at = Next();
+					if ( !StackPlacement.InWorld( at ) )
+					{
+						StackRefuse.Send( Owner, "stack.refuse.out_of_world" );
+						denied = true;
+						break;
+					}
+					PlaceNext( at, sample );
 					placed++;
 				}
 			}
@@ -311,17 +321,27 @@ public sealed class StackJob
 	// Another addon's undo marks the root NotSaved without entering Stack's own queue.
 	static bool Usable( GameObject target ) => target.IsValid() && !StackTool.Leaving( target ) && !StackRemoval.IsPending( target );
 
-	void PlaceNext( StackJobSlice sample )
+	// Where the next copy goes: its place from the click, carried along when the stack is welded to an
+	// original that can move and has, so the copies don't come out stepped.
+	Transform Next()
+	{
+		var at = placements[copies.Count];
+		var body = Source.GetComponent<Rigidbody>();
+		if ( Request.Weld == StackWeld.None || !body.IsValid() || !body.MotionEnabled ) return at;
+		return Source.WorldTransform.ToWorld( start.ToLocal( at ) ).WithScale( at.Scale );
+	}
+
+	void PlaceNext( Transform at, StackJobSlice sample )
 	{
 		var index = copies.Count;
 		var previous = index == 0 ? Source : copies[index - 1];
-		var start = sample is null ? 0.0 : StackClock.Now();
-		var copy = StackCopier.Spawn( Source, placements[index], Request, Owner );
-		if ( sample is not null ) sample.SpawnMs += StackClock.Now() - start;
+		var begun = sample is null ? 0.0 : StackClock.Now();
+		var copy = StackCopier.Spawn( Source, at, Request, Owner );
+		if ( sample is not null ) sample.SpawnMs += StackClock.Now() - begun;
 		copies.Add( copy );
 		stepCopies.Add( copy );
 
-		if ( sample is not null ) start = StackClock.Now();
+		if ( sample is not null ) begun = StackClock.Now();
 		if ( Request.Weld == StackWeld.Chain )
 			StackConstraints.Weld( copy, previous, !Request.NoCollide, Owner );
 		else if ( Request.Weld == StackWeld.Original )
@@ -334,11 +354,11 @@ public sealed class StackJob
 
 		if ( sample is not null )
 		{
-			sample.WeldMs += StackClock.Now() - start;
-			start = StackClock.Now();
+			sample.WeldMs += StackClock.Now() - begun;
+			begun = StackClock.Now();
 		}
 		Events.Spawned?.Invoke( copy, placements.Count - copies.Count );
-		if ( sample is not null ) sample.CallbacksMs += StackClock.Now() - start;
+		if ( sample is not null ) sample.CallbacksMs += StackClock.Now() - begun;
 	}
 
 	void Finish()

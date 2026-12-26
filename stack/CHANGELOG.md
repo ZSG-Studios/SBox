@@ -4,6 +4,7 @@
 
 - With **Freeze** and **Weld** on, copies of a loose prop move with it instead of holding it still.
 - A copy that would start inside a player is frozen.
+- A welded stack on a moving prop no longer comes out stepped.
 
 ## 24 December 2026
 
