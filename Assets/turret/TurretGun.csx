@@ -60,6 +60,12 @@ public static class TurretGun
         var shape = gun.GetComponent<ModelCollider>( true );
         if ( !shape.IsValid() || !shape.Model.IsValid() || shape.Model.IsError ) return;
 
+        // The engine can put a dropped gun's physics back after Attach switched it off.
+        // A mounted gun stays inert; Detach restores both.
+        if ( shape.Enabled ) shape.Enabled = false;
+        var body = gun.GetComponent<Rigidbody>( true );
+        if ( body.IsValid() && body.MotionEnabled ) body.MotionEnabled = false;
+
         // Preserve authored roll while aligning the actual standalone muzzle to +X.
         var local = gun.WorldRotation.Inverse * gun.AimRay.Forward;
         var alignment = Rotation.LookAt( local, MathF.Abs( local.z ) > 0.99f ? Vector3.Right : Vector3.Up ).Inverse;

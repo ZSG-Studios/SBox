@@ -5,6 +5,7 @@
 - The mount eases into and out of a swing, keeps pace with a moving target, and looks smoother for other players. (not yet checked in game)
 - A target behind cover for under half a second is no longer dropped, and a lock survives a break that short. It still fires only with a clear line. (not yet checked in game)
 - Its own rocket no longer counts as something in the way. (not yet checked in game)
+- The mounted gun itself never counts as cover, and stays inert while mounted. (not yet checked in game)
 - A reload no longer makes it forget its target. (not yet checked in game)
 - **Ammo** no longer reads 0 for a mounted gun, which does not run dry. (not yet checked in game)
 - If the mount's files do not load, it says why once in the console and waits longer between tries instead of trying four times a second. (not yet checked in game)

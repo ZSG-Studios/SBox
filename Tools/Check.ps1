@@ -142,6 +142,9 @@ foreach ($mask in 0..31) {
 if($test::Turn(179,-179,1) -ne 180 -or $test::Turn(-179,179,1) -ne -180 -or $test::Turn(179,-179,4) -ne -179 -or $test::Turn(0,70,8) -ne 8){throw 'Slew or yaw wrap failed'}
 $turretText = [IO.File]::ReadAllText("$root/Assets/turret/KestrelTurret.csx")
 if ([regex]::Matches($turretText, 'Trace\.Ray\( (origin|mount\.WorldPosition|muzzle\.Position)[^;]*?WithoutTags\( "projectile" \)').Count -ne 4) { throw 'A turret sight line no longer ignores shots in flight' }
+$traces = [regex]::Matches($turretText, 'Trace\.Ray\( (origin|mount\.WorldPosition|muzzle\.Position)[^;]*;')
+if ($traces.Count -ne 4 -or @($traces | Where-Object Value -NotMatch 'IgnoreGameObjectHierarchy\( Gun\.GameObject \)').Count) { throw 'The mounted gun counts as cover' }
+if ([IO.File]::ReadAllText("$root/Assets/turret/TurretGun.csx") -notmatch '(?s)void Pose\(.*?shape\.Enabled = false;.*?MotionEnabled = false;.*?static bool Fire') { throw 'Posing no longer keeps a mounted gun inert' }
 if ($turretText -notmatch 'MathF\.Max\( Gun\.UsesPrimaryClip \? Gun\.Clip1 : Gun\.Ammo1, 1f \)') { throw 'A mounted gun must not report empty' }
 "Turning, patience and sight rules passed"
 "Control checks passed, 32 firing states and 4 aim steps"

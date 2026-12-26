@@ -480,7 +480,7 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
     bool Sighted( GameObject subject )
     {
         var trace = Scene.Trace.Ray( mount.WorldPosition, AimPoint( subject ) ).WithoutTags( "projectile" )
-            .IgnoreGameObjectHierarchy( GameObject ).Run();
+            .IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( Gun.GameObject ).Run();
         return !trace.StartedSolid && trace.Hit && trace.GameObject?.Root == subject.Root;
     }
 
@@ -691,7 +691,7 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
             .IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( Gun.GameObject ).Run();
         var distance = (point - muzzle.Position).Length;
         var path = Scene.Trace.Ray( muzzle.Position, muzzle.Position + forward * (distance + 24f) ).WithoutTags( "projectile" )
-            .IgnoreGameObjectHierarchy( GameObject ).Run();
+            .IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( Gun.GameObject ).Run();
         if ( !seen || obstruction.Hit || obstruction.StartedSolid || Vector3.Dot( forward, (point - muzzle.Position).Normal ) < 0.9998f ||
             path.StartedSolid || !path.Hit || path.GameObject?.Root != target.Root )
         {
