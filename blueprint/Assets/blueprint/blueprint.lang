@@ -101,5 +101,6 @@
   "refuse.missing": { "en": "That file is gone" },
   "refuse.not_empty": { "en": "Empty the folder first" },
   "refuse.failed": { "en": "The paste failed, so nothing was placed" },
+  "refuse.copy_failed": { "en": "The copy failed, so nothing was copied" },
   "refuse.dropped": { "en": "Paste dropped: keep the toolgun out until it starts" }
 }

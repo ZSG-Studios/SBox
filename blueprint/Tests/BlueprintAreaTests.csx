@@ -41,6 +41,13 @@ public static class BlueprintAreaTests
 			check.Equal( null, world.Copy( chair ), "it copies" );
 			check.True( world.LastText is not null && !world.LastText.Contains( "blueprint_test_sitter" ), "without whoever sits in it" );
 
+			// A copy that throws ends, says so and frees the player's copy slot.
+			var session = new BlueprintCaller();
+			var broken = new BlueprintCopyJob( Game.ActiveScene, session, Connection.Local, new List<GameObject> { chair }, new Transform( world.Base ), null );
+			broken.Access = ( GameObject go ) => { throw new System.InvalidOperationException( "blueprint test" ); };
+			session.CopyJob = broken;
+			check.True( broken.Step( 1 ) && broken.Refusal == "blueprint.refuse.copy_failed" && session.CopyJob is null, "a copy that throws ends with a refusal" );
+
 			var bare = new GameObject( true, "blueprint_test_bare" );
 			bare.WorldPosition = world.Base;
 			var bounds = BlueprintArea.CopyBounds( new List<GameObject> { bare }, new Transform( world.Base ) );

@@ -132,6 +132,18 @@ public sealed class BlueprintCopyJob
 	/// </summary>
 	public bool Step( int sliceRoots )
 	{
+		// A copy that throws must end here: left queued it would throw every tick and hold up the lane.
+		try { return Advance( sliceRoots ); }
+		catch ( Exception e )
+		{
+			Log.Error( e, $"Blueprint copy stopped: {e.Message}" );
+			// Past the publication only a notice or the download can fail: the copy is held.
+			return Finish( prepared is not null && session?.Clip == prepared ? null : "blueprint.refuse.copy_failed" );
+		}
+	}
+
+	bool Advance( int sliceRoots )
+	{
 		if ( !Current() ) return true;
 		if ( !BlueprintGameItems.Allows( "blueprint" ) ) return Finish( "blueprint.refuse.not_allowed" );
 
