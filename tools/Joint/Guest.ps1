@@ -48,3 +48,14 @@ function Stop-JointGuest {
 	if ( $script:GuestGame ) { Stop-Process -Id $script:GuestGame -ErrorAction SilentlyContinue; Start-Sleep -Seconds 2 }
 	if ( $script:StartedHosting -and ( Invoke-HarnessTool 'network_status' | ConvertFrom-Json ).IsActive ) { Invoke-HarnessTool 'network_disconnect' | Out-Null }
 }
+
+# The owner's remembered players are kept in a file that sharing and "revoke all" rewrite. Save-Shares returns what
+# is in it ("" for no file); Restore-Shares puts that back.
+function Save-Shares {
+	return Invoke-Script $script:HostGame 'return FileSystem.Data.FileExists( SafeguardRemember.File() ) ? FileSystem.Data.ReadAllText( SafeguardRemember.File() ) : "";'
+}
+function Restore-Shares( [string] $Kept ) {
+	$back = if ( $Kept ) { 'FileSystem.Data.WriteAllText( SafeguardRemember.File(), @"' + $Kept.Replace( '"', '""' ) + '" ); return "";' }
+		else { 'if ( FileSystem.Data.FileExists( SafeguardRemember.File() ) ) FileSystem.Data.DeleteFile( SafeguardRemember.File() ); return "";' }
+	try { Invoke-Script $script:HostGame $back | Out-Null } catch { $script:Failed.Add( "Putting back the shared players: $_" ) }
+}

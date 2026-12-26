@@ -9,9 +9,10 @@ Sharing page pictures, and the normal tests of safeguard and circuit. Closes the
 settings and the turret link back, also after a failure. Steam's game is left alone. The turret's own
 Tools/Check.ps1 is run last. Logs go to Exports/Joint.
 
--Only picks phases: old, turret, guest, sharing, pages, tests.
+-Only picks phases: old, turret, guest, sharing, protect, pages, tests.
+-OldCopy is where the old turret code goes. -Refusal is what a guest must be told when a secret wire is refused.
 #>
-param( [string] $Only = 'old,turret,guest,sharing,pages,tests' )
+param( [string] $Only = 'old,turret,guest,sharing,protect,pages,tests', [string] $OldCopy = ( Join-Path ( [IO.Path]::GetTempPath() ) 'buildkit-joint-turret-d095711' ), [string] $Refusal = '' )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
 . "$root\tools\Harness.ps1"
@@ -19,7 +20,6 @@ $phases = $Only -split ','
 $out = Join-Path $root 'Exports\Joint'
 New-Item -ItemType Directory -Force $out | Out-Null
 $link = Join-Path $root 'play\Assets\turret'
-$oldCopy = Join-Path ( [IO.Path]::GetTempPath() ) 'buildkit-joint-turret-d095711'
 $summary = [Collections.Generic.List[string]]::new()
 
 if ( Get-HarnessProcess ) { throw 'Buildkit Play is already open. Close it first: this run opens and closes its own editor.' }
@@ -64,6 +64,7 @@ try {
 		if ( $phases -contains 'turret' ) { Invoke-Phase 'turret-new' @( "$PSScriptRoot\Turret.ps1", '-Label', 'new' ) }
 		if ( $phases -contains 'guest' ) { Invoke-Phase 'turret-guest' @( "$PSScriptRoot\TurretGuest.ps1" ) }
 		if ( $phases -contains 'sharing' ) { Invoke-Phase 'sharing' @( "$PSScriptRoot\Sharing.ps1" ) }
+		if ( $phases -contains 'protect' ) { Invoke-Phase 'protect' ( @( "$PSScriptRoot\Protect.ps1" ) + $( if ( $Refusal ) { '-Refusal', $Refusal } ) ) }
 		if ( $phases -contains 'pages' ) { Invoke-Phase 'sharing-pages' @( "$PSScriptRoot\SharingPage.ps1" ) }
 		if ( $phases -contains 'tests' ) { Invoke-Phase 'addon-tests' @( "$root\tools\Test.ps1", '-Only', 'safeguard,circuit' ) }
 	}

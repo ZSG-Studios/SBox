@@ -269,9 +269,6 @@ function Test-Restarts {
 	Judge 'revoked, after another restart' 'the stand-in account is gone' ( -not ( ( Get-Remembered ) -match $standIn ) )
 	Test-Hands 'revoked, after another restart' $false
 }
-# Sharing is remembered in this file; the test puts back what was there.
-$keep = 'return FileSystem.Data.FileExists( SafeguardRemember.File() ) ? FileSystem.Data.ReadAllText( SafeguardRemember.File() ) : "";'
-
 $failure = $null
 try {
 	Invoke-PictureSession 'joint-sharing' {
@@ -279,7 +276,7 @@ try {
 		$kept = $null
 		try {
 			Start-JointGuest
-			$kept = Invoke-Script $script:HostGame $keep
+			$kept = Save-Shares
 			$plain = Invoke-Script $script:HostGame 'var guest = Connection.All.First( x => !x.IsHost ); return (!Permissions.Has( guest, Permissions.Admin ) && !Ownable.OwnershipChecks).ToString();'
 			if ( $plain -ne 'True' ) { throw 'The guest is an admin, or sandbox.ownership.checks is on: sharing would not be what refuses. NOT PLAYED.' }
 			$script:Before = $null
@@ -336,8 +333,7 @@ try {
 		catch { $script:Failed.Add( "$_" ); Say "FAIL | run | $_" }
 		finally {
 			if ( $null -ne $kept ) {
-				$back = if ( $kept ) { 'FileSystem.Data.WriteAllText( SafeguardRemember.File(), @"' + $kept.Replace( '"', '""' ) + '" ); return "";' } else { 'if ( FileSystem.Data.FileExists( SafeguardRemember.File() ) ) FileSystem.Data.DeleteFile( SafeguardRemember.File() ); return "";' }
-				try { Invoke-Script $script:HostGame $back | Out-Null } catch { $script:Failed.Add( "Putting back the shared players: $_" ) }
+				Restore-Shares $kept
 			}
 			Stop-JointGuest
 			Invoke-PictureScene 'clear' | Out-Null
