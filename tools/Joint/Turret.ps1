@@ -179,6 +179,41 @@ var lost = 0; var lostRocket = 0; var hiddenRun = 0; var longest = 0; var throug
 var was = false; float pan = 0, tilt = 0, panStep = 0, tiltStep = 0, jerk = 0; var said = "";
 var still = new List<float>(); var steady = new List<float>();
 var reloadAt = -1; var reloading = 0; var lostReloading = 0; var shotAfter = false; var done = false;
+// Why there is no lock: what the turret asks before it turns and locks, printed at every change. It repeats the
+// turret's own tests from outside, and asks the turret itself where the engine lets a private method be called.
+var saidWhy = ""; var whys = 0;
+string Own( string name, object with )
+{
+	try
+	{
+		for ( var type = turret.GetType(); type is not null; type = type.BaseType )
+			if ( type.GetMethod( name, flags | System.Reflection.BindingFlags.DeclaredOnly ) is { } method )
+				return Convert.ToString( method.Invoke( turret, new[] { with } ) );
+	}
+	catch ( Exception e ) { return e.GetBaseException().Message; }
+	return "n/a";
+}
+void Explain( Vector3 aim, Ray muzzle )
+{
+	var trace = Game.ActiveScene.Trace.Ray( mount.WorldPosition, aim ).WithoutTags( "projectile" ).IgnoreGameObjectHierarchy( turret.GameObject ).Run();
+	var sight = !trace.Hit ? "hits nothing" : trace.GameObject?.Root == npc ? "hits the target" : $"hits {trace.GameObject?.Name} of {trace.GameObject?.Root.Name}";
+	if ( trace.StartedSolid ) sight = "starts inside " + trace.GameObject?.Name + " of " + trace.GameObject?.Root.Name;
+	var shape = gun.GameObject.GetComponent<ModelCollider>( true );
+	var body = gun.GameObject.GetComponent<Rigidbody>( true );
+	var toTarget = aim - mount.WorldPosition;
+	var up = Vector3.Dot( toTarget.Normal, turret.GameObject.WorldRotation.Up );
+	var along = Vector3.Dot( muzzle.Forward, mount.WorldRotation.Forward );
+	var eligible = Own( "Eligible", npc );
+	var sighted = Own( "Sighted", npc );
+	var key = $"{Get( turret, "Status" )}|{Get( turret, "Armed" )}|{sight}|{eligible}|{sighted}|{shape?.Enabled}|{along:0.0}";
+	if ( key == saidWhy || whys >= 20 ) return;
+	saidWhy = key; whys++;
+	notes.Add( $"{time:0.00} s NO LOCK: status \"{Get( turret, "Status" )}\", armed={Get( turret, "Armed" )}, mode={Get( turret, "Mode" )}, wired command={Get( turret, "command" ) is not null}; " +
+		$"the turret says eligible={eligible}, sighted={sighted}; sight line from the mount {sight}; target friendly={Get( brain, "Friendly" )}, health={Get( brain, "Health" )}, " +
+		$"distance {toTarget.Length:0}, up {up:0.00} (allowed -0.55 to 0.93); gun collider on={shape?.Enabled}, body on={body?.Enabled}, moving={body?.MotionEnabled}; " +
+		$"muzzle along the mount {along:0.000} (fires from 0.995): muzzle forward {muzzle.Forward}, mount forward {mount.WorldRotation.Forward}, gun forward {gun.GameObject.WorldRotation.Forward}, " +
+		$"muzzle from mount {muzzle.Position - mount.WorldPosition}, gun from mount {gun.GameObject.WorldPosition - mount.WorldPosition}; turret {turret.GameObject.WorldPosition} facing {turret.GameObject.WorldRotation.Forward}" );
+}
 void Step()
 {
 	tick++;
@@ -194,6 +229,7 @@ void Step()
 	var muzzle = (Ray)Get( gun, "AimRay" );
 	var trail = MathF.Acos( Math.Clamp( Vector3.Dot( muzzle.Forward, (aim - muzzle.Position).Normal ), -1f, 1f ) ) * 57.29578f;
 	var reloads = (bool)(Get( gun, "IsReloading" ) ?? false);
+	if ( !locked && lockedAt < 0 ) Explain( aim, muzzle );
 	if ( rockets )
 	{
 		var why = !locked ? "no lock" : reloads ? "reloading" : !(bool)(Call( gun, "CanPrimaryAttack" ) ?? false) ? $"the gun refuses (has ammo={Call( gun, "HasPrimaryAmmo" )})"
