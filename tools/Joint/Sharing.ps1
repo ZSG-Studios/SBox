@@ -26,6 +26,8 @@ var away = new Vector3( -1, 0, 0 );
 Part( "input.button", "Joint button", new Vector3( 260, 40, 60 ), away );
 Part( "display.lamp", "Joint lamp", new Vector3( 260, -40, 60 ), away );
 var pad = Part( "input.keypad", "Joint keypad", new Vector3( 260, 150, 55 ), away ) as CircuitKeypad;
+// A part spawned by hand raises no spawn event: without this Safeguard does not know whose it is.
+if ( pad is not null ) SafeguardHost.For( scene ).TrackSpawn( pad.GameObject, Connection.Local );
 var secret = Part( "input.constant", "Joint secret", new Vector3( 260, -150, 45 ), away ) as CircuitConstant;
 if ( pad is not null ) CircuitKeypadHost.Hooks().Submit( new CircuitKeypadRequest { Pad = pad, Caller = me, Action = CircuitKeypad.Configure, Entry = 4821 } );
 if ( secret is not null ) { secret.Value = 73912; if ( !secret.MakeSecret() ) problems.Add( "the Constant did not turn secret" ); secret.RunEvaluate(); }

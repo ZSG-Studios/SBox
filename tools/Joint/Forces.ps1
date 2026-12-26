@@ -372,7 +372,7 @@ function Test-JointForcesGuest {
 		Invoke-HarnessTool 'console_command' @{ command = 'sandbox.ownership.checks true' } | Out-Null
 		Wait-State -What "Sandbox's prop protection on" -Seconds 10 { ( Invoke-Script $script:HostGame 'return Ownable.OwnershipChecks.ToString();' ) -eq 'True' }
 		$m = Measure-Force 'physics.vector_thruster' 3 @{ On = 1 } $false $true
-	}
+		Say "NOTE | stranger in the build | $( Invoke-Script $script:HostGame 'var guest = Connection.All.First( x => !x.IsHost ); var prop = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jf_more1" ); var part = Game.ActiveScene.GetAllComponents<CircuitComponent>().First( x => x.GameObject.Name == "jf_part" ); var owner = prop.Components.Get<Ownable>( FindMode.EverythingInSelfAndAncestors ); return "guest admin " + Permissions.Has( guest, Permissions.Admin ) + ", checks " + Ownable.OwnershipChecks + ", part is " + (part.Owner == guest ? "the guests" : "not the guests") + ", middle prop " + (owner is null ? "has no owner" : owner.Owner == guest ? "is the guests" : "is someone else") + ", may touch " + CircuitPhysics.MayTouch( part, prop );' )"	}
 	finally { Invoke-HarnessTool 'console_command' @{ command = "sandbox.ownership.checks $($had.ToLowerInvariant())" } | Out-Null }
 	Say "FORCE | chain with a stranger's prop | push z $($m.Z) | part says $($m.Said) | mass $($m.Mass)"
 	Judge 'stranger in the build' "neither the stranger's prop nor the one beyond is pushed (z $($m.Z), about -500)" ( [math]::Abs( $m.Z + 500 ) -le 75 )
