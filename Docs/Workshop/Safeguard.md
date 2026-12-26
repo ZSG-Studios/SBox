@@ -4,14 +4,17 @@
 
 ```text
 - Fixed: props ghosting when you sit, walk on or hold them. Only the part coming at or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
+- A floor you stand on stays solid whatever is held elsewhere in the build.
 - Less work on servers with hundreds of props.
 - New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on one of your builds or all of them, until you revoke it. Players you trust with all your builds are remembered.
+- Another player's copy of a shared build leaves out builds that aren't shared with them, also when wired together, and says so. Once you take a share back, adding to a copy drops what's closed.
 - With Circuit, force parts leave other players' protected builds alone.
 - Fixed: being locked out of your own build when the host, an admin or a player you shared with joined something to it, and chosen players' welds and ropes disappearing.
 - Fixed: mouse tools in the context menu and placing your own parts in front of someone else's build were refused, and a passenger's weapon made you drop your vehicle.
 - Fixed: a physgun mounted in the world could pull anyone's build. It now counts as its owner.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
-- Known issue: for a few seconds after you set something down on a moving deck, stepping on it may not hold you.
+- Known issue: a tray set down on a moving deck can turn passable for a moment.
+- Known issue: adding a loose map prop to a copy with Run makes it impossible to paste.
 ```
 
 ## Change notes (DEV)
@@ -19,14 +22,17 @@
 ```text
 Development build.
 - Fixed: props ghosting when you sit, walk on or hold them. Only the part coming at or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
+- A floor you stand on stays solid whatever is held elsewhere in the build.
 - Less work on servers with hundreds of props.
 - New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on one of your builds or all of them, until you revoke it. Players you trust with all your builds are remembered.
+- Another player's copy of a shared build leaves out builds that aren't shared with them, also when wired together, and says so. Once you take a share back, adding to a copy drops what's closed.
 - With Circuit, force parts leave other players' protected builds alone.
 - Fixed: being locked out of your own build when the host, an admin or a player you shared with joined something to it, and chosen players' welds and ropes disappearing.
 - Fixed: mouse tools in the context menu and placing your own parts in front of someone else's build were refused, and a passenger's weapon made you drop your vehicle.
 - Fixed: a physgun mounted in the world could pull anyone's build. It now counts as its owner.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
-- Known issue: for a few seconds after you set something down on a moving deck, stepping on it may not hold you.
+- Known issue: a tray set down on a moving deck can turn passable for a moment.
+- Known issue: adding a loose map prop to a copy with Run makes it impossible to paste.
 ```
 
 ## Page description (release)

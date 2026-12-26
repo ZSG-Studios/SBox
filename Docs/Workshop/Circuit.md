@@ -7,6 +7,7 @@
 - New thrusters push into what they sit on, like Sandbox's. A part pushes everything joined to it.
 - Hoverballs hold under a load and stop where you release them. New inputs: Climb and Offset.
 - Servos link to hinges made with Sandbox's Motor tool, and a new Servo holds its angle without swinging past. Very long arms still swing past.
+- Known issue: a hoverball platform may climb slowly with another player aboard.
 - Seat Controller has new Drive, Turn and Climb outputs.
 - Force parts that are switched off cost next to nothing.
 - With Safeguard on, force parts leave other players' protected builds alone.
@@ -22,6 +23,7 @@ Development build.
 - New thrusters push into what they sit on, like Sandbox's. A part pushes everything joined to it.
 - Hoverballs hold under a load and stop where you release them. New inputs: Climb and Offset.
 - Servos link to hinges made with Sandbox's Motor tool, and a new Servo holds its angle without swinging past. Very long arms still swing past.
+- Known issue: a hoverball platform may climb slowly with another player aboard.
 - Seat Controller has new Drive, Turn and Climb outputs.
 - Force parts that are switched off cost next to nothing.
 - With Safeguard on, force parts leave other players' protected builds alone.
