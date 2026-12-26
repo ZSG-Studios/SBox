@@ -32,6 +32,7 @@ void Weld( GameObject first, GameObject second )
 	anchor.Enabled = true; holder.Enabled = true;
 }
 var bodies = new List<GameObject>();
+var chain = __CHAIN__;
 GameObject Slab( string name, Vector3 at, GameObject on )
 {
 	var go = Box( name, at, new Vector3( 40, 40, 16 ), Color.White );
@@ -43,10 +44,20 @@ GameObject Slab( string name, Vector3 at, GameObject on )
 var hull = Slab( "jf_hull", new Vector3( 300, 0, 600 ), null );
 // Balanced round the middle, so a push at the hull does not turn the build.
 for ( var i = 1; i < __COUNT__; i++ )
-	Slab( "jf_more" + i, new Vector3( 300, (i % 2 == 1 ? 1 : -1) * (i + 1) / 2 * 40, 600 ), hull );
+	Slab( "jf_more" + i, chain ? new Vector3( 300 + i * 40, 0, 600 ) : new Vector3( 300, (i % 2 == 1 ? 1 : -1) * (i + 1) / 2 * 40, 600 ), chain ? bodies[i - 1] : hull );
 if ( __COUNT__ == 10 ) bodies[9].WorldPosition = new Vector3( 340, 0, 600 );
+// In a chain the second prop is another player's: the walk must stop there.
+if ( chain ) Ownable.Set( bodies[1], Connection.All.First( x => !x.IsHost ) );
 var part = Part( "__PART__", "jf_part", new Vector3( 300, 0, 608 ), Vector3.Up, hull );
 if ( part is null ) return Done();
+if ( __OLD__ )
+{
+	// As a save from before the new rules has it: the switch off and the old defaults.
+	var older = part as CircuitForcePart;
+	older.NewPush = false;
+	if ( part is CircuitVectorThruster thrust ) thrust.Thrust = 0;
+	if ( part is CircuitHoverball floating ) floating.Strength = 5;
+}
 void Feed( string input, float value )
 {
 	var constant = Part( "input.constant", "jf_" + input, new Vector3( 300, -300 - 20 * bodies.Count, 20 ), Vector3.Up ) as CircuitConstant;
@@ -76,11 +87,9 @@ Action step = () =>
 	var seconds = (float)(now - first);
 	var push = (base_.Velocity - from) / seconds - scene.PhysicsWorld.Gravity;
 	var mass = all.Sum( x => x.GetComponent<Rigidbody>().IsValid() ? x.GetComponent<Rigidbody>().Mass : 0f );
-	var said = Vector3.Zero;
-	var thruster = part as CircuitVectorThruster;
-	if ( thruster is not null ) said = thruster.LastForce / mass;
-	var ball = part as CircuitHoverball;
-	if ( ball is not null ) said = ball.LastForce / mass;
+	// What the arrow and the face are drawn from, turned into the world.
+	var forced = part as CircuitForcePart;
+	var said = forced is null ? Vector3.Zero : forced.PushFrame * forced.PushNow;
 	var up = base_.WorldRotation.Up.z;
 	foreach ( var go in all ) go.GetComponent<Rigidbody>().MotionEnabled = false;
 	var c = System.Globalization.CultureInfo.InvariantCulture;
@@ -92,9 +101,9 @@ return Done();
 '@
 
 # One trial: returns the push along x, y and z, what the part says along z, the mass and how upright the build stayed.
-function Measure-Force( [string] $Part, [int] $Count, [hashtable] $Feeds ) {
+function Measure-Force( [string] $Part, [int] $Count, [hashtable] $Feeds, [bool] $Old = $false, [bool] $Chain = $false ) {
 	$lines = @( foreach ( $name in $Feeds.Keys ) { "Feed( `"$name`", $($Feeds[$name])f );" } ) -join "`n"
-	Invoke-HostStage $forceTrial.Replace( '__PART__', $Part ).Replace( '__COUNT__', "$Count" ).Replace( '__FEEDS__', $lines ) | Out-Null
+	Invoke-HostStage $forceTrial.Replace( '__PART__', $Part ).Replace( '__COUNT__', "$Count" ).Replace( '__FEEDS__', $lines ).Replace( '__OLD__', "$Old".ToLowerInvariant() ).Replace( '__CHAIN__', "$Chain".ToLowerInvariant() ) | Out-Null
 	$read = @{ got = '' }
 	Wait-State -What "the push of $Part on $Count" -Seconds 10 { $read.got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.force", "" );'; $read.got }
 	$text = $read.got
@@ -171,8 +180,99 @@ function Test-JointHinge {
 	Say "HINGE | TargetVelocity +90 for 5 s | $( Measure-Hinge 'TargetVelocity' 100000 5 0.5 )"
 }
 
+# The Hoverball's two cases from its owner: 100 kg prop, Strength 10, Speed 100. Heights are the prop's, above H.
+$hoverTrial = @'
+foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
+	if ( old.IsValid() ) old.DestroyImmediate();
+var prop = Box( "jf_hover", new Vector3( 300, 900, 200 ), new Vector3( 60, 60, 16 ), Color.White );
+prop.GetComponent<Rigidbody>().MassOverride = 100;
+var part = Part( "physics.hoverball", "jf_ball", new Vector3( 300, 900, 208 ), Vector3.Up, prop );
+var on = Part( "input.constant", "jf_on", new Vector3( 300, -300, 20 ), Vector3.Up ) as CircuitConstant;
+var up = Part( "input.constant", "jf_up", new Vector3( 300, -340, 20 ), Vector3.Up ) as CircuitConstant;
+if ( part is null || on is null || up is null ) return Done();
+var ball = part as CircuitHoverball;
+ball.Strength = 10;
+ball.Speed = 100;
+on.Value = 1; on.RunEvaluate(); Wire( on, "Out", part, "On" );
+up.Value = 0; up.RunEvaluate(); Wire( up, "Out", part, "Up" );
+if ( problems.Count > 0 ) return Done();
+var body = prop.GetComponent<Rigidbody>();
+foreach ( var go in new[] { prop, part.GameObject } ) { var b = go.GetComponent<Rigidbody>(); if ( b.IsValid() ) { b.Gravity = true; b.MotionEnabled = true; } }
+var blocked = __BLOCKED__;
+GameObject block = null;
+Game.Scripting.Globals.Set( "joint.hover", "" );
+var token = new GameObject( true, "joint_hover" );
+var began = Time.NowDouble;
+var stage = 0;
+var held = 0f;
+var at = 0f;
+var peak = -10000f;
+Action step = () =>
+{
+	if ( !token.IsValid() ) return;
+	var t = Time.NowDouble - began;
+	var z = prop.WorldPosition.z;
+	if ( stage > 0 ) peak = MathF.Max( peak, z - held );
+	if ( stage == 0 && t > 1 )
+	{
+		held = z;
+		if ( blocked ) block = Box( "jf_block", prop.WorldPosition + new Vector3( 0, 0, 30 ), new Vector3( 60, 60, 16 ), Color.Red );
+		up.Value = 1; up.RunEvaluate(); stage = 1;
+	}
+	else if ( stage == 1 && t > 4 ) { at = z - held; up.Value = 0; up.RunEvaluate(); stage = 2; }
+	else if ( stage == 2 && t > 6 )
+	{
+		if ( block.IsValid() ) block.Destroy();
+		stage = 3;
+	}
+	else if ( stage == 3 && t > (blocked ? 9 : 7) )
+	{
+		var c = System.Globalization.CultureInfo.InvariantCulture;
+		Game.Scripting.Globals.Set( "joint.hover", at.ToString( "0", c ) + ";" + peak.ToString( "0", c ) + ";" + (z - held).ToString( "0", c ) );
+		foreach ( var go in new[] { prop, part.GameObject } ) { var b = go.GetComponent<Rigidbody>(); if ( b.IsValid() ) b.MotionEnabled = false; }
+		token.Destroy();
+	}
+};
+scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "hover" );
+return Done();
+'@
+
+function Test-Hover {
+	foreach ( $blocked in 'false', 'true' ) {
+		Invoke-HostStage $hoverTrial.Replace( '__BLOCKED__', $blocked ) | Out-Null
+		$read = @{ got = '' }
+		Wait-State -What "the hoverball read" -Seconds 20 { $read.got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.hover", "" );'; $read.got }
+		$n = @( $read.got -split ';' | ForEach-Object { [double] $_ } )
+		Say "FORCE | hoverball, Up 3 s, blocked $blocked | at release H+$($n[0]) | highest H+$($n[1]) | at the end H+$($n[2])"
+		if ( $blocked -eq 'false' ) {
+			Judge 'hoverball up and release' "about H+303 at release, never above H+310, H+300 after (release $($n[0]), highest $($n[1]), end $($n[2]))" ( [math]::Abs( $n[0] - 303 ) -le 15 -and $n[1] -le 310 -and [math]::Abs( $n[2] - 300 ) -le 2 )
+		}
+		else { Judge 'hoverball blocked then freed' "it stays within 5 units of where it was (highest H+$($n[1]))" ( [math]::Abs( $n[1] ) -le 5 ) }
+	}
+}
+
+# The older rule keeps what it did: out of the nose with the old default, and only the one prop by its own mass.
+function Test-OldNew {
+	$old = Measure-Force 'physics.vector_thruster' 1 @{ On = 1 } $true
+	$new = Measure-Force 'physics.vector_thruster' 1 @{ On = 1 }
+	Say "FORCE | thruster on top, old z $($old.Z), new z $($new.Z)"
+	Judge 'old thruster' "pushes out of its nose with 1500 (z $($old.Z))" ( [math]::Abs( $old.Z - 1500 ) -le 150 )
+	Judge 'new thruster' "pushes into the surface with 1500 (z $($new.Z))" ( [math]::Abs( $new.Z + 1500 ) -le 150 )
+	$ten = Measure-Force 'physics.vector_thruster' 10 @{ On = 1 } $true
+	Judge 'old thruster on ten' "one prop's push spread over ten (z $($ten.Z))" ( [math]::Abs( $ten.Z - 150 ) -le 50 )
+}
+
+function Test-JointForcesGuest {
+	# Three in a row, the middle one the guest's: only the host's first prop is pushed, so a third of the number moves all.
+	$m = Measure-Force 'physics.vector_thruster' 3 @{ On = 1 } $false $true
+	Say "FORCE | chain with a stranger's prop | push z $($m.Z) | part says $($m.Said) | mass $($m.Mass)"
+	Judge 'stranger in the build' "neither the stranger's prop nor the one beyond is pushed (z $($m.Z), about -500)" ( [math]::Abs( $m.Z + 500 ) -le 75 )
+}
+
 function Test-JointForces {
 	Test-JointHinge
+	Test-Hover
+	Test-OldNew
 	$trials = @(
 		@{ Part = 'physics.vector_thruster'; Label = 'thruster, unwired'; Feeds = @{} }
 		@{ Part = 'physics.vector_thruster'; Label = 'thruster, On 1'; Feeds = @{ On = 1 } }
@@ -192,7 +292,7 @@ function Test-JointForces {
 			$got[$count] = $m
 			Say "FORCE | $case | push x $($m.X) y $($m.Y) z $($m.Z) units/s2 | part says z $($m.Said) | mass $($m.Mass) | upright $($m.Up)"
 			# What the part shows must be what moves the build: the same way, and within a tenth.
-			if ( [math]::Abs( $m.Said ) -gt 50 -or [math]::Abs( $m.Z ) -gt 50 ) {
+			if ( $trial.Part -eq 'physics.vector_thruster' -and ([math]::Abs( $m.Said ) -gt 50 -or [math]::Abs( $m.Z ) -gt 50) ) {
 				Judge $case "the part's own figure matches the motion (says $($m.Said), moved $($m.Z))" ( [math]::Sign( $m.Said ) -eq [math]::Sign( $m.Z ) -and [math]::Abs( $m.Said - $m.Z ) -le [math]::Max( 50, 0.1 * [math]::Abs( $m.Z ) ) )
 			}
 		}
