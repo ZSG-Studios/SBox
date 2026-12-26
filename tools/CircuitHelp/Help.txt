@@ -613,8 +613,11 @@ Reads the controls of the player in the seat of the contraption it is built on. 
 > Reload,Use|B|on/off|off|On while the driver holds that key.
 > Aim|A|degrees|0, 0, 0|Where the driver is looking.
 > Driver|E|a player|none|The player in control.
-E Hold forward to drive a wheel.
-W input.pod.Forward>physics.wheel.On
+> Drive|N|-1, 0 or 1|0|Forward minus Backward. Wire it into a wheel's Throttle. Not yet checked in game.
+> Turn|N|-1, 0 or 1|0|Right minus Left. Wire it into a wheel's Steer. Not yet checked in game.
+> Climb|N|-1, 0 or 1|0|Jump minus Duck. Not yet checked in game.
+E Drive a wheel forwards and back, and steer it.
+W input.pod.Drive>physics.wheel.Throttle; input.pod.Turn>physics.wheel.Steer
 @control.fading_door
 Attached to your own prop, it lets players walk through it for a while. It will not close onto a player. What is attached to the prop stays on while it is open. Settings: Activation (Timed, Hold or Toggle) and Delay (0.25 to 30 seconds, default 3, for Timed).
 < Open|B|on/off|off|Timed: each rising edge opens it for the Delay. Hold: open while on. Toggle: each rising edge opens or closes.
@@ -1020,7 +1023,7 @@ W input.button.Out>physics.wheel.On; input.constant.Out>physics.wheel.TopSpeed
 The Kestrel turret mount, from the separate Kestrel add-on. Place it from Construction in the Circuit parts list. It fires the weapon mounted on it. Mount a gun with Use. With Easy wiring on, as on every newly placed turret, a button on Fire is enough: your own wires arm it, and it finds targets itself, or uses Target, Aim, or Yaw and Pitch when you wire them. Use switches it off and on; switched off, it stays off until Use or until Enable goes off and on. Wires from another player's parts do not arm it. Turrets from older saves have Easy wiring off; arm those with Use, turn Wire control on, and keep Enable and Fire both on. Aim at the turret to see why it is not firing, such as Waiting for Fire or No target the filter lets through. It only fires once locked on a target, and never at its owner.
 < Enable|B|on/off|off|Power. With Easy wiring, unwired counts as on, and off keeps it unarmed. Off and then on also brings back a turret you switched off with Use.
 < Fire|B|on/off|off|Fire while on, once locked. A turret you have wired never shoots without it.
-< Reload|B|rising edge|off|Reloads the weapon once.
+< Reload|B|rising edge|off|For older wiring. A mounted gun never runs empty, so there is nothing to reload.
 < Mode|N|0 to 3|0|0 finds targets itself, 1 follows Target, 2 aims at the point Aim, 3 uses Yaw and Pitch. Other values stop it. With Easy wiring the other wires pick this for you.
 < Target|E|an NPC, or a player if Target players is on|none|Who to shoot. With Easy wiring, wiring it is enough; otherwise it needs Mode 1.
 < Aim|V|world point within Range|none|Where to point. With Easy wiring, wiring it is enough; otherwise it needs Mode 2. It locks only on a valid target there.

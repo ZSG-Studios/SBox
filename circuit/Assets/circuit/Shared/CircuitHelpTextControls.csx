@@ -43,7 +43,7 @@ public static class CircuitHelpTextControls
 		);
 		list.Add( new CircuitHelpEntry( "input.pod",
 			"Reads the controls of the player in the seat of the contraption it is built on. Every key is off and Driver is empty while nobody is in control.",
-			"Hold forward to drive a wheel." )
+			"Drive a wheel forwards and back, and steer it." )
 			.Port( "Eject", true, CircuitType.Bool, false, "rising edge", "off", "Makes the driver stand up. Works on your own seats." )
 			.Port( "Lock", true, CircuitType.Bool, false, "on/off", "off", "While on, nobody can drive from your seat." )
 			.Port( "Driving", false, CircuitType.Bool, false, "on/off", "off", "On while somebody is in the seat." )
@@ -61,7 +61,11 @@ public static class CircuitHelpTextControls
 			.Port( "Use", false, CircuitType.Bool, false, "on/off", "off", "On while the driver holds that key." )
 			.Port( "Aim", false, CircuitType.Angle, false, "degrees", "0, 0, 0", "Where the driver is looking." )
 			.Port( "Driver", false, CircuitType.Entity, false, "a player", "none", "The player in control." )
-			.Wire( "input.pod", "Forward", "physics.wheel", "On" )
+			.Port( "Drive", false, CircuitType.Number, false, "-1, 0 or 1", "0", "Forward minus Backward. Wire it into a wheel's Throttle. Not yet checked in game." )
+			.Port( "Turn", false, CircuitType.Number, false, "-1, 0 or 1", "0", "Right minus Left. Wire it into a wheel's Steer. Not yet checked in game." )
+			.Port( "Climb", false, CircuitType.Number, false, "-1, 0 or 1", "0", "Jump minus Duck. Not yet checked in game." )
+			.Wire( "input.pod", "Drive", "physics.wheel", "Throttle" )
+			.Wire( "input.pod", "Turn", "physics.wheel", "Steer" )
 		);
 		list.Add( new CircuitHelpEntry( "control.fading_door",
 			"Attached to your own prop, it lets players walk through it for a while. It will not close onto a player. What is attached to the prop stays on while it is open. Settings: Activation (Timed, Hold or Toggle) and Delay (0.25 to 30 seconds, default 3, for Timed).",

@@ -233,6 +233,20 @@ tip.seconds
 tip.speed
 tip.step
 tip.strength
+tip.at_mount
+tip.thrust
+tip.move_speed
+tip.throw_speed
+tip.top_speed
+tip.brake_torque
+tip.max_steer
+tip.grip
+tip.suspension
+tip.stiffness
+tip.reversed
+tip.wheel_torque
+tip.new_push
+setting.new_push
 tip.text
 tip.text_size
 tip.through_walls
@@ -435,6 +449,16 @@ foreach ($key in ($allow -split '\s+')) {
     $ids.Add("circuit.$key")
 }
 $ids.Sort([StringComparer]::Ordinal)
+# Tooltips are matched on the English title: a physics part's setting without its tip would lose it silently.
+$physics = 'ForcePart','Forcer','Gps','Gyroscope','Hoverball','HydraulicController','Magnet','Ranger','Servo','Speedometer','VectorThruster','Weight','Wheel'
+foreach ($part in $physics) {
+    $file = Join-Path $assets "Shared/Components/Circuit$part.csx"
+    if (![IO.File]::Exists($file)) { continue }
+    foreach ($m in [regex]::Matches([IO.File]::ReadAllText($file), 'ClientEditable[^\]]*Title\(\s*"#circuit\.setting\.([a-z0-9_]+)"')) {
+        $name = $m.Groups[1].Value
+        if ("circuit.tip.$name" -cnotin $ids) { throw "Circuit$part shows setting.$name but tip.$name is not listed here" }
+    }
+}
 $lines = [Collections.Generic.List[string]]::new()
 $lines.AddRange([string[]]@(
     'using Sandbox.UI;',

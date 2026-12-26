@@ -319,7 +319,7 @@ public static class CircuitHelpTextWorld
 			"Mount a gun with Use. It fires at players the filter lets through while the button is on." )
 			.Port( "Enable", true, CircuitType.Bool, false, "on/off", "off", "Power. With Easy wiring, unwired counts as on, and off keeps it unarmed. Off and then on also brings back a turret you switched off with Use." )
 			.Port( "Fire", true, CircuitType.Bool, false, "on/off", "off", "Fire while on, once locked. A turret you have wired never shoots without it." )
-			.Port( "Reload", true, CircuitType.Bool, false, "rising edge", "off", "Reloads the weapon once." )
+			.Port( "Reload", true, CircuitType.Bool, false, "rising edge", "off", "For older wiring. A mounted gun never runs empty, so there is nothing to reload." )
 			.Port( "Mode", true, CircuitType.Number, false, "0 to 3", "0", "0 finds targets itself, 1 follows Target, 2 aims at the point Aim, 3 uses Yaw and Pitch. Other values stop it. With Easy wiring the other wires pick this for you." )
 			.Port( "Target", true, CircuitType.Entity, false, "an NPC, or a player if Target players is on", "none", "Who to shoot. With Easy wiring, wiring it is enough; otherwise it needs Mode 1." )
 			.Port( "Aim", true, CircuitType.Vector, false, "world point within Range", "none", "Where to point. With Easy wiring, wiring it is enough; otherwise it needs Mode 2. It locks only on a valid target there." )
