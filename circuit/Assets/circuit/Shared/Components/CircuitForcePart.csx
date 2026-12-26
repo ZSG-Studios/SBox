@@ -22,6 +22,12 @@ public class CircuitForcePart : CircuitComponent
 	/// <summary>Whether <paramref name="caller"/> may change <see cref="NewPush"/>: the owner or the host.</summary>
 	public bool MaySwitch( Connection caller ) => MayEditSettings( caller ) && OwnerOrHost( caller );
 
+	/// <summary>
+	/// Whether the catalogue made it under the new rules. False on one placed before them, also once its
+	/// owner switches it over: that one keeps what it needs to go on working.
+	/// </summary>
+	[Property, Hide] public bool MadeNew { get; set; }
+
 	/// <summary>The push it gives now, in units/s², signed by direction, in <see cref="PushFrame"/>.</summary>
 	[Sync( SyncFlags.FromHost )] public Vector3 PushNow { get; set; }
 
@@ -38,6 +44,7 @@ public class CircuitForcePart : CircuitComponent
 	public void Fresh()
 	{
 		newPush = true;
+		MadeNew = true;
 		OnFresh();
 	}
 

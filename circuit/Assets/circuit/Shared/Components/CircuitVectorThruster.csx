@@ -85,6 +85,12 @@ public sealed class CircuitVectorThruster : CircuitForcePart
 
 	protected override void OnFresh() => ownThrust = DefaultThrust;
 
+	// Whether DefaultThrust stands for a Thrust of 0: on an old one, and on one switched over from the
+	// old rules, so ticking the switch leaves it working and unticking it changes nothing back.
+	bool StandsIn() => NewPush
+		? !MadeNew && !IsWired( "Thrust" ) && (IsWired( "On" ) || IsWired( "Power" ) || IsWired( "Reverse" ))
+		: IsWired( "On" ) || IsWired( "Power" );
+
 	// Something other than On says how much.
 	bool Amounted() => scaled || IsWired( "Power" ) || IsWired( "Force" ) || IsWired( "Multiplier" ) || IsWired( "Thrust" );
 
@@ -136,7 +142,7 @@ public sealed class CircuitVectorThruster : CircuitForcePart
 		{
 			var thrust = SettingNumber( "Thrust", Thrust );
 			thrust = float.IsFinite( thrust ) ? thrust : 0f;
-			if ( !NewPush && thrust == 0 && (IsWired( "On" ) || IsWired( "Power" )) ) thrust = DefaultThrust;
+			if ( thrust == 0 && StandsIn() ) thrust = DefaultThrust;
 			return Along * (thrust * amount);
 		}
 

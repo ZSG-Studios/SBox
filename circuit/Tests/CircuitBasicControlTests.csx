@@ -175,6 +175,29 @@ public static class CircuitBasicControlTests
 		bare.Thrust = 0;
 		bare.Push();
 		check.True( bare.LastForce == Vector3.Zero, "and does nothing on an old one with no Thrust" );
+
+		// Switched over by its owner, one placed before the rules goes on working, and switching back changes nothing.
+		bare.MadeNew = false;
+		bare.NewPush = true;
+		bare.Push();
+		check.True( bare.LastForce.Length > 0 && bare.Thrust == 0, "a switched one with no Thrust still pushes" );
+		bare.MadeNew = true;
+		bare.Push();
+		check.True( bare.LastForce == Vector3.Zero, "on one made new, 0 is 0" );
+		bare.NewPush = false;
+		check.True( bare.Thrust == 0, "and switching leaves its Thrust alone" );
+
+		// From a frozen post nothing is pushed, and what hangs on it still counts as its build.
+		var anchor = rig.Object( "bk_frozen_post", new Vector3( -2000, -3900, 2000 ) );
+		anchor.AddComponent<Rigidbody>().MotionEnabled = false;
+		var door = rig.Object( "bk_frozen_door", anchor.WorldPosition + Vector3.Left * 50 );
+		door.AddComponent<Rigidbody>().MassOverride = 20;
+		anchor.AddComponent<HingeJoint>().Body = door;
+		CircuitPhysics.Forget();
+		var held = CircuitPhysics.Joined( thruster, anchor.GetComponent<Rigidbody>() );
+		check.True( held.Bodies.Count == 0 && held.Mass == 0 && held.Members.Contains( door.GetComponent<Rigidbody>() ),
+			$"a frozen start pushes nothing: {held.Bodies.Count} of {held.Members.Count} bodies" );
+		check.True( CircuitPhysics.Joined( thruster, door.GetComponent<Rigidbody>() ).Bodies.Count == 1, "the door walks for itself" );
 	}
 
 	static void Forcer( CircuitCheck check, CircuitTestRig rig )

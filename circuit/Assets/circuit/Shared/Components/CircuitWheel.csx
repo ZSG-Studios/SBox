@@ -378,7 +378,9 @@ public sealed class CircuitWheel : CircuitForcePart
 		Set( "Active", active );
 		// The arrow: the build's gain from all the driving wheels together, the way this one drives.
 		var gain = allowed && _weight.Carried > 0 ? Motor( radius, cap ) * EngineTorqueScale * _weight.Driven / (_weight.Carried * radius) : 0;
-		var way = active ? MathF.Sign( throttle ) : (Reversed ? -1 : 1) * (Bool( "Reverse" ) ? -1 : 1);
+		// Standing, the way On would drive it, a Throttle wired below 0 included.
+		var way = active ? MathF.Sign( throttle )
+			: (Reversed ? -1 : 1) * (Bool( "Reverse" ) ? -1 : 1) * (IsWired( "Throttle" ) && Number( "Throttle" ) < 0 ? -1 : 1);
 		ShowPush( active ? forward * (way * gain) : Vector3.Zero, active ? Vector3.Zero : forward * (way * gain) );
 		var limit = Clean( SettingNumber( "MaxSteer", MaxSteer ), 0, 60, 0 );
 		var steers = IsWired( "Steer" ) && limit > 0;

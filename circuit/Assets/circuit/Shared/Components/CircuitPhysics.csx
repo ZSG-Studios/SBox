@@ -277,11 +277,13 @@ public sealed class CircuitBuilds
 
 		var owner = component.Owner?.Id ?? Guid.Empty;
 		if ( !known.TryGetValue( start, out var here ) ) known[start] = here = new List<CircuitAssembly>();
-		var found = here.FirstOrDefault( x => x.Owner == owner );
+		// From a frozen body nothing is to be pushed, so that walk is its own.
+		var anchor = start.MotionEnabled ? null : start;
+		var found = here.FirstOrDefault( x => x.Owner == owner && x.Anchor == anchor );
 		if ( found is not null && found.Holds( now ) ) return found;
 
 		// A few ticks apart, so builds placed together aren't all walked on one tick.
-		found = new CircuitAssembly { Owner = owner, Until = now + Fresh + (walked++ % 8) * 0.0125 };
+		found = new CircuitAssembly { Owner = owner, Anchor = anchor, Until = now + Fresh + (walked++ % 8) * 0.0125 };
 		found.Walk( component, start );
 		here.RemoveAll( x => x.Owner == owner );
 		// A walk from a frozen body reaches what only hangs on it, so the others walk for themselves.
@@ -314,6 +316,9 @@ public sealed class CircuitAssembly
 
 	public Guid Owner { get; set; }
 	public double Until { get; set; }
+
+	/// <summary>The frozen body the walk started at, or null. Then no body of it is pushed.</summary>
+	public Rigidbody Anchor { get; set; }
 
 	/// <summary>The accelerations added up for this tick, and whether it waits to be applied.</summary>
 	public Vector3 Sum { get; set; }
@@ -378,7 +383,8 @@ public sealed class CircuitAssembly
 		{
 			var body = Members[i];
 			if ( !body.IsValid() || body.Joints.Count() != joints[i] ) return false;
-			if ( !body.MotionEnabled ) continue;
+			// What only hangs on a frozen start stays a member, so a beam or a ball still knows it as its build.
+			if ( !body.MotionEnabled || Anchor is not null ) continue;
 			Bodies.Add( body );
 			Mass += body.Mass;
 		}
