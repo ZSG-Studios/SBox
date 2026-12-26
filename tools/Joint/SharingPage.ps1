@@ -1,3 +1,4 @@
+# Covers: safeguard
 <#
 .SYNOPSIS
 Pictures of Safeguard's Sharing page, with a second player chosen on it, at 720p, 4K, 4:3 and 32:9, each at the
@@ -9,12 +10,6 @@ that a player is listed. s&box has no interface scale setting, so the menu's own
 BuildkitBlueprintScreens.ps1 does. The script proves the size and that the menu is whole on screen; look at every
 picture. They go to Exports/Joint/sharing-page.
 #>
-$ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
-. "$root\tools\Workshop\Pictures.ps1"
-. "$PSScriptRoot\Guest.ps1"
-$script:PictureFolder = Join-Path $root 'Exports\Joint\sharing-page'
-$script:Lines = [Collections.Generic.List[string]]::new()
 $sheet = "$root\integration\Tests\BuildkitBlueprintScreens.cs.txt"
 
 $shot = @'
@@ -38,12 +33,8 @@ finally { bitmap.Dispose(); }
 return new { problem = outside ? $"The menu is not whole on screen: {rect} of {Screen.Width}x{Screen.Height}" : "", box = $"{rect.Width:0}x{rect.Height:0}" };
 '@
 
-$failure = $null
-try {
-	Invoke-PictureSession 'joint-sharing-page' {
-		$script:Lines.Clear()
-		try {
-			Start-JointGuest
+function Test-JointSharingPageGuest {
+	try {
 			foreach ( $size in @( @( 1280, 720 ), @( 3840, 2160 ), @( 1600, 1200 ), @( 3840, 1080 ) ) ) {
 				foreach ( $scale in 0.75, 1.5 ) {
 					$w, $h = $size
@@ -51,12 +42,10 @@ try {
 					try {
 						$all = @{ NAME = ''; W = "$w"; H = "$h"; SCALE = '1'; OUT = '' }
 						$all.COMMAND = 'size'; $answer = Invoke-HarnessScript $sheet $all; if ( $answer.problem ) { throw $answer.problem }
-						Start-Sleep -Seconds 1
 						Show-PictureMenu 'safeguard'
 						$pick = Invoke-PictureScript 'menu.cs' @{ COMMAND = 'pick-builder'; PAGE = ''; FOLDER = '' }
 						if ( $pick.problem ) { throw $pick.problem }
 						$all.COMMAND = 'scale'; $all.SCALE = "$scale"; $answer = Invoke-HarnessScript $sheet $all; if ( $answer.problem ) { throw $answer.problem }
-						Start-Sleep -Seconds 1
 						$result = Invoke-Code $script:HostGame $shot @{ W = "$w"; H = "$h"; OUT = "$( $script:PictureFolder.Replace( '\', '/' ) )/$name.png" }
 						if ( $result.problem ) { throw $result.problem }
 						$script:Taken.Add( $name )
@@ -66,15 +55,6 @@ try {
 					finally { Hide-PictureMenu }
 				}
 			}
-		}
-		catch { $script:Failed.Add( "$_" ); Say "FAIL | run | $_" }
-		finally {
-			try { Invoke-PictureScript 'view.cs' @{ COMMAND = 'force' } | Out-Null } catch {}
-			Stop-JointGuest
-		}
 	}
+	finally { Invoke-PictureScript 'view.cs' @{ COMMAND = 'force' } | Out-Null }
 }
-catch { $failure = "$_" }
-if ( $failure ) { Say "RESULT: FAIL`n$failure" } else { Say 'RESULT: PASS' }
-[IO.File]::WriteAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
-if ( $failure ) { exit 1 }

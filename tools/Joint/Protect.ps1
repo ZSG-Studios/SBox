@@ -1,3 +1,4 @@
+# Covers: safeguard, circuit, blueprint
 <#
 .SYNOPSIS
 Two more two-player cases against the real Safeguard: copying a protected build with Blueprint, and reading the
@@ -14,16 +15,6 @@ CircuitOwnerOnlyTests runs while the guest is here. The owner is the host: one g
 Results and pictures go to Exports/Joint/protect.
 -Refusal gives text the guest must be told when the secret wire is refused.
 #>
-param( [string] $Refusal = 'A secret value goes through here. Only its owner can wire or change this.' )
-$ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
-. "$root\tools\Workshop\Pictures.ps1"
-. "$PSScriptRoot\Guest.ps1"
-$script:PictureFolder = Join-Path $root 'Exports\Joint\protect'
-$script:Lines = [Collections.Generic.List[string]]::new()
-function Judge( [string] $Phase, [string] $What, [bool] $Ok ) {
-	if ( $Ok ) { Say "PASS | $Phase | $What" } else { Say "FAIL | $Phase | $What"; $script:Failed.Add( "$Phase`: $What" ) }
-}
 
 $build = @'
 foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
@@ -181,7 +172,6 @@ function Set-Chosen( [bool] $On ) {
 	if ( $On ) { $body = $ask.Replace( '__OP__', 'trust' ).Replace( '__WHO__', 'Connection.All.First( x => !x.IsHost ).Id' ).Replace( '__KEY__', 'build' ).Replace( '__VALUE__', '1' ) }
 	else { $body = $ask.Replace( '__OP__', 'clear' ).Replace( '__WHO__', 'Guid.Empty' ).Replace( '__KEY__', '' ).Replace( '__VALUE__', '0' ) }
 	Invoke-Script $script:HostGame $body | Out-Null
-	Start-Sleep -Seconds 2
 }
 
 # One copy. "Theirs" is every name of the owner's build found in what the guest now holds.
@@ -194,14 +184,7 @@ function Test-Copy( [string] $Phase, [bool] $Chosen, [string] $Way, [string] $Ta
 	Start-Sleep -Seconds 3
 }
 
-$failure = $null
-try {
-	Invoke-PictureSession 'joint-protect' {
-		$script:Lines.Clear()
-		$kept = $null
-		try {
-			Start-JointGuest
-			$kept = Save-Shares
+function Test-JointProtectGuest {
 			foreach ( $chosen in $false, $true ) {
 				$phase = if ( $chosen ) { 'Blueprint, chosen' } else { 'Blueprint, not chosen' }
 				Invoke-HostStage $build | Out-Null
@@ -209,9 +192,6 @@ try {
 				Test-Copy $phase $chosen 'aiming' 'joint_block_a' $false
 				Test-Copy $phase $chosen 'area' 'joint_block_a' $true
 				Test-Copy $phase $chosen 'a linked build' 'Guest button' $false
-				$script:HarnessEditorId = $script:GuestGame
-				Save-Picture "blueprint-guest-$( if ( $chosen ) { 'chosen' } else { 'not-chosen' } )"
-				$script:HarnessEditorId = $script:HostGame
 			}
 
 			Invoke-HostStage $build | Out-Null
@@ -219,17 +199,14 @@ try {
 			foreach ( $from in @( @( 'Joint secret', 'Text', 'the secret Constant' ), @( 'Joint join', 'Out', 'the Join text it feeds' ) ) ) {
 				$label, $port, $name = $from
 				# Past the last refusal's notice.
-				Start-Sleep -Seconds 8
+				$script:HarnessEditorId = $script:GuestGame; Wait-PictureNotices; $script:HarnessEditorId = $script:HostGame
 				$seen = Invoke-Code $script:GuestGame $wire @{ FROM = $label; PORT = $port }
 				Say "NOTE | Secret | $( $seen.cards )"
 				Say "NOTE | Secret | drawn for the guest: $( $seen.text )"
-				$script:HarnessEditorId = $script:GuestGame
-				Save-Picture "secret-guest-$( $port.ToLower() )"
-				$script:HarnessEditorId = $script:HostGame
 				Judge 'Secret' "the guest reached $name's card and the screen's Text card" ( $seen.cards -notmatch 'False' )
 				Judge 'Secret' "the wire from $name to the guest's screen was refused" ( ( Invoke-Script $script:HostGame $wired ) -eq 'False' )
 				Judge 'Secret' "the text is not in anything drawn for the guest ($name)" ( "$( $seen.text )" -notmatch 'Q0420Q' )
-				Judge 'Secret' "the guest is told: $Refusal ($name)" ( "$( $seen.text )".Contains( $Refusal ) )
+				Judge 'Secret' "the guest is told: $script:Refusal ($name)" ( "$( $seen.text )".Contains( $script:Refusal ) )
 			}
 			$leak = ( Invoke-Code $script:GuestGame $peek ).text
 			Judge 'Secret' "the text is not on the guest's machine $leak" ( -not $leak )
@@ -239,18 +216,4 @@ try {
 			Judge 'Secret' 'the owner still reads the text on the Join text' ( $owner -eq 'Q0420Q' )
 			$tests = Invoke-Script $script:HostGame 'return CircuitOwnerOnlyTests.Run();'
 			Judge 'Secret' "CircuitOwnerOnlyTests with the guest here: $tests" ( $tests -match '^prop protection (on|off): $' )
-		}
-		catch { $script:Failed.Add( "$_" ); Say "FAIL | run | $_" }
-		finally {
-			$script:HarnessEditorId = $script:HostGame
-			if ( $null -ne $kept ) { Restore-Shares $kept }
-			Stop-JointGuest
-			Invoke-PictureScene 'clear' | Out-Null
-		}
-	}
 }
-catch { $failure = "$_" }
-if ( $failure ) { Say "RESULT: FAIL`n$failure" } else { Say 'RESULT: PASS' }
-New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
-[IO.File]::WriteAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
-if ( $failure ) { exit 1 }

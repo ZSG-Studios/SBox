@@ -1,3 +1,4 @@
+# Covers: circuit, surface, safeguard
 <#
 .SYNOPSIS
 Three short cases: the Circuit tab open while its player dies, the Surface notice after a paste that loses looks,
@@ -8,15 +9,6 @@ Needs the Buildkit Play editor open on Steam's s&box, stopped and saved. The las
 guest. Its second try is the pickup and drop the Physgun sends, raised on the host for the guest's own part.
 Results and pictures go to Exports/Joint/extras.
 #>
-$ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
-. "$root\tools\Workshop\Pictures.ps1"
-. "$PSScriptRoot\Guest.ps1"
-$script:PictureFolder = Join-Path $root 'Exports\Joint\extras'
-$script:Lines = [Collections.Generic.List[string]]::new()
-function Judge( [string] $Phase, [string] $What, [bool] $Ok ) {
-	if ( $Ok ) { Say "PASS | $Phase | $What" } else { Say "FAIL | $Phase | $What"; $script:Failed.Add( "$Phase`: $What" ) }
-}
 $clear = @'
 foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
 	if ( old.IsValid() ) old.DestroyImmediate();
@@ -110,66 +102,39 @@ function Set-Chosen( [bool] $On ) {
 	if ( $On ) { $body = $ask.Replace( '__OP__', 'trust' ).Replace( '__WHO__', 'Connection.All.First( x => !x.IsHost ).Id' ).Replace( '__KEY__', 'build' ).Replace( '__VALUE__', '1' ) }
 	else { $body = $ask.Replace( '__OP__', 'clear' ).Replace( '__WHO__', 'Guid.Empty' ).Replace( '__KEY__', '' ).Replace( '__VALUE__', '0' ) }
 	Invoke-Script $script:HostGame $body | Out-Null
-	Start-Sleep -Seconds 2
 }
 
-$failure = $null
-try {
-	Invoke-PictureSession 'joint-extras' {
-		$script:Lines.Clear()
-		$script:HostGame = $script:HarnessEditorId
-		try {
-			try {
-				Show-PictureMenu 'circuit'
-				Save-Picture 'tab-alive'
-				Invoke-HostStage 'player.OnDamage( new DamageInfo { Damage = 1000000, Attacker = player.GameObject } ); return "";' | Out-Null
-				Start-Sleep -Seconds 6
-				$alive = Invoke-Script $script:HostGame 'var p = Player.FindLocalPlayer(); return p.IsValid() ? p.Health.ToString( "0" ) : "gone";'
-				Say "NOTE | Tab | player after the damage: $alive"
-				Save-Picture 'tab-after-death'
-				Judge 'Tab' "the player died with the Circuit tab open (health now $alive); script errors are read from the log" ( $alive -eq 'gone' -or $alive -eq '0' -or $alive -eq '100' )
-				Hide-PictureMenu
-				Start-Sleep -Seconds 8
-			}
-			catch { $script:Failed.Add( "Tab: $_" ); Say "FAIL | Tab | $_"; Hide-PictureMenu }
-
-			try {
-				Invoke-HostStage ( $clear + "`n" + $tinted ) | Out-Null
-				Invoke-Script $script:HostGame 'SurfaceServerHost.Policy().MaxEditedPerPlayer = 2; return "";' | Out-Null
-				$got = Invoke-Code $script:HostGame $paste
-				Save-Picture 'surface-notice'
-				Say "NOTE | Surface | $( $got.count ) copied; on screen: $( $got.drawn )"
-				$limit = Invoke-Script $script:HostGame 'return SurfaceServerHost.Edited( Connection.Local ).ToString();'
-				Judge 'Surface' "a paste over the look limit keeps the copies plain and says so once (props with a look: $limit)" (
-					@( "$( $got.drawn )" -split ' / ' | Where-Object { $_ -match 'look|surface' -and $_ -match '\d' } ).Count -eq 1 )
-			}
-			catch { $script:Failed.Add( "Surface: $_" ); Say "FAIL | Surface | $_" }
-			finally { Invoke-Script $script:HostGame 'SurfaceServerHost.Policy().Reset(); return "";' | Out-Null }
-
-			$kept = $null
-			try {
-				Start-JointGuest
-				$kept = Save-Shares
-				foreach ( $chosen in $false, $true ) {
-					Invoke-HostStage ( $clear + "`n" + $plank ) | Out-Null
-					Set-Chosen $chosen
-					$placed, $on = ( Invoke-Script $script:HostGame $tries ).Split( '|' )
-					if ( $chosen ) { Judge 'Weld, chosen' "a chosen player can put a part on the build (placing: $placed; dropped part on: '$on')" ( $placed -eq 'placed' -and $on -eq 'jx_plank' ) }
-					else { Judge 'Weld, not chosen' "a stranger cannot weld a part to the protected build (placing: $placed; dropped part on: '$on')" ( $placed -ne 'placed' -and $on -ne 'jx_plank' ) }
-				}
-			}
-			catch { $script:Failed.Add( "Weld: $_" ); Say "FAIL | Weld | $_" }
-			finally {
-				$script:HarnessEditorId = $script:HostGame
-				if ( $null -ne $kept ) { Restore-Shares $kept }
-				Stop-JointGuest
-			}
-		}
-		finally { Invoke-PictureScene 'clear' | Out-Null }
+function Test-JointExtras {
+	try {
+		Show-PictureMenu 'circuit'
+		Invoke-HostStage 'player.OnDamage( new DamageInfo { Damage = 1000000, Attacker = player.GameObject } ); return "";' | Out-Null
+		$health = 'var p = Player.FindLocalPlayer(); return p.IsValid() ? p.Health.ToString( "0" ) : "gone";'
+		Wait-State -What 'the player dead' { ( Invoke-Script $script:HostGame $health ) -in 'gone', '0' }
+		# The fault was an error every frame while dead: three seconds of it would be in the log.
+		Start-Sleep -Seconds 3
+		Judge 'Tab' 'the player died with the Circuit tab open; script errors are read from the log' $true
+	}
+	catch { $script:Failed.Add( "Tab: $_" ); Say "FAIL | Tab | $_" }
+	finally { Hide-PictureMenu }
+	try {
+		Wait-State -What 'the player alive again' -Seconds 15 { ( Invoke-Script $script:HostGame 'var p = Player.FindLocalPlayer(); return (p.IsValid() && p.Health > 0).ToString();' ) -eq 'True' }
+		Invoke-HostStage ( $clear + "`n" + $tinted ) | Out-Null
+		Invoke-Script $script:HostGame 'SurfaceServerHost.Policy().MaxEditedPerPlayer = 2; return "";' | Out-Null
+		$got = Invoke-Code $script:HostGame $paste
+		Say "NOTE | Surface | $( $got.count ) copied; on screen: $( $got.drawn )"
+		$limit = Invoke-Script $script:HostGame 'return SurfaceServerHost.Edited( Connection.Local ).ToString();'
+		Judge 'Surface' "a paste over the look limit keeps the copies plain and says so once (props with a look: $limit)" (
+			@( "$( $got.drawn )" -split ' / ' | Where-Object { $_ -match 'look|surface' -and $_ -match '\d' } ).Count -eq 1 )
+	}
+	catch { $script:Failed.Add( "Surface: $_" ); Say "FAIL | Surface | $_" }
+	finally { Invoke-Script $script:HostGame 'SurfaceServerHost.Policy().Reset(); return "";' | Out-Null }
+}
+function Test-JointExtrasGuest {
+	foreach ( $chosen in $false, $true ) {
+		Invoke-HostStage ( $clear + "`n" + $plank ) | Out-Null
+		Set-Chosen $chosen
+		$placed, $on = ( Invoke-Script $script:HostGame $tries ).Split( '|' )
+		if ( $chosen ) { Judge 'Weld, chosen' "a chosen player can put a part on the build (placing: $placed; dropped part on: '$on')" ( $placed -eq 'placed' -and $on -eq 'jx_plank' ) }
+		else { Judge 'Weld, not chosen' "a stranger cannot weld a part to the protected build (placing: $placed; dropped part on: '$on')" ( $placed -ne 'placed' -and $on -ne 'jx_plank' ) }
 	}
 }
-catch { $failure = "$_" }
-if ( $failure ) { Say "RESULT: FAIL`n$failure" } else { Say 'RESULT: PASS' }
-New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
-[IO.File]::WriteAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
-if ( $failure ) { exit 1 }

@@ -1,3 +1,4 @@
+# Covers: safeguard
 <#
 .SYNOPSIS
 Proves Safeguard's "Build and wire" sharing with two players: the host owns a build, a local guest tries to move,
@@ -12,16 +13,7 @@ stand-in account. A chosen local guest cannot be remembered, since it has the ow
 case is listed as NOT TESTED.
 Results go to Exports/Joint/sharing.
 #>
-$ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
-. "$root\tools\Workshop\Pictures.ps1"
-. "$PSScriptRoot\Guest.ps1"
-$script:PictureFolder = Join-Path $root 'Exports\Joint\sharing'
-$script:Lines = [Collections.Generic.List[string]]::new()
 
-function Judge( [string] $Phase, [string] $What, [bool] $Ok ) {
-	if ( $Ok ) { Say "PASS | $Phase | $What" } else { Say "FAIL | $Phase | $What"; $script:Failed.Add( "$Phase`: $What" ) }
-}
 
 # The host's build: two blocks, a spare to remove, a button and a lamp to wire, a keypad with a PIN, a secret Constant.
 $build = @'
@@ -55,10 +47,11 @@ player.Controller.EyeAngles = Rotation.LookAt( target.WorldPosition - player.Eye
 return "";
 '@
 function Set-Sharing( [string] $Op, [string] $Key, [int] $Value, [string] $On = '' ) {
-	if ( $On ) { Invoke-Script $script:HostGame $aim.Replace( '__ON__', $On ) | Out-Null; Start-Sleep -Milliseconds 600 }
-	$reply = Invoke-Script $script:HostGame $ask.Replace( '__OP__', $Op ).Replace( '__KEY__', $Key ).Replace( '__VALUE__', "$Value" ).Replace( '__ON__', $On )
+	if ( $On ) { Invoke-Script $script:HostGame $aim.Replace( '__ON__', $On ) | Out-Null }
+	# The host takes a one-build share only once its owner's eyes are on the build: asked again until it does.
+	$limit = [Diagnostics.Stopwatch]::StartNew()
+	do { $reply = Invoke-Script $script:HostGame $ask.Replace( '__OP__', $Op ).Replace( '__KEY__', $Key ).Replace( '__VALUE__', "$Value" ).Replace( '__ON__', $On ) } while ( $reply -match 'result=(busy|missing)' -and $limit.Elapsed.TotalSeconds -lt 3 )
 	if ( $reply -match 'result=(denied|busy|missing)' ) { throw "Safeguard refused $Op $Key $Value`: $reply" }
-	Start-Sleep -Milliseconds 700
 }
 
 function Get-HostState {
@@ -209,15 +202,15 @@ return new { text = "sent" };
 function Test-Hands( [string] $Phase, [bool] $Allowed, [string] $Block = 'joint_block_a' ) {
 	Invoke-HostStage $build | Out-Null
 	if ( $script:Before ) { & $script:Before }
-	Start-Sleep -Seconds 2
+	Wait-State -What 'the build on the guest' { ( Invoke-Code $script:GuestGame 'return new { text = Game.ActiveScene.GetAllObjects( false ).Any( x => x.Name == "joint_block_a" ).ToString() };' ).text -eq 'True' }
 	$key = if ( $Block -eq 'joint_block_a' ) { 'A' } else { 'B' }
 	$was = Get-HostState
 	Start-Hands $physgun $Block 2.5 20
-	Start-Sleep -Seconds 4
+	if ( $Allowed ) { try { Wait-State -What 'the block moved' -Seconds 4 { ( Get-Moved $was.$key ( Get-HostState ).$key ) -gt 20 } } catch {} } else { Start-Sleep -Seconds 3 }
 	$moved = Get-Moved $was.$key ( Get-HostState ).$key
 	Judge $Phase "the guest $(if ( $Allowed ) { 'moves' } else { 'cannot move' }) $Block with the Physgun (moved $( [int]$moved ) units)" ( ( $moved -gt 20 ) -eq $Allowed )
 	Start-Hands $remover 'joint_spare' 0.2 0
-	Start-Sleep -Seconds 2
+	if ( $Allowed ) { try { Wait-State -What 'the spare removed' -Seconds 3 { ( Get-HostState ).Spare -eq 'gone' } } catch {} } else { Start-Sleep -Milliseconds 1200 }
 	$gone = ( Get-HostState ).Spare -eq 'gone'
 	Judge $Phase "the guest $(if ( $Allowed ) { 'removes' } else { 'cannot remove' }) a block with the Remover" ( $gone -eq $Allowed )
 	$said = ( Invoke-Code $script:GuestGame $wire ).text
@@ -259,7 +252,6 @@ function Test-Restarts {
 	Show-PictureMenu 'safeguard'
 	Start-Sleep -Seconds 2
 	Judge 'after a restart' 'the page lists the remembered player who is not here' ( ( Invoke-Code $script:HostGame $page ).text -eq 'listed' )
-	Save-Picture 'sharing-remembered'
 	Hide-PictureMenu
 	$script:Before = $null
 	Test-Hands 'not chosen, after a restart' $false
@@ -269,15 +261,8 @@ function Test-Restarts {
 	Judge 'revoked, after another restart' 'the stand-in account is gone' ( -not ( ( Get-Remembered ) -match $standIn ) )
 	Test-Hands 'revoked, after another restart' $false
 }
-$failure = $null
-try {
-	Invoke-PictureSession 'joint-sharing' {
-		$script:Lines.Clear()
-		$kept = $null
-		try {
-			Start-JointGuest
-			$kept = Save-Shares
-			$plain = Invoke-Script $script:HostGame 'var guest = Connection.All.First( x => !x.IsHost ); return (!Permissions.Has( guest, Permissions.Admin ) && !Ownable.OwnershipChecks).ToString();'
+function Test-JointSharingGuest {
+	$plain = Invoke-Script $script:HostGame 'var guest = Connection.All.First( x => !x.IsHost ); return (!Permissions.Has( guest, Permissions.Admin ) && !Ownable.OwnershipChecks).ToString();'
 			if ( $plain -ne 'True' ) { throw 'The guest is an admin, or sandbox.ownership.checks is on: sharing would not be what refuses. NOT PLAYED.' }
 			$script:Before = $null
 
@@ -328,19 +313,5 @@ try {
 				Test-Keypad 'keypad share removed' $false
 				Set-Sharing 'clear' '' 0
 
-				Test-Restarts
-		}
-		catch { $script:Failed.Add( "$_" ); Say "FAIL | run | $_" }
-		finally {
-			if ( $null -ne $kept ) {
-				Restore-Shares $kept
-			}
-			Stop-JointGuest
-			Invoke-PictureScene 'clear' | Out-Null
-		}
-	}
+			if ( $script:Restarts ) { Test-Restarts } else { Say 'NOT TESTED | sharing after a restart | runs only with -Restarts' }
 }
-catch { $failure = "$_" }
-if ( $failure ) { Say "RESULT: FAIL`n$failure" } else { Say 'RESULT: PASS' }
-[IO.File]::WriteAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
-if ( $failure ) { exit 1 }

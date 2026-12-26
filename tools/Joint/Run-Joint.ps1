@@ -1,59 +1,174 @@
 <#
 .SYNOPSIS
-The joint QA run of Safeguard's player sharing and the Kestrel turret fixes, from a closed editor to a closed editor.
+The joint editor run: one editor, one Play session, one second player, every case file's functions in turn.
 
 .DESCRIPTION
-Turns the eight released Workshop addons off, then: the turret cases on the old turret code (d095711, exported to a
-folder of its own and linked in its place), the cases on the current turret, its two-player checks, the sharing proof, the
-Sharing page pictures, and the normal tests of safeguard and circuit. Closes the editor it opened and puts the addon
-settings and the turret link back, also after a failure. Steam's game is left alone. The turret's own
-Tools/Check.ps1 is run last. Logs go to Exports/Joint.
+Turns the released Workshop addons off and compiles the turret's assets if a source is newer than its compiled file.
+Then: the cases that need no second player, the second player joins once and the Guest cases run, and the unit tests
+of the addons covered. Steam's game is left alone; only the editor and the guest this run opened are closed, and the
+addon settings are put back, also after a failure. Logs and pictures go to Exports/Joint/<phase>.
 
--Only picks phases: old, turret, guest, sharing, protect, pages, tests.
--OldCopy is where the old turret code goes. -Refusal is what a guest must be told when a secret wire is refused.
+A case file is tools/Joint/<name>.ps1: first line "# Covers: <folders>", only definitions, and a function
+Test-Joint<Name> and/or Test-Joint<Name>Guest. It opens no editor and joins nobody. A file without these is not run.
+
+-Changed runs only phases whose covered folders differ from -Since (the live commit), committed or not.
+-Again runs what failed last time and what changed since that run.
+-Only names phases (turret, mount, parts, blueprint, extras, ghosting, page, sharing, protect, turretguest, tests).
+-Restarts adds the sharing checks that restart Play. -Old adds the old turret's last rocket and mounting, last, in an
+editor of its own.
 #>
-param( [string] $Only = 'old,turret,guest,sharing,protect,blueprint,parts,mount,extras,pages,tests', [string] $OldCopy = ( Join-Path ( [IO.Path]::GetTempPath() ) 'buildkit-joint-turret-d095711' ), [string] $Refusal = '' )
+param(
+	[string] $Only = '',
+	[switch] $Changed,
+	[string] $Since = '6d647f8',
+	[string] $TurretSince = 'd095711',
+	[switch] $Again,
+	[switch] $Restarts,
+	[switch] $Old,
+	[string] $OldCopy = ( Join-Path ( [IO.Path]::GetTempPath() ) 'buildkit-joint-turret-d095711' ),
+	[string] $Refusal = 'A secret value goes through here. Only its owner can wire or change this.'
+)
 $ErrorActionPreference = 'Stop'
+$started = [Diagnostics.Stopwatch]::StartNew()
 $root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
-. "$root\tools\Harness.ps1"
-$phases = $Only -split ','
+$turretRoot = Join-Path $root '..\circuit_turret'
+. "$root\tools\Workshop\Pictures.ps1"
+. "$PSScriptRoot\Guest.ps1"
+. "$PSScriptRoot\Hands.ps1"
 $out = Join-Path $root 'Exports\Joint'
 New-Item -ItemType Directory -Force $out | Out-Null
 $link = Join-Path $root 'play\Assets\turret'
-$summary = [Collections.Generic.List[string]]::new()
 $engineLogs = 'D:\SteamLibrary\steamapps\common\sbox\logs'
+$script:Lines = [Collections.Generic.List[string]]::new()
+$summary = [Collections.Generic.List[string]]::new()
+$broken = [Collections.Generic.List[string]]::new()
+$script:Restarts = [bool]$Restarts
+$script:Refusal = $Refusal
+$script:HostGame = 0
+$script:GuestGame = 0
+
+# What the case files are given.
+function Judge( [string] $Case, [string] $What, [bool] $Ok ) {
+	if ( $Ok ) { Say "PASS | $Case | $What" } else { Say "FAIL | $Case | $What"; $script:Failed.Add( "$Case`: $What" ) }
+}
+function Wait-State( [Parameter( Mandatory )][scriptblock] $Is, [string] $What = 'the state', [double] $Seconds = 10 ) {
+	$limit = [Diagnostics.Stopwatch]::StartNew()
+	while ( $true ) {
+		if ( & $Is ) { return }
+		if ( $limit.Elapsed.TotalSeconds -ge $Seconds ) { throw "not reached in $Seconds s: $What" }
+		Start-Sleep -Milliseconds 100
+	}
+}
+
+function Get-ChangedFiles( [string] $Repo, [string] $From ) {
+	$done = @( & git -C $Repo diff --name-only $From )
+	if ( $LASTEXITCODE ) { throw "git could not compare $Repo with $From." }
+	return $done + @( & git -C $Repo ls-files --others --exclude-standard )
+}
+# The files under the covered folders that differ.
+function Get-Covered( [string[]] $Folders, [string] $From, [string] $TurretFrom ) {
+	$ours = Get-ChangedFiles $root $From
+	foreach ( $folder in $Folders ) {
+		if ( $folder -eq 'circuit_turret' ) { Get-ChangedFiles $turretRoot $TurretFrom | Where-Object { $_ -like 'Assets/*' } | ForEach-Object { "circuit_turret/$_" } }
+		else { $ours | Where-Object { $_ -like "$folder/Assets/*" } }
+	}
+}
+
+# Phase name, file, and the middle of its function names.
+$known = @(
+	@{ Name = 'turret'; File = 'Turret.ps1'; Function = 'Turret' }
+	@{ Name = 'mount'; File = 'TurretMount.ps1'; Function = 'TurretMount' }
+	@{ Name = 'parts'; File = 'MovingParts.ps1'; Function = 'Parts' }
+	@{ Name = 'blueprint'; File = 'BlueprintZone.ps1'; Function = 'Blueprint' }
+	@{ Name = 'extras'; File = 'Extras.ps1'; Function = 'Extras' }
+	@{ Name = 'ghosting'; File = 'Ghosting.ps1'; Function = 'Ghosting' }
+	@{ Name = 'page'; File = 'SharingPage.ps1'; Function = 'SharingPage' }
+	@{ Name = 'sharing'; File = 'Sharing.ps1'; Function = 'Sharing' }
+	@{ Name = 'protect'; File = 'Protect.ps1'; Function = 'Protect' }
+	@{ Name = 'turretguest'; File = 'TurretGuest.ps1'; Function = 'TurretGuest' }
+)
+$last = Join-Path $out 'last.json'
+$retry = @()
+$wanted = @( $Only -split ',' | Where-Object { $_ } )
+if ( $Again ) {
+	if ( -not ( Test-Path -LiteralPath $last ) ) { throw '-Again needs an earlier run.' }
+	$before = Get-Content -Raw -LiteralPath $last | ConvertFrom-Json
+	$retry = @( $before.failed )
+	$Since = $before.commit
+	$TurretSince = $before.turret
+	$Changed = $true
+}
+
+$plan = @()
+foreach ( $phase in $known ) {
+	if ( $wanted.Count -and $wanted -notcontains $phase.Name ) { continue }
+	$path = Join-Path $PSScriptRoot $phase.File
+	$functions = @()
+	$covers = @()
+	if ( Test-Path -LiteralPath $path ) {
+		$ast = [Management.Automation.Language.Parser]::ParseFile( $path, [ref]$null, [ref]$null )
+		$functions = @( $ast.FindAll( { param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false ) | ForEach-Object Name )
+		if ( ( Get-Content -LiteralPath $path -TotalCount 1 ) -match '^# Covers:\s*(.+)$' ) { $covers = @( $Matches[1] -split '[,\s]+' | Where-Object { $_ } ) }
+	}
+	$entry = "Test-Joint$( $phase.Function )"
+	$item = @{ Name = $phase.Name; Path = $path; Covers = $covers
+		Solo = $( if ( $functions -contains $entry ) { $entry } ); Guest = $( if ( $functions -contains "${entry}Guest" ) { "${entry}Guest" } ) }
+	if ( -not $item.Solo -and -not $item.Guest ) { $summary.Add( "NOT RUN | $( $phase.Name ) | $( $phase.File ) has no case functions yet" ); continue }
+	$files = @( if ( $covers ) { Get-Covered $covers $Since $TurretSince } )
+	if ( $Changed -and $covers -and -not $files.Count -and $retry -notcontains $phase.Name ) { $summary.Add( "NOT RUN | $( $phase.Name ) | nothing it covers changed" ); continue }
+	$item.Files = $files
+	$plan += $item
+}
+$addons = @( 'safeguard', 'circuit', 'blueprint', 'sign', 'surface' )
+if ( $Changed ) { $addons = @( $addons | Where-Object { @( Get-Covered @( $_ ) $Since $TurretSince ).Count -or $retry -contains 'tests' } ) }
+$tests = ( -not $wanted.Count -or $wanted -contains 'tests' ) -and $addons.Count
+$turretNeeded = @( $plan | Where-Object { $_.Name -in 'turret', 'mount', 'turretguest' } ).Count -gt 0
 
 if ( Get-HarnessProcess ) { throw 'Buildkit Play is already open. Close it first: this run opens and closes its own editor.' }
 
-function Remove-TurretLink {
-	if ( -not ( Test-Path -LiteralPath $link ) ) { return }
-	if ( ( Get-Item -LiteralPath $link -Force ).LinkType -ne 'Junction' ) { throw "$link is not a link; not removed." }
-	# Only the link goes, never the files behind it.
-	[IO.Directory]::Delete( $link, $false )
-}
 # A script that throws in the engine fails no case by itself, so each phase reads what the editor logged meanwhile.
-function Add-ScriptErrors( [string] $Name, [datetime] $Since ) {
-	$from = $Since.ToString( 'yyyy/MM/dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture )
-	# The editor's log, and the second player's.
+function Add-ScriptErrors( [string] $Name, [datetime] $From ) {
+	$stamp = $From.ToString( 'yyyy/MM/dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture )
 	foreach ( $log in 'sbox-dev.log', 'sbox.log' ) {
 		$file = Join-Path $engineLogs $log
 		if ( -not ( Test-Path -LiteralPath $file ) ) { $summary.Add( "NOT CHECKED | $Name | no $log in $engineLogs" ); continue }
 		$seen = @( Select-String -LiteralPath $file -Pattern "^(\S+ \d\d:\d\d:\d\d)\S*\s.*(Exception when calling .*|Breen\.ScriptException.*)$" |
-			Where-Object { $_.Matches[0].Groups[1].Value -ge $from } | ForEach-Object { $_.Matches[0].Groups[2].Value.Trim() } )
+			Where-Object { $_.Matches[0].Groups[1].Value -ge $stamp } | ForEach-Object { $_.Matches[0].Groups[2].Value.Trim() } )
 		foreach ( $group in $seen | Group-Object ) { $summary.Add( "FAIL | $Name | $log logged $( $group.Count ) times: $( $group.Name )" ) }
-		if ( $seen.Count ) { Copy-Item -LiteralPath $file -Destination ( Join-Path $out "$Name-$log" ) -Force }
+		if ( $seen.Count ) {
+			New-Item -ItemType Directory -Force ( Join-Path $out $Name ) | Out-Null
+			Copy-Item -LiteralPath $file -Destination ( Join-Path $out "$Name\$log" ) -Force
+			if ( $broken -notcontains $Name ) { $broken.Add( $Name ) }
+		}
 	}
 }
-function Invoke-Phase( [string] $Name, [string[]] $Arguments ) {
-	Write-Host "== $Name"
-	$log = Join-Path $out "$Name.log"
+
+# One phase's function, in a scope of its own, followed by the cleanup of the scene.
+function Invoke-Case( $Phase, [string] $Function ) {
+	$name = $Phase.Name
+	Write-Host "== $name ($Function)$( if ( $Phase.Files ) { ', covers ' + ( $Phase.Files -join ', ' ) } )"
+	$clock = [Diagnostics.Stopwatch]::StartNew()
 	$since = Get-Date
-	& powershell -NoProfile -ExecutionPolicy Bypass -File @Arguments *>&1 | Tee-Object -FilePath $log | Out-Host
-	$code = $LASTEXITCODE
-	$summary.Add( "$( if ( $code -eq 0 ) { 'PASS' } else { "FAIL ($code)" } ) | $Name" )
-	Add-ScriptErrors $Name $since
-	$global:LASTEXITCODE = $code
+	$script:PictureFolder = Join-Path $out $name
+	New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
+	$script:Lines.Clear()
+	$failedBefore = $script:Failed.Count
+	try { & { . $Phase.Path; & $Function } }
+	catch { $script:Failed.Add( "$name`: $_" ); Say "FAIL | $name | $_" }
+	finally {
+		$script:HarnessEditorId = $script:HostGame
+		foreach ( $undo in { Stop-PicturePress }, { Hide-PictureMenu }, { Invoke-PictureScene 'clear' | Out-Null },
+			{ Wait-State -What 'the player alive again' -Seconds 15 { ( Invoke-Script $script:HostGame 'var p = Player.FindLocalPlayer(); return (p.IsValid() && p.Health > 0).ToString();' ) -eq 'True' } } ) {
+			try { & $undo } catch { Say "NOTE | $name | cleaning up: $_" }
+		}
+	}
+	$bad = $script:Failed.Count - $failedBefore
+	[IO.File]::AppendAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
+	$summary.Add( "$( if ( $bad ) { "FAIL ($bad)" } else { 'PASS' } ) | $Function | $( [int]$clock.Elapsed.TotalSeconds ) s" )
+	if ( $bad -and $broken -notcontains $name ) { $broken.Add( $name ) }
+	Add-ScriptErrors $name $since
 }
+
 function Open-Editor { & powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\Open-Play.ps1"; if ( $LASTEXITCODE ) { throw 'Open-Play failed.' } }
 function Close-Editor {
 	$process = Get-HarnessProcess
@@ -62,71 +177,110 @@ function Close-Editor {
 	$null = $window.CloseMainWindow()
 	if ( -not $window.WaitForExit( 90000 ) ) { Stop-Process -Id $process.Id; $window.WaitForExit( 30000 ) | Out-Null }
 }
-
-# A turret whose assets are first compiled by the editor that plays them may not be placeable, so each version is
-# opened once on its own, until its compiled files are on disk, and closed. The run itself starts a fresh editor.
-function Initialize-TurretAssets( [string] $Folder, [string] $Name ) {
-	Write-Host "== compiling the $Name turret's assets"
-	Open-Editor
-	try {
-		$deadline = [DateTime]::UtcNow.AddMinutes( 5 )
-		do {
-			$sources = @( Get-ChildItem -LiteralPath $Folder -Recurse -File | Where-Object Extension -in '.prefab', '.sent', '.vmdl', '.vmat' )
-			$missing = @( $sources | Where-Object { -not ( Test-Path -LiteralPath "$( $_.FullName )_c" ) } | ForEach-Object Name )
-			if ( $sources.Count -and -not $missing.Count ) { Write-Host "$( $sources.Count ) assets compiled."; return }
-			Start-Sleep -Seconds 5
-		} while ( [DateTime]::UtcNow -lt $deadline )
-		throw "STOPPED: after five minutes in the editor the $Name turret still has $( $missing.Count ) of $( $sources.Count ) assets uncompiled: $( $missing -join ', ' )"
-	}
-	finally { Close-Editor }
+# Sources without a compiled file, or newer than it. A turret first compiled by the editor that plays it may not be
+# placeable, so those are compiled by an editor of their own.
+function Get-Stale( [string] $Folder ) {
+	@( Get-ChildItem -LiteralPath $Folder -Recurse -File | Where-Object Extension -in '.prefab', '.sent', '.vmdl', '.vmat' | Where-Object {
+		-not ( Test-Path -LiteralPath "$( $_.FullName )_c" ) -or ( Get-Item -LiteralPath "$( $_.FullName )_c" ).LastWriteTimeUtc -lt $_.LastWriteTimeUtc } )
 }
-# The turret scripts exit 3 when no turret can be placed: nothing after that would mean anything.
-function Assert-TurretPlaced( [string] $Name ) {
-	if ( $LASTEXITCODE -eq 3 ) { throw "STOPPED: the turret could not be placed in $Name. See $out\$Name.log for why." }
+function Initialize-TurretAssets( [string] $Folder, [string] $Name ) {
+	if ( -not ( Get-Stale $Folder ).Count ) { return }
+	Write-Host "== compiling the $Name turret's assets"
+	$clock = [Diagnostics.Stopwatch]::StartNew()
+	Open-Editor
+	try { Wait-State -What "the $Name turret's assets compiled" -Seconds 300 { -not ( Get-Stale $Folder ).Count } }
+	finally { Close-Editor }
+	$summary.Add( "TIME | compiling the $Name turret | $( [int]$clock.Elapsed.TotalSeconds ) s" )
 }
 
 & "$PSScriptRoot\Addons.ps1" -Off
 try {
-	if ( $phases -contains 'old' ) {
-		Remove-TurretLink
-		# An earlier export is kept, with the files the editor compiled in it.
-		if ( -not ( Test-Path -LiteralPath "$oldCopy\Assets\turret\kestrel.prefab" ) ) {
-			New-Item -ItemType Directory -Force $oldCopy | Out-Null
-			$zip = Join-Path $oldCopy 'old.zip'
-			& git -C "$root\..\circuit_turret" archive --format=zip -o $zip d095711 Assets/turret
-			if ( $LASTEXITCODE ) { throw 'Could not export d095711.' }
-			Expand-Archive -LiteralPath $zip -DestinationPath $oldCopy -Force
-		}
-		New-Item -ItemType Junction -Path $link -Target ( Join-Path $oldCopy 'Assets\turret' ) | Out-Null
+	if ( $turretNeeded ) { Initialize-TurretAssets "$turretRoot\Assets\turret" 'current' }
+	if ( $plan.Count -or $tests ) {
+		$clock = [Diagnostics.Stopwatch]::StartNew()
+		Open-Editor
+		$summary.Add( "TIME | opening the editor | $( [int]$clock.Elapsed.TotalSeconds ) s" )
 		try {
-			Initialize-TurretAssets "$oldCopy\Assets\turret" 'old'
-			Open-Editor
-			Invoke-Phase 'turret-old' @( "$PSScriptRoot\Turret.ps1", '-Label', 'old', '-Cases', 'post,cross,empty,byhand' )
-			Assert-TurretPlaced 'turret-old'
+			if ( $plan.Count ) {
+				Invoke-PictureRun 'joint' {
+					$script:HostGame = $script:HarnessEditorId
+					foreach ( $phase in $plan | Where-Object { $_.Solo } ) { Invoke-Case $phase $phase.Solo }
+					$withGuest = @( $plan | Where-Object { $_.Guest } )
+					if ( -not $withGuest.Count ) { return }
+					$kept = $null
+					try {
+						$clock = [Diagnostics.Stopwatch]::StartNew()
+						Start-JointGuest
+						$summary.Add( "TIME | the second player joining | $( [int]$clock.Elapsed.TotalSeconds ) s" )
+						$kept = Save-Shares
+						foreach ( $phase in $withGuest ) {
+							Invoke-Case $phase $phase.Guest
+							Restore-Shares $kept
+						}
+					}
+					catch { $summary.Add( "FAIL | second player | $_" ); foreach ( $phase in $withGuest ) { $broken.Add( $phase.Name ) } }
+					finally {
+						$script:HarnessEditorId = $script:HostGame
+						if ( $null -ne $kept ) { Restore-Shares $kept }
+						Stop-JointGuest
+					}
+				}
+				if ( $script:Edited ) { $summary.Add( "NOTE | scripts changed during the run | $( $script:Edited -join ', ' )" ) }
+			}
+			if ( $tests ) {
+				$clock = [Diagnostics.Stopwatch]::StartNew()
+				$since = Get-Date
+				& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\Test.ps1" -Only ( $addons -join ',' ) *>&1 | Tee-Object -FilePath ( Join-Path $out 'addon-tests.log' ) | Out-Host
+				$summary.Add( "$( if ( $LASTEXITCODE ) { "FAIL ($LASTEXITCODE)" } else { 'PASS' } ) | tests of $( $addons -join ', ' ) | $( [int]$clock.Elapsed.TotalSeconds ) s" )
+				if ( $LASTEXITCODE ) { $broken.Add( 'tests' ) }
+				Add-ScriptErrors 'tests' $since
+			}
 		}
-		finally { Close-Editor; Remove-TurretLink }
+		finally { Close-Editor }
 	}
-	if ( $phases -contains 'turret' -or $phases -contains 'guest' -or $phases -contains 'mount' ) { Initialize-TurretAssets "$root\..\circuit_turret\Assets\turret" 'current' }
-	Open-Editor
-	try {
-		if ( $phases -contains 'turret' ) { Invoke-Phase 'turret-new' @( "$PSScriptRoot\Turret.ps1", '-Label', 'new' ); Assert-TurretPlaced 'turret-new' }
-		if ( $phases -contains 'guest' ) { Invoke-Phase 'turret-guest' @( "$PSScriptRoot\TurretGuest.ps1" ); Assert-TurretPlaced 'turret-guest' }
-		if ( $phases -contains 'sharing' ) { Invoke-Phase 'sharing' @( "$PSScriptRoot\Sharing.ps1" ) }
-		if ( $phases -contains 'protect' ) { Invoke-Phase 'protect' ( @( "$PSScriptRoot\Protect.ps1" ) + $( if ( $Refusal ) { '-Refusal', $Refusal } ) ) }
-		if ( $phases -contains 'blueprint' ) { Invoke-Phase 'blueprint' @( "$PSScriptRoot\BlueprintZone.ps1" ) }
-		if ( $phases -contains 'parts' ) { Invoke-Phase 'parts' @( "$PSScriptRoot\MovingParts.ps1" ) }
-		if ( $phases -contains 'mount' ) { Invoke-Phase 'mount' @( "$PSScriptRoot\TurretMount.ps1" ) }
-		if ( $phases -contains 'extras' ) { Invoke-Phase 'extras' @( "$PSScriptRoot\Extras.ps1" ) }
-		if ( $phases -contains 'pages' ) { Invoke-Phase 'sharing-pages' @( "$PSScriptRoot\SharingPage.ps1" ) }
-		if ( $phases -contains 'tests' ) { Invoke-Phase 'addon-tests' @( "$root\tools\Test.ps1", '-Only', 'safeguard,circuit,blueprint,sign,surface' ) }
+	if ( $Old ) {
+		if ( -not ( Test-Path -LiteralPath "$OldCopy\Assets\turret\kestrel.prefab" ) ) {
+			New-Item -ItemType Directory -Force $OldCopy | Out-Null
+			$zip = Join-Path $OldCopy 'old.zip'
+			& git -C $turretRoot archive --format=zip -o $zip d095711 Assets/turret
+			if ( $LASTEXITCODE ) { throw 'Could not export d095711.' }
+			Expand-Archive -LiteralPath $zip -DestinationPath $OldCopy -Force
+		}
+		if ( ( Get-Item -LiteralPath $link -Force ).LinkType -ne 'Junction' ) { throw "$link is not a link; not changed." }
+		$target = ( Get-Item -LiteralPath $link -Force ).Target | Select-Object -First 1
+		# Only the link goes, never the files behind it.
+		[IO.Directory]::Delete( $link, $false )
+		try {
+			New-Item -ItemType Junction -Path $link -Target "$OldCopy\Assets\turret" | Out-Null
+			Initialize-TurretAssets "$OldCopy\Assets\turret" 'old'
+			Open-Editor
+			try {
+				$script:PictureFolder = Join-Path $out 'turret-old'
+				Invoke-PictureRun 'joint-old' {
+					$script:HostGame = $script:HarnessEditorId
+					Invoke-Case @{ Name = 'turret-old'; Path = "$PSScriptRoot\Turret.ps1" } 'Test-JointTurretOld'
+				}
+			}
+			finally { Close-Editor }
+		}
+		finally {
+			if ( Test-Path -LiteralPath $link ) { [IO.Directory]::Delete( $link, $false ) }
+			New-Item -ItemType Junction -Path $link -Target $target | Out-Null
+		}
 	}
-	finally { Close-Editor }
 }
+catch { $summary.Add( "FAIL | run | $_" ) }
 finally {
 	& "$PSScriptRoot\Addons.ps1" -Restore
+	if ( $tests -and @( Get-Covered @( 'circuit_turret' ) $Since $TurretSince ).Count ) {
+		& powershell -NoProfile -ExecutionPolicy Bypass -File "$turretRoot\Tools\Check.ps1" *>&1 | Tee-Object -FilePath ( Join-Path $out 'turret-check.log' ) | Out-Host
+		$summary.Add( "$( if ( $LASTEXITCODE ) { "FAIL ($LASTEXITCODE)" } else { 'PASS' } ) | turret Check.ps1" )
+	}
+	$summary.Add( "TIME | whole run | $( [int]$started.Elapsed.TotalSeconds ) s" )
 	# Written for a run that stopped early too.
 	$summary | Set-Content -LiteralPath ( Join-Path $out 'summary.txt' )
+	@{ commit = "$( & git -C $root rev-parse HEAD )"; turret = "$( & git -C $turretRoot rev-parse HEAD )"; failed = @( $broken ) } |
+		ConvertTo-Json | Set-Content -LiteralPath $last
 }
-if ( $phases -contains 'tests' ) { Invoke-Phase 'turret-check' @( "$root\..\circuit_turret\Tools\Check.ps1" ) }
 $summary | ForEach-Object { Write-Host $_ }
 if ( $summary -match '^FAIL' ) { exit 1 }
