@@ -282,7 +282,9 @@ var part = Part( "physics.servo", "fs_servo", new Vector3( 220, -20, 12 ), new V
 var on = Part( "input.constant", "fs_on", new Vector3( 300, -300, 20 ), Vector3.Up ) as CircuitConstant;
 var servo = part as CircuitServo;
 if ( servo is null || on is null ) return Done();
-var taken = servo.Toggle( joint );
+// The part may have linked the hinge by itself, and Toggle would then unlink it.
+if ( !servo.Targets.Contains( joint ) ) servo.Toggle( joint );
+var taken = servo.Targets.Contains( joint );
 if ( !taken )
 {
 	arm.GetComponent<Rigidbody>().MotionEnabled = false;

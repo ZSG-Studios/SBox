@@ -260,7 +260,6 @@ on.RunEvaluate();
 return Done();
 '@
 
-# Thrusters __FROM__ to before __TO__, in a grid of twenty by ten on the slab. Each asks for 1 unit/s2, down into the slab.
 $costEmpty = @'
 foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
 	if ( old.IsValid() ) old.DestroyImmediate();
@@ -292,6 +291,7 @@ scene.AddHook( GameObjectSystem.Stage.FinishFixedUpdate, 20000, finish, "joint",
 return Done();
 '@
 
+# Thrusters __FROM__ to before __TO__, in a grid of twenty by ten on the slab. Each asks for 1 unit/s2, down into the slab.
 $costParts = @'
 var all = scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) ).ToList();
 var hull = all.First( x => x.Name == "jf_cost_hull" );

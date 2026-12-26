@@ -259,14 +259,15 @@ try {
 					$script:HostGame = $script:HarnessEditorId
 					Invoke-Case @{ Name = 'smoke'; Path = "$PSScriptRoot\Smoke.ps1"; Covers = @( 'safeguard' ) } 'Test-JointSmoke'
 					if ( $script:Exceptions -or $script:Failed.Count ) { Write-Host 'STOPPED: the smoke phase failed.'; throw 'STOPPED: the smoke phase failed. Nothing else was run.' }
-					# Ghosting, guards and the aircraft are what the player complained of, so they run first: the aircraft alone, then
-					# everything with the second player in that order, and only then the rest with one player.
-					$first = 'ghosting', 'guards', 'riders', 'parts', 'forces', 'forcespull', 'forcesdrive', 'forcespaste'
+					# Ghosting, guards and the aircraft are what the player complained of, so they run first. Everything that needs
+					# the second player goes before the rest. The motion unit tests make players of their own in the live scene,
+					# so they run last.
+					$first = 'ghosting', 'guards', 'parts', 'sharing', 'protect', 'blueprint', 'forces', 'forcespull', 'forcesdrive', 'forcespaste', 'turret', 'mount'
 					$ordered = @( foreach ( $name in $first ) { $plan | Where-Object { $_.Name -eq $name } } ) + @( $plan | Where-Object { $_.Name -notin $first } )
-					foreach ( $phase in $ordered | Where-Object { $_.Solo -and $_.Name -in $first } ) { Invoke-Case $phase $phase.Solo }
-					$rest = @( $ordered | Where-Object { $_.Solo -and $_.Name -notin $first } )
+					$rest = @( $ordered | Where-Object { $_.Solo -and $_.Name -ne 'riders' } )
+					$last = @( $ordered | Where-Object { $_.Solo -and $_.Name -eq 'riders' } )
 					$withGuest = @( $ordered | Where-Object { $_.Guest } )
-					if ( -not $withGuest.Count ) { foreach ( $phase in $rest ) { Invoke-Case $phase $phase.Solo }; return }
+					if ( -not $withGuest.Count ) { foreach ( $phase in $rest + $last ) { Invoke-Case $phase $phase.Solo }; return }
 					$kept = $null
 					try {
 						$clock = [Diagnostics.Stopwatch]::StartNew()
@@ -274,6 +275,10 @@ try {
 						$summary.Add( "TIME | the second player joining | $( [int]$clock.Elapsed.TotalSeconds ) s" )
 						$kept = Save-Shares
 						$script:Kept = $kept
+						$before = $script:Failed.Count
+						Invoke-Case @{ Name = 'smoke'; Path = "$PSScriptRoot\Smoke.ps1"; Covers = @( 'safeguard' ) } 'Test-JointSmokeGuest'
+						# exit still runs every finally, so the guest, the editor and the settings are put back.
+						if ( $script:Failed.Count -gt $before ) { Write-Host "STOPPED: the second player's holds failed in smoke."; exit 1 }
 						foreach ( $phase in $withGuest ) {
 							Invoke-Case $phase $phase.Guest
 							Restore-Shares $kept
@@ -291,6 +296,7 @@ try {
 					}
 					foreach ( $phase in $rest ) { Invoke-Case $phase $phase.Solo }
 					Invoke-Again $ordered 'Solo'
+					foreach ( $phase in $last ) { Invoke-Case $phase $phase.Solo }
 				}
 				if ( $script:Edited ) { $summary.Add( "NOTE | scripts changed during the run | $( $script:Edited -join ', ' )" ) }
 			}
