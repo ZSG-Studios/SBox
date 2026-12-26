@@ -40,7 +40,32 @@ Wire( button, "Out", lamp, "On" );
 var light = Box( "jz_light", new Vector3( 260, -200, 16 ), new Vector3( 24, 24, 24 ), Color.Orange );
 PointLightEntity device = light.AddComponent<PointLightEntity>();
 light.Network.Refresh();
-if ( button is not null && CircuitSandboxWire.Connect( button, "Out", device, "TurnOn", out GameObject link ) is { } refused ) problems.Add( "wire to the light: " + refused );
+// Wired as CircuitSandboxWire.Connect does it: a snippet may not pass its out argument.
+if ( button is not null )
+{
+	var bridge = button.GameObject.AddComponent<CircuitWireBridge>();
+	bridge.Bind( button, "Out", CircuitType.Bool );
+	var first = new GameObject( button.GameObject.Root, false, "link" );
+	var second = new GameObject( light, false, "link" );
+	var near = first.AddComponent<ManualLink>();
+	var far = second.AddComponent<ManualLink>();
+	near.Body = second;
+	far.Body = first;
+	foreach ( var end in new[] { near, far } )
+	{
+		end.SignalSource = bridge;
+		end.SignalOutputId = "Out";
+		end.SignalTarget = device;
+		end.SignalInputId = "TurnOn";
+	}
+	if ( bridge.Out.Connections is null ) bridge.Out.Connections = new List<SignalConnection>();
+	bridge.Out.Connections.Add( new SignalConnection { Target = device, Input = "TurnOn" } );
+	second.Enabled = true;
+	first.Enabled = true;
+	second.NetworkSpawn();
+	first.NetworkSpawn();
+	button.GameObject.Network.Refresh();
+}
 var post = Box( "jz_post", new Vector3( 280, -172, 16 ), new Vector3( 20, 20, 20 ), Color.Cyan );
 Part( "input.button", "JZ spare", new Vector3( 280, -172, 26 ), Vector3.Up, post );
 var rack = Box( "jz_rack", new Vector3( 300, 180, 60 ), new Vector3( 16, 16, 16 ), Color.Cyan );
