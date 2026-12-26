@@ -11,23 +11,18 @@ $nbWire = $wire
 $nbCopy = $copy
 . "$PSScriptRoot\Riders.ps1"
 
-# The rules in place are kept by a hook that puts them back when joint_bare_back appears. The passive rule has no getter,
-# so it is overridden instead of replaced.
+# The rules in place are kept in the script globals and a later script puts them back: a hook's closure goes stale when
+# input or code changes during the case. The passive rule has no getter, so it is overridden instead of replaced.
 $nbOut = @'
 var circuit = CircuitBuildGuard.Rule(); var blueprint = BlueprintBuildGuard.Rule(); var stack = StackBuildGuard.Rule();
 var align = AlignBuildGuard.Rule(); var sign = SignBuildGuard.Rule(); var surface = SurfaceBuildGuard.Rule();
 if ( circuit is null || blueprint is null || stack is null || align is null || sign is null || surface is null ) return "the bridge was not in to begin with";
-IDisposable hook = null;
-hook = Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, () =>
-{
-	var token = Game.ActiveScene.GetAllObjects( false ).FirstOrDefault( x => x.Name == "joint_bare_back" );
-	if ( token is null ) return;
-	CircuitServerAdapter.InstallPassive( null );
-	CircuitBuildGuard.Use( circuit ); BlueprintBuildGuard.Use( blueprint ); StackBuildGuard.Use( stack );
-	AlignBuildGuard.Use( align ); SignBuildGuard.Use( sign ); SurfaceBuildGuard.Use( surface );
-	token.Destroy();
-	hook?.Dispose();
-}, "joint", "bare_back" );
+Game.Scripting.Globals.Set( "bare.circuit", circuit );
+Game.Scripting.Globals.Set( "bare.blueprint", blueprint );
+Game.Scripting.Globals.Set( "bare.stack", stack );
+Game.Scripting.Globals.Set( "bare.align", align );
+Game.Scripting.Globals.Set( "bare.sign", sign );
+Game.Scripting.Globals.Set( "bare.surface", surface );
 CircuitServerAdapter.InstallPassive( x => false );
 CircuitBuildGuard.Use( null );
 BlueprintBuildGuard.Use( null );
@@ -37,7 +32,16 @@ SignBuildGuard.Use( null );
 SurfaceBuildGuard.Use( null );
 return (CircuitBuildGuard.Rule() is null && BlueprintBuildGuard.Rule() is null && StackBuildGuard.Rule() is null && AlignBuildGuard.Rule() is null && SignBuildGuard.Rule() is null && SurfaceBuildGuard.Rule() is null).ToString();
 '@
-$nbBack = 'new GameObject( true, "joint_bare_back" ); return "";'
+$nbBack = @'
+CircuitServerAdapter.InstallPassive( null );
+CircuitBuildGuard.Use( Game.Scripting.Globals.Get<CircuitBuildRule>( "bare.circuit", null ) );
+BlueprintBuildGuard.Use( Game.Scripting.Globals.Get<BlueprintBuildRule>( "bare.blueprint", null ) );
+StackBuildGuard.Use( Game.Scripting.Globals.Get<StackBuildRule>( "bare.stack", null ) );
+AlignBuildGuard.Use( Game.Scripting.Globals.Get<AlignBuildRule>( "bare.align", null ) );
+SignBuildGuard.Use( Game.Scripting.Globals.Get<SignBuildRule>( "bare.sign", null ) );
+SurfaceBuildGuard.Use( Game.Scripting.Globals.Get<SurfaceBuildRule>( "bare.surface", null ) );
+return "";
+'@
 $nbIn = 'return (CircuitBuildGuard.Rule() is not null && BlueprintBuildGuard.Rule() is not null && StackBuildGuard.Rule() is not null && AlignBuildGuard.Rule() is not null && SignBuildGuard.Rule() is not null && SurfaceBuildGuard.Rule() is not null).ToString();'
 
 # The host's things, frozen so that only a tool can change them.

@@ -128,6 +128,8 @@ if ( $Again ) {
 	$Changed = $true
 }
 
+$unknown = @( $wanted | Where-Object { $_ -ne 'tests' -and @( $known | ForEach-Object { $_.Name } ) -notcontains $_ } )
+if ( $unknown.Count ) { throw "No phase is called $( $unknown -join ', ' )." }
 $plan = @()
 foreach ( $phase in $known ) {
 	if ( $wanted.Count -and $wanted -notcontains $phase.Name ) { continue }

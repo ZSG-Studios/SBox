@@ -15,6 +15,17 @@ Limits are read from the running rules, not written here.
 #>
 . "$PSScriptRoot\Ghosting.ps1"
 
+# As the stage places it, at rest.
+$script:PuntBack = @'
+var go = scene.GetAllObjects( false ).First( x => x.Name == "jd_punt" );
+var body = go.GetComponent<Rigidbody>();
+go.WorldPosition = new Vector3( -700 + 150 * MathF.Sin( MathF.PI / 3 ), -220 + 150 * MathF.Cos( MathF.PI / 3 ), 13.5f );
+go.WorldRotation = Rotation.Identity;
+body.Velocity = default;
+body.AngularVelocity = default;
+return Done();
+'@
+
 # Where the punt's crate is, what may move it and what this player's view hits.
 $script:PuntSeen = @'
 var go = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jd_punt" );
@@ -296,16 +307,23 @@ function Test-JointGuardsGuest {
 		# Pulled in with the right mouse button and shot at the host with the left one: Sandbox gives it 2000 units a second.
 		Invoke-GhostCase 'Punt' {
 			Set-GhostVictim '-700 0 1'
+			# Earlier cases can knock the crate out of the pull's reach: it is put back where the stage built it.
+			Invoke-HostStage $script:PuntBack | Out-Null
+			Start-Sleep -Seconds 1
 			Invoke-Rig $script:GuestGame 'place -700 -220 1;physgun;look jd_punt' | Out-Null
 			Wait-Rig $script:GhostBy 'has the Physgun out' { param( $r ) $r.Physgun -and $r.OnGround -and $r.Aimed }
-			Invoke-Rig $script:GuestGame 'press attack2' | Out-Null
-			try { Wait-Rig $script:GhostBy 'holds the crate' { param( $r ) $r.Holds -eq 'jd_punt' } }
-			catch {
+			# Short presses: one refused grip keeps Sandbox from choosing again until the button is up.
+			for ( $try = 1; $try -le 8; $try++ ) {
+				Invoke-Rig $script:GuestGame 'press attack2 0.3' | Out-Null
+				Start-Sleep -Milliseconds 900
+				if ( ( Read-Rig $script:GhostBy.On ).Holds -eq 'jd_punt' ) { break }
+				if ( $try -lt 8 ) { continue }
 				# What the pull had to work with, on each game.
 				foreach ( $on in $script:HostGame, $script:GuestGame ) { Say "NOTE | Punt | $( Invoke-Script $on $script:PuntSeen )" }
-				throw
+				throw 'the guest never held the crate in 8 presses'
 			}
-			Invoke-Rig $script:GuestGame 'release attack2;aim -700 0 50' | Out-Null
+			Say "NOTE | Punt | the guest holds the crate after $try presses"
+			Invoke-Rig $script:GuestGame 'aim -700 0 50' | Out-Null
 			Wait-State -What 'the crate hangs in front of the guest' -Seconds 5 {
 				( Invoke-Script $script:HostGame 'var go = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jd_punt" ); return MathF.Abs( go.WorldPosition.x + 700 ) < 15 && go.GetComponent<Rigidbody>().Velocity.Length < 15 ? "yes" : "no";' ) -eq 'yes'
 			}
