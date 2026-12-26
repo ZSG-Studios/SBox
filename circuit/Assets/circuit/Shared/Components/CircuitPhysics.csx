@@ -101,6 +101,19 @@ public static class CircuitPhysics
 		return each;
 	}
 
+	/// <summary>
+	/// <see cref="PushAll"/> for a part that pushes every tick: the accelerations of all of them on one
+	/// build add up, and <see cref="ApplyPushes"/> then pushes each body once. Each is capped on its own,
+	/// so two still push twice as hard. Returns this one's share.
+	/// </summary>
+	public static Vector3 AddPush( CircuitAssembly assembly, Vector3 acceleration )
+	{
+		return builds.Add( assembly, acceleration );
+	}
+
+	/// <summary>Applies what <see cref="AddPush"/> gathered. After the parts have thought. Returns the bodies pushed.</summary>
+	public static int ApplyPushes() => builds.Apply();
+
 	/// <summary>The map's gravity, as an acceleration. Sandbox's is 850 down by default.</summary>
 	public static Vector3 Gravity( Scene scene ) => scene.PhysicsWorld.Gravity;
 
@@ -214,7 +227,42 @@ public sealed class CircuitBuilds
 	double forgetAt;
 	int walked;
 
+	// The builds holding a push for this tick. Apart from `known`, which may drop one before it is applied.
+	readonly List<CircuitAssembly> pushed = new();
+
 	public void Forget() => known.Clear();
+
+	public Vector3 Add( CircuitAssembly assembly, Vector3 acceleration )
+	{
+		var each = CircuitPhysics.Cap( acceleration );
+		if ( each.IsNearZeroLength || assembly.Bodies.Count == 0 ) return Vector3.Zero;
+
+		if ( !assembly.Queued )
+		{
+			assembly.Queued = true;
+			pushed.Add( assembly );
+		}
+		assembly.Sum += each;
+		return each;
+	}
+
+	public int Apply()
+	{
+		var count = 0;
+		foreach ( var assembly in pushed )
+		{
+			foreach ( var body in assembly.Members )
+			{
+				if ( !body.IsValid() || !body.MotionEnabled || assembly.Sum.IsNearZeroLength ) continue;
+				body.ApplyForce( assembly.Sum * body.Mass );
+				count++;
+			}
+			assembly.Sum = Vector3.Zero;
+			assembly.Queued = false;
+		}
+		pushed.Clear();
+		return count;
+	}
 
 	public CircuitAssembly Of( CircuitComponent component, Rigidbody start )
 	{
@@ -265,6 +313,10 @@ public sealed class CircuitAssembly
 
 	public Guid Owner { get; set; }
 	public double Until { get; set; }
+
+	/// <summary>The accelerations added up for this tick, and whether it waits to be applied.</summary>
+	public Vector3 Sum { get; set; }
+	public bool Queued { get; set; }
 
 	List<int> joints = new();
 	List<CircuitComponent> parts = new();

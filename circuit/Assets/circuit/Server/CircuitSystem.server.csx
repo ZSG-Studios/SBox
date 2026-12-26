@@ -879,6 +879,7 @@ public static class CircuitSystem
 		}
 
 		buffer.Clear();
+		CircuitPhysics.ApplyPushes();
 	}
 
 	static void EmitNative()

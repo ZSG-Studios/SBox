@@ -144,12 +144,19 @@ public sealed class CircuitVectorThruster : CircuitForcePart
 		return Relative ? WorldRotation * force : force;
 	}
 
-	protected override void Think( float delta ) => Push();
+	protected override void Think( float delta ) => Gather();
 
 	/// <summary>
-	/// Pushes for this tick. Host only.
+	/// Pushes for this tick, at once. Host only.
 	/// </summary>
 	public void Push()
+	{
+		Gather();
+		CircuitPhysics.ApplyPushes();
+	}
+
+	// A new one's push on a whole build waits for the others on it.
+	void Gather()
 	{
 		if ( !Networking.IsHost ) return;
 		var body = CircuitPhysics.Body( this );
@@ -173,7 +180,7 @@ public sealed class CircuitVectorThruster : CircuitForcePart
 		var build = CircuitPhysics.Joined( this, body );
 		if ( !SettingBool( "AtMount", AtMount ) )
 		{
-			var each = CircuitPhysics.PushAll( build, Wanted() );
+			var each = CircuitPhysics.AddPush( build, Wanted() );
 			LastForce = each * build.Mass;
 			return each;
 		}

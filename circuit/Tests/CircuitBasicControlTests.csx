@@ -119,6 +119,28 @@ public static class CircuitBasicControlTests
 		var old = CircuitPhysics.Cap( thruster.WorldRotation.Forward * CircuitVectorThruster.DefaultThrust ) * body.Mass;
 		check.Near( old, thruster.LastForce, 1f, "an old one pushes out of its nose, by its own prop's mass" );
 
+		// Many on one build: their pushes add up and each body is pushed once. The cap is on each, not the sum.
+		var limits = CircuitHost.Limits();
+		var max = limits.MaxAcceleration;
+		try
+		{
+			limits.MaxAcceleration = 100;
+			CircuitPhysics.ApplyPushes();
+			CircuitPhysics.Forget();
+			var build = CircuitPhysics.Joined( thruster, body );
+			body.Velocity = Vector3.Zero;
+			check.Near( Vector3.Forward * 100, CircuitPhysics.AddPush( build, Vector3.Forward * 500 ), 0.1f, "each share is capped" );
+			CircuitPhysics.AddPush( build, Vector3.Forward * 500 );
+			check.Equal( 1, CircuitPhysics.ApplyPushes(), "one push for the one body" );
+			Game.ActiveScene.PhysicsWorld.Step( 0.02f, 1 );
+			check.Near( 4, body.Velocity.x, 0.5f, "and both shares reach it" );
+			check.Equal( 0, CircuitPhysics.ApplyPushes(), "nothing is left for the next tick" );
+		}
+		finally
+		{
+			limits.MaxAcceleration = max;
+		}
+
 		var bare = (CircuitVectorThruster)rig.Spawn( "physics.vector_thruster", new Vector3( -2000, -3300, 2000 ) );
 		var alone = Source( check, rig, bare, "Reverse", 1 );
 		bare.Push();
