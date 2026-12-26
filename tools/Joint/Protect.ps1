@@ -216,4 +216,9 @@ function Test-JointProtectGuest {
 			Judge 'Secret' 'the owner still reads the text on the Join text' ( $owner -eq 'Q0420Q' )
 			$tests = Invoke-Script $script:HostGame 'return CircuitOwnerOnlyTests.Run();'
 			Judge 'Secret' "CircuitOwnerOnlyTests with the guest here: $tests" ( $tests -match '^prop protection (on|off): $' )
+			# Their owner, stranger and buddy cases only run with a second player in the game.
+			foreach ( $class in 'SafeguardProtectionTests', 'SafeguardBuddyTests' ) {
+				$tests = Invoke-Script $script:HostGame "return $class.Run();"
+				Judge 'Permission' "$class with the guest here: $(if ($tests) { $tests } else { 'all passed' })" ( -not $tests )
+			}
 }
