@@ -97,8 +97,25 @@ BBox Bounds( GameObject go )
 	}
 	return all;
 }
-// Swept down through the prop with the rules of a player's tags and nothing else, as the player's own walking trace is.
-// Wider than the prop: its body lags behind what is seen by a tick or more, on the guest's game most.
+// Whether nothing of the prop stops someone with these tags: the physics world's own rule for each pair of tags, as Safeguard
+// asks it. A trace is no measure: it still hits a ghost that players walk through.
+bool Passes( GameObject go, IEnumerable<string> tags )
+{
+	foreach ( var part in go.GetComponentsInChildren<Collider>() )
+	{
+		if ( part.IsTrigger || part.Components.Get<Player>( FindMode.EverythingInSelfAndAncestors ).IsValid() ) continue;
+		var stops = true;
+		foreach ( var mine in tags )
+			foreach ( var its in part.Tags.TryGetAll() )
+			{
+				var rule = scene.PhysicsWorld.GetCollisionRule( mine, its );
+				if ( rule == Sandbox.Physics.CollisionRules.Result.Ignore || rule == Sandbox.Physics.CollisionRules.Result.Trigger ) stops = false;
+			}
+		if ( stops ) return false;
+	}
+	return true;
+}
+// Only told when a case stalls. Swept down through the prop with the rules of a player's tags.
 bool Hits( GameObject go, IEnumerable<string> tags )
 {
 	var box = Bounds( go );
@@ -190,6 +207,7 @@ void Board()
 	{
 		var bounds = Bounds( go );
 		who.WorldPosition = bounds.Center.WithZ( bounds.Maxs.z + 2 );
+		who.Transform.ClearInterpolation();
 		if ( who.Controller.Body.IsValid() ) who.Controller.Body.Velocity = go.GetComponent<Rigidbody>()?.Velocity ?? Vector3.Zero;
 	}
 	board = "";
@@ -240,7 +258,7 @@ void Record()
 		row[0]++;
 		if ( !go.IsValid() ) { row[2]++; why[name] = "the prop is gone"; continue; }
 		var ghost = go.Tags.Has( ghostTag ) || go.GetComponentsInChildren<Collider>().Any( x => x.Tags.Has( ghostTag ) );
-		var passable = !Hits( go, who.Controller.GameObject.Tags.TryGetAll() ) || !Hits( go, who.Controller.ColliderObject.Tags.TryGetAll() );
+		var passable = Passes( go, who.Controller.GameObject.Tags.TryGetAll() ) || Passes( go, who.Controller.ColliderObject.Tags.TryGetAll() );
 		var state = (ghost ? 1 : 0) + (passable ? 2 : 0);
 		if ( row[4] < 0 ) row[13] = state;
 		else if ( row[4] != state ) row[3]++;
@@ -250,8 +268,7 @@ void Record()
 		if ( ghost && why[name] == "" ) why[name] = __REASON__;
 		if ( passable && !ghost && why[name] == "" )
 		{
-			var seen = Bounds( go );
-			why[name] = "no ghost but not hit, tick " + N( row[0] ) + ", from " + At( seen.Mins ) + " to " + At( seen.Maxs ) + ", player tags " + string.Join( " ", who.Controller.GameObject.Tags.TryGetAll() );
+			why[name] = "no ghost but passable, tick " + N( row[0] ) + ", its tags " + string.Join( " ", go.Tags.TryGetAll() ) + ", player tags " + string.Join( " ", who.Controller.GameObject.Tags.TryGetAll() );
 		}
 		if ( ghost && row[23] == 0 ) row[23] = Clock();
 		var body = go.GetComponent<Rigidbody>();
@@ -326,6 +343,8 @@ string Do( string command )
 		case "place":
 			walking = false; aiming = false;
 			who.WorldPosition = V( 1 );
+			// Or the other game drags the body there through all that is between, and flings it away.
+			who.Transform.ClearInterpolation();
 			if ( who.Controller.Body.IsValid() ) who.Controller.Body.Velocity = Vector3.Zero;
 			return "";
 		case "walk":
@@ -378,7 +397,7 @@ string Do( string command )
 		case "ride":
 			rides.Clear(); rideBegan = Time.NowDouble; ram = 0;
 			foreach ( var name in words.Skip( 1 ) )
-				if ( Named( name )?.GetComponent<Rigidbody>() is { } body ) rides[body] = body.WorldPosition; else return "no body on " + name;
+				if ( Named( name )?.GetComponent<Rigidbody>() is { } body ) { rides[body] = body.WorldPosition; body.MotionEnabled = true; } else return "no body on " + name;
 			return "";
 		case "ram":
 			rides.Clear();
@@ -420,7 +439,7 @@ string Do( string command )
 			keys.Clear();
 			foreach ( var hook in hooks ) hook.Dispose();
 			if ( token.IsValid() ) token.Destroy();
-			if ( who.IsValid() && !who.IsSeated ) who.WorldPosition = home;
+			if ( who.IsValid() && !who.IsSeated ) { who.WorldPosition = home; who.Transform.ClearInterpolation(); }
 			return "";
 	}
 	return "unknown command " + words[0];
@@ -512,7 +531,7 @@ Put( "jg_push", Bear( 60, 220, 25.5f ), crate, true, 100, Color.Magenta, guest )
 var low = Put( "jg_pair", Bear( -70, 220, 25.5f ), crate, true, 100, Color.Magenta, guest );
 var high = Put( "jg_pair_top", Bear( -70, 220, 75.5f ), crate, true, 100, Color.Magenta, guest );
 CircuitPhysics.Join( high, low, true );
-Put( "jg_push_h", Bear( 115, 273, 25.5f ), crate, true, 100, Color.Yellow );
+Put( "jg_push_h", Bear( 115, 220, 25.5f ), crate, true, 100, Color.Yellow );
 // Beside the guest's frozen plate, for the right mouse button; a wall to carry past them; one to be set down on the host.
 Put( "jg_click", new Vector3( -300, -250, 6 ), new Vector3( 100, 100, 12 ), false, 0, Color.Magenta, guest );
 Put( "jg_wall", new Vector3( 200, -120, 45.5f ), new Vector3( 120, 10, 90 ), true, 100, Color.Yellow );
@@ -827,15 +846,23 @@ foreach ( var end in new[] { "h", "g" } )
 	Put( "js_beside_" + end, new Vector3( x + 33, 0, 30 ), new Vector3( 40, 40, 60 ), false, 0, Color.Magenta, owner );
 	Put( "js_around_" + end, new Vector3( x, 0, 35 ), new Vector3( 36, 36, 70 ), false, 0, Color.Magenta, owner );
 }
-return Finish();
+Finish();
+// Made by a script, so said to the game as a spawn menu says it. Safeguard judges a spawn by that.
+foreach ( var go in made )
+{
+	var by = go.Name.EndsWith( "_h" ) ? guest : me;
+	scene.RunEvent<Global.ISpawnEvents>( ( Global.ISpawnEvents x ) => x.OnPostSpawn( new Global.ISpawnEvents.PostSpawnData { Player = by, Objects = new List<GameObject> { go } } ) );
+}
+return Done();
 '@
 
 # All of it the guest's but the deck, which is the host's. The craft floats at 700 units with free air along x.
 $script:GhostRideStage = @'
 var high = new Vector3( -1300, 0, 700 );
-var deck = Put( "jr_deck", high, new Vector3( 400, 160, 12 ), true, 3000, Color.Blue, guest, false );
-CircuitPhysics.Join( Put( "jr_rear", high + new Vector3( -194, 0, 76 ), new Vector3( 10, 160, 140 ), true, 3000, Color.Blue, guest, false ), deck, true );
-CircuitPhysics.Join( Put( "jr_roof", high + new Vector3( 0, 0, 152 ), new Vector3( 400, 160, 12 ), true, 3000, Color.Blue, guest, false ), deck, true );
+// Heavy: whoever leans on its wall pushes it, about 1 unit a second each tick at 9000 kg. A brake would not care.
+var deck = Put( "jr_deck", high, new Vector3( 400, 160, 12 ), true, 30000, Color.Blue, guest, false );
+CircuitPhysics.Join( Put( "jr_rear", high + new Vector3( -194, 0, 76 ), new Vector3( 10, 160, 140 ), true, 30000, Color.Blue, guest, false ), deck, true );
+CircuitPhysics.Join( Put( "jr_roof", high + new Vector3( 0, 0, 152 ), new Vector3( 400, 160, 12 ), true, 30000, Color.Blue, guest, false ), deck, true );
 Seat( "jr_chair", high + new Vector3( 160, 0, 6.5f ), deck, guest );
 if ( scene.Trace.Box( new Vector3( 400, 160, 160 ), high + new Vector3( 0, 0, 76 ), new Vector3( 1900, 0, 500 ) ).WithoutTags( Mark, "player" ).Run().Hit ) problems.Add( "no free air for the craft" );
 
@@ -852,8 +879,9 @@ slider.MinLength = 0; slider.MaxLength = 2000;
 upper.Enabled = true;
 lower.Enabled = true;
 
-Put( "jr_float", new Vector3( -600, -700, 8.5f ), new Vector3( 300, 160, 12 ), true, 3000, Color.Cyan, null, false );
-Put( "jr_tray", new Vector3( -660, -700, 18.6f ), new Vector3( 50, 50, 8 ), true, 25, Color.Magenta, guest );
+// Frozen until it moves, or the tray's weight has it on the ground by then.
+Put( "jr_float", new Vector3( -600, -700, 30.5f ), new Vector3( 300, 160, 12 ), false, 3000, Color.Cyan, null, false );
+Put( "jr_tray", new Vector3( -660, -700, 40.6f ), new Vector3( 50, 50, 8 ), true, 25, Color.Magenta, guest );
 Put( "jr_sled", new Vector3( 400, -500, 30 ), new Vector3( 100, 100, 8 ), true, 60, Color.Magenta, guest, false );
 return Finish( new[] { new Vector3( -700, 350, 0 ), new Vector3( -700, 600, 0 ), new Vector3( -600, -700, 0 ), new Vector3( 100, -700, 0 ), new Vector3( 400, -700, 0 ), new Vector3( 0, 0, 0 ) } );
 '@
@@ -929,11 +957,11 @@ function Test-GhostRides {
 
 	Invoke-GhostCase 'Tray set down on a moving deck' {
 		$case = 'Tray set down on a moving deck'
-		Invoke-Rig $script:HostGame 'place -490 -700 16' | Out-Null
-		Invoke-Rig $script:GuestGame 'place -720 -700 16;aim 9000 -700 -2500' | Out-Null
+		Invoke-Rig $script:HostGame 'place -490 -700 38' | Out-Null
+		Invoke-Rig $script:GuestGame 'place -720 -700 38;aim 9000 -700 -2500' | Out-Null
 		foreach ( $one in $script:GhostTo, $script:GhostBy ) { Wait-Rig $one 'stands on the deck' { param( $r ) $r.Ground -eq 'jr_float' } }
 		Start-GhostAttack 'jr_tray', 'jr_float'
-		Invoke-Rig $script:HostGame 'fly 98 0 0 0.7 jr_float' | Out-Null
+		Invoke-Rig $script:HostGame 'ride jr_float' | Out-Null
 		Invoke-Rig $script:GuestGame 'carry jr_tray' | Out-Null
 		Wait-State -What 'the guest holds the tray on the moving deck' -Seconds 5 { $p = ( Read-Rig $script:HostGame ).Props; $p['jr_tray'].Held -ge 25 -and $p['jr_float'].Speed -ge 90 }
 		Invoke-Rig $script:GuestGame 'drop' | Out-Null
@@ -1009,7 +1037,8 @@ function Test-JointGhostingGuest {
 			foreach ( $actor in Get-GhostActors ) { $was[$actor.End] = ( Read-Rig $actor.On ).Props["jg_light_$( $actor.End )"].Touched }
 			Send-Actors 'walk jg_light___E__ 0 0 0.5'
 			Wait-Actors 'leaned on the light crate for a second' { param( $r, $e ) $r.Props["jg_light_$e"].Touched -ge $was[$e] + 50 }
-			Send-Actors 'place <-140,190,1>;walk jg_heavy___E__ 0 0 0.5'
+			Send-Actors 'place <-10,190,1>;walk jg_heavy___E__ 0 0 0.5'
+			# From its free side: the light crate may lie against the other.
 			Wait-Actors 'leaned on the heavy crate for a second' { param( $r, $e ) $r.Props["jg_heavy_$e"].Touched -ge 50 }
 			Test-Solid 'Bump and lean' $props 'runs into the light crate, then leans on both' {
 				param( $r, $e, $h )
@@ -1066,7 +1095,7 @@ function Test-JointGhostingGuest {
 		$swings = @(
 			@{ Case = 'Push'; By = 'guest'; Props = @( 'jg_push' ); Aim = '-509.5 -110 25'; Time = 1 }
 			@{ Case = 'Push a joined pair'; By = 'guest'; Props = @( 'jg_pair', 'jg_pair_top' ); Aim = '-906.7 -144.8 25'; Time = 1 }
-			@{ Case = 'Push the guest'; By = 'host'; Props = @( 'jg_push_h' ); Aim = '-452.6 -335.4 25'; Time = 2 } )
+			@{ Case = 'Push the guest'; By = 'host'; Props = @( 'jg_push_h' ); Aim = '-500.6 -313 25'; Time = 2 } )
 		foreach ( $swing in $swings ) {
 			Set-GhostRoles $swing.By
 			Invoke-GhostCase $swing.Case {
