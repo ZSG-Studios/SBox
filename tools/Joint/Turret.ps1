@@ -44,6 +44,7 @@ turret.Tags.Add( Mark );
 Ownable.Set( turret, me );
 turret.Enabled = true;
 if ( !turret.Network.Active ) turret.NetworkSpawn( true, null );
+foreach ( var loose in scene.GetAllComponents<BaseCombatWeapon>().Where( x => x.IsDropped && !x.IsHeld ).ToArray() ) loose.GameObject.Destroy();
 var inventory = player.GetComponent<PlayerInventory>();
 if ( !inventory.Weapons.Any( x => x.GameObject.Name.ToLower().Contains( "__GUN__" ) ) && !inventory.Pickup( "weapons/__GUN__/__GUN__.prefab", false ) ) return "FAILED no gun";
 inventory.SwitchWeapon( inventory.Weapons.First( x => x.GameObject.Name.ToLower().Contains( "__GUN__" ) ) );
@@ -200,6 +201,8 @@ string Own( string name, object with )
 	catch ( Exception e ) { return e.GetBaseException().Message; }
 	return "n/a";
 }
+// Knocked down by the game: the body is a ragdoll, and moving the target's root is not what the game does then.
+bool Down() => npc.GetComponentsInChildren<ModelPhysics>().Any( x => x.Active );
 void Explain( Vector3 aim, Ray muzzle )
 {
 	var trace = Game.ActiveScene.Trace.Ray( mount.WorldPosition, aim ).WithoutTags( "projectile" ).IgnoreGameObjectHierarchy( turret.GameObject ).Run();
@@ -211,7 +214,10 @@ void Explain( Vector3 aim, Ray muzzle )
 	var up = Vector3.Dot( toTarget.Normal, turret.GameObject.WorldRotation.Up );
 	var along = Vector3.Dot( muzzle.Forward, mount.WorldRotation.Forward );
 	var eligible = Own( "Eligible", npc );
-	var sighted = Own( "Sighted", npc );
+	// The second point the turret tries, and what the look at it meets.
+	var middle = npc.GetBounds().Center;
+	var low = Game.ActiveScene.Trace.Ray( mount.WorldPosition, middle ).WithoutTags( "projectile" ).IgnoreGameObjectHierarchy( turret.GameObject ).Run();
+	var sighted = $"middle {middle} {(!low.Hit ? "hits nothing" : $"hits {low.GameObject?.Name} of {low.GameObject?.Root.Name}")}, down={Down()}";
 	var key = $"{Get( turret, "Status" )}|{Get( turret, "Armed" )}|{sight}|{eligible}|{sighted}|{shape?.Enabled}|{along:0.0}";
 	if ( key == saidWhy || whys >= 20 ) return;
 	saidWhy = key; whys++;
@@ -287,7 +293,7 @@ void Step()
 	was = locked; pan = nowPan; tilt = nowTilt;
 	frames.Add( FormattableString.Invariant( $"{tick},{time:0.00},{nowPan:0.###},{nowTilt:0.###},{(locked ? 1 : 0)},{alive},{(shooting ? 1 : 0)},{(covered ? 1 : 0)},{trail:0.###},{clip},{reserve}" ) );
 	// The turret has already run this tick, with the target where it stood: it moves on for the next one.
-	npc.WorldPosition = Place() + lift;
+	if ( !Down() ) npc.WorldPosition = Place() + lift;
 	if ( lying ) npc.WorldRotation = Rotation.FromRoll( 90f );
 	// A blast can tip the target over, and its body then lies below the point aimed at: stand it up, and say so.
 	if ( !tipped && npc.WorldRotation.Up.z < 0.99f ) { tipped = true; notes.Add( $"{time:0.00} s the target is tipped over, up {npc.WorldRotation.Up}" ); }
@@ -303,7 +309,7 @@ using ( var hook = Game.ActiveScene.AddHook( GameObjectSystem.Stage.FinishFixedU
 if ( post.IsValid() ) post.Destroy();
 npc.Destroy();
 System.IO.File.WriteAllLines( @"__OUT__/" + mode + ".csv", frames );
-notes.Add( $"{tick} ticks; first lock at tick {lockedAt}; lock lost {lost} times ({lostRocket} with a rocket in the air)" );
+notes.Add( $"{tick} ticks; first lock at tick {lockedAt}; lock lost {lost} times ({lostRocket} with a rocket in the air); largest change of turning speed in one tick {jerk:0.##} degrees" );
 Check( lockedAt >= 0, "the turret locked on the target" );
 if ( mode == "tipped" ) Check( lockedAt >= 0 && lost == 0, $"and held the lying target ({locks} of {tick} ticks locked, lost {lost} times)" );
 if ( mode == "track" )
@@ -353,7 +359,10 @@ function Invoke-TurretCases( [string[]] $Cases ) {
 			Judge $case "$_" $false
 			$unplaced = "$_" -match 'FAILED turret'
 		}
-		finally { Invoke-PictureScene 'clear' | Out-Null }
+		finally {
+			Invoke-PictureScene 'clear' | Out-Null
+			Invoke-HostStage 'foreach ( var loose in scene.GetAllComponents<BaseCombatWeapon>().Where( x => x.IsDropped && !x.IsHeld ).ToArray() ) loose.GameObject.Destroy(); return "ok";' | Out-Null
+		}
 		Say ( "TIME | $case | {0:0.0} s" -f $clock.Elapsed.TotalSeconds )
 		if ( $unplaced ) { Say 'STOPPED: the turret could not be placed, so no other turret case is tried.'; break }
 	}

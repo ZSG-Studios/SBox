@@ -7,6 +7,7 @@
 $build = @'
 foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
 	if ( old.IsValid() ) old.DestroyImmediate();
+foreach ( var loose in scene.GetAllComponents<BaseCombatWeapon>().Where( x => x.IsDropped && !x.IsHeld ).ToArray() ) loose.GameObject.Destroy();
 var deck = Box( "jt_deck", new Vector3( 220, 80, 14 ), new Vector3( 160, 200, 12 ), Color.White );
 if ( __LOOSE__ ) { var free = deck.GetComponent<Rigidbody>(); free.Gravity = false; free.MotionEnabled = true; }
 var at = new Vector3( 20, 0, 0 ) + Rotation.FromYaw( -45 ) * new Vector3( 150, 0, 0 );
@@ -82,7 +83,8 @@ $move = @'
 var scene = Game.ActiveScene;
 var turret = scene.GetAllComponents<KestrelTurret>().First().GameObject;
 var deck = scene.GetAllObjects( false ).First( x => x.Name == "jt_deck" );
-var was = deck.WorldTransform.PointToLocal( turret.WorldPosition );
+Vector3 Sits() => deck.WorldRotation.Inverse * (turret.WorldPosition - deck.WorldPosition);
+var was = Sits();
 var start = deck.WorldPosition;
 var free = deck.GetComponent<Rigidbody>();
 free.Gravity = false;
@@ -96,12 +98,22 @@ Action step = () =>
 	if ( !token.IsValid() ) return;
 	if ( Time.NowDouble - began < 2 ) { free.Velocity = new Vector3( 40, 0, 80 ); free.AngularVelocity = new Vector3( 0, 0, 0.3f ); }
 	else { free.Velocity = Vector3.Zero; free.AngularVelocity = Vector3.Zero; }
-	worst = MathF.Max( worst, deck.WorldTransform.PointToLocal( turret.WorldPosition ).Distance( was ) );
+	worst = MathF.Max( worst, Sits().Distance( was ) );
 	if ( Time.NowDouble - began < 2.5 ) return;
 	Game.Scripting.Globals.Set<string>( "joint.mount", $"{worst:0.0};{deck.WorldPosition.Distance( start ):0}" );
 	token.Destroy();
 };
 scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "mount" );
+return "";
+'@
+
+# A camera on the deck and the mount, wherever they have got to.
+$look = @'
+var deck = scene.GetAllObjects( false ).First( x => x.Name == "jt_deck" );
+var mount = scene.GetAllComponents<KestrelTurret>().First().GameObject;
+var middle = (deck.WorldPosition + mount.WorldPosition) * 0.5f;
+var back = 320f + deck.WorldPosition.Distance( mount.WorldPosition );
+Camera( middle + new Vector3( -1f, -0.7f, 0.6f ).Normal * back, middle, 70f );
 return "";
 '@
 
@@ -132,12 +144,15 @@ function Test-JointTurretMount {
 			Wait-State -What 'the Physgun in hand' { $hand.got = Invoke-HostStage $physgun; $hand.got -eq 'held' }
 			$was = Get-Mount
 			Use-Hands 'drag' $was.Aim ( Get-Target $was.Aim )
+		$hand.got = Invoke-HostStage 'return player.GetComponent<PlayerInventory>().ActiveWeapon is Physgun ? "held" : "not held";'
+		if ( $hand.got -ne 'held' ) { throw 'the drag was not made with the Physgun' }
 			# A mount that is never welded is judged below, so running out of time here is not the failure.
 			try { Wait-State -What 'the weld' -Seconds 3 { ( Get-Mount ).On -eq 'jt_deck' } } catch { }
 			$put = Get-Mount
 			Judge $phase "the mount with its gun is welded to the build where it is let go (on '$( $put.On )', deck place $( $put.Local -join ' ' ), upright $( $put.Up ))" ( $put.On -eq 'jt_deck' )
 			Judge $phase "the gun stays on the mount (gun from mount $( $was.Gun ) before, $( $put.Gun ) after)" ( $put.Gun -ge 0 -and [math]::Abs( $put.Gun - $was.Gun ) -lt 8 )
-			Save-Picture "mount-$short-put"
+			Invoke-HostStage $look | Out-Null
+		Save-Picture "mount-$short-put" -Free
 			Invoke-Script $script:HostGame $move | Out-Null
 			$flown = @{ got = '' }
 			Wait-State -What 'the deck flown' { $flown.got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.mount", "" );'; $flown.got }
@@ -145,7 +160,8 @@ function Test-JointTurretMount {
 			$after = Get-Mount
 			Judge $phase "the mount moves with the build (deck travelled $travel, mount strayed $worst on it, free $( $after.Free ), gun from mount $( $after.Gun ))" (
 				[double]$travel -gt 60 -and [double]$worst -lt 3 -and $after.Gun -ge 0 )
-			Save-Picture "mount-$short-flown"
+			Invoke-HostStage $look | Out-Null
+		Save-Picture "mount-$short-flown" -Free
 		}
 		catch {
 			Judge $phase "$_" $false
