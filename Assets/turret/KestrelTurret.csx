@@ -211,16 +211,23 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
     }
 
     KestrelPartLift lifted;
+    Connection holder;
     readonly KestrelPartFollow follow = new();
-    double nextFollow;
 
     // The mount moves with the build it is on. Circuit does the same for its parts, and two of them do no harm.
+    public void OnPhysgunGrab( IPhysgunEvent.GrabEvent e )
+    {
+        // Asked again when another player only aims at it, so the one holding is kept.
+        if ( lifted is null ) holder = e.Grabber;
+    }
+
     public void OnPhysgunPickup() => lifted = KestrelPartMount.Lift( GameObject );
 
     public void OnPhysgunDrop()
     {
-        KestrelPartMount.Drop( GameObject, lifted, MayMountOn );
+        if ( KestrelPartMount.Drop( GameObject, lifted, holder, MayMountOn ) ) follow.Changed();
         lifted = null;
+        holder = null;
     }
 
     bool MayMountOn( GameObject target )
@@ -378,8 +385,18 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
         if ( grip is not null ) grip.Show( mount );
     }
 
+    // The mount takes its turn with the other mounted parts, so one that moves with its build costs little.
+    protected override void OnEnabled()
+    {
+        if ( !Networking.IsHost ) return;
+        // It keeps its own mass.
+        KestrelPartTurns.Shared().Add( this, follow, 0 );
+        KestrelPartRunner.Ensure( Scene );
+    }
+
     protected override void OnDisabled()
     {
+        KestrelPartTurns.Shared().Remove( this );
         if ( grip is not null ) grip.Clear();
         grip = null;
         shownGun = null;
@@ -587,12 +604,6 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
         {
             nextCircuit = Time.NowDouble + 1;
             KestrelCircuitLoader.Load();
-        }
-        if ( Networking.IsHost && !IsProxy && Time.NowDouble >= nextFollow )
-        {
-            nextFollow = Time.NowDouble + 0.1;
-            // The mount keeps its own mass.
-            follow.Step( GameObject, 0 );
         }
         if ( !Networking.IsHost || !Ready() ) return;
         Report();

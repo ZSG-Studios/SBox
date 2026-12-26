@@ -65,31 +65,48 @@ public static class KestrelPartMount
 
 	/// <summary>
 	/// The physgun let go. A part that was never moved goes back on its weld. A moved part with no
-	/// weld is welded to what it touches, if <paramref name="may"/> allows it.
+	/// weld is welded to what it touches, if <paramref name="may"/> allows it and so does the tool
+	/// permission of <paramref name="by"/>, who let go (null: the part's owner). True when it was
+	/// welded anew.
 	/// </summary>
-	public static void Drop( GameObject part, KestrelPartLift lifted, System.Func<GameObject, bool> may )
+	public static bool Drop( GameObject part, KestrelPartLift lifted, Connection by, System.Func<GameObject, bool> may )
 	{
-		if ( lifted is null || !part.IsValid() || part.IsDestroyed ) return;
+		if ( lifted is null || !part.IsValid() || part.IsDestroyed ) return false;
 
 		var moved = part.WorldPosition.Distance( lifted.Pose.Position ) > MovedDistance ||
 			Rotation.Difference( part.WorldRotation, lifted.Pose.Rotation ).Angle() > MovedAngle;
 		if ( !moved )
 		{
 			// A screen that is also a Circuit part is told twice.
-			if ( !lifted.Support.IsValid() || Mounted( part ) is not null ) return;
+			if ( !lifted.Support.IsValid() || Mounted( part ) is not null ) return false;
 			part.WorldTransform = lifted.Pose;
 			Still( part, Vector3.Zero );
 			Weld( part, lifted.Support, lifted.SupportFrame );
-			return;
+			return true;
 		}
 
-		if ( Mounted( part ) is not null ) return;
-		var support = Touching( part, may );
-		if ( !support.IsValid() ) return;
+		if ( Mounted( part ) is not null ) return false;
+		var owned = part.Components.Get<Ownable>();
+		by ??= owned?.Owner;
+		// A part that never had an owner is asked nothing more.
+		var ask = by is not null || owned is not null;
+		var support = Touching( part, x => may( x ) && (!ask || Selectable( by, x )) );
+		if ( !support.IsValid() ) return false;
 
 		var body = support.Components.Get<Rigidbody>( FindMode.EverythingInSelf );
 		Still( part, body.IsValid() ? body.Velocity : Vector3.Zero );
 		Weld( part, support, global::Sandbox.Joint.GetBodyLocalFrame( support, part.WorldTransform ) );
+		return true;
+	}
+
+	// The question Sandbox's tools ask before they touch an object, which build protection answers. A weld
+	// joins the two builds, so it needs the same yes. With no listener, it is yes.
+	static bool Selectable( Connection caller, GameObject target )
+	{
+		if ( caller is null ) return false;
+		var asked = new IToolgunEvent.SelectEvent { User = caller };
+		target.Root.RunEvent<IToolgunEvent>( ( IToolgunEvent x ) => x.OnToolgunSelect( asked ) );
+		return !asked.Cancelled;
 	}
 
 	static void Still( GameObject part, Vector3 velocity )
@@ -186,13 +203,28 @@ public static class KestrelPartMount
 }
 
 /// <summary>
-/// Keeps one placed part from holding its build back. Host only; not saved.
+/// Keeps one placed part from holding its build back. Host only; not saved. A part that rides its
+/// build costs one look at its body and joint count; joints are walked only when they changed.
 /// </summary>
 public sealed class KestrelPartFollow
 {
-	readonly HashSet<Rigidbody> moving = new();
+	readonly HashSet<Rigidbody> before = new();
 	readonly HashSet<Rigidbody> passed = new();
-	int joined;
+	List<Rigidbody> neighbours;
+	Rigidbody body;
+	int joints = -1;
+	bool rode;
+
+	/// <summary>How often the joints have been walked. For tests.</summary>
+	public int Walks { get; private set; }
+
+	/// <summary>A new weld: look again, and let a frozen part come with a build that is moving.</summary>
+	public void Changed()
+	{
+		joints = -1;
+		rode = false;
+		before.Clear();
+	}
 
 	/// <summary>
 	/// A frozen part unfreezes when something welded to it starts to move; one frozen by hand on a
@@ -201,39 +233,53 @@ public sealed class KestrelPartFollow
 	/// </summary>
 	public void Step( GameObject part, float mass )
 	{
-		var body = part.Components.Get<Rigidbody>( FindMode.EverythingInSelf );
+		if ( !body.IsValid() ) body = part.Components.Get<Rigidbody>( FindMode.EverythingInSelf );
 		if ( !body.IsValid() ) return;
 
-		var neighbours = KestrelPartMount.Neighbours( body );
-		var started = neighbours.Any( x => x.MotionEnabled && !moving.Contains( x ) );
-		moving.Clear();
-		foreach ( var other in neighbours )
-			if ( other.MotionEnabled ) moving.Add( other );
-
-		if ( started && !body.MotionEnabled )
+		var count = body.Joints.Count();
+		if ( count != joints || neighbours is null || neighbours.Any( x => !x.IsValid() ) )
 		{
-			body.MotionEnabled = true;
-			part.Network.Refresh();
+			joints = count;
+			Rewalk( part, mass );
 		}
+		if ( neighbours.Count == 0 ) return;
+		if ( body.MotionEnabled ) { rode = true; return; }
 
+		// Frozen since the last visit while riding: by hand, so what moves now is not news.
+		var started = false;
+		if ( !rode )
+			foreach ( var other in neighbours )
+				if ( other.MotionEnabled && !before.Contains( other ) ) started = true;
+		rode = false;
+		before.Clear();
+		foreach ( var other in neighbours )
+			if ( other.MotionEnabled ) before.Add( other );
+
+		if ( !started ) return;
+
+		body.MotionEnabled = true;
+		part.Network.Refresh();
+	}
+
+	void Rewalk( GameObject part, float mass )
+	{
+		Walks++;
+		neighbours = KestrelPartMount.Neighbours( body );
 		if ( neighbours.Count == 0 )
 		{
 			// Let go of its build, it collides with that build again.
-			joined = 0;
 			if ( passed.Count == 0 ) return;
 			passed.Clear();
 			foreach ( var child in part.Children.Where( x => x.Name == "part_nocollide" ).ToList() ) child.Destroy();
 			return;
 		}
-		if ( mass > 0 && body.MassOverride <= 0 ) body.MassOverride = mass;
-		if ( neighbours.Count == joined ) return;
 
-		joined = neighbours.Count;
-		PassThrough( part, body, neighbours );
+		if ( mass > 0 && body.MassOverride <= 0 ) body.MassOverride = mass;
+		PassThrough( part );
 	}
 
 	// The direct weld doesn't collide already; the rest of the build gets a filter where it touches.
-	void PassThrough( GameObject part, Rigidbody body, List<Rigidbody> neighbours )
+	void PassThrough( GameObject part )
 	{
 		var bounds = part.GetBounds();
 		var build = KestrelPartMount.Build( body );
@@ -247,5 +293,97 @@ public sealed class KestrelPartFollow
 			go.Tags.Add( "constraint" );
 			go.AddComponent<PhysicsFilter>().Body = other.GameObject;
 		}
+	}
+}
+
+/// <summary>One part in the round.</summary>
+public sealed class KestrelPartTurn
+{
+	public Component Owner;
+	public KestrelPartFollow Follow;
+	/// <summary>What it weighs while welded; 0 keeps its own mass.</summary>
+	public float Mass;
+}
+
+/// <summary>
+/// Every mounted part, visited a share at a time from one call a tick: all of them within
+/// <see cref="Ticks"/> ticks, and never more than <see cref="Most"/> in one.
+/// </summary>
+public sealed class KestrelPartTurns
+{
+	/// <summary>Ticks for one round, a fifth of a second at 50 a second.</summary>
+	public const int Ticks = 10;
+	public const int Most = 256;
+
+	static readonly KestrelPartTurns shared = new();
+
+	/// <summary>The host's own round.</summary>
+	public static KestrelPartTurns Shared() => shared;
+
+	readonly List<KestrelPartTurn> parts = new();
+	readonly Dictionary<Component, int> places = new();
+	int next;
+
+	public int Count => parts.Count;
+
+	public void Add( Component owner, KestrelPartFollow follow, float mass )
+	{
+		if ( owner is null || places.ContainsKey( owner ) ) return;
+
+		places[owner] = parts.Count;
+		parts.Add( new KestrelPartTurn { Owner = owner, Follow = follow, Mass = mass } );
+	}
+
+	public void Remove( Component owner )
+	{
+		if ( owner is null || !places.TryGetValue( owner, out var place ) ) return;
+
+		places.Remove( owner );
+		var last = parts[parts.Count - 1];
+		parts.RemoveAt( parts.Count - 1 );
+		if ( place == parts.Count ) return;
+		parts[place] = last;
+		places[last.Owner] = place;
+	}
+
+	/// <summary>Visits this tick's share and returns how many that was.</summary>
+	public int Step()
+	{
+		var share = Math.Min( Most, (parts.Count + Ticks - 1) / Ticks );
+		for ( var i = 0; i < share && parts.Count > 0; i++ )
+		{
+			if ( next >= parts.Count ) next = 0;
+			var turn = parts[next];
+			if ( !turn.Owner.IsValid() )
+			{
+				Remove( turn.Owner );
+				continue;
+			}
+
+			next++;
+			turn.Follow.Step( turn.Owner.GameObject, turn.Mass );
+		}
+		return share;
+	}
+}
+
+/// <summary>
+/// Steps the shared round from one hidden, unsaved object, where nothing else does. Host only.
+/// </summary>
+public sealed class KestrelPartRunner : Component
+{
+	protected override void OnFixedUpdate()
+	{
+		if ( Networking.IsHost ) KestrelPartTurns.Shared().Step();
+	}
+
+	public static void Ensure( Scene scene )
+	{
+		if ( scene is null || scene.GetAll<KestrelPartRunner>().Any() ) return;
+
+		var go = new GameObject( true, "turret_parts" );
+		go.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked | GameObjectFlags.Hidden;
+		go.NetworkMode = NetworkMode.Never;
+		go.AddComponent<KestrelPartRunner>();
 	}
 }
