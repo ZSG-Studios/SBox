@@ -104,6 +104,7 @@ $known = @(
 	@{ Name = 'guards'; File = 'Guards.ps1'; Function = 'Guards' }
 	@{ Name = 'cost'; File = 'SafeguardCost.ps1'; Function = 'SafeguardCost' }
 	@{ Name = 'sleep'; File = 'SafeguardSleep.ps1'; Function = 'SafeguardSleep' }
+	@{ Name = 'guestprop'; File = 'GuestProp.ps1'; Function = 'GuestProp' }
 	@{ Name = 'menu'; File = 'MenuCursor.ps1'; Function = 'MenuCursor' }
 	@{ Name = 'page'; File = 'SharingPage.ps1'; Function = 'SharingPage' }
 	@{ Name = 'sharing'; File = 'Sharing.ps1'; Function = 'Sharing' }
