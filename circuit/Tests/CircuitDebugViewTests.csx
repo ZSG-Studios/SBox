@@ -135,6 +135,7 @@ public static class CircuitDebugViewTests
 		check.Near( up * 900, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"NewPush\":false,\"Thrust\":900}" ), Rotation.Identity, false ), 0.1f, "a copied old thruster keeps its direction" );
 		check.Near( up * 1500, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"NewPush\":false,\"Thrust\":0}" ), Rotation.Identity, false ), 0.1f, "where 0 stands for the default" );
 		check.True( CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"Thrust\":0}" ), Rotation.Identity, false ).IsNearZeroLength, "on a new one 0 is 0" );
+		check.Near( -up * 1500, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"MadeNew\":false,\"Thrust\":0}" ), Rotation.Identity, false ), 0.1f, "a copy of a switched old one still pushes" );
 		check.Near( -up * 1500, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "not json" ), Rotation.Identity, false ), 0.1f, "unreadable settings are the defaults" );
 		check.True( CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh, Rotation.Identity, true ).IsNearZeroLength, "nothing moves a part frozen on the world" );
 		var side = Vector3.Forward;

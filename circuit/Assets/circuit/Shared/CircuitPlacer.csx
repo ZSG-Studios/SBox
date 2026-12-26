@@ -648,6 +648,7 @@ public sealed class CircuitPlacer
 			}
 		}
 		else hooks.Apply( part, settings );
+		CircuitForcePart.CarryMark( part, settings );
 
 		hooks.SetOwner( go );
 		go.NetworkSpawn( true, null );

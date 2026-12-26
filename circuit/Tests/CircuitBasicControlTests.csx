@@ -187,6 +187,46 @@ public static class CircuitBasicControlTests
 		bare.NewPush = false;
 		check.True( bare.Thrust == 0, "and switching leaves its Thrust alone" );
 
+		// Copies of thrusters. The placing tool makes a new part, then applies the copy's ClientEditable settings;
+		// a save, the Duplicator and a Blueprint write the whole object out and build it again.
+		var at = new Vector3( -2000, -4200, 2000 );
+		// Switched old, unswitched old, new.
+		for ( var i = 0; i < 3; i++ )
+		{
+			var made = i == 2;
+			var rules = i != 1;
+			var original = (CircuitVectorThruster)rig.Spawn( "physics.vector_thruster", at += Vector3.Right * 100 );
+			original.MadeNew = made;
+			original.NewPush = rules;
+			original.Thrust = 0;
+			var settings = original.Serialize().ToJsonString();
+			var what = made ? "a new one" : rules ? "a switched old one" : "an old one";
+
+			var copy = (CircuitVectorThruster)rig.Spawn( "physics.vector_thruster", at += Vector3.Right * 100 );
+			copy.NewPush = original.NewPush;
+			copy.Thrust = original.Thrust;
+			CircuitForcePart.CarryMark( copy, settings );
+			check.True( copy.MadeNew == made && copy.NewPush == rules, $"the placing tool's copy of {what} keeps its rules" );
+
+			var loaded = new GameObject( false, "bk_thruster_loaded" );
+			try
+			{
+				loaded.Deserialize( System.Text.Json.Nodes.JsonNode.Parse( original.GameObject.Serialize().ToJsonString() ).AsObject() );
+				var pasted = loaded.Components.Get<CircuitVectorThruster>( FindMode.EverythingInSelf );
+				check.True( pasted is not null && pasted.MadeNew == made && pasted.NewPush == rules && pasted.Thrust == 0,
+					$"a pasted copy of {what} keeps its rules" );
+			}
+			finally { loaded.Destroy(); }
+
+			if ( !made )
+			{
+				copy.NewPush = true;
+				Source( check, rig, copy, "On", 1 );
+				copy.Push();
+				check.True( copy.LastForce.Length > 0, $"a copy of {what}, switched, pushes" );
+			}
+		}
+
 		// From a frozen post nothing is pushed, and what hangs on it still counts as its build.
 		var anchor = rig.Object( "bk_frozen_post", new Vector3( -2000, -3900, 2000 ) );
 		anchor.AddComponent<Rigidbody>().MotionEnabled = false;

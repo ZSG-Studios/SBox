@@ -28,6 +28,21 @@ public class CircuitForcePart : CircuitComponent
 	/// </summary>
 	[Property, Hide] public bool MadeNew { get; set; }
 
+	/// <summary>
+	/// Run after copied settings go onto a part: they arrive by ClientEditable properties only, which
+	/// drops <see cref="MadeNew"/>, and a copy of a part placed before the new rules must keep it false.
+	/// </summary>
+	public static void CarryMark( Component part, string settings )
+	{
+		if ( part is not CircuitForcePart force || !force.IsValid() || string.IsNullOrEmpty( settings ) || settings.Length > 65536 ) return;
+		try
+		{
+			if ( System.Text.Json.Nodes.JsonNode.Parse( settings ) is System.Text.Json.Nodes.JsonObject row &&
+				row["MadeNew"] is { } made && !Json.FromNode<bool>( made ) ) force.MadeNew = false;
+		}
+		catch ( Exception ) { }
+	}
+
 	/// <summary>The push it gives now, in units/s², signed by direction, in <see cref="PushFrame"/>.</summary>
 	[Sync( SyncFlags.FromHost )] public Vector3 PushNow { get; set; }
 

@@ -46,9 +46,9 @@ public static class CircuitPushArrow
 			case "physics.hoverball": return onWorld ? Vector3.Zero : Vector3.Up * 1000;
 			case "physics.vector_thruster":
 				if ( onWorld ) return Vector3.Zero;
-				if ( settings.NewPush ) return -face * settings.Thrust;
-				// The old rule: a Thrust of 0 stands for the default.
-				return face * (settings.Thrust == 0 ? CircuitVectorThruster.DefaultThrust : settings.Thrust);
+				// The old rule, and one switched over from it: a Thrust of 0 stands for the default.
+				var thrust = settings.Thrust == 0 && (!settings.NewPush || !settings.MadeNew) ? CircuitVectorThruster.DefaultThrust : settings.Thrust;
+				return settings.NewPush ? -face * thrust : face * thrust;
 			case "physics.wheel":
 				if ( onWorld ) return Vector3.Zero;
 				return CircuitWheel.Heading( prop, face, out _ ) * (settings.Reversed ? -500 : 500);
@@ -86,6 +86,8 @@ public sealed class CircuitPushSettings
 	/// <summary>Missing means a new part, as in the settings sheet.</summary>
 	public bool NewPush { get; private set; } = true;
 	public bool Reversed { get; private set; }
+	/// <summary>False on a copy of a part placed before the new rules.</summary>
+	public bool MadeNew { get; private set; } = true;
 	public float Thrust { get; private set; } = CircuitVectorThruster.DefaultThrust;
 
 	public CircuitPushSettings Read( string settings )
@@ -94,12 +96,14 @@ public sealed class CircuitPushSettings
 		read = settings;
 		NewPush = true;
 		Reversed = false;
+		MadeNew = true;
 		Thrust = CircuitVectorThruster.DefaultThrust;
 		if ( string.IsNullOrEmpty( settings ) || settings.Length > 65536 ) return this;
 		try
 		{
 			if ( System.Text.Json.Nodes.JsonNode.Parse( settings ) is not System.Text.Json.Nodes.JsonObject row ) return this;
 			if ( row["NewPush"] is { } rule ) NewPush = Json.FromNode<bool>( rule );
+			if ( row["MadeNew"] is { } made ) MadeNew = Json.FromNode<bool>( made );
 			if ( row["Reversed"] is { } reversed ) Reversed = Json.FromNode<bool>( reversed );
 			if ( row["Thrust"] is { } thrust ) Thrust = Json.FromNode<float>( thrust );
 			if ( !float.IsFinite( Thrust ) ) Thrust = 0;

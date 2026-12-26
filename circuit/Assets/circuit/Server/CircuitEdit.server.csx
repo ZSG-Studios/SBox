@@ -88,6 +88,7 @@ public static class CircuitEdit
 		{
 			if ( entry.IsExtension && emptySettings ) return null;
 			request.Hooks.Apply( old, request.Settings );
+			CircuitForcePart.CarryMark( old, request.Settings );
 			CircuitSystem.MarkDirty( old );
 			CircuitSystem.Flush();
 			if ( go.Network.Active ) go.Network.Refresh( old );
@@ -110,6 +111,7 @@ public static class CircuitEdit
 			var weld = go.GetComponent<FixedJoint>();
 			if ( weld.IsValid() && weld.Body is not null && !CircuitServerAdapter.CanBuild( request.Caller, weld.Body ) ) return "circuit.refuse.not_yours";
 			request.Hooks.Apply( old, request.Settings );
+			CircuitForcePart.CarryMark( old, request.Settings );
 			go.WorldTransform = pose;
 			if ( weld.IsValid() && weld.Body.IsValid() ) weld.LocalFrame2 = Joint.GetBodyLocalFrame( weld.Body, pose );
 			CircuitSystem.MarkDirty( old );
@@ -122,6 +124,7 @@ public static class CircuitEdit
 			var refusal = CircuitNativeReset.Commit( old, request.Caller, expected );
 			if ( refusal is not null ) return refusal;
 			request.Hooks.Apply( old, request.Settings );
+			CircuitForcePart.CarryMark( old, request.Settings );
 			old.RunThink( 0 );
 			if ( go.Network.Active ) go.Network.Refresh( old );
 			CircuitSystem.Flush();
@@ -165,6 +168,7 @@ public static class CircuitEdit
 		fresh.CatalogId = entry.Id;
 		if ( look.Field && fresh is CircuitDigitalScreen grid ) grid.Width = 17.2f;
 		request.Hooks.Apply( fresh, request.Settings );
+		CircuitForcePart.CarryMark( fresh, request.Settings );
 		CircuitSystem.MarkDirty( fresh );
 		CircuitSystem.Flush();
 		if ( go.Network.Active ) go.Network.Refresh();
