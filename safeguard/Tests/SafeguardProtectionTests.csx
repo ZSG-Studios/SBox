@@ -502,6 +502,15 @@ public static class SafeguardProtectionTests
 				var both = SafeguardProtectionHost.Made( ledger, guest, theirs, spot, true, without, new List<GameObject>() );
 				check.True( Has( both, theirs ) && Has( both, lent ) && Has( both, ofLent ) && !Has( both, kept ), "and can add to that" );
 				check.True( SafeguardProtectionHost.Made( ledger, guest, theirs, spot, false, without, new List<GameObject>() ) == "", "a plain copy of their own is Sandbox's" );
+				var tied = Weld( theirs, kept, guest );
+				ledger.Physics.Groups.Read( lent.Scene );
+				check.True( !SafeguardProtectionHost.Judge( guest, theirs, SafeguardTouch.Tool, false ) &&
+					SafeguardProtectionHost.MayCopy( ledger, guest, theirs ) && !SafeguardProtectionHost.MayCopy( ledger, guest, kept ),
+					"their own prop may be copied although their weld ties it to a closed build" );
+				var alone = SafeguardProtectionHost.Made( ledger, guest, theirs, spot, false, null, new List<GameObject>() );
+				check.True( Has( alone, theirs ) && !Has( alone, kept ), "without that build" );
+				tied.DestroyImmediate();
+				ledger.Physics.Groups.Read( lent.Scene );
 				var stolen = Json.Serialize( DuplicationData.CreateFromObjects( new[] { kept, lent }, spot ) );
 				var dropped = new List<GameObject>();
 				var clean = SafeguardProtectionHost.Made( ledger, guest, theirs, spot, true, stolen, dropped );

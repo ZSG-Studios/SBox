@@ -67,6 +67,10 @@ foreach ( var down in new[] { true, false } )
 }
 return new { text = "" };
 '@
+$script:CopyPasted = @'
+var all = Game.ActiveScene.GetAllObjects( false ).Where( x => x.Root == x ).ToList();
+return all.Count( x => x.Name.StartsWith( "jd_d" ) ).ToString() + ";" + all.Count( x => x.Name.StartsWith( "jd_e" ) ).ToString();
+'@
 $script:CopyProtect = 'SafeguardHost.For( Game.ActiveScene ).Protection = __ON__; return "";'
 
 function Read-CopyRevision( [int] $On ) { [int]( Invoke-Code $On $script:CopyRevision ).text }
@@ -195,11 +199,14 @@ function Test-CopyClicks {
 	# The same from a prop nobody owns.
 	Invoke-Script $script:HostGame $script:CopyUnwire | Out-Null
 	Start-Sleep -Seconds 2
-	Test-CopyHeld 'the guest copies a prop nobody owns' 'e' ( Invoke-CopyClick 'jd_e' )
+	Invoke-Script $script:GuestGame $script:RiderForget | Out-Null
+	Test-CopyHeld 'the guest copies a prop nobody owns' 'e' ( Invoke-CopyClick 'jd_e' ) 1 0
 	Invoke-Script $script:HostGame $script:CopyWireFree | Out-Null
 	Wait-State -What 'E is wired to C' { ( Invoke-Script $script:HostGame $script:CopyWiredFree ) -eq 'yes' }
 	Start-Sleep -Seconds 2
-	Test-CopyHeld 'wired to C, a copy of it leaves C out' 'e' ( Invoke-CopyClick 'jd_e' )
+	Invoke-Script $script:GuestGame $script:RiderForget | Out-Null
+	Start-Sleep -Milliseconds 500
+	Test-CopyHeld 'wired to C, a copy of it leaves C out' 'e' ( Invoke-CopyClick 'jd_e' ) 1 1
 
 	# Taken back: nothing the guest does brings B back, whoever's prop they add. First a copy Sandbox made itself.
 	Invoke-Script $script:HostGame $script:CopyUnwire | Out-Null
@@ -214,7 +221,23 @@ function Test-CopyClicks {
 	Invoke-Script $script:HostGame $script:RiderWire | Out-Null
 	Invoke-Script $script:HostGame $script:CopyProtect.Replace( '__ON__', 'false' ) | Out-Null
 	Start-Sleep -Seconds 2
-	Test-CopyHeld 'with protection off a copy of B is Sandbox''s own, with C' 'bc' ( Invoke-CopyClick 'jd_b' )
+	Test-CopyHeld 'with protection off a copy of B is Sandbox''s own, with C' 'bc' ( Invoke-CopyClick 'jd_b' ) 1 0
+
+	# Last, because it leaves pasted blocks behind. A left click right after a copy never places what was held before.
+	Test-CopyHeld 'the guest holds D' 'd' ( Invoke-CopyClick 'jd_d' ) 1 0
+	Invoke-Rig $script:GuestGame 'look jd_e' | Out-Null
+	Wait-State -What 'the guest looks at E' { ( Read-Rig $script:GuestGame ).Aimed }
+	Start-Sleep -Milliseconds 700
+	Start-CopyCount
+	Invoke-Rig $script:GuestGame 'press attack2 0.08;press attack1 0.08' | Out-Null
+	Start-Sleep -Seconds 2
+	Test-CopyHeld 'a copy of E with a left click at once' 'e' ( Invoke-Script $script:GuestGame $script:CopyHeld )
+	$count = Invoke-Script $script:HostGame $script:CopyPasted
+	Judge 'Copying' "that left click places no old copy of D (blocks D;E: $count)" ( $count -eq '1;1' )
+	Invoke-Rig $script:GuestGame 'press attack1 0.08' | Out-Null
+	Start-Sleep -Seconds 3
+	$count = Invoke-Script $script:HostGame $script:CopyPasted
+	Judge 'Copying' "the next one places E (blocks D;E: $count)" ( $count -eq '1;2' )
 }
 
 function Test-CopyCost {

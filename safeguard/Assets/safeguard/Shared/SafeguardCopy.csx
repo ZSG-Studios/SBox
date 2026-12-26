@@ -45,6 +45,11 @@ public static class SafeguardCopy
 		if ( waiting.Count == 1 ) Send();
 	}
 
+	/// <summary>Whether a click still waits for its answer. A paste now would reach the host before the new copy and
+	/// place the old one.</summary>
+	public static bool Waits( Player player ) =>
+		waiting.Count > 0 && RealTime.Now <= waiting[0].Sent + 3 && Tool( player ) is not null;
+
 	static void Send()
 	{
 		if ( waiting.Count == 0 ) return;
@@ -127,6 +132,10 @@ public sealed class SafeguardCopyClick : Component
 		if ( !Scene.IsValid() || Scene != Game.ActiveScene ) return;
 		var was = down;
 		down = Input.Down( "attack2" );
-		if ( down && !was && Input.Pressed( "attack2" ) && Player.FindLocalPlayer() is { } player ) SafeguardCopy.Click( player );
+		if ( Player.FindLocalPlayer() is not { } player ) return;
+		if ( down && !was && Input.Pressed( "attack2" ) ) SafeguardCopy.Click( player );
+		if ( !Input.Pressed( "attack1" ) || !SafeguardCopy.Waits( player ) ) return;
+		Input.ReleaseAction( "attack1" );
+		Input.Clear( "attack1" );
 	}
 }

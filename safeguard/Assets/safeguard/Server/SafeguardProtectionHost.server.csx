@@ -42,13 +42,23 @@ public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 	{
 		var ledger = SafeguardHost.For( root.Scene );
 		if ( !ledger.IsValid() || !ledger.Protection || SafeguardProtection.Exempt( caller ) ) return "";
-		if ( !SafeguardProtection.Allows( caller, root, SafeguardTouch.Tool ) ) return null;
+		if ( root.Tags.Has( SafeguardProtection.Tag ) && !MayCopy( ledger, caller, root ) )
+		{
+			SafeguardProtection.Tell( caller );
+			return null;
+		}
 		var closed = new List<GameObject>();
 		var json = Made( ledger, caller, root, at, add, held, closed );
 		if ( !string.IsNullOrEmpty( json ) && closed.Count > 0 )
 			Notices.SendLocalizedNotice( caller, "block", Color.Red, "#safeguard.page.copy_part", new Dictionary<string, string>(), 6 );
 		return json;
 	}
+
+	/// <summary>Whether a copy may start here. The caller's own prop always, also when their own weld ties it to
+	/// something closed since: that is left out.</summary>
+	public static bool MayCopy( SafeguardHost ledger, Connection caller, GameObject root ) =>
+		root.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner == caller && Owns( ledger, caller, root ) ||
+		Judge( caller, root, SafeguardTouch.Tool, false );
 
 	/// <summary>The copy itself, for a root the caller may use. What it leaves out is added to <paramref name="closed"/>.</summary>
 	public static string Made( SafeguardHost ledger, Connection caller, GameObject root, Transform at, bool add, string held, List<GameObject> closed )
