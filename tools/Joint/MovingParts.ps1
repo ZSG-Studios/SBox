@@ -1,4 +1,4 @@
-# Covers: circuit, sign, safeguard
+# Covers: circuit, sign, safeguard, circuit_turret
 <#
 .SYNOPSIS
 Parts on moving builds: one aircraft of 60 welded roots, used by every case, with Safeguard's rules on and off.
@@ -6,10 +6,13 @@ Parts on moving builds: one aircraft of 60 welded roots, used by every case, wit
 .DESCRIPTION
 Case functions for Run-Joint.ps1, which opens the editor, joins the second player, and gives Judge and Wait-State.
 Test-JointParts: a button brought onto the plane with the real Physgun; unfrozen and flown by its thrusters, without
-and with a pilot; a button and a sign frozen alone in flight; launched by hand; a forced lag spike in flight. Safeguard's rules are switched in the same session
-and put back after. Every case prints every body: MotionEnabled, speed, offset from its place on the hull, and the
+and with a pilot; launched by hand; a forced lag spike in flight. Then, after R: sit, fly past 500 u/s, stop, stand up
+and leave it hovering, once also touched by the Physgun just before take-off; a button, sign and turret frozen alone
+(they come free) and the hull frozen (it stays); a Data Socket and Weld Latch on the map holding a catch; and Fading
+Doors on the flying craft, free-standing and in pairs. Safeguard's rules are switched in the same session and put back
+after. Every case prints every body: MotionEnabled, speed, offset from its place on the hull, and the
 worst of both. Test-JointPartsGuest: the second player's part does not weld to the protected aircraft.
-Not covered here: a chip, a press and the Wire panel in flight, the duplicator, Blueprint.
+Not covered here: a chip, a press and the Wire panel in flight, the duplicator, Blueprint, a guest pilot's view.
 Results go to Exports/Joint/parts.
 #>
 # A frozen aircraft: hull, two wings and a tail, four thrusters, a button, a Sign screen, a seat, ten lamps and 38 ribs.
@@ -74,6 +77,7 @@ return all.Count( x => x.Name != "jm_loose" ).ToString();
 
 $reset = @'
 var player = Player.FindLocalPlayer();
+foreach ( var go in Game.ActiveScene.GetAllObjects( false ).Where( x => x.Root == x && (x.Name.StartsWith( "jx_" ) || x.Name == "jm_p_turret") ).ToArray() ) go.DestroyImmediate();
 var poses = Game.Scripting.Globals.Get( "joint.pose", new Dictionary<GameObject, Transform>() );
 foreach ( var go in poses.Keys )
 {
@@ -108,6 +112,11 @@ var place = all.ToDictionary( x => x, x => hull.WorldTransform.PointToLocal( x.W
 var off = all.ToDictionary( x => x, x => 0f );
 var apart = all.ToDictionary( x => x, x => 0f );
 var stayed = all.ToDictionary( x => x, x => 0 );
+var ghost = all.ToDictionary( x => x, x => 0 );
+var slow = all.ToDictionary( x => x, x => 0 );
+var tag = SafeguardGhostSettings.Current().Ghost;
+var peak = 0f;
+Game.Scripting.Globals.Set( "joint.stop", "" );
 var high = hull.WorldPosition.z;
 var began = Time.NowDouble;
 double freed = -1, together = -1;
@@ -128,23 +137,26 @@ Action step = () =>
 	if ( freed < 0 && base_.MotionEnabled ) freed = now;
 	if ( freed >= 0 && together < 0 && all.All( x => x.GetComponent<Rigidbody>().MotionEnabled ) ) together = now - freed;
 	high = MathF.Max( high, hull.WorldPosition.z );
+	peak = MathF.Max( peak, base_.Velocity.Length );
 	// Half a second for the parts to come along, then everything counts.
 	var counts = freed >= 0 && now - freed > 0.5;
 	foreach ( var go in all )
 	{
 		var body = go.GetComponent<Rigidbody>();
+		if ( go.Tags.Has( tag ) ) ghost[go]++;
 		if ( !counts ) continue;
 		off[go] = MathF.Max( off[go], hull.WorldTransform.PointToLocal( go.WorldPosition ).Distance( place[go] ) );
 		if ( !body.MotionEnabled ) stayed[go]++;
 		apart[go] = MathF.Max( apart[go], (body.Velocity - base_.GetVelocityAtPoint( body.MassCenter )).Length );
+		if ( base_.Velocity.Length > 200 && body.Velocity.Length < 0.95f * base_.GetVelocityAtPoint( body.MassCenter ).Length ) slow[go]++;
 	}
-	if ( now - began < __SECONDS__ ) return;
+	if ( now - began < __SECONDS__ && Game.Scripting.Globals.Get( "joint.stop", "" ) != "1" ) return;
 	var rows = all.Select( x =>
 	{
 		var body = x.GetComponent<Rigidbody>();
-		return $"{x.Name};{(body.MotionEnabled ? 1 : 0)};{body.Velocity.Length:0};{hull.WorldTransform.PointToLocal( x.WorldPosition ).Distance( place[x] ):0.0};{off[x]:0.0};{apart[x]:0};{stayed[x]}";
+		return $"{x.Name};{(body.MotionEnabled ? 1 : 0)};{body.Velocity.Length:0};{hull.WorldTransform.PointToLocal( x.WorldPosition ).Distance( place[x] ):0.0};{off[x]:0.0};{apart[x]:0};{stayed[x]};{ghost[x]};{slow[x]}";
 	} );
-	Game.Scripting.Globals.Set( "joint.report", $"{together:0.00};{high - place[hull].z:0};{hull.WorldRotation.Up.z:0.00}|" + string.Join( "|", rows ) );
+	Game.Scripting.Globals.Set( "joint.report", $"{together:0.00};{high - place[hull].z:0};{hull.WorldRotation.Up.z:0.00};{peak:0}|" + string.Join( "|", rows ) );
 	token.Destroy();
 };
 scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "record" );
@@ -161,7 +173,7 @@ await Task.Delay( 300, cancellationToken );
 Angles Toward( Vector3 at ) => Rotation.LookAt( at - Game.ActiveScene.Camera.WorldPosition ).Angles();
 for ( var i = 0; i < 10; i++ ) { controller.EyeAngles = Toward( new Vector3( 168, 26, 20 ) ); await Task.Delay( 30, cancellationToken ); }
 var start = Rotation.From( Toward( new Vector3( 168, 26, 20 ) ) );
-var end = Rotation.From( Toward( new Vector3( 168, 26, 110 ) ) );
+var end = Rotation.From( Toward( new Vector3( 168, 26, __UP__ ) ) );
 var token = new GameObject( true, "joint_hands" );
 var began = Time.NowDouble;
 Action step = () =>
@@ -195,8 +207,176 @@ return new { text = "done" };
 '@
 
 $height = 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).WorldPosition.z.ToString( "0" );'
-$pin = 'foreach ( var go in Game.ActiveScene.GetAllObjects( false ).Where( x => x.Name is "jm_p_button" or "jm_p_sign" ) ) go.GetComponent<Rigidbody>().MotionEnabled = false; return "";'
-$pinned = 'return Game.ActiveScene.GetAllObjects( false ).Count( x => (x.Name is "jm_p_button" or "jm_p_sign") && !x.GetComponent<Rigidbody>().MotionEnabled ).ToString();'
+
+# Sit and go up, stop dead and hover, stand up. Thrust is worked out from what the craft weighs.
+$drive = @'
+var scene = Game.ActiveScene;
+var player = Player.FindLocalPlayer();
+var all = scene.GetAllObjects( false ).Where( x => x.Name.StartsWith( "jm_" ) && x.Root == x && x.Name != "jm_loose" ).ToList();
+var hull = all.First( x => x.Name == "jm_hull" ).GetComponent<Rigidbody>();
+var chair = all.First( x => x.Name == "jm_p_seat" ).GetComponentInChildren<BaseChair>( true );
+var what = "__DO__";
+if ( what == "stand" ) { chair.Eject( player.Controller ); return ""; }
+if ( what == "go" ) chair.Sit( player.Controller );
+if ( what == "stop" )
+	foreach ( var go in all ) { var body = go.GetComponent<Rigidbody>(); body.Velocity = Vector3.Zero; body.AngularVelocity = Vector3.Zero; }
+var lift = what == "stop" ? 1f : 1.25f;
+var mass = all.Sum( x => x.GetComponent<Rigidbody>().Mass );
+foreach ( var thruster in scene.GetAllComponents<CircuitVectorThruster>() )
+	thruster.Thrust = mass * scene.PhysicsWorld.Gravity.Length * lift / (4 * hull.Mass);
+return "";
+'@
+
+# Where the pilot stands, seen from the hull, and whether they stand on something.
+$deck = @'
+var player = Player.FindLocalPlayer();
+var hull = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" );
+var at = hull.WorldTransform.PointToLocal( player.WorldPosition );
+var on = player.Controller.GroundObject;
+return $"{at.x:0};{at.y:0};{at.z:0};{(on.IsValid() ? on.Root.Name : "")}";
+'@
+
+# Frees the structure as R would the whole, and leaves it where it is; the parts follow by themselves.
+$free = @'
+foreach ( var go in Game.ActiveScene.GetAllObjects( false ).Where( x => x.Name == "jm_hull" || x.Name.StartsWith( "jm_s_" ) ) )
+	go.GetComponent<Rigidbody>().MotionEnabled = true;
+return "";
+'@
+$held = 'return Game.ActiveScene.GetAllObjects( false ).Count( x => x.Name.StartsWith( "jm_" ) && x.Root == x && x.Name != "jm_loose" && !x.GetComponent<Rigidbody>().MotionEnabled ).ToString();'
+
+# A turret welded on the deck, where the turret addon is there.
+$turret = @'
+CircuitLimits.Reset();
+var hull = scene.GetAllObjects( false ).First( x => x.Name == "jm_hull" );
+var made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = me, Entry = "kestrel.turret", WeldTo = hull,
+	Surface = new Transform( new Vector3( 161, 45, 20 ), Rotation.Identity ) } );
+if ( made is null || !made.Ok ) return "none: " + made?.Reason;
+made.Object.Name = "jm_p_turret";
+Own( made.Object );
+return "ok";
+'@
+
+# Freezes the named roots and times how long until none of them is frozen.
+$pin = @'
+var pinned = Game.ActiveScene.GetAllObjects( false ).Where( x => x.Root == x && x.Name is "jm_p_button" or "jm_p_sign" or "jm_p_turret" ).Select( x => x.GetComponent<Rigidbody>() ).ToList();
+foreach ( var body in pinned ) body.MotionEnabled = false;
+Game.Scripting.Globals.Set( "joint.pinned", "" );
+var token = new GameObject( true, "joint_pin" );
+var began = Time.NowDouble;
+Action step = () =>
+{
+	if ( !token.IsValid() ) return;
+	var time = Time.NowDouble - began;
+	if ( time < 2 && !pinned.All( x => x.MotionEnabled ) ) return;
+	Game.Scripting.Globals.Set( "joint.pinned", $"{pinned.Count};{pinned.Count( x => x.MotionEnabled )};{time:0.00}" );
+	token.Destroy();
+};
+Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "pin" );
+return "";
+'@
+$hullAt = 'var p = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).WorldPosition; return $"{p.x:0.0};{p.y:0.0};{p.z:0.0}";'
+
+# A Data Socket and a Weld Latch placed on the world, each with a loose 50-mass catch in reach.
+$catch = @'
+var away = new Vector3( -1, 0, 0 );
+var socket = Part( "comms.socket", "jx_socket", new Vector3( 60, 560, 80 ), away );
+var plug = Part( "comms.plug", "jx_plug", new Vector3( 50, 560, 80 ), away );
+var latch = Part( "physics.latch", "jx_latch", new Vector3( 60, 660, 80 ), away );
+var on = Part( "input.constant", "jx_on", new Vector3( 60, 720, 80 ), away ) as CircuitConstant;
+if ( socket is null || plug is null || latch is null || on is null ) return Done();
+socket.GameObject.Name = "jx_socket"; plug.GameObject.Name = "jx_plug"; latch.GameObject.Name = "jx_latch"; on.GameObject.Name = "jx_on";
+var crate = Box( "jx_crate", new Vector3( 35, 660, 80 ), new Vector3( 16, 16, 16 ), Color.Red );
+foreach ( var go in new[] { plug.GameObject, crate } ) { var body = go.GetComponent<Rigidbody>(); body.MassOverride = 50; body.MotionEnabled = true; }
+Wire( on, "Out", latch, "On" );
+on.Value = 1;
+return Done();
+'@
+$caught = @'
+var scene = Game.ActiveScene;
+GameObject Named( string name ) => scene.GetAllObjects( false ).First( x => x.Name == name && x.Root == x );
+var socket = Named( "jx_socket" );
+var latch = Named( "jx_latch" );
+var plugged = socket.GetComponent<CircuitDataSocket>().Plug.IsValid();
+var joined = latch.GetComponent<CircuitWeldLatch>().Joined().IsValid();
+var a = socket.WorldPosition;
+var b = latch.WorldPosition;
+return $"{(plugged ? 1 : 0)};{(joined ? 1 : 0)};{a.x:0.0};{a.y:0.0};{a.z:0.0};{b.x:0.0};{b.y:0.0};{b.z:0.0}";
+'@
+
+# Fading Doors: a panel welded to the craft, one free on the floor, and two welded only to each other there.
+$doors = @'
+void Weld( GameObject first, GameObject second ) { var joint = first.AddComponent<FixedJoint>(); joint.Body = second; }
+var hull = scene.GetAllObjects( false ).First( x => x.Name == "jm_hull" );
+CircuitComponent Door( string name, Vector3 at, GameObject on )
+{
+	var go = Box( name, at, new Vector3( 4, 40, 40 ), Color.Blue );
+	var body = go.GetComponent<Rigidbody>();
+	body.MassOverride = 5;
+	body.MotionEnabled = true;
+	if ( on is not null ) Weld( go, on );
+	var door = go.AddComponent<CircuitFadingDoor>();
+	door.CatalogId = "control.fading_door";
+	return door;
+}
+var mounted = Door( "jx_door_craft", new Vector3( 300, 0, 42 ), hull );
+var alone = Door( "jx_door_alone", new Vector3( 60, 560, 20 ), null );
+var first = Door( "jx_door_a", new Vector3( 60, 640, 20 ), null );
+var second = Door( "jx_door_b", new Vector3( 66, 640, 20 ), null );
+Weld( second.GameObject, first.GameObject );
+var i = 0;
+foreach ( var door in new[] { mounted, alone, first, second } )
+{
+	var open = Part( "input.constant", "jx_open", new Vector3( 60, 760 + i++ * 30, 20 ), Vector3.Up ) as CircuitConstant;
+	if ( open is null ) return Done();
+	open.GameObject.Name = "jx_open";
+	open.Value = 0;
+	Wire( open, "Out", door, "Open" );
+}
+return Done();
+'@
+
+# Cruises the craft level, opens every door, and keeps the craft's level speed and how far the loose doors get.
+$through = @'
+var scene = Game.ActiveScene;
+var all = scene.GetAllObjects( false ).Where( x => x.Root == x && (x.Name.StartsWith( "jm_" ) && x.Name != "jm_loose" || x.Name == "jx_door_craft") ).ToList();
+var hull = all.First( x => x.Name == "jm_hull" ).GetComponent<Rigidbody>();
+var mass = all.Sum( x => x.GetComponent<Rigidbody>().Mass );
+foreach ( var thruster in scene.GetAllComponents<CircuitVectorThruster>() )
+	thruster.Thrust = mass * scene.PhysicsWorld.Gravity.Length / (4 * hull.Mass);
+foreach ( var go in all ) { var body = go.GetComponent<Rigidbody>(); body.MotionEnabled = true; body.Velocity = new Vector3( 300, 0, 0 ); }
+var loose = scene.GetAllObjects( false ).Where( x => x.Root == x && x.Name is "jx_door_alone" or "jx_door_a" or "jx_door_b" ).ToList();
+var panel = scene.GetAllObjects( false ).First( x => x.Name == "jx_door_craft" );
+var opens = scene.GetAllComponents<CircuitConstant>().Where( x => x.GameObject.Name == "jx_open" ).ToList();
+var began = Time.NowDouble;
+var was = loose.ToDictionary( x => x, x => x.WorldPosition );
+var before = 0f;
+var low = float.MaxValue;
+var high = 0f;
+var moved = 0f;
+var opened = false;
+var shown = 0;
+Game.Scripting.Globals.Set( "joint.doors", "" );
+var token = new GameObject( true, "joint_doors" );
+Action step = () =>
+{
+	if ( !token.IsValid() ) return;
+	var time = Time.NowDouble - began;
+	var speed = hull.Velocity.WithZ( 0 ).Length;
+	if ( time < 1 ) { before = speed; foreach ( var go in loose ) was[go] = go.WorldPosition; return; }
+	if ( !opened ) { opened = true; foreach ( var open in opens ) open.Value = 1; }
+	low = MathF.Min( low, speed );
+	high = MathF.Max( high, speed );
+	if ( panel.Tags.Has( "noclip" ) ) shown++;
+	// A timed door is open for three seconds; the loose ones are read while they are.
+	if ( time < 3.5 ) foreach ( var go in loose ) moved = MathF.Max( moved, go.WorldPosition.Distance( was[go] ) );
+	if ( time < 5 ) return;
+	Game.Scripting.Globals.Set( "joint.doors", $"{before:0};{low:0};{high:0};{moved:0.0};{shown};{(panel.Tags.Has( "noclip" ) ? 1 : 0)}" );
+	token.Destroy();
+};
+scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "doors" );
+return "";
+'@
+$extras = 'foreach ( var go in Game.ActiveScene.GetAllObjects( false ).Where( x => x.Root == x && (x.Name.StartsWith( "jx_" ) || x.Name == "jm_p_turret") ).ToArray() ) go.Destroy(); return "";'
 
 # Safeguard's rules and build protection, on or off, in the running host.
 $rules = @'
@@ -235,18 +415,20 @@ function Start-Record( [bool] $Fly, [bool] $Pilot, [double] $Seconds ) {
 	return Invoke-Game $record @{ FLY = "$Fly".ToLower(); PILOT = "$Pilot".ToLower(); SECONDS = "$Seconds" }
 }
 # Prints every body and judges them together. $Off is how far a part may be from its place.
-function Read-Record( [string] $Case, [double] $Off = 3 ) {
+function Read-Record( [string] $Case, [double] $Off = 3, [switch] $Solid, [double] $Peak = 0 ) {
 	$box = @{}
 	Wait-State -What 'the report' -Seconds 30 { $box.report = Invoke-Game 'return Game.Scripting.Globals.Get( "joint.report", "" );'; $box.report }
 	$report = $box.report
 	$head, $rows = $report.Split( '|' )
-	$together, $climbed, $upright = $head.Split( ';' )
-	Say "NOTE | $Case | all free after $together s, hull climbed $climbed, upright $upright"
-	Say "BODY | $Case | name | MotionEnabled | speed | offset | worst offset | worst speed apart from the hull | ticks frozen"
-	$frozen = @(); $drifted = @(); $alone = @()
+	$together, $climbed, $upright, $fastest = $head.Split( ';' )
+	Say "NOTE | $Case | all free after $together s, hull climbed $climbed, upright $upright, fastest $fastest u/s"
+	Say "BODY | $Case | name | MotionEnabled | speed | offset | worst offset | worst speed apart from the hull | ticks frozen | ticks ghost | ticks 5% slow"
+	$frozen = @(); $drifted = @(); $alone = @(); $ghosts = @(); $slow = @()
 	foreach ( $row in $rows ) {
-		$name, $free, $speed, $offset, $worst, $apart, $ticks = $row.Split( ';' )
-		Say "BODY | $Case | $name | $free | $speed | $offset | $worst | $apart | $ticks"
+		$name, $free, $speed, $offset, $worst, $apart, $ticks, $ghost, $behind = $row.Split( ';' )
+		Say "BODY | $Case | $name | $free | $speed | $offset | $worst | $apart | $ticks | $ghost | $behind"
+		if ( [int]$ghost -gt 0 ) { $ghosts += $name }
+		if ( [int]$behind -gt 0 ) { $slow += $name }
 		if ( $free -ne '1' -or [int]$ticks -gt 0 ) { $frozen += $name }
 		if ( [double]$worst -gt $Off ) { $drifted += $name }
 		if ( [double]$apart -gt 40 ) { $alone += $name }
@@ -255,6 +437,11 @@ function Read-Record( [string] $Case, [double] $Off = 3 ) {
 	Judge $Case "none stays frozen ($( $frozen -join ', ' ))" ( $frozen.Count -eq 0 -and [double]$together -ge 0 -and [double]$together -lt 0.5 )
 	Judge $Case "none is slowed alone ($( $alone -join ', ' ))" ( $alone.Count -eq 0 )
 	Judge $Case "none drifts more than $Off from its place ($( $drifted -join ', ' ))" ( $drifted.Count -eq 0 )
+	if ( $Solid ) {
+		Judge $Case "no root is ever a ghost ($( $ghosts -join ', ' ))" ( $ghosts.Count -eq 0 )
+		Judge $Case "no root is more than 5% slower than the rest ($( $slow -join ', ' ))" ( $slow.Count -eq 0 )
+	}
+	if ( $Peak ) { Judge $Case "it passes $Peak u/s (fastest $fastest)" ( [double]$fastest -gt $Peak ) }
 	return [double]$climbed
 }
 function Invoke-Timed( [string] $Name, [scriptblock] $Steps ) {
@@ -313,27 +500,8 @@ function Test-JointParts {
 				Invoke-Timed $case {
 					Reset-Build
 					Start-Record $true $pilot 2 | Out-Null
-					$climbed = Read-Record $case
+					$climbed = Read-Record $case -Solid
 					Judge $case "it flies (climbed $climbed)" ( $climbed -gt 100 )
-				}
-			}
-
-			# A part frozen alone in flight, as a right click does, must come free: it is never the brake.
-			Invoke-Timed "Frozen in flight, $state" {
-				Reset-Build
-				$start = [double]( Start-Record $true $false 3 )
-				Wait-State -What 'take off' { [double]( Invoke-Game $height ) -gt $start + 30 }
-				Invoke-Game $pin | Out-Null
-				$box.free = $false
-				try { Wait-State -What 'the button and the sign free again' -Seconds 2 { ( Invoke-Game $pinned ) -eq '0' }; $box.free = $true }
-				catch { Say "NOTE | Frozen in flight, $state | $_" }
-				Judge "Frozen in flight, $state" 'a button and a sign frozen in flight come free by themselves' $box.free
-				Wait-State -What 'the report' -Seconds 30 { Invoke-Game 'return Game.Scripting.Globals.Get( "joint.report", "" );' }
-				$rows = ( Invoke-Game 'return Game.Scripting.Globals.Get( "joint.report", "" );' ).Split( '|' )
-				foreach ( $row in $rows | Where-Object { $_ -match '^jm_p_(button|sign);' } ) {
-					$name, $free, $speed, $offset, $rest = $row.Split( ';' )
-					Say "BODY | Frozen in flight, $state | $name | $free | $speed | $offset"
-					Judge "Frozen in flight, $state" "$name ends in its place (off $offset)" ( $free -eq '1' -and [double]$offset -lt 3 )
 				}
 			}
 
@@ -341,7 +509,7 @@ function Test-JointParts {
 				Reset-Build
 				Start-Record $false $false 14 | Out-Null
 				Use-Hands 'reload' @( 168, 26, 20 )
-				Invoke-Code $script:HostGame $throw | Out-Null
+				Invoke-Code $script:HostGame $throw @{ UP = '110' } | Out-Null
 				$climbed = Read-Record "Launch by hand, $state" 6
 				Judge "Launch by hand, $state" "it left its place (climbed $climbed)" ( $climbed -gt 10 )
 			}
@@ -356,6 +524,90 @@ function Test-JointParts {
 				Say "NOTE | Lag spike, $state | the loose box afterwards (MotionEnabled;speed): $loose"
 				Judge "Lag spike, $state" "the loose box is $( if ( $on ) { 'frozen, which shows the spike was seen' } else { 'left alone' } )" ( $loose.StartsWith( '0' ) -eq $on )
 			}
+		}
+
+		Invoke-Game $rules @{ PROTECT = 'true'; GUARD = 'true' } | Out-Null
+		foreach ( $touched in $false, $true ) {
+			$case = "Sit, fly, stop, stand$( if ( $touched ) { ', touched before take-off' } )"
+			Invoke-Timed $case {
+				Reset-Build
+				Start-Record $false $false 60 | Out-Null
+				Use-Hands 'reload' @( 168, 26, 20 )
+				# The waits are what is measured: the unfrozen limit is checked every half second.
+				Start-Sleep -Seconds 5
+				if ( $touched ) { Invoke-Code $script:HostGame $throw @{ UP = '20' } | Out-Null; Start-Sleep -Milliseconds 800 }
+				Invoke-Game $drive @{ DO = 'go' } | Out-Null
+				try { Wait-State -What '500 u/s' -Seconds 6 { [double]( Invoke-Game 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).GetComponent<Rigidbody>().Velocity.Length.ToString( "0" );' ) -gt 520 } }
+				catch { Say "NOTE | $case | $_" }
+				Invoke-Game $drive @{ DO = 'stop' } | Out-Null
+				Start-Sleep -Seconds 2
+				Invoke-Game $drive @{ DO = 'stand' } | Out-Null
+				Start-Sleep -Seconds 5
+				$stood = Invoke-Game $deck
+				Invoke-Game 'Game.Scripting.Globals.Set( "joint.stop", "1" ); return "";' | Out-Null
+				Read-Record $case 3 -Solid -Peak 500 | Out-Null
+				$x, $y, $z, $on = $stood.Split( ';' )
+				Judge $case "the pilot stands up on the deck and stays ($x $y $z from the hull, on '$on')" ( $on -like 'jm_*' -and [math]::Abs( [double]$x ) -lt 110 -and [math]::Abs( [double]$y ) -lt 170 -and [double]$z -gt 0 )
+			}
+		}
+
+		Invoke-Timed 'Never the brake' {
+			Reset-Build
+			Invoke-Game $free | Out-Null
+			Wait-State -What 'every part free' { ( Invoke-Game $held ) -eq '0' }
+			$got = Invoke-HostStage $turret
+			if ( $got -ne 'ok' ) { Say "NOTE | Never the brake | no turret, so it is not covered ($got)" }
+			Invoke-Game $pin | Out-Null
+			Wait-State -What 'the pinned parts read' -Seconds 5 { $box.pinned = Invoke-Game 'return Game.Scripting.Globals.Get( "joint.pinned", "" );'; $box.pinned }
+			$count, $loosed, $after = $box.pinned.Split( ';' )
+			Judge 'Never the brake' "$loosed of $count parts frozen alone are loose again after $after s" ( $loosed -eq $count -and [double]$after -lt 0.5 )
+			$from = [double[]]( Invoke-Game $hullAt ).Split( ';' )
+			Invoke-Game $drive @{ DO = 'go' } | Out-Null
+			Start-Sleep -Seconds 2
+			$to = [double[]]( Invoke-Game $hullAt ).Split( ';' )
+			$travel = [math]::Sqrt( [math]::Pow( $to[0] - $from[0], 2 ) + [math]::Pow( $to[1] - $from[1], 2 ) + [math]::Pow( $to[2] - $from[2], 2 ) )
+			Judge 'Never the brake' "the craft then takes off ($( '{0:0}' -f $travel ) units)" ( $travel -gt 100 )
+			Invoke-Game $drive @{ DO = 'stand' } | Out-Null
+			Invoke-Game $extras | Out-Null
+		}
+		Invoke-Timed 'Frozen hull' {
+			Reset-Build
+			Invoke-Game $free | Out-Null
+			Wait-State -What 'every part free' { ( Invoke-Game $held ) -eq '0' }
+			Invoke-Game 'Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).GetComponent<Rigidbody>().MotionEnabled = false; return "";' | Out-Null
+			$from = Invoke-Game $hullAt
+			Invoke-Game $drive @{ DO = 'go' } | Out-Null
+			Start-Sleep -Seconds 2
+			$to = Invoke-Game $hullAt
+			Judge 'Frozen hull' "frozen by its hull the craft stays put ($from then $to)" ( $from -eq $to )
+			Invoke-Game $drive @{ DO = 'stand' } | Out-Null
+		}
+
+		Invoke-Timed 'Caught on the map' {
+			Reset-Build
+			Invoke-HostStage $catch | Out-Null
+			Wait-State -What 'the socket and the latch holding' -Seconds 5 { $box.first = Invoke-Game $caught; $box.first -like '1;1;*' }
+			Start-Sleep -Seconds 5
+			$a = $box.first.Split( ';' )
+			$b = ( Invoke-Game $caught ).Split( ';' )
+			foreach ( $held_ in @( @( 'Data Socket', 0, 2 ), @( 'Weld Latch', 1, 5 ) ) ) {
+				$name, $flag, $i = $held_
+				$far = [math]::Sqrt( [math]::Pow( $b[$i] - $a[$i], 2 ) + [math]::Pow( $b[$i + 1] - $a[$i + 1], 2 ) + [math]::Pow( $b[$i + 2] - $a[$i + 2], 2 ) )
+				Judge 'Caught on the map' "the $name still holds and moved $( '{0:0.0}' -f $far ) units" ( $b[$flag] -eq '1' -and $far -lt 1 )
+			}
+			Invoke-Game $extras | Out-Null
+		}
+
+		Invoke-Timed 'Fading Door' {
+			Reset-Build
+			Invoke-HostStage $doors | Out-Null
+			Invoke-Game $through | Out-Null
+			Wait-State -What 'the doors read' -Seconds 30 { $box.doors = Invoke-Game 'return Game.Scripting.Globals.Get( "joint.doors", "" );'; $box.doors }
+			$before, $low, $high, $moved, $shown, $still = $box.doors.Split( ';' )
+			Judge 'Fading Door' "the flying craft's door opened and closed (open for $shown ticks, still open $still)" ( [int]$shown -gt 100 -and $still -eq '0' )
+			Judge 'Fading Door' "the craft's speed changes by under 5% ($before u/s, then $low to $high)" ( [double]$low -gt 0.95 * [double]$before -and [double]$high -lt 1.05 * [double]$before )
+			Judge 'Fading Door' "the free panel and the pair move under 2 units while open ($moved)" ( [double]$moved -lt 2 )
+			Invoke-Game $extras | Out-Null
 		}
 	}
 	finally {
