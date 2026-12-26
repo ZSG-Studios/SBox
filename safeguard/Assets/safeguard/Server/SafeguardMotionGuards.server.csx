@@ -225,17 +225,20 @@ public sealed class SafeguardMotionGuards
 		if ( !over || signature == quiet && RealTime.Now < quietUntil ) return;
 
 		groups.Read( unfrozen[0].GameObject.Scene );
-		// What a rigid weld holds to something frozen can't move and takes no place.
-		var loose = unfrozen.Where( x => !groups.Pinned( x.GameObject ) ).ToList();
+		// What rigid welds hold to something frozen can't move and takes no place. On springy ones it can, so it
+		// takes none only while it hardly does.
+		var loose = unfrozen.Where( x => !groups.Pinned( x.GameObject ) && !(groups.Welded( x.GameObject ) && x.Still()) ).ToList();
 		var all = Units( loose );
 		var froze = false;
 
 		// Each owner keeps one build whatever its size: the one in use, else the biggest. Nothing is in use yet in
 		// the moment a physgun's reload lets a base go, so use alone would freeze a craft as it takes off.
 		var spared = new Dictionary<Guid, Unit>();
+		// A single prop, in the hand say, never takes the place from a joined build.
+		bool Before( Unit unit, Unit best ) => unit.Parts.Count > 1 != best.Parts.Count > 1 ? unit.Parts.Count > 1
+			: unit.Used != best.Used ? unit.Used : unit.Parts.Count > best.Parts.Count;
 		foreach ( var unit in all.Where( x => x.Used || x.Parts.Count > 1 ) )
-			if ( !spared.TryGetValue( unit.Owner, out var best ) ||
-				(unit.Used == best.Used ? unit.Parts.Count > best.Parts.Count : unit.Used) ) spared[unit.Owner] = unit;
+			if ( !spared.TryGetValue( unit.Owner, out var best ) || Before( unit, best ) ) spared[unit.Owner] = unit;
 		bool Kept( Unit unit ) => spared.TryGetValue( unit.Owner, out var kept ) && kept == unit;
 		var free = all.Where( x => !Kept( x ) ).ToList();
 		var mine = new Dictionary<Guid, int>();

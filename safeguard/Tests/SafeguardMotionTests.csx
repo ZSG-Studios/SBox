@@ -166,6 +166,41 @@ public static class SafeguardMotionTests
 				check.Equal( 0, Frozen( craft ), $"{size} parts fly as the base is let go" );
 				Clear();
 			}
+			// On springs it counts again while it swings, with slack between starting and stopping.
+			{
+				var post = Props( 1, false, true );
+				post[0].GameObject.Components.Get<Rigidbody>().MotionEnabled = false;
+				var hung = Props( 3, false, true );
+				foreach ( var piece in hung ) piece.GameObject.AddComponent<FixedJoint>().Body = post[0].GameObject;
+				var one = new SafeguardPhysicsRules { MaxUnfrozenPerPlayer = 0, MaxUnfrozenBodiesPerPlayer = 0, MaxUnfrozenTotal = 1 };
+				var every = hung.ToList();
+				new SafeguardMotionGuards().Guard( every, one );
+				check.Equal( 0, Frozen( hung ), "springy welds at rest take no slot" );
+				Launch( hung, 12 );
+				new SafeguardMotionGuards().Guard( every, one );
+				check.Equal( 0, Frozen( hung ), "nor with a little sway once at rest" );
+				Launch( hung, 100 );
+				new SafeguardMotionGuards().Guard( every, one );
+				check.True( Frozen( hung ) > 0, "swinging, they count" );
+				Clear();
+			}
+
+			// One prop in the hand or in use does not take the kept place from a joined build.
+			{
+				var big = Props( 8, true, true );
+				var single = Props( 1, false, true );
+				new GameObject( single[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
+				new SafeguardMotionGuards().Guard( big.Concat( single ).ToList(), new SafeguardPhysicsRules { MaxUnfrozenBodiesPerPlayer = 5 } );
+				check.True( Frozen( big ) == 0 && Frozen( single ) == 1, "a single prop in use leaves the big build alone" );
+				Clear();
+				var few = Props( 3, false, true );
+				new GameObject( few[1].GameObject, true, "pilot" ).Components.Create<Player>( false );
+				new SafeguardMotionGuards().Guard( few, new SafeguardPhysicsRules { MaxUnfrozenBodiesPerPlayer = 1 } );
+				check.True( Frozen( few ) == 2 && few[1].GameObject.Components.Get<Rigidbody>().MotionEnabled,
+					"among single props the one in use is kept" );
+				Clear();
+			}
+
 			var roped = Props( 2, false, true );
 			roped[1].GameObject.AddComponent<SpringJoint>().Body = roped[0].GameObject;
 			var bodies = new SafeguardBodyGroups();
@@ -496,18 +531,45 @@ public static class SafeguardMotionTests
 			Done( both );
 		}
 
-		// Standing up from a seat on a moving build: they still ride it.
-		var bus = props( 2, true, false );
-		bus[0].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 30;
-		bus[1].GameObject.WorldPosition = beside;
-		foreach ( var part in bus ) Body( part ).Velocity = Vector3.Backward * 400;
-		var rising = new SafeguardGhosting();
-		rising.Seated( player, bus[0].GameObject );
-		rising.NewTick();
-		rising.Meet( bus[1].GameObject, player, false, false );
-		Judge( rising, bus );
-		check.True( !bus[1].Ghosted && Body( bus[1] ).Velocity.Length > 399, "standing up from a seat on a moving build ghosts nothing" );
-		Done( bus );
+		// Standing up from a seat gives no speed: the seat stays solid for a moment, another part coming at them
+		// does not, and after the moment neither does the seat.
+		foreach ( var kind in new[] { 0, 1, 2 } )
+		{
+			var part = kind == 1 ? 1 : 0;
+			var ago = kind == 2 ? 1f : 0f;
+			var gives = kind != 0;
+			var bus = props( 2, true, false );
+			bus[part].GameObject.WorldPosition = beside;
+			bus[1 - part].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 300;
+			foreach ( var piece in bus ) Body( piece ).Velocity = Vector3.Backward * 100;
+			var rising = new SafeguardGhosting();
+			rising.Seated( player, bus[0].GameObject, ago );
+			rising.NewTick();
+			rising.Meet( bus[part].GameObject, player, false, false );
+			Judge( rising, bus );
+			check.True( bus[part].Ghosted == gives, $"out of a seat on a moving build, case {part} after {ago}" );
+			Done( bus );
+		}
+
+		// A held plank on a springy weld to a frozen post still moves, so it gives way under a player. A rigid one cannot.
+		foreach ( var rigid in new[] { false, true } )
+		{
+			var plank = props( 2, true, false );
+			var weld = plank[1].GameObject.Components.Get<FixedJoint>();
+			if ( rigid )
+			{
+				weld.LinearFrequency = 0;
+				weld.AngularFrequency = 0;
+			}
+			Body( plank[0] ).MotionEnabled = false;
+			plank[1].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 30;
+			Hold( plank[1] );
+			var bent = new SafeguardGhosting();
+			bent.Meet( plank[1].GameObject, player, true, false );
+			Judge( bent, plank );
+			check.True( plank[1].Ghosted != rigid, rigid ? "a rigidly pinned plank stays under a player" : "a springy one gives way" );
+			Done( plank );
+		}
 
 		// A long prop that only spins still hits with its end, also with its weight far from its origin.
 		// The third is drawn small and turns slowly: only its collider's size says that its end is fast. Each is new,

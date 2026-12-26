@@ -30,8 +30,12 @@ public sealed class SafeguardBodyGroups
 	readonly Dictionary<GameObject, List<GameObject>> joined = new();
 	readonly Dictionary<GameObject, List<GameObject>> welded = new();
 	readonly HashSet<GameObject> anchored = new();
+	// Rigid welds only.
+	readonly Dictionary<GameObject, List<GameObject>> fixedTo = new();
+	readonly HashSet<GameObject> fixedAnchored = new();
 	readonly Dictionary<GameObject, List<GameObject>> groups = new();
 	readonly Dictionary<GameObject, bool> held = new();
+	readonly Dictionary<GameObject, bool> pinned = new();
 	double until;
 
 	/// <summary>How often the joints have been read.</summary>
@@ -51,8 +55,11 @@ public sealed class SafeguardBodyGroups
 		joined.Clear();
 		welded.Clear();
 		anchored.Clear();
+		fixedTo.Clear();
+		fixedAnchored.Clear();
 		groups.Clear();
 		held.Clear();
+		pinned.Clear();
 		foreach ( var go in scene.GetAllObjects( false ) )
 			foreach ( var joint in go.Components.GetAll<Joint>( FindMode.EnabledInSelf ) )
 			{
@@ -62,14 +69,17 @@ public sealed class SafeguardBodyGroups
 				if ( a == b ) continue;
 				// Rigid or springy: the Weld tool makes a springy one unless told otherwise.
 				var weld = joint is FixedJoint;
+				var rigid = joint is FixedJoint stiff && stiff.LinearFrequency == 0 && stiff.AngularFrequency == 0;
 				// A weld to the map holds what it is on for good.
 				if ( !Moves( a ) || !Moves( b ) )
 				{
 					if ( weld ) anchored.Add( Moves( a ) ? a : b );
+					if ( rigid ) fixedAnchored.Add( Moves( a ) ? a : b );
 					continue;
 				}
 				Add( joined, a, b );
 				if ( weld ) Add( welded, a, b );
+				if ( rigid ) Add( fixedTo, a, b );
 			}
 	}
 
@@ -104,14 +114,20 @@ public sealed class SafeguardBodyGroups
 		return found;
 	}
 
-	/// <summary>Held still by welds, direct or through others, to something frozen or to the map.</summary>
-	public bool Pinned( GameObject root )
+	/// <summary>Held still by rigid welds, direct or through others, to something frozen or to the map.</summary>
+	public bool Pinned( GameObject root ) => Fast( pinned, fixedTo, fixedAnchored, root );
+
+	/// <summary>The same through welds of any kind. Springy ones let it move all the same.</summary>
+	public bool Welded( GameObject root ) => Fast( held, welded, anchored, root );
+
+	static bool Fast( Dictionary<GameObject, bool> known, Dictionary<GameObject, List<GameObject>> links,
+		HashSet<GameObject> onMap, GameObject root )
 	{
-		if ( held.TryGetValue( root, out var known ) ) return known;
-		var parts = Walk( welded, root );
-		var pinned = parts.Any( x => anchored.Contains( x ) ) || parts.Count > 1 && parts.Any( x =>
+		if ( known.TryGetValue( root, out var was ) ) return was;
+		var parts = Walk( links, root );
+		var fast = parts.Any( x => onMap.Contains( x ) ) || parts.Count > 1 && parts.Any( x =>
 			x.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ).Any( b => !b.MotionEnabled ) );
-		foreach ( var part in parts ) held[part] = pinned;
-		return pinned;
+		foreach ( var part in parts ) known[part] = fast;
+		return fast;
 	}
 }

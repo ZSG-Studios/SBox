@@ -72,6 +72,20 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 		return bodies;
 	}
 
+	/// <summary>It was hardly moving when last asked. It then takes more to say otherwise, so a build at rest on
+	/// springs does not flicker in and out of a limit.</summary>
+	public bool Resting;
+
+	public bool Still()
+	{
+		var speed = Resting ? 20f : 5f;
+		var spin = Resting ? 0.6f : 0.2f;
+		var still = true;
+		foreach ( var body in Bodies() )
+			if ( body.MotionEnabled && (body.Velocity.Length > speed || body.AngularVelocity.Length > spin) ) still = false;
+		return Resting = still;
+	}
+
 	/// <summary>Look the bodies up again at the next ask.</summary>
 	public void Forget()
 	{

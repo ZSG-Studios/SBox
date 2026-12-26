@@ -15,6 +15,9 @@ public sealed class SafeguardGhosting
 	const float WalkedIn = 3;
 	/// <summary>Seconds someone in the air above or inside a build still counts as riding it.</summary>
 	const float Aloft = 1.5f;
+	// How long the seat someone got up from, and what was under it, still count as their floor. Leaving a seat
+	// gives no speed, unlike a jump.
+	const float SeatMoment = 0.5f;
 	/// <summary>Seconds after letting go in which a fast prop counts as thrown.</summary>
 	const float Throwing = 0.25f;
 
@@ -75,9 +78,9 @@ public sealed class SafeguardGhosting
 
 	/// <summary>Someone seated or noclipping stands on nothing. A seat on a prop is remembered as their floor, so
 	/// that standing up on a moving build is measured against it. <see cref="Collect"/> does this; tests say it directly.</summary>
-	public void Seated( Player player, GameObject seat )
+	public void Seated( Player player, GameObject seat, float ago = 0 )
 	{
-		if ( seat.IsValid() && seat.Components.Get<SafeguardPropSafety>() is not null ) floorWas[player] = new SafeguardFloor { Root = seat, Since = 0 };
+		if ( seat.IsValid() && seat.Components.Get<SafeguardPropSafety>() is not null ) floorWas[player] = new SafeguardFloor { Root = seat, Since = ago, Seat = true };
 		else floorWas.Remove( player );
 	}
 
@@ -432,6 +435,7 @@ public sealed class SafeguardGhosting
 			if ( floors.ContainsKey( player ) || !floorWas.TryGetValue( player, out var was ) || was.Since > Aloft || !group.Contains( was.Root ) ) continue;
 			// Forgotten for good, so that it does not count again at the release.
 			if ( !still ) floorWas.Remove( player );
+			else if ( was.Seat && was.Since > SeatMoment ) continue;
 			else if ( Over( group, player ) ) aloft[player] = was;
 		}
 
@@ -455,7 +459,15 @@ public sealed class SafeguardGhosting
 			aloft.Any( x => x.Key != except && x.Value.Root == part );
 		var handled = held && current.GhostHeld || driven;
 		var floor = handled ? Handled : current.PushSpeed;
-		bool? occupied = null;
+		// Asked once and only when it matters. Not with ??=, whose result the script engine does not take as a condition.
+		var looked = false;
+		var occupied = false;
+		bool Occupied()
+		{
+			if ( !looked ) occupied = SafeguardUse.Occupied( group );
+			looked = true;
+			return occupied;
+		}
 		var brakes = new Dictionary<Player, SafeguardApproach>();
 		foreach ( var safety in parts )
 		{
@@ -473,7 +485,7 @@ public sealed class SafeguardGhosting
 					var lift = !movable || groups.Pinned( root ) ? null
 						: current.AntiClimb && (held || driven) ? "held under a player"
 						: current.AntiSurf && safety.Thrown && safety.SinceReleased < DamageBlame.ThrowMemory &&
-							Against( safety, safety.LetGo, true ) > current.SurfSpeed && !(occupied ??= SafeguardUse.Occupied( group ))
+							Against( safety, safety.LetGo, true ) > current.SurfSpeed && !Occupied()
 							? "thrown under a player" : null;
 					if ( lift is not null && !Safe( player ) ) Threaten( root, lift, player );
 					continue;
@@ -491,7 +503,9 @@ public sealed class SafeguardGhosting
 				// Someone on this build is measured against the floor under them, so what moves with it is at rest.
 				floors.TryGetValue( player, out var under );
 				// In the air they still ride it.
-				if ( !under.IsValid() && aloft.TryGetValue( player, out var left ) )
+				// Out of a seat that is only the seat and what is below their feet: the rest comes at them.
+				if ( !under.IsValid() && aloft.TryGetValue( player, out var left ) &&
+					(!left.Seat || root == left.Root || root.GetBounds().Maxs.z <= player.WorldPosition.z + 18) )
 					under = left.Root.Components.Get<Rigidbody>( FindMode.EnabledInSelfAndDescendants );
 				// Or they stand on loose cargo, which is no part of this build.
 				var cargo = !under.IsValid() && still ? Cargo( player, group, groups ) : null;
@@ -671,6 +685,8 @@ public sealed class SafeguardFloor
 {
 	public GameObject Root;
 	public RealTimeSince Since;
+	/// <summary>They sat in it, and have not stood on anything since.</summary>
+	public bool Seat;
 }
 
 /// <summary>How far a prop is from a player, how fast it comes at them, and how fast counting their own movement.</summary>
