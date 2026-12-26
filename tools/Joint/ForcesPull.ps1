@@ -258,7 +258,8 @@ function Test-MagnetPull {
 }
 
 # A magnet from before the new rules: it aims the prop's origin at 5 units from itself and cancels no weight, so a
-# thin 100-mass prop under a frozen crane rests 8.5 units under that point (850 / 100), 13.5 under the magnet.
+# thin 100-mass prop under a frozen crane sagged 8.5 under that point in 6d647f8. The force plan cancels gravity for
+# old magnets as well, so it now rests at the point.
 $oldMagnet = @'
 foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
 	if ( old.IsValid() ) old.DestroyImmediate();
@@ -298,7 +299,7 @@ function Test-OldPull {
 		Invoke-HostStage $oldMagnet | Out-Null
 		$n = Read-Pull 'oldmagnet'
 		Say "FORCE | old magnet | the prop's origin rests $($n[0]) under the magnet, speed $($n[1])"
-		Judge 'old magnet' "rests about 13.5 under it, as in 6d647f8 ($($n[0]))" ( [math]::Abs( $n[0] - 13.5 ) -le 2.5 )
+		Judge 'old magnet' "rests at its hold point 5 under it: the force plan cancels gravity for old magnets too, which removes 6d647f8's 8.5 sag ($($n[0]))" ( [math]::Abs( $n[0] - 5 ) -le 2 )
 	}
 	catch { $script:Failed.Add( "old magnet: $_" ); Say "FAIL | old magnet | $_" }
 	# The old beam: Force is not clamped, and only the prop it hits is pushed, by that prop's mass.

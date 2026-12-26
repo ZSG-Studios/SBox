@@ -453,7 +453,8 @@ function Test-DriveCost {
 		$n = Read-Drive 'cost' 90
 		Say "FORCE | $case | off | $($n[1]) ms per tick, longest $($n[2]) ms, over $($n[0]) ticks, $($n[3]) Active"
 		Say "FORCE | $case | on | $($n[5]) ms per tick, longest $($n[6]) ms, over $($n[4]) ticks, $($n[7]) Active of $($n[8])"
-		Say "FORCE | $case | why | $( Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.costwhy", "" );' )"
+		$why = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.costwhy", "" );'
+		Say "FORCE | $case | why | $why"
 		Judge $case "all 200 thrusters are Active while on ($($n[7]))" ( $n[7] -eq 200 )
 		Judge $case "a fixed tick was timed off and on with 200 thrusters ($($n[1]) and $($n[5]) ms)" ( $n[8] -eq 200 -and $n[0] -gt 0 -and $n[4] -gt 0 -and $n[1] -gt 0 -and $n[5] -gt 0 )
 	}
