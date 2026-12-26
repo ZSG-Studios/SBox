@@ -141,7 +141,7 @@ foreach ( var key in new[] { "jz_wall", "jz_float", "jz_hull", "jz_wing_left", "
 {
 	var go = key.StartsWith( "JZ" )
 		? Game.ActiveScene.GetAllComponents<CircuitComponent>().Where( x => x.WireLabel == key && MathF.Abs( x.WorldPosition.y - y ) < 450 ).Select( x => x.GameObject ).LastOrDefault()
-		: Game.ActiveScene.GetAllObjects( false ).LastOrDefault( x => x.Name == key && x.Root == x && MathF.Abs( x.WorldPosition.y - y ) < 450 );
+		: Game.ActiveScene.GetAllObjects( false ).LastOrDefault( x => (x.Name == key || x.Name.EndsWith( "] " + key )) && x.Root == x && MathF.Abs( x.WorldPosition.y - y ) < 450 );
 	if ( go.IsValid() ) members[key] = go;
 }
 string Key( GameObject go ) => members.Where( m => go.IsValid() && m.Value == go.Root ).Select( m => m.Key ).FirstOrDefault() ?? "outside";
@@ -217,7 +217,7 @@ async Task Tap( string action )
 IEnumerable<Sandbox.UI.Panel> Under( Sandbox.UI.Panel from ) => from.Children.SelectMany( x => Under( x ).Prepend( x ) );
 string Drawn() => string.Join( " / ", Game.ActiveScene.GetAllComponents<ScreenPanel>().Select( x => x.GetPanel() ).Where( x => x is not null )
 	.SelectMany( x => Under( x ) ).OfType<Sandbox.UI.Label>().Select( x => x.Text ).Where( x => !string.IsNullOrEmpty( x ) ).Distinct() );
-GameObject[] Named( string name ) => Game.ActiveScene.GetAllObjects( false ).Where( x => x.Name == name ).ToArray();
+GameObject[] Named( string name ) => Game.ActiveScene.GetAllObjects( false ).Where( x => x.Name == name || x.Name.EndsWith( "] " + name ) ).ToArray();
 async Task Ready( Vector3 stand )
 {
 	Game.Scripting.Run<string>( "Player.FindLocalPlayer().GetComponent<PlayerInventory>().SetToolMode( \"blueprint\" ); return \"\";" );
@@ -324,7 +324,7 @@ $aircraft = '^(JZ|jz_hull|jz_wing)'
 
 # The tool as it was, the player back at the start, and nothing of the zone left for the next phase, pasted or not.
 $tidy = @'
-foreach ( var go in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Root == x && (x.Tags.Has( Mark ) || x.Name.StartsWith( "jz_" ) ||
+foreach ( var go in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Root == x && (x.Tags.Has( Mark ) || x.Name.Contains( "jz_" ) ||
 	x.GetComponent<CircuitComponent>() is { } part && part.WireLabel is "JZ lamp" or "JZ button" or "JZ spare") ).ToArray() )
 	if ( go.IsValid() ) go.Destroy();
 var was = "__WAS__".Split( '|' );
