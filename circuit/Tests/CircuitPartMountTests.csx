@@ -191,6 +191,7 @@ public static class CircuitPartMountTests
 		weld.Enabled = true;
 		CircuitPartMount.DropDead( part );
 		check.True( part.GetComponent<FixedJoint>() is null, "a weld with no other end goes" );
+		check.True( !part.GetComponent<Rigidbody>().MotionEnabled, "and the part stays where it is" );
 	}
 
 	static void Passable( CircuitCheck check, CircuitTestRig rig, Vector3 at )
