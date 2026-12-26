@@ -60,11 +60,12 @@ public sealed class SafeguardBodyGroups
 		groups.Clear();
 		held.Clear();
 		pinned.Clear();
-		foreach ( var go in scene.GetAllObjects( false ) )
-			foreach ( var joint in go.Components.GetAll<Joint>( FindMode.EnabledInSelf ) )
+		moving.Clear();
+		// The joints there are, not every object of the scene asked for one.
+		foreach ( var joint in scene.GetAllComponents<Joint>() )
 			{
-				if ( joint is SpringJoint || !joint.Body.IsValid() ) continue;
-				var a = go.Root;
+				if ( !joint.IsValid() || joint is SpringJoint || !joint.Body.IsValid() ) continue;
+				var a = joint.GameObject.Root;
 				var b = joint.Body.Root;
 				if ( a == b ) continue;
 				// Rigid or springy: the Weld tool makes a springy one unless told otherwise.
@@ -83,7 +84,11 @@ public sealed class SafeguardBodyGroups
 			}
 	}
 
-	static bool Moves( GameObject root ) => !SafeguardBodies.IsCityRoot( root ) && !SafeguardPhysicsTags.IsPlayer( root ) &&
+	// Asked once a reading for each root.
+	readonly Dictionary<GameObject, bool> moving = new();
+
+	bool Moves( GameObject root ) => moving.TryGetValue( root, out var known ) ? known : moving[root] =
+		!SafeguardBodies.IsCityRoot( root ) && !SafeguardPhysicsTags.IsPlayer( root ) &&
 		root.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) is not null;
 
 	static void Add( Dictionary<GameObject, List<GameObject>> into, GameObject a, GameObject b )
