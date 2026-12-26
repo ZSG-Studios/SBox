@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-Blueprint's zone copy and pasted builds in play: what the box touches is taken, the paste lands at the right height,
-one Physgun reload frees a frozen aircraft, and a build copied while moving pastes unfrozen in the same shape.
+What changed in Blueprint's zone copy (62a5ae6 and 033b367): one zone, one copy of it while a build in it moves, one paste
+with Paste frozen on and one with it off.
 
 .DESCRIPTION
-Needs the Buildkit Play editor open on Steam's s&box, stopped and saved. One player, hosting nothing: the real tool,
-real input. The zone has a wall whose centre is outside the box, a block 400 up, a small welded aircraft carrying two
-wired Circuit parts, a block welded to the map, and a block out of reach.
-Not covered here: a seated player, Sandbox thrusters and buttons, rope, no-collide, ragdoll, decal, save and load.
-Results and pictures go to Exports/Joint/blueprint. Look at the pictures: outlines, the box on the floor, notices.
+Needs the Buildkit Play editor open on Steam's s&box, stopped and saved. One player, real tool and real input.
+The zone has a wall and nothing else of it outside the box, a block high over the floor, a small aircraft carrying two
+wired Circuit parts, a Sandbox light wired from one of them, a door with a keypad fitted, a block welded to the map, a
+prop nobody owns, and a block out of reach. Each paste is compared with the source by value: places, welds, wires.
+Results, times and the one picture (the box, to look at) go to Exports/Joint/blueprint.
 #>
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
@@ -19,33 +19,44 @@ $script:Lines = [Collections.Generic.List[string]]::new()
 function Judge( [string] $Phase, [string] $What, [bool] $Ok ) {
 	if ( $Ok ) { Say "PASS | $Phase | $What" } else { Say "FAIL | $Phase | $What"; $script:Failed.Add( "$Phase`: $What" ) }
 }
+# Says how long the case that just ended took.
+function Add-Time( [string] $Name ) {
+	Say ( "TIME | {0} | {1:0.0} s" -f $Name, $script:Clock.Elapsed.TotalSeconds )
+	$script:Clock.Restart()
+}
 
 $build = @'
 foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
 	if ( old.IsValid() ) old.DestroyImmediate();
-var away = new Vector3( -1, 0, 0 );
-FixedJoint Weld( GameObject first, GameObject second )
+void Weld( GameObject first, GameObject second )
 {
 	var anchor = new GameObject( second, false, "weld" ); anchor.Tags.Add( "constraint" );
 	var holder = new GameObject( first, false, "weld" ); holder.Tags.Add( "constraint" );
 	var joint = holder.AddComponent<FixedJoint>(); joint.Body = anchor;
 	anchor.Enabled = true; holder.Enabled = true;
-	return joint;
 }
 Box( "jz_wall", new Vector3( 300, 330, 25 ), new Vector3( 24, 200, 24 ), Color.Red );
 Box( "jz_float", new Vector3( 300, 120, 400 ), new Vector3( 32, 32, 32 ), Color.Blue );
 Box( "jz_outside", new Vector3( 800, 0, 16 ), new Vector3( 32, 32, 32 ), Color.Yellow );
 var hull = Box( "jz_hull", new Vector3( 320, -80, 32 ), new Vector3( 96, 48, 16 ), Color.White );
-var left = Box( "jz_wing_left", new Vector3( 320, -32, 32 ), new Vector3( 32, 48, 8 ), Color.Green );
-var right = Box( "jz_wing_right", new Vector3( 320, -128, 32 ), new Vector3( 32, 48, 8 ), Color.Green );
-Weld( left, hull );
-Weld( right, hull );
+Weld( Box( "jz_wing_left", new Vector3( 320, -32, 32 ), new Vector3( 32, 48, 8 ), Color.Green ), hull );
+Weld( Box( "jz_wing_right", new Vector3( 320, -128, 32 ), new Vector3( 32, 48, 8 ), Color.Green ), hull );
 var lamp = Part( "display.lamp", "JZ lamp", new Vector3( 300, -80, 40 ), Vector3.Up, hull );
 var button = Part( "input.button", "JZ button", new Vector3( 340, -80, 40 ), Vector3.Up, hull );
 Wire( button, "Out", lamp, "On" );
+var light = Box( "jz_light", new Vector3( 260, -200, 16 ), new Vector3( 24, 24, 24 ), Color.Orange );
+var device = light.AddComponent<PointLightEntity>();
+light.Network.Refresh();
+if ( button is not null && CircuitSandboxWire.Connect( button, "Out", device, "TurnOn", out var link ) is { } refused ) problems.Add( "wire to the light: " + refused );
 var pinned = Box( "jz_mapweld", new Vector3( 420, 120, 14 ), new Vector3( 28, 28, 28 ), Color.Black );
 var ground = scene.Trace.Ray( new Vector3( 420, 120, -1 ), new Vector3( 420, 120, -500 ) ).IgnoreGameObjectHierarchy( pinned ).Run();
 if ( ground.GameObject.IsValid() ) Weld( pinned, ground.GameObject ); else problems.Add( "no map floor to weld to" );
+var stray = new GameObject( false, "jz_unowned" );
+stray.WorldPosition = new Vector3( 250, 170, 16 );
+stray.Tags.Add( Mark ); stray.Tags.Add( "removable" );
+stray.AddComponent<Prop>().Model = Model.Load( "models/dev/box.vmdl" );
+stray.AddComponent<Rigidbody>().MotionEnabled = false;
+stray.NetworkSpawn( true, null );
 Look( new Vector3( 0, 0, 0 ), new Vector3( 300, 0, 0 ) );
 return Done();
 '@
@@ -62,11 +73,71 @@ if ( fit is null || !fit.Ok || !door.GetComponent<CircuitDoorDevice>().IsValid()
 return Done();
 '@
 
-# Shared by the bodies below: the player, the tool, one key press held for a moment, and what is on the screen.
+# The zone around y = __Y__, by value: each thing's place from the wall or the hull, the welds, the wires, what is frozen.
+$values = @'
+var y = __Y__f;
+var members = new Dictionary<string, GameObject>();
+foreach ( var key in new[] { "jz_wall", "jz_float", "jz_hull", "jz_wing_left", "jz_wing_right", "jz_mapweld", "jz_door", "jz_light", "JZ lamp", "JZ button" } )
+{
+	var go = key.StartsWith( "JZ" )
+		? Game.ActiveScene.GetAllComponents<CircuitComponent>().Where( x => x.WireLabel == key && MathF.Abs( x.WorldPosition.y - y ) < 450 ).Select( x => x.GameObject ).LastOrDefault()
+		: Game.ActiveScene.GetAllObjects( false ).LastOrDefault( x => x.Name == key && x.Root == x && MathF.Abs( x.WorldPosition.y - y ) < 450 );
+	if ( go.IsValid() ) members[key] = go;
+}
+string Key( GameObject go ) => members.Where( m => go.IsValid() && m.Value == go.Root ).Select( m => m.Key ).FirstOrDefault() ?? "outside";
+GameObject By( string key ) => members.GetValueOrDefault( key );
+var places = new List<string>();
+foreach ( var key in members.Keys )
+{
+	var go = members[key];
+	var anchor = By( key.StartsWith( "JZ" ) || key.StartsWith( "jz_wing" ) || key == "jz_hull" ? "jz_hull" : "jz_wall" );
+	if ( anchor.IsValid() ) places.Add( key + "=" + MathF.Round( go.WorldPosition.Distance( anchor.WorldPosition ) ) + "/" + MathF.Round( go.WorldPosition.z - anchor.WorldPosition.z ) );
+}
+var welds = new List<string>();
+foreach ( var joint in Game.ActiveScene.GetAllComponents<FixedJoint>() )
+{
+	var pair = new[] { Key( joint.GameObject ), Key( joint.Body ) }.OrderBy( x => x ).ToArray();
+	if ( pair.Any( x => x != "outside" ) ) welds.Add( pair[0] + "+" + pair[1] );
+}
+var wires = new List<string>();
+foreach ( var key in members.Keys )
+{
+	var go = members[key];
+	foreach ( var part in go.GetComponents<CircuitComponent>() )
+		foreach ( var wire in part.Wires ) wires.Add( Key( wire.Source?.GameObject ) + "." + wire.Output + ">" + key + "." + wire.Input );
+	foreach ( var bridge in go.GetComponents<CircuitWireBridge>() )
+		foreach ( var row in bridge.Out.Connections ) wires.Add( key + "." + bridge.Port + ">" + Key( row.Target?.GameObject ) + "." + row.Input );
+}
+var frozen = members.Where( m => m.Value.GetComponent<Rigidbody>() is { MotionEnabled: false } ).Select( m => m.Key );
+var locked = By( "jz_door" ) is { } found && found.GetComponent<CircuitDoorDevice>( true ).IsValid();
+var wall = By( "jz_wall" );
+return string.Join( "|", string.Join( ",", members.Keys ), string.Join( ",", places.OrderBy( x => x ) ),
+	string.Join( ",", welds.OrderBy( x => x ) ), string.Join( ",", wires.OrderBy( x => x ) ), string.Join( ",", frozen ),
+	locked ? "locked" : "plain", wall.IsValid() ? MathF.Round( wall.WorldPosition.z ).ToString() : "" );
+'@
+
+# Shared by the bodies below: the player, the tool, waiting for a state, one key press, and what is on the screen.
 $common = @'
 var body = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer().GameObject;" );
 var controller = body.GetComponent<PlayerController>();
-void Aim( Vector3 at ) => controller.EyeAngles = Rotation.LookAt( at - Game.ActiveScene.Camera.WorldPosition ).Angles();
+async Task<bool> Until( Func<bool> done, double seconds )
+{
+	var end = Time.NowDouble + seconds;
+	while ( !done() )
+	{
+		if ( Time.NowDouble > end ) return false;
+		await Task.Delay( 50, cancellationToken );
+	}
+	return true;
+}
+async Task Aim( Vector3 at )
+{
+	for ( var i = 0; i < 8; i++ )
+	{
+		controller.EyeAngles = Rotation.LookAt( at - Game.ActiveScene.Camera.WorldPosition ).Angles();
+		await Task.Delay( 30, cancellationToken );
+	}
+}
 async Task Tap( string action )
 {
 	var token = new GameObject( true, "joint_tap" );
@@ -75,145 +146,167 @@ async Task Tap( string action )
 	{
 		if ( !token.IsValid() ) return;
 		var time = Time.NowDouble - began;
-		Sandbox.Input.SetAction( action, time > 0.1 && time < 0.3 );
-		if ( time > 0.5 ) token.Destroy();
+		Sandbox.Input.SetAction( action, time > 0.05 && time < 0.2 );
+		if ( time > 0.3 ) token.Destroy();
 	};
 	Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "tap" );
 	Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", "tap" );
-	await Task.Delay( 900, cancellationToken );
+	await Until( () => !token.IsValid(), 3 );
 }
 IEnumerable<Sandbox.UI.Panel> Under( Sandbox.UI.Panel from ) => from.Children.SelectMany( x => Under( x ).Prepend( x ) );
 string Drawn() => string.Join( " / ", Game.ActiveScene.GetAllComponents<ScreenPanel>().Select( x => x.GetPanel() ).Where( x => x is not null )
 	.SelectMany( x => Under( x ) ).OfType<Sandbox.UI.Label>().Select( x => x.Text ).Where( x => !string.IsNullOrEmpty( x ) ).Distinct() );
 GameObject[] Named( string name ) => Game.ActiveScene.GetAllObjects( false ).Where( x => x.Name == name ).ToArray();
+async Task Ready( Vector3 stand )
+{
+	Game.Scripting.Run<string>( "Player.FindLocalPlayer().GetComponent<PlayerInventory>().SetToolMode( \"blueprint\" ); return \"\";" );
+	body.WorldPosition = stand;
+	await Until( () => Game.Scripting.Run<string>( "return (Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>()?.GetCurrentMode() is BlueprintTool).ToString();" ) == "True", 5 );
+}
+string Tool( string body ) => Game.Scripting.Run<string>( "var t = (BlueprintTool)Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>().GetCurrentMode(); " + body );
 '@
 
-# Area copy with the real tool, aimed at the floor in the middle of the zone.
+# The tool in area mode, aimed at the floor in the middle of the zone: the box is outlined.
+$aim = @'
+await Ready( new Vector3( 0, 0, 0 ) );
+Tool( "t.Clipboard.Clear(); t.AreaSelect = true; t.AreaSize = 512; t.AreaConnected = true; return \"\";" );
+await Aim( new Vector3( 300, 0, 0 ) );
+return new { text = Drawn() };
+'@
+
+# The aircraft drifts upwards, and is copied once it has moved. Waits for the copy and the three notices.
 $copy = @'
-Game.Scripting.Run<string>( "Player.FindLocalPlayer().GetComponent<PlayerInventory>().SetToolMode( \"blueprint\" ); return \"\";" );
-body.WorldPosition = new Vector3( 0, 0, 0 );
-await Task.Delay( 900, cancellationToken );
-Game.Scripting.Run<string>( "var t = (BlueprintTool)Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>().GetCurrentMode(); t.Clipboard.Clear(); t.AreaSelect = true; t.AreaSize = 512; t.AreaConnected = true; return \"\";" );
-for ( var i = 0; i < 20; i++ ) { Aim( new Vector3( 300, 0, 0 ) ); await Task.Delay( 30, cancellationToken ); }
+var names = new[] { "jz_hull", "jz_wing_left", "jz_wing_right" };
+var bodies = names.SelectMany( x => Named( x ) ).Select( x => x.GetComponent<Rigidbody>() )
+	.Concat( Game.Scripting.Run<List<Rigidbody>>( "return Game.ActiveScene.GetAllComponents<CircuitComponent>().Where( x => x.WireLabel == \"JZ lamp\" || x.WireLabel == \"JZ button\" ).Select( x => x.GameObject.GetComponent<Rigidbody>() ).ToList();" ) )
+	.Where( x => x.IsValid() ).ToArray();
+foreach ( var one in bodies ) { one.MotionEnabled = true; one.Gravity = false; one.Velocity = new Vector3( 0, 0, 40 ); }
+var hull = Named( "jz_hull" ).First();
+var start = hull.WorldPosition.z;
+await Until( () => hull.WorldPosition.z > start + 8, 3 );
+var moved = hull.WorldPosition.z - start;
 await Tap( "attack2" );
-await Task.Delay( 2500, cancellationToken );
-var held = Game.Scripting.Run<string>( "var t = (BlueprintTool)Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>().GetCurrentMode(); return t.CopyCount + \"|\" + (t.CopyText ?? \"\");" );
+await Until( () => Tool( "return t.CopyText ?? \"\";" ).Length > 0, 15 );
+await Until( () => new[] { "jz_unowned", "jz_mapweld", "jz_door" }.All( Drawn().Contains ), 5 );
+var held = Tool( "return t.CopyCount + \"|\" + (t.CopyText ?? \"\");" );
 var split = held.IndexOf( '|' );
 var text = held.Substring( split + 1 );
-var names = new[] { "jz_wall", "jz_float", "jz_outside", "jz_hull", "jz_wing_left", "jz_wing_right", "jz_mapweld", "jz_door", "JZ lamp", "JZ button" };
-return new { count = int.Parse( held.Substring( 0, split ) ), has = string.Join( ",", names.Where( x => text.Contains( x ) ) ), drawn = Drawn() };
+return new { count = int.Parse( held.Substring( 0, split ) ), moved, outside = text.Contains( "jz_outside" ), stray = text.Contains( "jz_unowned" ), drawn = Drawn() };
 '@
 
-# One paste of what is held, then what arrived: heights, shape and which bodies are free, at once and 4 s later.
+# One paste of what is held. Waits for every part of it, and returns how many objects arrived.
 $paste = @'
-Game.Scripting.Run<string>( "Player.FindLocalPlayer().GetComponent<PlayerInventory>().SetToolMode( \"blueprint\" ); return \"\";" );
-body.WorldPosition = new Vector3( 0, __SIDE__, 0 );
-await Task.Delay( 900, cancellationToken );
-Game.Scripting.Run<string>( "var t = (BlueprintTool)Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>().GetCurrentMode(); t.PasteFrozen = __FROZEN__; t.PasteAtOriginal = false; t.KeepConstraints = true; return \"\";" );
-for ( var i = 0; i < 20; i++ ) { Aim( new Vector3( 300, __SIDE__, 0 ) ); await Task.Delay( 30, cancellationToken ); }
+await Ready( new Vector3( 0, __SIDE__, 0 ) );
+Tool( "t.PasteFrozen = __FROZEN__; t.PasteAtOriginal = false; t.KeepConstraints = true; return \"\";" );
+await Aim( new Vector3( 300, __SIDE__, 0 ) );
 var before = Game.ActiveScene.GetAllObjects( false ).Select( x => x.Id ).ToHashSet();
+int Arrived() => Game.Scripting.Run<List<GameObject>>( "return Game.ActiveScene.GetAllObjects( false ).Where( x => x.Root == x && (x.GetComponent<Prop>().IsValid() || x.GetComponent<CircuitComponent>().IsValid()) ).ToList();" ).Count( x => !before.Contains( x.Id ) );
 await Tap( "attack1" );
-var names = new[] { "jz_wall", "jz_float", "jz_hull", "jz_wing_left", "jz_wing_right", "jz_mapweld", "jz_door" };
-GameObject New( string name ) => Named( name ).FirstOrDefault( x => !before.Contains( x.Id ) );
-GameObject Part( string label ) => Game.Scripting.Run<GameObject>( "return Game.ActiveScene.GetAllComponents<CircuitComponent>().Where( x => x.WireLabel == \"" + label + "\" && MathF.Abs( x.WorldPosition.y - __SIDE__ ) < 400 ).Select( x => x.GameObject ).LastOrDefault();" );
-for ( var i = 0; i < 40 && names.Any( x => New( x ) is null ); i++ ) await Task.Delay( 100, cancellationToken );
-var found = names.Select( x => (Name: x, Object: New( x )) ).Where( x => x.Object is not null ).ToList();
-foreach ( var label in new[] { "JZ lamp", "JZ button" } )
-	if ( Part( label ) is { } part && !before.Contains( part.Id ) ) found.Add( (label, part) );
-string Offsets()
-{
-	var hull = found.FirstOrDefault( x => x.Name == "jz_hull" ).Object;
-	if ( !hull.IsValid() ) return "";
-	return string.Join( ",", found.Where( x => x.Name is "jz_wing_left" or "jz_wing_right" or "JZ lamp" or "JZ button" ).OrderBy( x => x.Name )
-		.Select( x => x.Name + "=" + x.Object.WorldPosition.Distance( hull.WorldPosition ).ToString( "0.0" ) ) );
-}
-string Free() => string.Join( ",", found.Where( x => x.Object.IsValid() && x.Object.GetComponent<Rigidbody>() is { MotionEnabled: true } ).Select( x => x.Name ) );
-var first = Offsets();
-var wallAt = found.FirstOrDefault( x => x.Name == "jz_wall" ).Object;
-var height = wallAt.IsValid() ? wallAt.WorldPosition.z : -9999f;
-await Task.Delay( 4000, cancellationToken );
-return new { got = string.Join( ",", found.Select( x => x.Name ) ), first, later = Offsets(), free = Free(), height, drawn = Drawn() };
+await Until( () => Arrived() >= __COUNT__, 15 );
+return new { count = Arrived() };
 '@
 
-# One Physgun reload on the pasted hull.
+# One Physgun reload on the pasted hull, then a push: the whole aircraft has to come free and move.
 $reload = @'
 Game.Scripting.Run<string>( "var i = Player.FindLocalPlayer().GetComponent<PlayerInventory>(); i.SwitchWeapon( i.GetWeapon<Physgun>() ); return \"\";" );
-var hull = Named( "jz_hull" ).Last();
+var hull = Named( "jz_hull" ).First( x => x.WorldPosition.y > 500 );
 body.WorldPosition = hull.WorldPosition.WithZ( 0 ) + new Vector3( -220, 0, 0 );
-await Task.Delay( 900, cancellationToken );
-for ( var i = 0; i < 20; i++ ) { Aim( hull.WorldPosition ); await Task.Delay( 30, cancellationToken ); }
-await Tap( "reload" );
 await Task.Delay( 600, cancellationToken );
-var near = Game.ActiveScene.GetAllObjects( false ).Where( x => x.GetComponent<Rigidbody>() is not null && x.WorldPosition.Distance( hull.WorldPosition ) < 90 ).ToArray();
-return new { bodies = near.Length, still = string.Join( ",", near.Where( x => !x.GetComponent<Rigidbody>().MotionEnabled ).Select( x => x.Name ) ) };
-'@
-
-# The source aircraft goes free and drifts, so the second copy is of a moving build.
-$fly = @'
-foreach ( var name in new[] { "jz_hull", "jz_wing_left", "jz_wing_right" } )
-{
-	var go = scene.GetAllObjects( false ).First( x => x.Name == name && MathF.Abs( x.WorldPosition.y ) < 200 );
-	foreach ( var part in go.GetComponentsInChildren<Rigidbody>( true ) ) { part.MotionEnabled = true; part.Velocity = new Vector3( 0, 0, 140 ); }
-}
-return Done();
+await Aim( hull.WorldPosition );
+var near = Game.ActiveScene.GetAllObjects( false ).Select( x => x.GetComponent<Rigidbody>() ).Where( x => x.IsValid() && x.WorldPosition.Distance( hull.WorldPosition ) < 90 ).ToArray();
+await Tap( "reload" );
+await Until( () => near.All( x => x.MotionEnabled ), 3 );
+var still = string.Join( ",", near.Where( x => !x.MotionEnabled ).Select( x => x.GameObject.Name ) );
+var start = hull.WorldPosition;
+foreach ( var one in near ) one.Gravity = false;
+if ( hull.GetComponent<Rigidbody>() is { MotionEnabled: true } pushed ) pushed.Velocity = new Vector3( 0, 0, 120 );
+await Until( () => hull.WorldPosition.Distance( start ) > 40, 3 );
+return new { bodies = near.Length, still, moved = hull.WorldPosition.Distance( start ) };
 '@
 
 function Invoke-Zone( [string] $Body, [hashtable] $With = @{} ) { Invoke-Code $script:HostGame ( $common + "`n" + $Body ) $With }
-function Test-Paste( [string] $Phase, [int] $Side, [bool] $Frozen, $Held ) {
-	$got = Invoke-Zone $paste @{ SIDE = "$Side"; FROZEN = "$Frozen".ToLower() }
-	Say "NOTE | $Phase | arrived: $( $got.got )"
-	Say "NOTE | $Phase | from the hull at once: $( $got.first ); 4 s later: $( $got.later )"
-	Say "NOTE | $Phase | free bodies: $( $got.free ); wall centre height $( $got.height )"
-	Say "NOTE | $Phase | on screen: $( $got.drawn )"
-	$missing = @( "$( $Held.has )".Split( ',' ) | Where-Object { $_ -and "$( $got.got )".Split( ',' ) -notcontains $_ } )
-	Judge $Phase "everything copied arrives (missing: $( $missing -join ', ' ))" ( $missing.Count -eq 0 )
-	Judge $Phase 'the aircraft keeps its shape' ( $got.first -and $got.first -eq $got.later )
-	return $got
+function Read-Zone( [int] $Y ) {
+	$parts = ( Invoke-Script $script:HostGame $values.Replace( '__Y__', "$Y" ) ).Split( '|' )
+	$list = { param( $text ) @( "$text".Split( ',' ) | Where-Object { $_ } ) }
+	return [pscustomobject]@{ Members = & $list $parts[0]; Places = & $list $parts[1]; Welds = & $list $parts[2]
+		Wires = & $list $parts[3]; Frozen = & $list $parts[4]; Door = $parts[5]; Wall = $parts[6] }
 }
+# Both ways: what is missing from the paste and what it has that the source did not.
+function Compare-Values( [string] $Phase, [string] $What, $Source, $Pasted ) {
+	$differs = @( Compare-Object @( $Source ) @( $Pasted ) | ForEach-Object { "$( if ( $_.SideIndicator -eq '<=' ) { 'missing' } else { 'extra' } ) $( $_.InputObject )" } )
+	Judge $Phase "$What as in the source ($( $differs -join ', ' ))" ( $differs.Count -eq 0 )
+}
+# Places are whole units, so a shape counts as kept within two of them.
+function Compare-Places( [string] $Phase, $Source, $Pasted, [string] $Only = '.' ) {
+	$found = @{}
+	foreach ( $one in $Pasted ) { $name, $at = $one.Split( '=' ); $found[$name] = $at.Split( '/' ) }
+	$off = @( foreach ( $one in $Source | Where-Object { $_ -match $Only } ) {
+		$name, $at = $one.Split( '=' ); $was = $at.Split( '/' ); $now = $found[$name]
+		if ( -not $now -or [math]::Abs( [double]$was[0] - [double]$now[0] ) -gt 2 -or [math]::Abs( [double]$was[1] - [double]$now[1] ) -gt 2 ) { "$name $at > $( $now -join '/' )" }
+	} )
+	Judge $Phase "places as in the source ($( $off -join ', ' ))" ( $off.Count -eq 0 )
+}
+function Test-Paste( [string] $Phase, [int] $Side, [bool] $Frozen, $Source, [int] $Count ) {
+	$got = Invoke-Zone $paste @{ SIDE = "$Side"; FROZEN = "$Frozen".ToLower(); COUNT = "$Count" }
+	$pasted = Read-Zone $Side
+	Judge $Phase "$Count objects arrive ($( $got.count ))" ( $got.count -eq $Count )
+	Compare-Values $Phase 'the things' $Source.Members $pasted.Members
+	# The weld to the map is the one thing a paste must not have.
+	Compare-Values $Phase 'welds' @( $Source.Welds | Where-Object { $_ -notmatch 'outside' } ) $pasted.Welds
+	Compare-Values $Phase 'wires' $Source.Wires $pasted.Wires
+	Judge $Phase "the door arrives without the lock ($( $pasted.Door ))" ( $pasted.Door -eq 'plain' -and $pasted.Members -contains 'jz_door' )
+	return $pasted
+}
+$aircraft = '^(JZ|jz_hull|jz_wing)'
 
 $failure = $null
+$total = [Diagnostics.Stopwatch]::StartNew()
 try {
 	Invoke-PictureSession 'joint-blueprint' {
 		$script:Lines.Clear()
 		$script:HostGame = $script:HarnessEditorId
 		try {
+			$script:Clock = [Diagnostics.Stopwatch]::StartNew()
 			Invoke-HostStage $build | Out-Null
-			$fitted = $true
-			try { Invoke-HostStage $door | Out-Null } catch { $fitted = $false; $script:Failed.Add( "$_" ); Say "FAIL | Door | NOT TESTED, the keypad could not be fitted: $_" }
+			try { Invoke-HostStage $door | Out-Null } catch { $script:Failed.Add( "$_" ); Say "FAIL | Door | NOT TESTED, the keypad could not be fitted: $_" }
+			$source = Read-Zone 0
+			Judge 'Build' "the source is as planned ($( $source.Members.Count ) things, $( $source.Wires.Count ) wires, door $( $source.Door ))" ( $source.Members.Count -eq 10 -and $source.Wires.Count -eq 2 -and $source.Door -eq 'locked' )
+			Add-Time 'Build'
+			Invoke-Zone $aim | Out-Null
+			Save-Picture 'zone-box'
+			Add-Time 'Box'
 			$held = Invoke-Zone $copy
-			Save-Picture 'zone-copied'
-			Say "NOTE | Copy | $( $held.count ) objects held: $( $held.has )"
-			Say "NOTE | Copy | on screen: $( $held.drawn )"
-			foreach ( $name in 'jz_wall', 'jz_float', 'jz_hull', 'jz_wing_left', 'jz_wing_right', 'JZ lamp', 'JZ button' ) { Judge 'Copy' "the zone takes $name" ( "$( $held.has )".Split( ',' ) -contains $name ) }
-			Judge 'Copy' 'the block out of reach is left' ( "$( $held.has )" -notmatch 'jz_outside' )
-
-			$frozen = Test-Paste 'Paste frozen' 900 $true $held
-			Save-Picture 'zone-pasted-frozen'
-			if ( $fitted ) {
-				$doors = Invoke-Script $script:HostGame 'return string.Join( ",", Game.ActiveScene.GetAllObjects( false ).Where( x => x.Name == "jz_door" && x.WorldPosition.y > 500 ).Select( x => x.GetComponent<CircuitDoorDevice>( true ).IsValid() ? "locked" : "plain" ) );'
-				Judge 'Door' "the door is copied and arrives without the lock ($doors)" ( "$( $held.has )".Split( ',' ) -contains 'jz_door' -and $doors -eq 'plain' )
-				$told = @( "$( $held.drawn )" -split ' / ' | Where-Object { $_ -match 'door' } )
-				Say "NOTE | Door | notices naming a door after the copy: $( $told -join ' // ' )"
-				Judge 'Door' "one notice names the door ($( $told.Count ) texts)" ( $told.Count -eq 1 )
+			Judge 'Copy' "the aircraft was moving ($( [math]::Round( $held.moved ) ) units) when it was copied" ( $held.moved -gt 8 )
+			Judge 'Copy' "$( $source.Members.Count ) objects are held, centre in the box or not, high over the floor too ($( $held.count ))" ( $held.count -eq $source.Members.Count )
+			Judge 'Copy' 'the block out of reach and the unowned prop are left' ( -not $held.outside -and -not $held.stray )
+			$told = @( "$( $held.drawn )" -split ' / ' )
+			foreach ( $name in 'jz_unowned', 'jz_mapweld', 'jz_door' ) {
+				$lines = @( $told | Where-Object { $_ -match $name } )
+				Judge 'Copy' "one notice names $name ($( $lines -join ' // ' ))" ( $lines.Count -eq 1 )
 			}
-			Judge 'Paste frozen' "it lands at the height it was copied at (wall centre $( $frozen.height ), built at 25)" ( [math]::Abs( $frozen.height - 25 ) -lt 4 )
-			Judge 'Paste frozen' "it arrives frozen (free: $( $frozen.free ))" ( -not $frozen.free )
+			Add-Time 'Copy while moving'
+			$frozen = Test-Paste 'Paste frozen' 900 $true $source $held.count
+			Compare-Places 'Paste frozen' $source.Places $frozen.Places
+			Judge 'Paste frozen' "it lands at the height it was copied at (wall $( $frozen.Wall ), built at $( $source.Wall ))" ( [math]::Abs( [double]$frozen.Wall - [double]$source.Wall ) -le 4 )
+			Judge 'Paste frozen' "everything arrives frozen ($( $frozen.Frozen.Count ) of $( $frozen.Members.Count ))" ( $frozen.Frozen.Count -eq $frozen.Members.Count )
+			Add-Time 'Paste frozen'
 			$let = Invoke-Zone $reload
-			Judge 'Paste frozen' "one Physgun reload frees the whole aircraft, $( $let.bodies ) bodies (still frozen: $( $let.still ))" ( $let.bodies -ge 3 -and -not $let.still )
-			Save-Picture 'zone-reloaded'
-
-			Invoke-HostStage $build | Out-Null
-			Invoke-HostStage $fly | Out-Null
-			$moving = Invoke-Zone $copy
-			$loose = Test-Paste 'Paste moving, unfrozen' -900 $false $moving
-			Save-Picture 'zone-pasted-moving'
-			Judge 'Paste moving, unfrozen' "the aircraft comes free (free: $( $loose.free ))" ( "$( $loose.free )" -match 'jz_hull' )
+			Judge 'Unfreeze' "one Physgun reload leaves no part frozen, $( $let.bodies ) bodies (still: $( $let.still ))" ( $let.bodies -ge 5 -and -not $let.still )
+			Judge 'Unfreeze' "the pasted aircraft moves ($( [math]::Round( $let.moved ) ) units)" ( $let.moved -gt 40 )
+			Compare-Places 'Unfreeze' $source.Places ( Read-Zone 900 ).Places $aircraft
+			Add-Time 'Unfreeze and move'
+			$loose = Test-Paste 'Paste unfrozen' -900 $false $source $held.count
+			Compare-Places 'Paste unfrozen' $source.Places $loose.Places $aircraft
+			$stuck = @( $loose.Frozen | Where-Object { $_ -match $aircraft } )
+			Judge 'Paste unfrozen' "no part of the aircraft is frozen ($( $stuck -join ', ' ))" ( $stuck.Count -eq 0 )
+			Add-Time 'Paste unfrozen'
 		}
 		catch { $script:Failed.Add( "$_" ); Say "FAIL | run | $_" }
 		finally { Invoke-PictureScene 'clear' | Out-Null }
 	}
 }
 catch { $failure = "$_" }
+Say ( "TIME | whole run | {0:0} s" -f $total.Elapsed.TotalSeconds )
 if ( $failure ) { Say "RESULT: FAIL`n$failure" } else { Say 'RESULT: PASS' }
 New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
 [IO.File]::WriteAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
