@@ -420,8 +420,8 @@ Ownable.Set( go, guest );
 go.RunEvent<IPhysgunEvent>( x => x.OnPhysgunPickup() );
 go.WorldPosition = new Vector3( 189, -15, 20.5f );
 go.RunEvent<IPhysgunEvent>( x => x.OnPhysgunDrop() );
-var on = CircuitPartMount.Mounted( go )?.Body;
-var welded = on.IsValid() && on.Root == hull;
+var mount = CircuitPartMount.Mounted( go );
+var welded = mount is not null && mount.Body.Root == hull;
 go.Destroy();
 return welded ? "welded" : "refused";
 '@
