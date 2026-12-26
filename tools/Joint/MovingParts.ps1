@@ -122,7 +122,9 @@ var player = Player.FindLocalPlayer();
 var all = scene.GetAllObjects( false ).Where( x => x.Name.StartsWith( "jm_" ) && x.Root == x && x.Name != "jm_loose" ).OrderBy( x => x.Name ).ToList();
 var hull = all.First( x => x.Name == "jm_hull" );
 var base_ = hull.GetComponent<Rigidbody>();
-var place = all.ToDictionary( x => x, x => hull.WorldTransform.PointToLocal( x.WorldPosition ) );
+// The hull is a stretched box, so its own transform would measure in stretched units.
+Vector3 Seen( Vector3 at ) => new Transform( hull.WorldPosition, hull.WorldRotation ).PointToLocal( at );
+var place = all.ToDictionary( x => x, x => Seen( x.WorldPosition ) );
 var off = all.ToDictionary( x => x, x => 0f );
 var apart = all.ToDictionary( x => x, x => 0f );
 var stayed = all.ToDictionary( x => x, x => 0 );
@@ -165,7 +167,7 @@ Action step = () =>
 		var body = go.GetComponent<Rigidbody>();
 		if ( go.Tags.Has( tag ) ) ghost[go]++;
 		if ( !counts ) continue;
-		off[go] = MathF.Max( off[go], hull.WorldTransform.PointToLocal( go.WorldPosition ).Distance( place[go] ) );
+		off[go] = MathF.Max( off[go], Seen( go.WorldPosition ).Distance( place[go] ) );
 		if ( !body.MotionEnabled ) stayed[go]++;
 		// Mounted parts come loose in turns, so only one still frozen a second on has stayed.
 		if ( !body.MotionEnabled && now - freed > 1 ) late[go]++;
@@ -176,7 +178,7 @@ Action step = () =>
 	var rows = all.Select( x =>
 	{
 		var body = x.GetComponent<Rigidbody>();
-		return $"{x.Name};{(body.MotionEnabled ? 1 : 0)};{body.Velocity.Length:0};{hull.WorldTransform.PointToLocal( x.WorldPosition ).Distance( place[x] ):0.0};{off[x]:0.0};{apart[x]:0};{stayed[x]};{ghost[x]};{slow[x]};{late[x]}";
+		return $"{x.Name};{(body.MotionEnabled ? 1 : 0)};{body.Velocity.Length:0};{Seen( x.WorldPosition ).Distance( place[x] ):0.0};{off[x]:0.0};{apart[x]:0};{stayed[x]};{ghost[x]};{slow[x]};{late[x]}";
 	} );
 	Game.Scripting.Globals.Set( "joint.report", $"{together:0.00};{high - start:0};{hull.WorldRotation.Up.z:0.00};{peak:0}|" + string.Join( "|", rows ) );
 	token.Destroy();
@@ -255,9 +257,16 @@ return "";
 $deck = @'
 var player = Player.FindLocalPlayer();
 var hull = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" );
-var at = hull.WorldTransform.PointToLocal( player.WorldPosition );
+var at = new Transform( hull.WorldPosition, hull.WorldRotation ).PointToLocal( player.WorldPosition );
 var on = player.Controller.GroundObject;
 return $"{at.x:0};{at.y:0};{at.z:0};{(on.IsValid() ? on.Root.Name : "")}";
+'@
+
+# How the hull lies and moves, to tell when it turned over.
+$lie = @'
+var go = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" );
+var body = go.GetComponent<Rigidbody>();
+return $"upright {go.WorldRotation.Up.z:0.00}, height {go.WorldPosition.z:0}, speed {body.Velocity.Length:0}, turning {body.AngularVelocity.Length:0.00}";
 '@
 
 # Frees the structure as R would the whole, and leaves it where it is; the parts follow by themselves.
@@ -652,13 +661,18 @@ function Test-JointParts {
 				# The waits are what is measured: the unfrozen limit is checked every half second.
 				Start-Sleep -Seconds 5
 				if ( $touched ) { Invoke-Code $script:HostGame $throw @{ UP = '20' } | Out-Null; Start-Sleep -Milliseconds 800 }
+				Say "DIAG | $case | before the seat: $( Invoke-Game $lie )"
 				Invoke-Game $drive @{ DO = 'go' } | Out-Null
 				try { Wait-State -What '500 u/s' -Seconds 6 { [double]( Invoke-Game 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).GetComponent<Rigidbody>().Velocity.Length.ToString( "0" );' ) -gt 520 } }
 				catch { Say "NOTE | $case | $_" }
+				Say "DIAG | $case | at the top: $( Invoke-Game $lie )"
 				Invoke-Game $drive @{ DO = 'stop' } | Out-Null
 				Start-Sleep -Seconds 2
+				Say "DIAG | $case | before standing up: $( Invoke-Game $lie )"
 				Invoke-Game $drive @{ DO = 'stand' } | Out-Null
-				Start-Sleep -Seconds 5
+				Start-Sleep -Seconds 1
+				Say "DIAG | $case | a second after: $( Invoke-Game $lie )"
+				Start-Sleep -Seconds 4
 				$stood = Invoke-Game $deck
 				Invoke-Game 'Game.Scripting.Globals.Set( "joint.stop", "1" ); return "";' | Out-Null
 				Read-Record $case 3 -Solid -Peak 500 | Out-Null
