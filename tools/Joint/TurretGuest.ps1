@@ -24,7 +24,15 @@ CircuitLimits.Reset();
 Look( new Vector3( -90, 0, 0 ), new Vector3( 0, 0, 40 ) );
 var made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = me, Entry = "kestrel.turret",
 	Surface = new Transform( Vector3.Zero, Rotation.Identity ) } );
-if ( made is null || !made.Ok ) return "FAILED turret: " + made?.Reason;
+if ( made is null || !made.Ok )
+{
+	// Why the part may be missing: Circuit's API or the turret's script-loaded piece is not there, before and after asking again.
+	string Registered() => $"CircuitExtensions={Game.TypeLibrary.GetType( "CircuitExtensions" ) is not null}, bridge={Game.TypeLibrary.GetType( "KestrelCircuitInstallerBridge" ) is not null}, " +
+		$"part={CircuitCatalog.Find( "kestrel.turret" ) is not null}, sign parts={CircuitCatalog.All().Count( x => x.Id.StartsWith( "sign." ) )}";
+	var before = Registered();
+	KestrelCircuitLoader.Load();
+	return "FAILED turret: " + made?.Reason + " | " + before + " | after Load: " + Registered();
+}
 var turret = made.Object;
 turret.Tags.Add( Mark );
 Ownable.Set( turret, me );
