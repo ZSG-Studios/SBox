@@ -2,7 +2,8 @@
 /// Props are solid unless one is about to hit, trap or lift a player who is not safe from whoever moves it.
 /// The build is judged as one and only the parts at that player become passable; a part someone else stands
 /// on never does, and the build is braked instead. Touching, leaning on, walking on, riding and sitting in
-/// leave props solid. Whoever jumps aboard still rides it, so speed there is measured against the build.
+/// leave props solid. On a build nobody holds or drives, whoever jumps aboard still rides it, so speed there is
+/// measured against the build.
 /// </summary>
 public sealed class SafeguardGhosting
 {
@@ -282,6 +283,9 @@ public sealed class SafeguardGhosting
 		// A throw's or a launch's push comes just after the hold ends. Falling from the hand is neither.
 		if ( !safety.Held && safety.SinceReleased <= Throwing && Against( root, safety.LetGo, false ) > current.SurfSpeed )
 			safety.Thrown = true;
+		// The throw is over once it has stayed slow for a moment. One slow tick is also the top of its flight.
+		if ( Against( root, safety.LetGo, true ) > current.SurfSpeed * 0.5f ) safety.SinceFast = 0;
+		else if ( !safety.Held && safety.SinceReleased > Throwing && safety.SinceFast > Throwing ) safety.Thrown = false;
 
 		// Set down somewhere by position, as Drive without physics and Align do: judged like a spawn.
 		var noclip = root.Tags.Has( "noclip" );
@@ -355,19 +359,17 @@ public sealed class SafeguardGhosting
 		else if ( reach ) candidates.UnionWith( players );
 		if ( candidates.Count == 0 && fixtureContacts.Count == 0 ) return;
 
+		// Riding, as far as speed and braking go, only on a build nobody holds or drives: a held or driven one
+		// drops whoever is on it, and one they jumped from must not hit them as if it were at rest.
+		var still = !held && !driven;
 		// Who left a floor of this build a moment ago and is still above or inside it.
 		var aloft = new Dictionary<Player, SafeguardFloor>();
-		BBox? hull = null;
 		foreach ( var player in players )
 		{
 			if ( floors.ContainsKey( player ) || !floorWas.TryGetValue( player, out var was ) || was.Since > Aloft || !group.Contains( was.Root ) ) continue;
-			if ( hull is null )
-			{
-				var whole = group[0].GetBounds();
-				foreach ( var part in group ) whole = whole.AddBBox( part.GetBounds() );
-				hull = new BBox( whole.Mins - new Vector3( 8, 8, 8 ), whole.Maxs + new Vector3( 8, 8, 96 ) );
-			}
-			if ( hull.Value.Overlaps( PlayerBox( player, 0 ) ) ) aloft[player] = was;
+			// Forgotten for good, so that it does not count again at the release.
+			if ( !still ) floorWas.Remove( player );
+			else if ( Over( group, player ) ) aloft[player] = was;
 		}
 
 		var movers = unnamed ? new List<Connection>()
@@ -417,10 +419,12 @@ public sealed class SafeguardGhosting
 
 				// Someone on this build is measured against the floor under them, so what moves with it is at rest.
 				floors.TryGetValue( player, out var under );
-				// In the air they still ride it. Not against a held floor itself, or hopping on it would hide the lift.
-				if ( !under.IsValid() && aloft.TryGetValue( player, out var left ) && !(held && left.Root == root) )
+				// In the air they still ride it.
+				if ( !under.IsValid() && aloft.TryGetValue( player, out var left ) )
 					under = left.Root.Components.Get<Rigidbody>( FindMode.EnabledInSelfAndDescendants );
-				var coming = Approach( root, player, under );
+				// Or they stand on loose cargo, which is no part of this build.
+				var cargo = !under.IsValid() && still ? Cargo( player, group, groups ) : null;
+				var coming = Approach( root, player, under.IsValid() ? under : cargo, cargo.IsValid() );
 				var width = (player.Controller?.BodyRadius ?? 16f) * 0.5f + 2;
 				var within = coming.Distance <= width + MathF.Max( 0, coming.Toward ) * Ahead ||
 					reach && (current.GhostHeldRadius <= 0 || coming.Distance <= current.GhostHeldRadius);
@@ -432,14 +436,33 @@ public sealed class SafeguardGhosting
 
 				// Only the part that would hit counts. Someone else riding that part: slow the whole build towards
 				// this player instead of dropping the rider. Otherwise it turns passable and nothing is slowed.
-				if ( !Ridden( root, player ) ) Threaten( root, "pushing a player", player );
-				else if ( !brakes.TryGetValue( player, out var worst ) || coming.Toward > worst.Toward ) brakes[player] = coming;
+				// A held or driven one can't be slowed, so it gives way when ridden too, once it is really there.
+				if ( !Ridden( root, player ) || !still && coming.Distance <= width + MathF.Max( 0, coming.Toward ) * Ahead )
+					Threaten( root, "pushing a player", player );
+				else if ( still && (!brakes.TryGetValue( player, out var worst ) || coming.Toward > worst.Toward) ) brakes[player] = coming;
 			}
 
 			if ( current.AntiPush && fixtureContacts.Contains( root ) && !standing.ContainsKey( root ) &&
 				SafeguardBodies.HorizontalSpeed( root ) > current.PushSpeed ) Threaten( root, "pushing a city fixture", null );
 		}
 		if ( brakes.Count > 0 ) Brake( group, brakes.Values.ToList(), current.PushSpeed * 0.5f );
+	}
+
+	// Above or inside a build: within its bounds, and a jump's height over them.
+	static bool Over( List<GameObject> group, Player player )
+	{
+		var whole = group[0].GetBounds();
+		foreach ( var part in group ) whole = whole.AddBBox( part.GetBounds() );
+		return new BBox( whole.Mins - new Vector3( 8, 8, 8 ), whole.Maxs + new Vector3( 8, 8, 96 ) ).Overlaps( PlayerBox( player, 0 ) );
+	}
+
+	// The loose prop a player stands on, or just jumped from, while nobody holds or drives it.
+	Rigidbody Cargo( Player player, List<GameObject> group, SafeguardBodyGroups groups )
+	{
+		if ( !floorWas.TryGetValue( player, out var was ) || was.Since > Aloft || !was.Root.IsValid() || group.Contains( was.Root ) ) return null;
+		var under = groups.Of( was.Root );
+		if ( SafeguardUse.Held( under ) || under.Any( x => SafeguardUse.Driver( x ) is not null ) || !Over( under, player ) ) return null;
+		return was.Root.Components.Get<Rigidbody>( FindMode.EnabledInSelfAndDescendants );
 	}
 
 	bool Shared( SafeguardHost host, Connection player, Connection mover )
@@ -512,7 +535,8 @@ public sealed class SafeguardGhosting
 
 	// How far the prop is from the player's body, how fast it comes at them, and how fast counting their own
 	// movement. A prop the player walked into moves away from them, so it never comes at them.
-	static SafeguardApproach Approach( GameObject root, Player player, Rigidbody under )
+	// On loose cargo, what is at rest against either the world or that floor is not coming at them.
+	static SafeguardApproach Approach( GameObject root, Player player, Rigidbody under, bool loose )
 	{
 		var origin = player.WorldPosition;
 		var height = player.Controller?.CurrentHeight ?? 72f;
@@ -530,6 +554,11 @@ public sealed class SafeguardGhosting
 			var velocity = body.GetVelocityAtPoint( point );
 			var carrier = under.IsValid() ? under.GetVelocityAtPoint( point ) : Vector3.Zero;
 			var coming = Vector3.Dot( velocity - carrier, direction );
+			if ( loose && Vector3.Dot( velocity, direction ) < coming )
+			{
+				carrier = Vector3.Zero;
+				coming = Vector3.Dot( velocity, direction );
+			}
 			if ( coming <= found.Toward ) continue;
 			found.Toward = coming;
 			found.Relative = Vector3.Dot( velocity - own, direction );

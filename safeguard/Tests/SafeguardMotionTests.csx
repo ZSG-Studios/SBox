@@ -341,6 +341,73 @@ public static class SafeguardMotionTests
 			Done( cabin );
 		}
 
+		// Hopping does not turn a held or driven build into one at rest, not even just after the release.
+		var mast = props( 2, true, false );
+		mast[0].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 30;
+		mast[1].GameObject.WorldPosition = beside;
+		foreach ( var part in mast ) Body( part ).Velocity = Vector3.Backward * 100;
+		var hop = new SafeguardGhosting();
+		hop.Meet( mast[0].GameObject, player, true, false );
+		hop.NewTick();
+		hop.Meet( mast[1].GameObject, player, false, false );
+		Hold( mast[1] );
+		Judge( hop, mast );
+		check.True( mast[1].Ghosted, "a held mast ghosts for someone who hopped off its floor" );
+		mast[1].Holders = 0;
+		SafeguardGhosting.SetGhost( mast[1], false, null );
+		Judge( hop, mast );
+		check.True( mast[1].Ghosted, "and still does just after the release" );
+		Done( mast );
+
+		// A friend on a held plate, or two hoppers over one, do not keep it solid: a held prop can't be braked.
+		foreach ( var near in new[] { true, false } )
+		{
+			var plate = props( 1, false, true );
+			plate[0].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 30;
+			bystander.WorldPosition = plate[0].GameObject.WorldPosition + new Vector3( near ? 60 : 200, 0, -36 );
+			Body( plate[0] ).Velocity = new Vector3( near ? 400 : 20, 0, 0 );
+			Hold( plate[0] );
+			var ghosting = new SafeguardGhosting();
+			ghosting.Meet( plate[0].GameObject, player, true, false );
+			ghosting.Meet( plate[0].GameObject, victim, false, false );
+			Judge( ghosting, plate );
+			check.True( plate[0].Ghosted == near, near ? "a held plate a friend rides ghosts for a stranger it reaches" : "but not for one far off" );
+			Done( plate );
+		}
+
+		var shared = props( 1, false, false );
+		shared[0].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 30;
+		bystander.WorldPosition = shared[0].GameObject.WorldPosition + new Vector3( 60, 0, -36 );
+		Body( shared[0] ).Velocity = new Vector3( 400, 0, 0 );
+		Hold( shared[0] );
+		var hoppers = new SafeguardGhosting();
+		hoppers.Meet( shared[0].GameObject, player, true, false );
+		hoppers.Meet( shared[0].GameObject, victim, true, false );
+		hoppers.NewTick();
+		hoppers.Meet( shared[0].GameObject, player, false, false );
+		hoppers.Meet( shared[0].GameObject, victim, false, false );
+		Judge( hoppers, shared );
+		check.True( shared[0].Ghosted, "two hoppers over a held plate do not cover for each other" );
+		Done( shared );
+
+		// Someone on loose cargo aboard a craft rides the craft; a wall rushing at them on resting cargo does not.
+		foreach ( var flying in new[] { true, false } )
+		{
+			var crate = props( 1, false, false );
+			var wall = props( 1, false, false );
+			crate[0].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 30;
+			wall[0].GameObject.WorldPosition = beside;
+			if ( flying ) Body( crate[0] ).Velocity = Vector3.Backward * 400;
+			Body( wall[0] ).Velocity = Vector3.Backward * 400;
+			var ghosting = new SafeguardGhosting();
+			ghosting.Meet( crate[0].GameObject, player, true, false );
+			ghosting.Meet( wall[0].GameObject, player, false, false );
+			var both = crate.Concat( wall ).ToList();
+			Judge( ghosting, both );
+			check.True( wall[0].Ghosted != flying, flying ? "a wall keeping pace with cargo stays solid" : "a wall rushing at someone on resting cargo ghosts" );
+			Done( both );
+		}
+
 		// Two on a held plate do not cover for each other.
 		var lifted = props( 1, false, false );
 		Hold( lifted[0] );
@@ -390,6 +457,25 @@ public static class SafeguardMotionTests
 			Judge( ghosting, lift );
 			check.True( !lift[0].Ghosted, deck > 0 ? "a crate set down on a moving deck stays under its rider" : "a lift touched gently keeps its rider when it starts" );
 			Done( lift );
+		}
+
+		// A throw is over once it has come to rest, and not while it still flies.
+		foreach ( var flying in new[] { false, true } )
+		{
+			var nudged = props( 1, false, false );
+			Body( nudged[0] ).Velocity = Vector3.Forward * 80;
+			nudged[0].SinceReleased = 0;
+			var ghosting = new SafeguardGhosting();
+			Judge( ghosting, nudged );
+			Body( nudged[0] ).Velocity = flying ? Vector3.Forward * 200 : Vector3.Zero;
+			nudged[0].SinceReleased = 1;
+			nudged[0].SinceFast = 1;
+			Judge( ghosting, nudged );
+			Body( nudged[0] ).Velocity = Vector3.Forward * 200;
+			ghosting.Meet( nudged[0].GameObject, player, true, false );
+			Judge( ghosting, nudged );
+			check.True( nudged[0].Ghosted == flying, flying ? "what still flies is still thrown" : "a nudged lift that came to rest keeps its rider" );
+			Done( nudged );
 		}
 
 		// A grab the host never accepted holds nothing; a pull has no pickup to wait for.

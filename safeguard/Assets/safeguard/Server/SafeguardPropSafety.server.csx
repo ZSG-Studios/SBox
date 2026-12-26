@@ -27,6 +27,8 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 	public Vector3 LetGo;
 	/// <summary>Let go of fast, measured against that floor: thrown, not set down.</summary>
 	public bool Thrown;
+	/// <summary>Since it last moved fast enough for a throw not to be over.</summary>
+	public RealTimeSince SinceFast = 1000;
 	public Vector3? LastPosition;
 	/// <summary>Who was inside it, or about to be hit, when it became a ghost.</summary>
 	public readonly List<Player> Caught = new();
