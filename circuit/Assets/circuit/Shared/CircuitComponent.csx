@@ -22,7 +22,11 @@ public class CircuitComponent : Component, IPhysgunEvent
 	Connection holder;
 
 	/// <summary>Who has it in their physgun; the last asked is the one holding.</summary>
-	public void OnPhysgunGrab( IPhysgunEvent.GrabEvent e ) => holder = e.Grabber;
+	public void OnPhysgunGrab( IPhysgunEvent.GrabEvent e )
+	{
+		// Asked again when another player only aims at it, so the one holding is kept.
+		if ( lifted is null ) holder = e.Grabber;
+	}
 
 	/// <summary>The physgun took hold: a part on a build that can't move comes free of it.</summary>
 	public void OnPhysgunPickup() => lifted = Mountable ? CircuitPartMount.Lift( GameObject ) : null;

@@ -86,8 +86,11 @@ public static class {{Prefix}}PartMount
 		}
 
 		if ( Mounted( part ) is not null ) return false;
-		by ??= part.Components.Get<Ownable>()?.Owner;
-		var support = Touching( part, x => may( x ) && Selectable( by, x ) );
+		var owned = part.Components.Get<Ownable>();
+		by ??= owned?.Owner;
+		// A part that never had an owner is asked nothing more.
+		var ask = by is not null || owned is not null;
+		var support = Touching( part, x => may( x ) && (!ask || Selectable( by, x )) );
 		if ( !support.IsValid() ) return false;
 
 		var body = support.Components.Get<Rigidbody>( FindMode.EverythingInSelf );
