@@ -372,6 +372,7 @@ function Test-JointForcesGuest {
 		Invoke-HarnessTool 'console_command' @{ command = 'sandbox.ownership.checks true' } | Out-Null
 		Wait-State -What "Sandbox's prop protection on" -Seconds 10 { ( Invoke-Script $script:HostGame 'return Ownable.OwnershipChecks.ToString();' ) -eq 'True' }
 		$m = Measure-Force 'physics.vector_thruster' 3 @{ On = 1 } $false $true
+	}
 	finally { Invoke-HarnessTool 'console_command' @{ command = "sandbox.ownership.checks $($had.ToLowerInvariant())" } | Out-Null }
 	Say "FORCE | chain with a stranger's prop | push z $($m.Z) | part says $($m.Said) | mass $($m.Mass)"
 	Judge 'stranger in the build' "neither the stranger's prop nor the one beyond is pushed (z $($m.Z), about -500)" ( [math]::Abs( $m.Z + 500 ) -le 75 )
