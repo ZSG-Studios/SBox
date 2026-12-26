@@ -61,22 +61,29 @@ Game.ActiveScene.GetAllObjects( false ).First( x => x.Id == id ).GetComponent<Al
 return "";
 '@
 
-# The deck itself is moved by Align with the button on it. The last three say how the button's weld is seen:
-# the parts Align takes along, the joints the deck's body lists, and the joints in the scene welded to the deck.
+# Where the deck and the button are, some ticks after the move.
+$pose = @'
+var all = Game.ActiveScene.GetAllObjects( false ).ToList();
+return $"{all.First( x => x.Name == "ja_deck" ).WorldPosition} and {all.First( x => x.Name == "ja_button" ).WorldPosition}";
+'@
+
+# The deck itself is moved by Align with the button on it. After the offset and the rise come the parts Align takes
+# along, the joints the deck's body lists, the scene's welds to the deck, the button's listed joints, and where both are.
 $carryPart = @'
 var all = scene.GetAllObjects( false ).ToList();
 var deck = all.First( x => x.Name == "ja_deck" );
 var button = all.First( x => x.Name == "ja_button" );
 var was = button.WorldPosition - deck.WorldPosition;
 var from = deck.WorldPosition;
-var riders = AlignMover.Riders( deck ).Count;
-var listed = deck.GetComponent<Rigidbody>().Joints.Count();
-var welded = scene.GetAllComponents<Joint>().Count( x => x.Body.IsValid() && x.Body.Root == deck );
+var riders = string.Join( ",", AlignMover.Riders( deck ).Select( x => x.Name ) );
+var listed = string.Join( ",", deck.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ).SelectMany( x => x.Joints ).Select( x => $"{x.GameObject.Name}>{x.Body?.Name}" ) );
+var other = string.Join( ",", button.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ).SelectMany( x => x.Joints ).Select( x => $"{x.GameObject.Name}>{x.Body?.Name}" ) );
+var welded = string.Join( ",", scene.GetAllComponents<Joint>().Where( x => x.Body.IsValid() && x.Body.Root == deck ).Select( x => $"{x.GameObject.Name}>{x.Body.Name}" ) );
 var moved = AlignHost.Hooks().Act( me, new AlignActionRequest { Mode = AlignActionMode.Offset, Target = deck, Constructs = new AlignConstructSet(),
 	OffsetPosition = new Vector3( 0, 40, 20 ), Space = AlignSpace.World } );
 var off = (button.WorldPosition - deck.WorldPosition).Distance( was );
 var rose = deck.WorldPosition.z - from.z;
-return $"{moved.Reason};{off:0.0};{rose:0.0};{riders};{listed};{welded}";
+return $"{moved.Reason};{off:0.0};{rose:0.0};{riders};{listed};{welded};{other};{deck.WorldPosition} and {button.WorldPosition}";
 '@
 
 # Welded to a post, the deck is not moved.
@@ -154,13 +161,15 @@ function Test-JointAlignStack {
 	try {
 		$before = Read-AlignStack $where
 		$got = ( Invoke-HostStage $carryPart ).Split( ';' )
-		Say "NOTE | $whole | parts taken along $( $got[3] ), joints the deck lists $( $got[4] ), welds to the deck in the scene $( $got[5] )"
+		Say "NOTE | $whole | Riders gave [$( $got[3] )], the deck lists [$( $got[4] )], the button lists [$( $got[6] )], welds to the deck in the scene [$( $got[5] )]"
+		Say "NOTE | $whole | deck and button straight after the move: $( $got[7] )"
 		Start-Sleep -Milliseconds 300
 		$refusal = "$( Invoke-HostStage $postPart )"
 		Judge $whole "the prop is moved (refused '$( $got[0] )', rose $( $got[2] ))" ( $got[0] -eq '' -and [double]$got[2] -gt 15 )
 		Judge $whole "the button comes along (off its place by $( $got[1] ))" ( [double]$got[1] -lt 1 )
 		Judge $whole "welded to a post it is refused (reason '$refusal')" ( $refusal -eq 'align.refuse.joined' )
 		Start-Sleep -Seconds 1
+		Say "NOTE | $whole | deck and button a second later: $( Invoke-HostStage $pose )"
 		$after = Read-AlignStack $where
 		$off = @( 0, 4, 5 | ForEach-Object { [math]::Abs( [double]$after[$_] - [double]$before[$_] ) } | Measure-Object -Maximum ).Maximum
 		Judge $whole "the button is still in its place a second later (off by $off on the worst axis)" ( $off -lt 3 )
