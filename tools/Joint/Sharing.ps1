@@ -284,6 +284,8 @@ GameObject Prop( string name, Vector3 at, Connection owner )
 var mine = Prop( "sf_guest", new Vector3( 260, 0, 200 ), guest );
 var theirs = Prop( "sf_host", new Vector3( 300, 0, 200 ), me );
 Prop( "sf_loose", new Vector3( 260, 200, 200 ), null );
+// The guest's own, joined to nothing: the welded one is in a build with the host's prop.
+Prop( "sf_own", new Vector3( 260, 100, 200 ), guest );
 var anchor = new GameObject( theirs, false, "weld" ); anchor.Tags.Add( "constraint" );
 var holder = new GameObject( mine, false, "weld" ); holder.Tags.Add( "constraint" );
 var joint = holder.AddComponent<FixedJoint>();
@@ -317,7 +319,7 @@ var socket = parts.First( x => x is CircuitDataSocket );
 var walk = CircuitPhysics.Joined( parts.First( x => x is CircuitVectorThruster ), At( "sf_guest" ).GetComponent<Rigidbody>() );
 var joined = walk.Members.Contains( theirs.GetComponent<Rigidbody>() ) ? "1" : "0";
 var plugged = CircuitPhysics.MayPlug( socket, plug.GameObject ) ? "1" : "0";
-return $"{Ask( theirs )};{Ask( At( "sf_loose" ) )};{Ask( At( "sf_guest" ) )};{joined};{plugged}";
+return $"{Ask( theirs )};{Ask( At( "sf_loose" ) )};{Ask( At( "sf_own" ) )};{joined};{plugged};{Ask( At( "sf_guest" ) )}";
 '@
 
 function Test-Forces {
@@ -330,13 +332,16 @@ function Test-Forces {
 		if ( $name -eq 'taken back' ) { Set-Sharing 'clear' '' 0 }
 		# Half a second is how long an answer may be kept.
 		Start-Sleep -Milliseconds 800
-		$theirs, $loose, $mine, $joined, $plugged = ( Invoke-Script $script:HostGame $forceAsk ).Split( ';' )
+		$theirs, $loose, $mine, $joined, $plugged, $welded = ( Invoke-Script $script:HostGame $forceAsk ).Split( ';' )
 		$want = if ( $allowed ) { '11111' } else { '00000' }
 		$verb = if ( $allowed ) { 'work on' } else { 'leave alone' }
 		Judge "force parts, $name" "the guest's thruster, forcer, magnet, latch and socket $verb the host's prop ($theirs)" ( $theirs -eq $want )
 		Judge "force parts, $name" "the walk from the guest's prop $(if ( $allowed ) { 'takes in' } else { 'stops at' }) the host's ($joined)" ( $joined -eq $want.Substring( 0, 1 ) )
 		Judge "force parts, $name" "the socket $(if ( $allowed ) { 'may take' } else { 'may not take' }) the host's plug ($plugged)" ( $plugged -eq $want.Substring( 0, 1 ) )
 		Judge "force parts, $name" "they touch an unowned prop and the guest's own ($loose, $mine)" ( $loose -eq '11111' -and $mine -eq '11111' )
+		# A latch may not add to a build holding a prop not shared with its owner, as their Tool Gun may not. Pushing is theirs.
+		$want = if ( $allowed ) { '11111' } else { '11101' }
+		Judge "force parts, $name" "on the guest's prop welded to the host's, the latch $(if ( $allowed ) { 'may weld too' } else { 'alone may not' }) ($welded)" ( $welded -eq $want )
 	}
 }
 

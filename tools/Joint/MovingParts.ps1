@@ -138,6 +138,9 @@ var high = hull.WorldPosition.z;
 var start = high;
 var began = Time.NowDouble;
 double freed = -1, together = -1;
+// Physics ticks since the build came loose, and by which of them the last part had followed.
+var since = -1;
+var loose = 0;
 Game.Scripting.Globals.Set( "joint.report", "" );
 if ( __PILOT__ ) all.First( x => x.Name == "jm_s_seat" ).GetComponentInChildren<BaseChair>( true ).Sit( player.Controller );
 if ( __FLY__ )
@@ -162,6 +165,15 @@ Action step = () =>
 	peak = MathF.Max( peak, base_.Velocity.Length );
 	// Half a second for the parts to come along, then everything counts.
 	var counts = freed >= 0 && now - freed > 0.5;
+	// Mounted parts come loose in turns, a round of CircuitPartTurns: none may stay frozen longer. Ticks, so that a
+	// slow frame changes nothing.
+	if ( freed >= 0 ) since++;
+	foreach ( var go in all )
+	{
+		if ( since < 0 || go.GetComponent<Rigidbody>().MotionEnabled ) continue;
+		loose = Math.Max( loose, since + 1 );
+		if ( since > 10 ) late[go]++;
+	}
 	foreach ( var go in all )
 	{
 		var body = go.GetComponent<Rigidbody>();
@@ -169,8 +181,6 @@ Action step = () =>
 		if ( !counts ) continue;
 		off[go] = MathF.Max( off[go], Seen( go.WorldPosition ).Distance( place[go] ) );
 		if ( !body.MotionEnabled ) stayed[go]++;
-		// Mounted parts come loose in turns, so only one still frozen a second on has stayed.
-		if ( !body.MotionEnabled && now - freed > 1 ) late[go]++;
 		apart[go] = MathF.Max( apart[go], (body.Velocity - base_.GetVelocityAtPoint( body.PhysicsBody.MassCenter )).Length );
 		if ( base_.Velocity.Length > 200 && body.Velocity.Length < 0.95f * base_.GetVelocityAtPoint( body.PhysicsBody.MassCenter ).Length ) slow[go]++;
 	}
@@ -180,7 +190,7 @@ Action step = () =>
 		var body = x.GetComponent<Rigidbody>();
 		return $"{x.Name};{(body.MotionEnabled ? 1 : 0)};{body.Velocity.Length:0};{Seen( x.WorldPosition ).Distance( place[x] ):0.0};{off[x]:0.0};{apart[x]:0};{stayed[x]};{ghost[x]};{slow[x]};{late[x]}";
 	} );
-	Game.Scripting.Globals.Set( "joint.report", $"{together:0.00};{high - start:0};{hull.WorldRotation.Up.z:0.00};{peak:0}|" + string.Join( "|", rows ) );
+	Game.Scripting.Globals.Set( "joint.report", $"{together:0.00};{high - start:0};{hull.WorldRotation.Up.z:0.00};{peak:0};{loose}|" + string.Join( "|", rows ) );
 	token.Destroy();
 };
 scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "record" );
@@ -542,8 +552,8 @@ function Read-Record( [string] $Case, [double] $Off = 3, [switch] $Solid, [doubl
 	Wait-State -What 'the report' -Seconds 30 { $box.report = Invoke-Game 'return Game.Scripting.Globals.Get( "joint.report", "" );'; $box.report }
 	$report = $box.report
 	$head, $rows = $report.Split( '|' )
-	$together, $climbed, $upright, $fastest = $head.Split( ';' )
-	Say "NOTE | $Case | all free after $together s, hull climbed $climbed, upright $upright, fastest $fastest u/s"
+	$together, $climbed, $upright, $fastest, $loose = $head.Split( ';' )
+	Say "NOTE | $Case | all free after $together s (the last part $loose ticks behind), hull climbed $climbed, upright $upright, fastest $fastest u/s"
 	Say "BODY | $Case | name | MotionEnabled | speed | offset | worst offset | worst speed apart from the hull | ticks frozen | ticks ghost | ticks 5% slow"
 	$frozen = @(); $drifted = @(); $alone = @(); $ghosts = @(); $slow = @()
 	foreach ( $row in $rows ) {
@@ -556,7 +566,7 @@ function Read-Record( [string] $Case, [double] $Off = 3, [switch] $Solid, [doubl
 		if ( [double]$apart -gt 40 ) { $alone += $name }
 	}
 	Judge $Case "all $( $rows.Count ) bodies are there" ( $rows.Count -eq 60 )
-	Judge $Case "nothing is frozen from 1 s after the build came loose ($( $frozen -join ', ' ))" ( $frozen.Count -eq 0 -and [double]$together -ge 0 -and [double]$together -lt 1 )
+	Judge $Case "no part is still frozen more than 10 ticks after the build came loose ($( $frozen -join ', ' ))" ( $frozen.Count -eq 0 -and [double]$together -ge 0 )
 	Judge $Case "none is slowed alone ($( $alone -join ', ' ))" ( $alone.Count -eq 0 )
 	Judge $Case "none drifts more than $Off from its place ($( $drifted -join ', ' ))" ( $drifted.Count -eq 0 )
 	if ( $Solid ) {

@@ -41,12 +41,14 @@ GameObject Slab( string name, Vector3 at, GameObject on )
 	bodies.Add( go );
 	return go;
 }
-var hull = Slab( "jf_hull", new Vector3( 300, 0, 600 ), null );
+// A chain hangs straight down: only its top is pushed, along the line the props are in, so nothing turns.
+var height = chain ? 1000f : 600f;
+var hull = Slab( "jf_hull", new Vector3( 300, 0, height ), null );
 // Balanced round the middle, so a push at the hull does not turn the build.
 for ( var i = 1; i < __COUNT__; i++ )
-	Slab( "jf_more" + i, chain ? new Vector3( 300 + i * 40, 0, 600 ) : new Vector3( 300, (i % 2 == 1 ? 1 : -1) * (i + 1) / 2 * 40, 600 ), chain ? bodies[i - 1] : hull );
+	Slab( "jf_more" + i, chain ? new Vector3( 300, 0, height - i * 40 ) : new Vector3( 300, (i % 2 == 1 ? 1 : -1) * (i + 1) / 2 * 40, 600 ), chain ? bodies[i - 1] : hull );
 if ( __COUNT__ == 10 ) bodies[9].WorldPosition = new Vector3( 340, 0, 600 );
-var part = Part( "__PART__", "jf_part", new Vector3( 300, 0, 608 ), Vector3.Up, hull );
+var part = Part( "__PART__", "jf_part", new Vector3( 300, 0, height + 8 ), Vector3.Up, hull );
 if ( part is null ) return Done();
 if ( "__OLD__" == "true" )
 {
