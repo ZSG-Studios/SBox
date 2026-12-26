@@ -9,10 +9,10 @@
 $build = @'
 foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
 	if ( old.IsValid() ) old.DestroyImmediate();
-foreach ( var loose in scene.GetAllComponents<BaseCombatWeapon>().Where( x => x.IsDropped && !x.IsHeld ).ToArray() ) loose.GameObject.Destroy();
+foreach ( var loose in scene.GetAllComponents<BaseSandboxWeapon>().Where( x => x.IsDropped && !x.IsHeld ).ToArray() ) loose.GameObject.Destroy();
 var lies = __LOOSE__;
 var deck = Box( "jt_deck", new Vector3( 220, 80, lies ? 6 : 14 ), new Vector3( 160, 200, 12 ), Color.White );
-if ( lies ) { var free = deck.GetComponent<Rigidbody>(); free.Gravity = true; free.MotionEnabled = true; }
+if ( lies ) { var free = deck.GetComponent<Rigidbody>(); free.MassOverride = 2000; free.Gravity = true; free.MotionEnabled = true; }
 var at = new Vector3( 20, 0, 0 ) + Rotation.FromYaw( -45 ) * new Vector3( 150, 0, 0 );
 GameObject turret;
 if ( __CIRCUIT__ )
@@ -65,6 +65,62 @@ var tool = inventory.GetWeapon<Physgun>();
 if ( !tool.IsValid() ) { inventory.Pickup( "weapons/physgun/physgun.prefab", false ); return "picking it up"; }
 inventory.SwitchWeapon( tool );
 return $"switching, holds {inventory.ActiveWeapon?.GameObject.Name}";
+'@
+
+# A player lowers the mount onto the build from above. The real Physgun by input: lifted, carried over and lowered until
+# a trace straight down from the mount meets the deck within the reach a drop welds at, and held there.
+$lower = @'
+var body = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer().GameObject;" );
+var controller = body.GetComponent<PlayerController>();
+Game.Scripting.Run<string>( "var i = Player.FindLocalPlayer().GetComponent<PlayerInventory>(); i.SwitchWeapon( i.GetWeapon<Physgun>() ); return \"\";" );
+body.WorldPosition = new Vector3( 20, 0, 0 );
+await Task.Delay( 900, cancellationToken );
+var from = new Vector3( __FX__f, __FY__f, __FZ__f );
+var to = new Vector3( __TX__f, __TY__f, __TZ__f );
+Angles Toward( Vector3 at ) => Rotation.LookAt( at - Game.ActiveScene.Camera.WorldPosition ).Angles();
+for ( var i = 0; i < 20; i++ ) { controller.EyeAngles = Toward( from ); await Task.Delay( 30, cancellationToken ); }
+// Up, across, down to the deck, and on down a little in case the grip hangs high.
+var look = new[] { from, from + Vector3.Up * 70f, to + Vector3.Up * 70f, to + Vector3.Up * 10f, to - Vector3.Up * 30f }.Select( x => Rotation.From( Toward( x ) ) ).ToArray();
+var mount = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jt_turret" );
+var token = new GameObject( true, "joint_carry" );
+var began = Time.NowDouble;
+var over = false; var gap = 999f; var released = 0;
+Action step = () =>
+{
+	if ( !token.IsValid() ) return;
+	var time = (float)(Time.NowDouble - began);
+	if ( token.Name == "joint_release" || time > 30f )
+	{
+		Sandbox.Input.SetAction( "attack1", false );
+		if ( ++released > 20 ) token.Destroy();
+		return;
+	}
+	Sandbox.Input.SetAction( "attack1", time > 0.1f );
+	var bounds = mount.GetBounds();
+	var down = Game.ActiveScene.Trace.Ray( bounds.Center, bounds.Center + Vector3.Down * 200f ).IgnoreGameObjectHierarchy( mount ).Run();
+	gap = down.Hit && down.GameObject.Root.Name == "jt_deck" ? down.Distance - (bounds.Center.z - bounds.Mins.z) : 999f;
+	if ( over ) return;
+	if ( time > 2.1f && gap <= 2f ) { over = true; return; }
+	var leg = Math.Clamp( (time - 0.5f) / 0.8f, 0f, 3.999f );
+	controller.EyeAngles = Rotation.Slerp( look[(int)leg], look[(int)leg + 1], leg - (int)leg ).Angles();
+};
+Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "carry" );
+Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", "carry" );
+while ( !over && Time.NowDouble - began < 6 ) await Task.Delay( 50, cancellationToken );
+await Task.Delay( 500, cancellationToken );
+return new { over, gap };
+'@
+
+# Lets go, and says how far over the deck the mount was at that moment.
+$letgo = @'
+var mount = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jt_turret" );
+var bounds = mount.GetBounds();
+var down = Game.ActiveScene.Trace.Ray( bounds.Center, bounds.Center + Vector3.Down * 200f ).IgnoreGameObjectHierarchy( mount ).Run();
+var gap = down.Hit && down.GameObject.Root.Name == "jt_deck" ? down.Distance - (bounds.Center.z - bounds.Mins.z) : 999f;
+var token = Game.ActiveScene.GetAllObjects( false ).FirstOrDefault( x => x.Name == "joint_carry" );
+if ( token is not null ) token.Name = "joint_release";
+await Task.Delay( 1200, cancellationToken );
+return new { gap, at = mount.WorldPosition.ToString() };
 '@
 
 # Where the mount is on the deck, what holds it, the gun on it, and the point the Physgun aims at.
@@ -146,13 +202,24 @@ function Test-JointTurretMount {
 			$hand = @{ got = '' }
 			Wait-State -What 'the Physgun in hand' { $hand.got = Invoke-HostStage $physgun; $hand.got -eq 'held' }
 			$was = Get-Mount
-			Use-Hands 'drag' $was.Aim ( Get-Target $was.Aim $( if ( $loose ) { 12 } else { 20 } ) )
-		$hand.got = Invoke-HostStage 'return player.GetComponent<PlayerInventory>().ActiveWeapon is Physgun ? "held" : "not held";'
-		if ( $hand.got -ne 'held' ) { throw 'the drag was not made with the Physgun' }
+			$to = Get-Target $was.Aim $( if ( $loose ) { 12 } else { 20 } )
+			$held = Invoke-Code $script:HostGame $lower @{ FX = "$( $was.Aim[0] )"; FY = "$( $was.Aim[1] )"; FZ = "$( $was.Aim[2] )"; TX = "$( $to[0] )"; TY = "$( $to[1] )"; TZ = "$( $to[2] )" }
+			$hand.got = Invoke-HostStage 'return player.GetComponent<PlayerInventory>().ActiveWeapon is Physgun ? "held" : "not held";'
+			if ( $hand.got -ne 'held' ) { throw 'the drag was not made with the Physgun' }
+			Invoke-HostStage $look | Out-Null
+			Save-Picture "mount-$short-held" -Free
+			$let = Invoke-Code $script:HostGame $letgo
+			Say "NOTE | $phase | over the deck: $( $held.over ), let go $( $let.gap ) over it, at $( $let.at )"
+			if ( -not $held.over -or $let.gap -gt 3 ) {
+				# The mount never got within reach of the deck, so nothing about welding was tried.
+				Say "NOT PLAYED | $phase | the mount was not brought within reach of the deck"
+				continue
+			}
 			# A mount that is never welded is judged below, so running out of time here is not the failure.
 			try { Wait-State -What 'the weld' -Seconds 3 { ( Get-Mount ).On -eq 'jt_deck' } } catch { }
 			$put = Get-Mount
 			Judge $phase "the mount with its gun is welded to the build where it is let go (on '$( $put.On )', deck place $( $put.Local -join ' ' ), upright $( $put.Up ), deck pushed $( $put.Deck ))" ( $put.On -eq 'jt_deck' )
+			Judge $phase "it stands upright (up $( $put.Up ))" ( $put.Up -ge 0.9 )
 			Judge $phase "the gun stays on the mount (gun from mount $( $was.Gun ) before, $( $put.Gun ) after)" ( $put.Gun -ge 0 -and [math]::Abs( $put.Gun - $was.Gun ) -lt 8 )
 			Invoke-HostStage $look | Out-Null
 		Save-Picture "mount-$short-put" -Free

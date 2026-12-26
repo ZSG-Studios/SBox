@@ -44,7 +44,7 @@ turret.Tags.Add( Mark );
 Ownable.Set( turret, me );
 turret.Enabled = true;
 if ( !turret.Network.Active ) turret.NetworkSpawn( true, null );
-foreach ( var loose in scene.GetAllComponents<BaseCombatWeapon>().Where( x => x.IsDropped && !x.IsHeld ).ToArray() ) loose.GameObject.Destroy();
+foreach ( var loose in scene.GetAllComponents<BaseSandboxWeapon>().Where( x => x.IsDropped && !x.IsHeld ).ToArray() ) loose.GameObject.Destroy();
 var inventory = player.GetComponent<PlayerInventory>();
 if ( !inventory.Weapons.Any( x => x.GameObject.Name.ToLower().Contains( "__GUN__" ) ) && !inventory.Pickup( "weapons/__GUN__/__GUN__.prefab", false ) ) return "FAILED no gun";
 inventory.SwitchWeapon( inventory.Weapons.First( x => x.GameObject.Name.ToLower().Contains( "__GUN__" ) ) );
@@ -164,7 +164,8 @@ Vector3 Place()
 		var moving = Math.Clamp( time - 2f, 0f, 6f );
 		return centre + Rotation.FromYaw( -90f + 60f * (moving < 3f ? moving : 6f - moving) ) * Vector3.Forward * 500f;
 	}
-	return centre + Rotation.FromYaw( -60f + 12f * time ) * Vector3.Forward * 900f;
+	// The lying target stays at one point: moved along, the scene pushes its body down into the floor.
+	return centre + Rotation.FromYaw( -60f + 12f * (lying ? 0f : time) ) * Vector3.Forward * 900f;
 }
 npc.WorldPosition = Place();
 npc.NetworkSpawn();
@@ -296,7 +297,15 @@ void Step()
 	frames.Add( FormattableString.Invariant( $"{tick},{time:0.00},{nowPan:0.###},{nowTilt:0.###},{(locked ? 1 : 0)},{alive},{(shooting ? 1 : 0)},{(covered ? 1 : 0)},{trail:0.###},{clip},{reserve},{(Down() ? 1 : 0)}" ) );
 	// The turret has already run this tick, with the target where it stood: it moves on for the next one.
 	if ( !Down() ) npc.WorldPosition = Place() + lift;
-	if ( lying ) npc.WorldRotation = Rotation.FromRoll( 90f );
+	if ( lying )
+	{
+		npc.WorldRotation = Rotation.FromRoll( 90f );
+		foreach ( var body in npc.GetComponentsInChildren<Rigidbody>() ) body.Velocity = Vector3.Zero;
+		// The middle of its body, which the turret looks for, stays clear of the floor the turret stands on.
+		var under = centre.z + 16f - npc.GetBounds().Center.z;
+		if ( under > 0f ) npc.WorldPosition += Vector3.Up * under;
+		if ( tick % 25 == 1 ) notes.Add( $"{time:0.00} s lying target: root {npc.WorldPosition}, middle {npc.GetBounds().Center}" );
+	}
 	// A blast can tip the target over, and its body then lies below the point aimed at: stand it up, and say so.
 	if ( !tipped && npc.WorldRotation.Up.z < 0.99f ) { tipped = true; notes.Add( $"{time:0.00} s the target is tipped over, up {npc.WorldRotation.Up}" ); }
 	// Turning the root of a knocked down target drags its ragdoll about, which the game never does.
@@ -364,7 +373,7 @@ function Invoke-TurretCases( [string[]] $Cases ) {
 		}
 		finally {
 			Invoke-PictureScene 'clear' | Out-Null
-			Invoke-HostStage 'foreach ( var loose in scene.GetAllComponents<BaseCombatWeapon>().Where( x => x.IsDropped && !x.IsHeld ).ToArray() ) loose.GameObject.Destroy(); return "ok";' | Out-Null
+			Invoke-HostStage 'foreach ( var loose in scene.GetAllComponents<BaseSandboxWeapon>().Where( x => x.IsDropped && !x.IsHeld ).ToArray() ) loose.GameObject.Destroy(); return "ok";' | Out-Null
 		}
 		Say ( "TIME | $case | {0:0.0} s" -f $clock.Elapsed.TotalSeconds )
 		if ( $unplaced ) { Say 'STOPPED: the turret could not be placed, so no other turret case is tried.'; break }
