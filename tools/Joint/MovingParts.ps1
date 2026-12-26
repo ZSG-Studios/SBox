@@ -1,26 +1,17 @@
+# Covers: circuit, sign, safeguard
 <#
 .SYNOPSIS
 Parts on moving builds: one aircraft of 60 welded roots, used by every case, with Safeguard's rules on and off.
 
 .DESCRIPTION
-Needs the Buildkit Play editor open on Steam's s&box, stopped and saved. Starts no editor and no guest.
-Cases: a button brought onto the plane with the real Physgun; unfrozen and flown by its thrusters, without and with a
-pilot; launched by hand; a forced lag spike in flight; a stranger's part (only when a guest is already connected, else
-it says NOT RUN). Safeguard's rules are switched in the same session and put back after.
-Every case prints every body: MotionEnabled, speed, offset from its place on the hull, and the worst of both.
+Case functions for Run-Joint.ps1, which opens the editor, joins the second player, and gives Judge and Wait-State.
+Test-JointParts: a button brought onto the plane with the real Physgun; unfrozen and flown by its thrusters, without
+and with a pilot; launched by hand; a forced lag spike in flight. Safeguard's rules are switched in the same session
+and put back after. Every case prints every body: MotionEnabled, speed, offset from its place on the hull, and the
+worst of both. Test-JointPartsGuest: the second player's part does not weld to the protected aircraft.
 Not covered here: a chip, a press and the Wire panel in flight, the duplicator, Blueprint.
 Results go to Exports/Joint/parts.
 #>
-$ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
-. "$root\tools\Workshop\Pictures.ps1"
-. "$PSScriptRoot\Guest.ps1"
-$script:PictureFolder = Join-Path $root 'Exports\Joint\parts'
-$script:Lines = [Collections.Generic.List[string]]::new()
-function Judge( [string] $Phase, [string] $What, [bool] $Ok ) {
-	if ( $Ok ) { Say "PASS | $Phase | $What" } else { Say "FAIL | $Phase | $What"; $script:Failed.Add( "$Phase`: $What" ) }
-}
-
 # A frozen aircraft: hull, two wings and a tail, four thrusters, a button, a Sign screen, a seat, ten lamps and 38 ribs.
 # With the button brought on later that is 60 welded roots. A loose box beside it shows what Safeguard does to a prop.
 $build = @'
@@ -162,7 +153,7 @@ return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" )
 
 # One Physgun action on a world point, over as soon as it is done. "drag" carries it to another point, "throw" flicks it
 # there and lets go, "reload" unfreezes the whole build.
-$hands = @'
+$quickHands = @'
 var body = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer().GameObject;" );
 var controller = body.GetComponent<PlayerController>();
 Game.Scripting.Run<string>( "var i = Player.FindLocalPlayer().GetComponent<PlayerInventory>(); i.SwitchWeapon( i.GetWeapon<Physgun>() ); return \"\";" );
@@ -240,22 +231,13 @@ go.Destroy();
 return welded ? "welded" : "refused";
 '@
 
-function Wait-State( [string] $What, [scriptblock] $Test, [int] $Seconds = 30 ) {
-	$clock = [Diagnostics.Stopwatch]::StartNew()
-	while ( $true ) {
-		$value = & $Test
-		if ( $value ) { return $value }
-		if ( $clock.Elapsed.TotalSeconds -gt $Seconds ) { throw "No $What after $Seconds s." }
-		Start-Sleep -Milliseconds 200
-	}
-}
 function Invoke-Game( [string] $Code, [hashtable] $With = @{} ) {
 	foreach ( $key in $With.Keys ) { $Code = $Code.Replace( "__${key}__", "$( $With[$key] )" ) }
 	return Invoke-Script $script:HostGame $Code
 }
-function Use-Hands( [string] $Mode, $From, $To = $From ) {
+function Use-QuickHands( [string] $Mode, $From, $To = $From ) {
 	$with = @{ MODE = $Mode; FX = "$($From[0])"; FY = "$($From[1])"; FZ = "$($From[2])"; TX = "$($To[0])"; TY = "$($To[1])"; TZ = "$($To[2])" }
-	Invoke-Code $script:HostGame $hands $with | Out-Null
+	Invoke-Code $script:HostGame $quickHands $with | Out-Null
 }
 # Back to where every case starts. The wait lets each part see itself frozen before the next case moves the build.
 function Reset-Build {
@@ -267,7 +249,9 @@ function Start-Record( [bool] $Fly, [bool] $Pilot, [double] $Seconds ) {
 }
 # Prints every body and judges them together. $Off is how far a part may be from its place.
 function Read-Record( [string] $Case, [double] $Off = 3 ) {
-	$report = Wait-State 'report' { Invoke-Game 'return Game.Scripting.Globals.Get( "joint.report", "" );' }
+	$box = @{}
+	Wait-State -What 'the report' -Seconds 30 { $box.report = Invoke-Game 'return Game.Scripting.Globals.Get( "joint.report", "" );'; $box.report }
+	$report = $box.report
 	$head, $rows = $report.Split( '|' )
 	$together, $climbed, $upright = $head.Split( ';' )
 	Say "NOTE | $Case | all free after $together s, hull climbed $climbed, upright $upright"
@@ -286,103 +270,94 @@ function Read-Record( [string] $Case, [double] $Off = 3 ) {
 	Judge $Case "none drifts more than $Off from its place ($( $drifted -join ', ' ))" ( $drifted.Count -eq 0 )
 	return [double]$climbed
 }
-function Invoke-Case( [string] $Name, [scriptblock] $Steps ) {
+function Invoke-Timed( [string] $Name, [scriptblock] $Steps ) {
 	$clock = [Diagnostics.Stopwatch]::StartNew()
 	try { & $Steps }
 	catch { $script:Failed.Add( "$Name`: $_" ); Say "FAIL | $Name | $_" }
 	Say "TIME | $Name | $( '{0:0.0}' -f $clock.Elapsed.TotalSeconds ) s"
 }
+# Builds the aircraft and returns how Safeguard's rules were, after turning them on.
+function Build-Aircraft {
+	Invoke-HostStage $build | Out-Null
+	$was = Invoke-Game $rules @{ PROTECT = 'true'; GUARD = 'true' }
+	Wait-State -What 'a weld on every part' { ( Invoke-Game 'return Game.ActiveScene.GetAllObjects( false ).Count( x => x.Name.StartsWith( "jm_p_" ) && (CircuitPartMount.Mounted( x ) ?? SignPartMount.Mounted( x )) is not null ).ToString();' ) -eq '17' }
+	return $was
+}
+function Restore-Rules( [string] $Was ) {
+	if ( -not $Was ) { return }
+	$protect, $guard = $Was.Split( ';' )
+	try { Invoke-Game $rules @{ PROTECT = $protect.ToLower(); GUARD = $guard.ToLower() } | Out-Null }
+	catch { $script:Failed.Add( "Putting back Safeguard's rules: $_" ) }
+}
 
-$failure = $null
-$total = [Diagnostics.Stopwatch]::StartNew()
-try {
-	Invoke-PictureSession 'joint-parts' {
-		$script:Lines.Clear()
-		$script:HostGame = $script:HarnessEditorId
-		$was = $null
-		try {
-			$script:was = $null
-			Invoke-Case 'Build' {
-				Invoke-HostStage $build | Out-Null
-				$script:was = Invoke-Game $rules @{ PROTECT = 'true'; GUARD = 'true' }
-				Wait-State 'weld on every part' { ( Invoke-Game 'return Game.ActiveScene.GetAllObjects( false ).Count( x => x.Name.StartsWith( "jm_p_" ) && (CircuitPartMount.Mounted( x ) ?? SignPartMount.Mounted( x )) is not null ).ToString();' ) -eq '17' } | Out-Null
-			}
-			$was = $script:was
+function Test-JointParts {
+	$box = @{}
+	try {
+		Invoke-Timed 'Build' { $box.was = Build-Aircraft }
 
-			Invoke-Case 'Physgun onto it' {
-				# The target is as far from the eye as the button is, which is how the Physgun carries it.
-				Use-Hands 'drag' @( 117, -169, 2 ) @( 215, -30, 22 )
-				$on = Wait-State 'weld' { Invoke-Game 'var on = CircuitPartMount.Mounted( Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_brought" ) )?.Body; return on.IsValid() ? on.Root.Name : "";' } 5
-				Judge 'Physgun onto it' "the button brought from the floor is welded to the plane (on '$on')" ( $on -like 'jm_*' )
-			}
-			Invoke-Case 'Keep' { Judge 'Keep' "60 welded roots ($( $script:count = Invoke-Game $keep; $script:count ))" ( $script:count -eq '60' ) }
-
-			foreach ( $on in $true, $false ) {
-				$state = if ( $on ) { 'rules on' } else { 'rules off' }
-				$flag = "$on".ToLower()
-				Invoke-Game $rules @{ PROTECT = $flag; GUARD = $flag } | Out-Null
-
-				foreach ( $pilot in $false, $true ) {
-					$case = "Flight$( if ( $pilot ) { ' with pilot' } ), $state"
-					Invoke-Case $case {
-						Reset-Build
-						Start-Record $true $pilot 2 | Out-Null
-						$climbed = Read-Record $case
-						Judge $case "it flies (climbed $climbed)" ( $climbed -gt 100 )
-					}
-				}
-
-				Invoke-Case "Launch by hand, $state" {
-					Reset-Build
-					Start-Record $false $false 7 | Out-Null
-					Use-Hands 'reload' @( 168, 26, 20 )
-					Use-Hands 'throw' @( 168, 26, 20 ) @( 168, 26, 110 )
-					$climbed = Read-Record "Launch by hand, $state" 6
-					Judge "Launch by hand, $state" "it left its place (climbed $climbed)" ( $climbed -gt 10 )
-				}
-
-				Invoke-Case "Lag spike, $state" {
-					Reset-Build
-					$start = [double]( Start-Record $true $false 4.5 )
-					Wait-State 'take off' { [double]( Invoke-Game 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).WorldPosition.z.ToString( "0" );' ) -gt $start + 30 } | Out-Null
-					Invoke-Code $script:HostGame $spike | Out-Null
-					Read-Record "Lag spike, $state" | Out-Null
-					$loose = Invoke-Game 'var b = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_loose" ).GetComponent<Rigidbody>(); return $"{(b.MotionEnabled ? 1 : 0)};{b.Velocity.Length:0}";'
-					Say "NOTE | Lag spike, $state | the loose box afterwards (MotionEnabled;speed): $loose"
-					Judge "Lag spike, $state" "the loose box is $( if ( $on ) { 'frozen, which shows the spike was seen' } else { 'left alone' } )" ( $loose.StartsWith( '0' ) -eq $on )
-				}
-
-				Invoke-Case "Stranger, $state" {
-					Reset-Build
-					if ( ( Invoke-Game 'return Connection.All.Any( x => !x.IsHost ).ToString();' ) -ne 'True' ) {
-						Say "NOT RUN | Stranger, $state | no guest is connected; Extras.ps1 tries this with one"
-						return
-					}
-					$kept = Save-Shares
-					try {
-						Invoke-Game 'SafeguardMenu.Request( "clear", Guid.Empty, Guid.Empty, "", 0 ); return "";' | Out-Null
-						$got = Invoke-HostStage $stranger
-						if ( $on ) { Judge "Stranger, $state" "a stranger's part does not weld to the protected build ($got)" ( $got -eq 'refused' ) }
-						else { Judge "Stranger, $state" "without protection the same drop welds, so the try was real ($got)" ( $got -eq 'welded' ) }
-					}
-					finally { Restore-Shares $kept }
-				}
-			}
+		Invoke-Timed 'Physgun onto it' {
+			# The target is as far from the eye as the button is, which is how the Physgun carries it.
+			Use-QuickHands 'drag' @( 117, -169, 2 ) @( 215, -30, 22 )
+			Wait-State -What 'the brought button welded' -Seconds 5 { $box.on = Invoke-Game 'var on = CircuitPartMount.Mounted( Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_brought" ) )?.Body; return on.IsValid() ? on.Root.Name : "";'; $box.on }
+			Judge 'Physgun onto it' "the button brought from the floor is welded to the plane (on '$( $box.on )')" ( $box.on -like 'jm_*' )
 		}
-		catch { $script:Failed.Add( "$_" ); Say "FAIL | run | $_" }
-		finally {
-			if ( $was ) {
-				$protect, $guard = $was.Split( ';' )
-				try { Invoke-Game $rules @{ PROTECT = $protect.ToLower(); GUARD = $guard.ToLower() } | Out-Null }
-				catch { $script:Failed.Add( "Putting back Safeguard's rules: $_" ) }
+		Invoke-Timed 'Keep' {
+			$count = Invoke-Game $keep
+			Judge 'Keep' "60 welded roots ($count)" ( $count -eq '60' )
+		}
+
+		foreach ( $on in $true, $false ) {
+			$state = if ( $on ) { 'rules on' } else { 'rules off' }
+			$flag = "$on".ToLower()
+			Invoke-Game $rules @{ PROTECT = $flag; GUARD = $flag } | Out-Null
+
+			foreach ( $pilot in $false, $true ) {
+				$case = "Flight$( if ( $pilot ) { ' with pilot' } ), $state"
+				Invoke-Timed $case {
+					Reset-Build
+					Start-Record $true $pilot 2 | Out-Null
+					$climbed = Read-Record $case
+					Judge $case "it flies (climbed $climbed)" ( $climbed -gt 100 )
+				}
 			}
-			Invoke-PictureScene 'clear' | Out-Null
+
+			Invoke-Timed "Launch by hand, $state" {
+				Reset-Build
+				Start-Record $false $false 7 | Out-Null
+				Use-QuickHands 'reload' @( 168, 26, 20 )
+				Use-QuickHands 'throw' @( 168, 26, 20 ) @( 168, 26, 110 )
+				$climbed = Read-Record "Launch by hand, $state" 6
+				Judge "Launch by hand, $state" "it left its place (climbed $climbed)" ( $climbed -gt 10 )
+			}
+
+			Invoke-Timed "Lag spike, $state" {
+				Reset-Build
+				$start = [double]( Start-Record $true $false 4.5 )
+				Wait-State -What 'take off' { [double]( Invoke-Game 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).WorldPosition.z.ToString( "0" );' ) -gt $start + 30 }
+				Invoke-Code $script:HostGame $spike | Out-Null
+				Read-Record "Lag spike, $state" | Out-Null
+				$loose = Invoke-Game 'var b = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_loose" ).GetComponent<Rigidbody>(); return $"{(b.MotionEnabled ? 1 : 0)};{b.Velocity.Length:0}";'
+				Say "NOTE | Lag spike, $state | the loose box afterwards (MotionEnabled;speed): $loose"
+				Judge "Lag spike, $state" "the loose box is $( if ( $on ) { 'frozen, which shows the spike was seen' } else { 'left alone' } )" ( $loose.StartsWith( '0' ) -eq $on )
+			}
 		}
 	}
+	finally { Restore-Rules $box.was }
 }
-catch { $failure = "$_" }
-Say "TIME | whole run | $( '{0:0}' -f $total.Elapsed.TotalSeconds ) s"
-if ( $failure ) { Say "RESULT: FAIL`n$failure" } else { Say 'RESULT: PASS' }
-New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
-[IO.File]::WriteAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
-if ( $failure ) { exit 1 }
+
+# The runner puts the host's remembered players back after this.
+function Test-JointPartsGuest {
+	$box = @{}
+	try {
+		Invoke-Timed 'Stranger' {
+			$box.was = Build-Aircraft
+			Invoke-Game 'SafeguardMenu.Request( "clear", Guid.Empty, Guid.Empty, "", 0 ); return "";' | Out-Null
+			$got = Invoke-HostStage $stranger
+			Judge 'Stranger, rules on' "a stranger's part does not weld to the protected build ($got)" ( $got -eq 'refused' )
+			Invoke-Game $rules @{ PROTECT = 'false'; GUARD = 'false' } | Out-Null
+			$got = Invoke-HostStage $stranger
+			Judge 'Stranger, rules off' "without protection the same drop welds, so the try was real ($got)" ( $got -eq 'welded' )
+		}
+	}
+	finally { Restore-Rules $box.was }
+}
