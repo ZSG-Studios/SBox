@@ -137,9 +137,16 @@ public static class CircuitPhysics
 	}
 
 	/// <summary>
-	/// Whether <paramref name="component"/> may weld or no-collide <paramref name="target"/> (see <see cref="MayTouch"/>).
+	/// Whether <paramref name="component"/> may weld or no-collide <paramref name="target"/>: it may touch it
+	/// (see <see cref="MayTouch"/>) and its owner's tool gun may select it, which build protection answers.
+	/// A join makes the two one build. A part that never had an owner is asked nothing more.
 	/// </summary>
-	public static bool MayJoin( CircuitComponent component, GameObject target ) => MayTouch( component, target );
+	public static bool MayJoin( CircuitComponent component, GameObject target )
+	{
+		if ( !MayTouch( component, target ) ) return false;
+		if ( component.Owner is { } owner ) return CircuitToolSelect.Allows( owner, target );
+		return !component.GameObject.Components.Get<Ownable>( FindMode.EverythingInSelfAndAncestors ).IsValid();
+	}
 }
 
 /// <summary>

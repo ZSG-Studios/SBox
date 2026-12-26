@@ -2,6 +2,7 @@
 
 ## Screens on moving builds
 
+- A screen you let go on a protected build is welded there only if your tool gun may select that build. (not yet checked in game)
 - A screen moved with the physgun onto a build is welded where you let go, and a frozen screen unfreezes when its build starts to move. (not yet checked in game)
 
 ## 26 December 2026

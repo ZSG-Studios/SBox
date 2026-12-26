@@ -124,7 +124,7 @@ public sealed class CircuitWeldLatch : CircuitComponent
 	{
 		return target.IsValid() && target.Root != Anchor().Root && !ToolMode.IsWorldObject( target )
 			&& target.Components.Get<Rigidbody>( FindMode.EverythingInSelf ).IsValid()
-			&& CircuitMechanism.Allowed( this, target );
+			&& CircuitMechanism.Allowed( this, target ) && CircuitPhysics.MayJoin( this, target );
 	}
 
 	protected override void Evaluate()

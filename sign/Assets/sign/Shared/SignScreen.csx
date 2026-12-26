@@ -7,8 +7,9 @@
 public sealed class SignScreen : Component, IPhysgunEvent
 {
 	SignPartLift lifted;
-	readonly SignPartFollow follow = new();
-	TimeUntil nextFollow;
+	Connection holder;
+
+	public void OnPhysgunGrab( IPhysgunEvent.GrabEvent e ) => holder = e.Grabber;
 
 	/// <summary>The physgun took hold: a screen on a build that can't move comes free of it.</summary>
 	public void OnPhysgunPickup() => lifted = SignPartMount.Lift( GameObject );
@@ -16,8 +17,9 @@ public sealed class SignScreen : Component, IPhysgunEvent
 	/// <summary>The physgun let go: a moved screen is welded to what it touches, else it goes back.</summary>
 	public void OnPhysgunDrop()
 	{
-		SignPartMount.Drop( GameObject, lifted, MayMountOn );
+		if ( SignPartMount.Drop( GameObject, lifted, holder, MayMountOn ) ) Follow.Changed();
 		lifted = null;
+		holder = null;
 	}
 
 	bool MayMountOn( GameObject target )
@@ -29,16 +31,21 @@ public sealed class SignScreen : Component, IPhysgunEvent
 			OwnableExtensions.HasAccess( target, GameObject.Components.Get<Ownable>()?.Owner );
 	}
 
-	protected override void OnFixedUpdate()
+	readonly SignPartFollow follow = new();
+	public SignPartFollow Follow => follow;
+
+	public float MountedMass => 1;
+
+	/// <summary>Keeps this screen from holding back the build it is on, now rather than in its turn. Host only.</summary>
+	public void FollowBuild() => Follow.Step( GameObject, MountedMass );
+
+	protected override void OnEnabled()
 	{
-		if ( IsProxy || nextFollow > 0 ) return;
+		if ( !Networking.IsHost ) return;
 
-		nextFollow = 0.1f;
-		FollowBuild();
+		SignPartTurns.Shared().Add( this, Follow, MountedMass );
+		SignPartRunner.Ensure( Scene );
 	}
-
-	/// <summary>Keeps this screen from holding back the build it is on. Host only.</summary>
-	public void FollowBuild() => follow.Step( GameObject, 1 );
 
 	/// <summary>The design JSON (see <see cref="SignDesign"/>).</summary>
 	[Property, Hide, Sync( SyncFlags.FromHost )]
@@ -185,6 +192,7 @@ public sealed class SignScreen : Component, IPhysgunEvent
 
 	protected override void OnDisabled()
 	{
+		SignPartTurns.Shared().Remove( this );
 		view?.Close();
 	}
 

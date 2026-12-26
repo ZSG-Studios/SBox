@@ -14,6 +14,8 @@ public static class CircuitPartMountTests
 			FromWorld( check, rig, new Vector3( 6000, 800, 3000 ) );
 			Unfreeze( check, rig, new Vector3( 6000, 1600, 3000 ) );
 			OnAPart( check, rig, new Vector3( 6000, 2400, 3000 ) );
+			Protected( check, rig, new Vector3( 6000, 3200, 3000 ) );
+			Resting( check, rig, new Vector3( 6000, 6000, 3000 ) );
 		}
 		finally { rig.Dispose(); }
 		return check.Result();
@@ -103,6 +105,73 @@ public static class CircuitPartMountTests
 		check.True( lower.MotionEnabled && upper.MotionEnabled, "a part on a part comes too" );
 	}
 
+	static void Protected( CircuitCheck check, CircuitTestRig rig, Vector3 at )
+	{
+		var wall = Wall( rig, at, false );
+		var part = Place( rig, check, at, wall );
+		var theirs = Wall( rig, at + Vector3.Up * 200, false );
+		var guard = theirs.AddComponent<CircuitRefuseSelect>();
+
+		Pickup( part );
+		part.WorldPosition = at + Vector3.Up * 200;
+		Drop( part );
+		check.True( part.GetComponent<FixedJoint>() is null, "a build whose protection refuses takes no part" );
+		var circuit = part.GetComponent<CircuitComponent>();
+		check.True( !CircuitPhysics.MayJoin( circuit, theirs ), "nor a latch or socket weld" );
+
+		guard.Enabled = false;
+		guard.Destroy();
+		Pickup( part );
+		part.WorldPosition = at + Vector3.Up * 230;
+		Drop( part );
+		check.True( Weld( part ) == theirs, "allowed, it is welded there" );
+	}
+
+	// Parts at rest cost a share of one call a tick, and no joint walks once each has been seen.
+	static void Resting( CircuitCheck check, CircuitTestRig rig, Vector3 at )
+	{
+		const int Parts = 2000;
+		const int Welded = 100;
+		var wall = Wall( rig, at, false );
+		var turns = new CircuitPartTurns();
+		var probes = new List<CircuitConnectProbe>();
+		for ( var i = 0; i < Parts; i++ )
+		{
+			var probe = CircuitConnectProbe.Make( rig );
+			probe.WorldPosition = at + Vector3.Left * (i % 50 * 4) + Vector3.Up * (i / 50 * 4);
+			var body = probe.GameObject.AddComponent<Rigidbody>();
+			body.MotionEnabled = false;
+			if ( i < Welded ) probe.GameObject.AddComponent<FixedJoint>().Body = wall;
+			turns.Add( probe, probe.Follow, 1 );
+			probes.Add( probe );
+		}
+
+		var round = Round( turns );
+		check.Equal( Parts, round[0], "one round visits every part once" );
+		check.Equal( Parts / CircuitPartTurns.Ticks, round[1], "a tick visits its share only" );
+
+		var walks = probes.Sum( x => x.Follow.Walks );
+		Round( turns );
+		check.Equal( walks, probes.Sum( x => x.Follow.Walks ), "resting parts walk no joints" );
+
+		wall.GetComponent<Rigidbody>().MotionEnabled = true;
+		Round( turns );
+		check.Equal( Welded, probes.Count( x => x.GameObject.GetComponent<Rigidbody>().MotionEnabled ), "one round frees every part on an unfrozen build" );
+	}
+
+	// Visits, then the most in one tick.
+	static int[] Round( CircuitPartTurns turns )
+	{
+		var seen = new int[2];
+		for ( var i = 0; i < CircuitPartTurns.Ticks; i++ )
+		{
+			var step = turns.Step();
+			seen[0] += step;
+			seen[1] = Math.Max( seen[1], step );
+		}
+		return seen;
+	}
+
 	// The events Sandbox's physgun sends to the held root.
 	static void Pickup( GameObject part ) => part.RunEvent<IPhysgunEvent>( x => x.OnPhysgunPickup() );
 	static void Drop( GameObject part ) => part.RunEvent<IPhysgunEvent>( x => x.OnPhysgunDrop() );
@@ -133,4 +202,10 @@ public static class CircuitPartMountTests
 		part.Enabled = true;
 		return part;
 	}
+}
+
+/// <summary>Answers the tool gun as build protection does to a stranger.</summary>
+public sealed class CircuitRefuseSelect : Component, IToolgunEvent
+{
+	public void OnToolgunSelect( IToolgunEvent.SelectEvent e ) => e.Cancelled = true;
 }

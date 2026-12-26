@@ -19,14 +19,20 @@ public class CircuitComponent : Component, IPhysgunEvent
 	/// <summary>The host's reach for the range guide (<see cref="CircuitRangeSync"/>).</summary>
 	[Sync( SyncFlags.FromHost )] public float GuideReach { get; set; }
 
+	Connection holder;
+
+	/// <summary>Who has it in their physgun; the last asked is the one holding.</summary>
+	public void OnPhysgunGrab( IPhysgunEvent.GrabEvent e ) => holder = e.Grabber;
+
 	/// <summary>The physgun took hold: a part on a build that can't move comes free of it.</summary>
 	public void OnPhysgunPickup() => lifted = Mountable ? CircuitPartMount.Lift( GameObject ) : null;
 
 	/// <summary>The physgun let go: a moved part is welded to what it touches, else it goes back.</summary>
 	public void OnPhysgunDrop()
 	{
-		CircuitPartMount.Drop( GameObject, lifted, MayMountOn );
+		if ( CircuitPartMount.Drop( GameObject, lifted, holder, MayMountOn ) ) Follow.Changed();
 		lifted = null;
+		holder = null;
 	}
 
 	// Door lock hardware stays where it is put, and a fading door is the player's own prop.
@@ -37,26 +43,16 @@ public class CircuitComponent : Component, IPhysgunEvent
 		!ToolMode.IsWorldObject( target ) && CircuitPhysics.MayTouch( this, target );
 
 	readonly CircuitPartFollow follow = new();
-	TimeUntil nextFollow;
+	public CircuitPartFollow Follow => follow;
 
-	protected override void OnFixedUpdate()
-	{
-		if ( IsProxy || nextFollow > 0 ) return;
+	/// <summary>A welded part weighs next to nothing, except a weight, a wheel and an extension's own body.</summary>
+	public float MountedMass =>
+		this is CircuitWeight or CircuitWheel || CircuitCatalog.Find( CatalogId )?.IsExtension == true ? 0 : 1;
 
-		nextFollow = 0.1f;
-		FollowBuild();
-	}
-
-	/// <summary>
-	/// Keeps this part from holding back the build it is on. A welded part weighs next to nothing,
-	/// except a weight, a wheel and an extension's own body. Host only.
-	/// </summary>
+	/// <summary>Keeps this part from holding back the build it is on, now rather than in its turn. Host only.</summary>
 	public void FollowBuild()
 	{
-		if ( !Mountable ) return;
-
-		var own = this is CircuitWeight or CircuitWheel || CircuitCatalog.Find( CatalogId )?.IsExtension == true;
-		follow.Step( GameObject, own ? 0 : 1 );
+		if ( Mountable ) Follow.Step( GameObject, MountedMass );
 	}
 
 	/// <summary>Optional device name, independent of Chip source and wire topology.</summary>
@@ -766,6 +762,8 @@ public class CircuitComponent : Component, IPhysgunEvent
 	{
 		base.OnEnabled();
 
+		if ( Networking.IsHost && Mountable ) CircuitPartTurns.Shared().Add( this, Follow, MountedMass );
+
 		if ( Networking.IsHost && !extensionChecked )
 		{
 			// Claim the attempt before calling addon code, even on rejection or re-entry.
@@ -794,6 +792,7 @@ public class CircuitComponent : Component, IPhysgunEvent
 		if ( panelPool.IsValid() ) panelPool.Retire( GameObject.Id, Id );
 		panelPool = null;
 		CircuitWireRegistry.Forget( this );
+		CircuitPartTurns.Shared().Remove( this );
 		if ( Networking.IsHost ) CircuitHost.Hooks().Detach( this );
 
 		base.OnDisabled();

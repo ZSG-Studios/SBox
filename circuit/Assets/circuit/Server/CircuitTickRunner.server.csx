@@ -52,6 +52,7 @@ public sealed class CircuitTickRunner : Component, IChatEvent, Global.IUndoEvent
 		if ( !Networking.IsHost ) return;
 
 		PublishIfDue( Time.NowDouble );
+		CircuitPartTurns.Shared().Step();
 
 		// The meter times Circuit's whole step and spots catch-up steps (the engine running a second
 		// step in the same frame), on which the removal lane skips work.
