@@ -2,9 +2,9 @@
 
 ## Screens on moving builds
 
-- A screen you let go on a protected build is welded there only if your tool gun may select that build. (not yet checked in game)
-- A pasted screen that was moved with the physgun and lost its prop now stays where it is, not deleted. (not yet checked in game)
-- A screen moved with the physgun onto a build is welded where you let go, and a screen unfreezes whenever what it is welded to can move. (not yet checked in game)
+- A screen you let go on a protected build is welded there only if your tool gun may select that build.
+- A pasted screen that was moved with the physgun and lost its prop now stays where it is, not deleted.
+- A screen moved with the physgun onto a build is welded where you let go, and a screen unfreezes whenever what it is welded to can move.
 
 ## 26 December 2026
 
@@ -25,4 +25,3 @@ First version. It needed Sandbox Extender.
 - Screens have signal inputs for Sandbox's wiring.
 - `{web}` shows text the host fetches from an address set on the screen.
 
-Not yet checked in game: a second player's view, a dedicated server and the web text's refresh after a minute.

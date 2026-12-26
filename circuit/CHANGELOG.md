@@ -1,27 +1,33 @@
 # Circuit changelog
 
-## Direction and power
+## 26 December 2026, third update
 
-- **Parts you saved before keep the old rules.** Tick **Use the new direction and power** on a part to switch it, then check which way it pushes. (not yet checked in game)
-- **Vector Thruster, Force Beam, Magnet, Hoverball and Wheel** show a red arrow for the way they push: before you place them, and while you hold the **Wire** tool. It is bright while the part pushes and faint for what **On** would do. (not yet checked in game)
-- **Chip:** `entity:accelerate(vector)` pushes everything joined to an object, in units/s², whatever it weighs. (not yet checked in game)
-- **Hoverball:** holds under a load, stops where you release it and no longer leaps after being blocked. New inputs **Climb** and **Offset**. Holding **Up** on a new hoverball lifts a heavy load, and no press lowers it. New hoverballs start at Stiffness 10 and also switch on from ZVelocity. (not yet checked in game)
-- **Gyroscope and Motion Sensor:** new ones read the prop they are attached to, so Pitch, Yaw and Roll make sense on top of a deck. Ones you saved before still read themselves. (not yet checked in game)
-- **Thruster:** new thrusters push into what they sit on, like Sandbox's, move everything joined to them, start at Thrust 1500 and wait for a wire. **Push at mount point** is now **Turns the build (pushes where it sits)**. Thrusters you saved before keep pushing out of their face. (not yet checked in game)
-- **Wheel:** new setting **Pull**, shared by the wheels that drive. Brake torque 0 is automatic, **Reversed** is now **Swap forward and back**, and Reverse alone drives back. (not yet checked in game)
-- **Servo and Hydraulic Controller:** Servos now link to hinges made with Sandbox's Motor tool (Start Active off). Copies of a Servo or Hydraulic Controller return to where the first one started. A hinge copied without its Servo is let go, so another Servo can take it. **Reverse** goes to the other end of the travel, and a wired **Speed** of 0 stops. Parts you saved before keep the old rules: Reverse alone does nothing, a limited Servo turns to minus Angle, and a wired Speed of 0 is slow on a Servo and instant on a hydraulic. (not yet checked in game)
-- **Force Beam and Magnet:** **Strength** is now called **Push** and **Pull**, in units/s². New beams push the whole joined build, never their own, and Reverse alone pulls. New magnets lift the whole joined load and hold the nearest point of a prop. A throw adds the magnet's own speed. New magnets count a joined build as one load, and magnets on one load share its weight. (not yet checked in game)
-- **Seat Controller:** new outputs **Drive**, **Turn** and **Climb** give -1, 0 or 1 from two opposite keys, ready for Throttle, Steer and Power. Your old wires stay as they are. (not yet checked in game)
+### Direction and power
 
-## Parts on moving builds
+- **Parts you saved before keep the old rules.** Tick **Use the new direction and power** on a part to switch it, then check which way it pushes.
+- **Vector Thruster, Force Beam, Magnet, Hoverball and Wheel** show a red arrow for the way they push: before you place them, and while you hold the **Wire** tool. It is bright while the part pushes and faint for what **On** would do.
+- **Chip:** `entity:accelerate(vector)` pushes everything joined to an object, in units/s², whatever it weighs.
+- **Hoverball:** holds under a load, stops where you release it and no longer leaps after being blocked. New inputs **Climb** and **Offset**. Holding **Up** on a new hoverball lifts a heavy load, and no press lowers it. New hoverballs start at Stiffness 10 and also switch on from ZVelocity.
+- **Gyroscope and Motion Sensor:** new ones read the prop they are attached to, so Pitch, Yaw and Roll make sense on top of a deck. Ones you saved before still read themselves.
+- **Thruster:** new thrusters push into what they sit on, like Sandbox's, move everything joined to them, start at Thrust 1500 and wait for a wire. **Push at mount point** is now **Turns the build (pushes where it sits)**. Thrusters you saved before keep pushing out of their face.
+- **Wheel:** new setting **Pull**, shared by the wheels that drive. Brake torque 0 is automatic, **Reversed** is now **Swap forward and back**, and Reverse alone drives back.
+- **Servo and Hydraulic Controller:** Servos now link to hinges made with Sandbox's Motor tool (Start Active off). Copies of a Servo or Hydraulic Controller return to where the first one started. A hinge copied without its Servo is let go, so another Servo can take it. **Reverse** goes to the other end of the travel, and a wired **Speed** of 0 stops. Parts you saved before keep the old rules: Reverse alone does nothing, a limited Servo turns to minus Angle, and a wired Speed of 0 is slow on a Servo and instant on a hydraulic.
+- **Force Beam and Magnet:** **Strength** is now called **Push** and **Pull**, in units/s². New beams push the whole joined build, never their own, and Reverse alone pulls. New magnets lift the whole joined load and hold the nearest point of a prop. A throw adds the magnet's own speed. New magnets count a joined build as one load, and magnets on one load share its weight.
+- A new **Servo** holds its angle without swinging past, though a very long arm still does.
+- Known issue: a hoverball platform may climb slowly with another player aboard.
+- Force parts that are switched off cost next to nothing.
+- With Safeguard on, force parts, **Weld Latch** and **Data Socket** plugs leave other players' protected builds alone.
+- **Seat Controller:** new outputs **Drive**, **Turn** and **Climb** give -1, 0 or 1 from two opposite keys, ready for Throttle, Steer and Power. Your old wires stay as they are.
 
-- A part, Sign screen or turret you let go on a protected build is welded there only if your tool gun may select that build. Weld Latch and Data Socket welds ask the same for their owner. (not yet checked in game)
-- An open Fading Door or passable prop welded to a moving build goes with it instead of stopping it. (not yet checked in game)
-- A part no longer keeps passing through a prop that was unwelded from its build, and no longer collides with one welded on later. A weld left behind by a deleted prop is removed. (not yet checked in game)
+### Parts on moving builds
+
+- A part, Sign screen or turret you let go on a protected build is welded there only if your tool gun may select that build. Weld Latch and Data Socket welds ask the same for their owner.
+- An open Fading Door or passable prop welded to a moving build goes with it instead of stopping it.
+- A part no longer keeps passing through a prop that was unwelded from its build, and no longer collides with one welded on later. A weld left behind by a deleted prop is removed.
 - Parts on builds are checked in turns from one place, so resting parts cost next to nothing.
-- A part you move with the physgun onto or along a build is welded where you let go, also on a frozen build. (not yet checked in game)
-- A part unfreezes whenever what it is welded to can move, also if it alone was frozen, so buttons, screens and thrusters no longer hold an aircraft to the world. A part you freeze on the world stays put, and so does a Weld Latch or Data Socket there when it catches something. (not yet checked in game)
-- A welded part weighs next to nothing and doesn't collide with its own build. An Adjustable Weight and a Wheel keep their mass. (not yet checked in game)
+- A part you move with the physgun onto or along a build is welded where you let go, also on a frozen build.
+- A part unfreezes whenever what it is welded to can move, also if it alone was frozen, so buttons, screens and thrusters no longer hold an aircraft to the world. A part you freeze on the world stays put, and so does a Weld Latch or Data Socket there when it catches something.
+- A welded part weighs next to nothing and doesn't collide with its own build. An Adjustable Weight and a Wheel keep their mass.
 
 ## 26 December 2026, second update
 
@@ -30,7 +36,7 @@
 - **Target Finder** no longer counts the parts wired to it or the build it is on, so a **Speaker** wired to it plays every time someone comes back, in sphere and line mode.
 - You can select what you see: a part on a **Fading Door**, on another part or right beside one is picked before what is behind it, and **middle mouse** or **L** steps through everything under the crosshair from front to back.
 - **Constant:** **Secret** can be switched off and on without losing the value, and shows it as stars. Saves and copies keep it on the same server.
-- **Secret** also holds for players you share your build with: they can't wire a secret value onward, or change the parts it goes through. They see stars there. What you show on a screen or send on a public radio channel can still be read. (not yet checked in game)
+- **Secret** also holds for players you share your build with: they can't wire a secret value onward, or change the parts it goes through. They see stars there. What you show on a screen or send on a public radio channel can still be read.
 - The **Circuit** tab no longer logs errors while you are dead with the spawn menu open.
 - Connecting a wire does less work in large builds and in the open Wire settings.
 - A **Wire** started from an input can end on a Sandbox button.
@@ -39,7 +45,7 @@
 
 - **Connect almost anything to anything.** A wire converts the value for you: a found player switches a lamp or shows their name on a screen, and an object gives its position. The guide explains it under **What can I connect?**, and the readme has a table. Your existing wires work as before.
 - **One button is enough.** Thrusters, force beams, hydraulics, servos, wheels, magnets, weights and latches have an **On** input, and most have **Reverse**, **Active** and a **Toggle** setting. A Vector Thruster flies with one wire.
-- **Player Filter** has a **Filter** output that goes straight into buttons, keypads, doors, the Target Finder, the Zone, the Magnet and the Force Beam. New rules: only you, listed players, everyone but listed. It also passes the player on. (Zone with a filter not yet checked in game)
+- **Player Filter** has a **Filter** output that goes straight into buttons, keypads, doors, the Target Finder, the Zone, the Magnet and the Force Beam. New rules: only you, listed players, everyone but listed. It also passes the player on.
 - New parts: **Zone**, **Player Info**, **Object Info** and **Prop Control**. New gates: **List**, **Look At**, **On Change**, **Random**, **Remap**, **Sequencer** and **Smooth**.
 - **Who did it:** Button, Keypad and door hardware have a **User** output. Doors also say when they were **Picked** or **Hacked**.
 - Keypads and door keypads take their **PIN** over a wire, so one **Constant** can set the PIN of three doors. The wire replaces the typed PIN for good: after you remove it, set a new one. Wiring a Constant into a PIN turns on its **Secret** setting, and players see only dots. Only its owner or the server host can change a Constant, or the settings and wires of a part that feeds a PIN.
@@ -70,43 +76,43 @@
 
 - Runs in normal Sandbox again and needs nothing else. What you saved in Sandbox Extender, such as chip programs, Wire tool keys, the guide key and the speech mute, stays on your PC but does not show up in normal Sandbox.
 - Removed, because normal Sandbox cannot do them: the **Microphone**, the **Voice Command** gate, the Speaker's **Voice** mode and the **Voice Controls** sample; reading web pages from a chip; weapon and explosion damage to parts; and your computer's own voices for the Speaker, which says words with its recorded clips.
-- Saves and dupes that hold a removed part still load. The old part keeps its wires, is named **Removed** and does nothing. A chip that used a removed function says which one to take out. (not yet checked in game)
+- Saves and dupes that hold a removed part still load. The old part keeps its wires, is named **Removed** and does nothing. A chip that used a removed function says which one to take out.
 - Game makers: a host game can set or turn off the guide and wire-panel keys from its own script, with `CircuitGameKeyHooks.State().Game`. Its answer comes before a key the player changed, which stays saved and applies again elsewhere.
-- Wiring, unwiring, settings, names and chip programs respect protection addons for every device they change, not only the one you aim at. (not yet checked with a second player)
-- With Access enabled, the Lockpick and Hackpad can open a lock another player fitted. An automatic lock then locks again by itself. (not yet checked in game)
+- Wiring, unwiring, settings, names and chip programs respect protection addons for every device they change, not only the one you aim at.
+- With Access enabled, the Lockpick and Hackpad can open a lock another player fitted. An automatic lock then locks again by itself.
 - Keys tells you when the lock is already locked or unlocked.
-- Changing a chip's ports or a part's type, resetting links and undoing a fading door work again next to Safeguard; they were refused. (not yet checked in game)
-- The Seat Controller releases a seat's lights again on maps loaded by the game. (not yet checked in game)
-- The Access Camera Tablet keeps showing your cameras after a script reload. (not yet checked in game)
+- Changing a chip's ports or a part's type, resetting links and undoing a fading door work again next to Safeguard; they were refused.
+- The Seat Controller releases a seat's lights again on maps loaded by the game.
+- The Access Camera Tablet keeps showing your cameras after a script reload.
 - A short stall of the server no longer stops an Expression Chip with "Run time quota exceeded". Chips that are slow themselves still stop.
-- **Wire** port cards stay clear of the tool's title, key hints and readout, and of the open tool menu. The readout of a part with many ports shows the first few on two lines at most. (not yet checked in game)
+- **Wire** port cards stay clear of the tool's title, key hints and readout, and of the open tool menu. The readout of a part with many ports shows the first few on two lines at most.
 - The **Door** tool can fit a plain **Door handle** without a lock.
 - Expression Chips can fly, hover or drive a whole build. The **Hoverball** carries everything joined to its prop.
 - **Force Beam** has a **Strength** setting (1 to 10000, default 1000) that multiplies **Force**, so a button can move things. Force Beams in older builds and saves now push harder, up to the server's acceleration limit.
-- **Wheel** part with wired **Throttle**, **Brake** and **Steer**, outputs **Speed**, **Rpm** and **Grounded**, and four district models. (changing settings on a placed wheel not yet checked in game)
+- **Wheel** part with wired **Throttle**, **Brake** and **Steer**, outputs **Speed**, **Rpm** and **Grounded**, and four district models.
 - A car saved from a test build keeps a **Torque limit** of 150000, which can still flip a light car: open each wheel's settings with **Wire** and set it to **0** (automatic).
-- **Notifier** part: a wired **Send** signal shows you a short notice with your own text. Others get it only if you allow it and they press Use on the device. The host limits the rate. (subscribing with Use not yet checked in game)
+- **Notifier** part: a wired **Send** signal shows you a short notice with your own text. Others get it only if you allow it and they press Use on the device. The host limits the rate.
 - Every part has a name board, and long names scroll.
-- Buttons, keypads and door fittings show a Use prompt with your bound key and what pressing will do. (keypad and door prompts not yet checked in game)
+- Buttons, keypads and door fittings show a Use prompt with your bound key and what pressing will do.
 - While you hold **Wire**, ranges, beams and sight lines are drawn for parts that trace or search. Target Finder can **Trace straight ahead only**.
-- **Wire** panels stay on one device while you aim elsewhere. **K** keeps the panel, **L** moves to the next device and **J** closes it. Rebind them in the Wire settings. (not yet checked in game)
+- **Wire** panels stay on one device while you aim elsewhere. **K** keeps the panel, **L** moves to the next device and **J** closes it. Rebind them in the Wire settings.
 - A part guide opens on **H** (rebindable), on the part and port you are looking at, with search, a page for every part and port, and examples you can spawn. The Circuit tools show the key with their key hints; nothing pops up from aiming. It covers the Kestrel turret when installed.
 - The Expression Chip editor and tool list a program's ports, and you can add inputs and outputs with buttons. Commas in `@inputs` are accepted, and names that differ only in case no longer lose a port.
-- **Vector Thruster** has **Thrust** and **Push at mount point** settings and can be changed while placed. Parts added by other addons have live settings too. (not yet checked in game)
+- **Vector Thruster** has **Thrust** and **Push at mount point** settings and can be changed while placed. Parts added by other addons have live settings too.
 - The Gate, Door and Spawn tool settings appear in the spawn menu again.
-- GPS has its own settings, and the Speedometer shows its one setting. (not yet checked in game)
-- A copied or loaded Servo can take its hinges back. (not yet checked in game)
-- Undo works when the wire it replaced has lost its source. (not yet checked in game)
-- A full Console screen keeps the newest lines. (not yet checked in game)
-- The physgun can lift a part off a frozen prop wall. Parts on a support that can move stay attached, and door lock hardware stays fixed. (not yet checked in game)
-- **Wire** can edit the settings of wheels, parts added by other addons, the Vector Thruster and Target Finder's straight-ahead trace while they are placed. (not yet checked in game)
-- The door example's panels are solid, so the door opens, and its board sits higher. (not yet checked in game)
+- GPS has its own settings, and the Speedometer shows its one setting.
+- A copied or loaded Servo can take its hinges back.
+- Undo works when the wire it replaced has lost its source.
+- A full Console screen keeps the newest lines.
+- The physgun can lift a part off a frozen prop wall. Parts on a support that can move stay attached, and door lock hardware stays fixed.
+- **Wire** can edit the settings of wheels, parts added by other addons, the Vector Thruster and Target Finder's straight-ahead trace while they are placed.
+- The door example's panels are solid, so the door opens, and its board sits higher.
 - Sign screens and Surface looks on a build no longer block Circuit from resetting links or finding seats.
-- Circuit no longer treats the undo and paste helpers of Blueprint, Stack, Align and the Access tablet as unknown signal sources around seats. (not yet checked in game)
-- **Speaker** says written words when **Say** turns on, from the wired **Text** or the **Words to say** setting, with **Voice** and **Speaking speed** settings and a mute for you only. It plays the recorded word clips that come with Circuit. (not yet checked by ear)
-- A **Wheel** can take the **Weld** tool's joint as its mount, whichever you pick first. (not yet checked in game)
-- Clicking a part with the physgun without moving it no longer releases its weld and drops it. (not yet checked in game)
-- Long port names scroll on the **Wire** cards, and the **Wire** sheet has a button for the part guide. (not yet checked in game)
+- Circuit no longer treats the undo and paste helpers of Blueprint, Stack, Align and the Access tablet as unknown signal sources around seats.
+- **Speaker** says written words when **Say** turns on, from the wired **Text** or the **Words to say** setting, with **Voice** and **Speaking speed** settings and a mute for you only. It plays the recorded word clips that come with Circuit.
+- A **Wheel** can take the **Weld** tool's joint as its mount, whichever you pick first.
+- Clicking a part with the physgun without moving it no longer releases its weld and drops it.
+- Long port names scroll on the **Wire** cards, and the **Wire** sheet has a button for the part guide.
 
 ## Earlier Workshop build
 

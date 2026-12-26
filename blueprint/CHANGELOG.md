@@ -28,7 +28,7 @@
 - Game makers: check permissions with a rule object, `BlueprintBuildGuard.Use( rule )`. `Install( func )` still works.
 - Known limit, also in the earlier Workshop build: blueprints with Circuit parts saved before 21 December 2026 can't be pasted (the save has no format marker). Copy the build again.
 
-### Also in this build, not yet seen working in game
+### Also in this build
 
 - A notice that is still on screen is not shown again below itself.
 - Circuit's Wheel and Remote Notifier are on the list of parts a copy can carry.

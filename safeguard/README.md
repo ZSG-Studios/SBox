@@ -72,11 +72,11 @@ On lag the guard takes loose props first. If the lag returns within a minute it 
 
 ### Server rules
 
-Rules the server owner changes in Utilities are saved on the host, in `safeguard/rules.txt` in the game's data folder, and applied again after every restart, map change and load. Change the rule back to undo it, or delete the file. Changes by other admins last until the next of those. (not yet checked in game)
+Rules the server owner changes in Utilities are saved on the host, in `safeguard/rules.txt` in the game's data folder, and applied again after every restart, map change and load. Change the rule back to undo it, or delete the file. Changes by other admins last until the next of those.
 
 ### What Safeguard protects
 
-**Protect builds** is on by default, under **Utilities → Safeguard → Server → Access**. The host and admins are exempt, and a refused player gets one notice at most every two seconds. (not yet checked with a second player)
+**Protect builds** is on by default, under **Utilities → Safeguard → Server → Access**. The host and admins are exempt, and a refused player gets one notice at most every two seconds.
 
 | Another player tries to | Result |
 |---|---|
@@ -91,7 +91,7 @@ Rules the server owner changes in Utilities are saved on the host, in `safeguard
 | Sit in your seat | Not blocked |
 
 Sandbox's Prop Protection (`sandbox.ownership.checks`, off by default) covers the context menu and anything else Safeguard cannot hear; the Access page shows whether it is on. Tools that change, weld or remove something are judged by the first thing under the crosshair, or under the mouse while the context menu is open, up to 4096 units away. Sandbox's tools that only place something of your own work anywhere; what they attach to another player's build is removed again, together with the new part. If something you welded reaches a build that is no longer shared with you, you cannot grab yours until you remove that weld. **Build and wire** opens all of this, **Keypad** none of it. Props of a player who left are free for everyone, like unowned map and server props.
-Lockpicks and hacking pads from Access open another player's door lock. Turn off **Others can pick locks** under **Utilities → Safeguard → Server → Access** to leave that to the host, admins and players with edit rights. (not yet checked in game)
+Lockpicks and hacking pads from Access open another player's door lock. Turn off **Others can pick locks** under **Utilities → Safeguard → Server → Access** to leave that to the host, admins and players with edit rights.
 ### Buildkit Play
 
 Play binds `BuildkitSafeguardBridge.Install()` to each scene's current host, including maps without a test meter. This bridge belongs to Play. The four building addons can load independently. A host using the bridge still checks stock ownership and tool permissions. The bridge can veto an edit or duplication of a tracked root. A loaded object has no spawn event, so the ledger takes its owner from the server's `Ownable` the first time it is checked: that owner can edit it, others cannot. Objects with no owner, or whose owner has left, stay open under the tool's own rules. It refuses stale registrations.

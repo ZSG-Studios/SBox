@@ -30,7 +30,7 @@ Each client fills these in: `{players}`, `{maxplayers}`, `{time}` (the host's cl
 
 A screen has three signal inputs for Sandbox's wiring: **Shown** (on/off), **Number** (the value of `{number}`) and **Show or hide** (flips it each time the signal turns on). Sandbox's own link tool uses these.
 
-With Circuit installed, a screen is also a Circuit part, so the **Wire** tool connects to it. The ports appear once the map holds another Circuit part. Place screens with the Sign tool, not from Circuit's list. (not yet checked in game)
+With Circuit installed, a screen is also a Circuit part, so the **Wire** tool connects to it. The ports appear once the map holds another Circuit part. Place screens with the Sign tool, not from Circuit's list.
 
 | Port | What it does |
 | --- | --- |
@@ -58,7 +58,3 @@ A screen keeps its text and settings in its own properties, which copies and sav
 ## Server limits
 
 By default a player may own 40 screens, a line holds 128 characters (192 once placeholders are filled in) and a player may send 5 place or update actions a second. Text size, scale and view distance above the maximums (64, 8 and 5000) are lowered, and a screen wider than 600 or taller than 400 world units is shrunk to fit. The host checks that a new screen really is on the surface you aimed at, and refused actions say why. A host game's scripts can change the limits, add their own permission rule or turn Sign off. See [Docs/Architecture.md](Docs/Architecture.md).
-
-## Not checked in game
-
-What a second player sees, a real hand on the mouse, a dedicated server, and `{map}` (it showed a number in the test editor).

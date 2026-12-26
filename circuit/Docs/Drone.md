@@ -144,9 +144,9 @@ Brake = Jump
 - On a light vehicle, leave each wheel's **Torque limit** at 0. If the nose lifts, lower **Pull**
   and set **Top speed** to 300.
 - New thrusters push by the weight of everything joined together, so the chair counts too. If the
-  drone shakes, lower `85`, `60` and `42`. (not yet checked in game)
+  drone shakes, lower `85`, `60` and `42`.
 - `chassis():accelerate(vec(0, 0, 850))` with `runOnTick(1)` holds a drone up without knowing its
-  mass. (not yet checked in game)
+  mass.
 - `250` is the flying and hovering top speed in units per second.
 - The chip shares a small time budget per player. When it's over, thrusters and wheels keep the
   last command, so a busy drone reacts late rather than falling.

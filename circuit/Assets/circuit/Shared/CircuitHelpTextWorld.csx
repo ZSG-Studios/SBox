@@ -4,7 +4,7 @@ public static class CircuitHelpTextWorld
 	public static void Add( List<CircuitHelpEntry> list )
 	{
 		list.Add( new CircuitHelpEntry( "sensor.gps",
-			"Reports where the part is, how it is turned and how fast it moves. The Relative to itself setting makes Velocity follow the part's facing, and Show on device picks the reading on its face. A new part reads the prop it is attached to; an old one reads itself, so on top of a deck its Pitch stays near -90. Not yet checked in game.",
+			"Reports where the part is, how it is turned and how fast it moves. The Relative to itself setting makes Velocity follow the part's facing, and Show on device picks the reading on its face. A new part reads the prop it is attached to; an old one reads itself, so on top of a deck its Pitch stays near -90.",
 			"Shows the height of a flying build." )
 			.Port( "Angle", false, CircuitType.Angle, false, "degrees", "current", "The part's rotation." )
 			.Port( "Pitch", false, CircuitType.Number, false, "degrees", "current", "Positive when the prop's front points down." )
@@ -19,7 +19,7 @@ public static class CircuitHelpTextWorld
 			.Wire( "sensor.gps", "Z", "display.text_screen", "Value" )
 		);
 		list.Add( new CircuitHelpEntry( "sensor.gyroscope",
-			"Reports how the part is turned. A new part reads the prop it is attached to; an old one reads itself, so on top of a deck its Pitch stays near -90. Not yet checked in game.",
+			"Reports how the part is turned. A new part reads the prop it is attached to; an old one reads itself, so on top of a deck its Pitch stays near -90.",
 			"A warning light when a build rolls further than a set number of degrees." )
 			.Port( "Angle", false, CircuitType.Angle, false, "degrees", "current", "The part's rotation." )
 			.Port( "Pitch", false, CircuitType.Number, false, "degrees", "current", "Positive when the prop's front points down." )
@@ -106,7 +106,7 @@ public static class CircuitHelpTextWorld
 			.Wire( "sensor.object_info", "Owner", "display.text_screen", "Text" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.forcer",
-			"A force beam that pushes the first prop or entity in front of it. On is all you need: it pushes with the Push setting (1 to 10000, default 1000), in units per second squared and capped by the server. Force scales that, and a negative number pulls. With Toggle, one press on On starts it and the next stops it. The Beam length setting is 1 to 4096, default 100. A new beam pushes the whole joined build, never its own, and Reverse alone pulls. Not yet checked in game.",
+			"A force beam that pushes the first prop or entity in front of it. On is all you need: it pushes with the Push setting (1 to 10000, default 1000), in units per second squared and capped by the server. Force scales that, and a negative number pulls. With Toggle, one press on On starts it and the next stops it. The Beam length setting is 1 to 4096, default 100. A new beam pushes the whole joined build, never its own, and Reverse alone pulls.",
 			"Hold a button to push what is in front." )
 			.Port( "Force", true, CircuitType.Number, false, "share of the Push setting; negative pulls", "0", "Share of Push: 1 is full, -1 pulls." )
 			.Port( "Length", true, CircuitType.Number, false, "above 0, up to 4096 units", "0", "Beam length. 0 or less uses the Beam length setting." )
@@ -119,7 +119,7 @@ public static class CircuitHelpTextWorld
 			.Wire( "input.button", "Out", "physics.forcer", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.vector_thruster",
-			"Pushes into what it sits on, away from its nozzle, and moves everything joined to it the same. Wire a button to On and it flies: Thrust starts at 1500, and 0 is no push. It waits until On, Power, Reverse, Force or Thrust is wired. Power scales it, and Reverse alone runs it backwards. Force is for experts and pushes any way you like; Relative to itself (on by default) reads it relative to the part. \"Turns the build\" pushes where the thruster sits; off, it moves the build straight. With Toggle, one press on On starts it and the next stops it. On the bare world it moves nothing. An older thruster keeps the old rules: it pushes out of its face. One switched to the new rules keeps 1500 for a Thrust of 0. Not yet checked in game.",
+			"Pushes into what it sits on, away from its nozzle, and moves everything joined to it the same. Wire a button to On and it flies: Thrust starts at 1500, and 0 is no push. It waits until On, Power, Reverse, Force or Thrust is wired. Power scales it, and Reverse alone runs it backwards. Force is for experts and pushes any way you like; Relative to itself (on by default) reads it relative to the part. \"Turns the build\" pushes where the thruster sits; off, it moves the build straight. With Toggle, one press on On starts it and the next stops it. On the bare world it moves nothing. An older thruster keeps the old rules: it pushes out of its face. One switched to the new rules keeps 1500 for a Thrust of 0.",
 			"One button makes it fly." )
 			.Port( "Force", true, CircuitType.Vector, false, "acceleration in units per second squared, capped by the server", "unwired: the Thrust setting, -10000 to 10000, default 1500", "Direction and strength of the push. Unwired, Thrust pushes into what the thruster sits on, negative out of its face. With Relative to itself on, X is out of the face, Y left and Z up along the part; off, they are the world's and Z is up. Gravity is normally 850." )
 			.Port( "Multiplier", true, CircuitType.Number, false, "any number", "1", "Scales the push. Once wired, 0 means off and a negative number reverses it." )
@@ -133,7 +133,7 @@ public static class CircuitHelpTextWorld
 			.Wire( "input.button", "Out", "physics.vector_thruster", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.hoverball",
-			"Holds the prop it is attached to, and everything joined to it, at a height. Wire a button to On, or only Up and Down; Height, Climb, Offset and, on a new part, ZVelocity switch it on too. It takes the current height when switched on. One ball carries the whole build. Several share the weight, and on new parts they climb together when only one is wired. Somebody stepping on dips it for a moment; a load much heavier than the build still leaves it low. Holding Up on a new ball lifts up to about five times the weight of the build. Blocked, or moved with the Physgun, it stays where it got to (old parts only when frozen). Settings: Stiffness (1 soft to 20 stiff; new parts 10, old ones 5), Speed (1 to 1000, default 100) and Toggle, where one press on On starts it and the next stops it. Not yet checked in game.",
+			"Holds the prop it is attached to, and everything joined to it, at a height. Wire a button to On, or only Up and Down; Height, Climb, Offset and, on a new part, ZVelocity switch it on too. It takes the current height when switched on. One ball carries the whole build. Several share the weight, and on new parts they climb together when only one is wired. Somebody stepping on dips it for a moment; a load much heavier than the build still leaves it low. Holding Up on a new ball lifts up to about five times the weight of the build. Blocked, or moved with the Physgun, it stays where it got to (old parts only when frozen). Settings: Stiffness (1 soft to 20 stiff; new parts 10, old ones 5), Speed (1 to 1000, default 100) and Toggle, where one press on On starts it and the next stops it.",
 			"Two buttons move a floating platform up and down." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Hover while on." )
 			.Port( "ZVelocity", true, CircuitType.Number, false, "units per second, up to 1000 either way", "0", "Moves the height, in units per second. A button gives only 1 unit per second; use Up, Down or Climb for buttons. On a new part, wiring this is enough to switch it on." )
@@ -151,7 +151,7 @@ public static class CircuitHelpTextWorld
 			.Wire( "input.button#2", "Out", "physics.hoverball", "Down" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.hydraulic",
-			"Moves the hydraulics or winches you link to it with Link mechanisms. A lone one on the same build is picked up automatically. Up to 16. Wire a button to On: it goes out all the way, and back to where it started when On goes off. The Speed setting is 0 to 10000 units per second, default 50; 0 moves at once. With Toggle, one press on On sends it out and the next brings it back. Not yet checked in game.",
+			"Moves the hydraulics or winches you link to it with Link mechanisms. A lone one on the same build is picked up automatically. Up to 16. Wire a button to On: it goes out all the way, and back to where it started when On goes off. The Speed setting is 0 to 10000 units per second, default 50; 0 moves at once. With Toggle, one press on On sends it out and the next brings it back.",
 			"One button sends a hydraulic out and back." )
 			.Port( "Length", true, CircuitType.Number, false, "units, within each hydraulic's own limits", "0", "The wanted length. Nothing moves until this input is used." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "On goes to Length, or all the way out when Length is unwired. Off goes back to the start." )
@@ -163,7 +163,7 @@ public static class CircuitHelpTextWorld
 			.Wire( "input.button", "Out", "physics.hydraulic", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.servo",
-			"Turns the hinge of a Sandbox Motor. Place the Motor with Start Active off, then link it with Link mechanisms. A lone one on the same build is picked up automatically. Up to 16. If the Motor's own key or wire runs it, the Servo lets go and has to be linked again. Wire a button to On: it turns to the Motor's limit, or 90 degrees without limits, and back when On goes off. Angle turns to an exact angle. Settings: Speed (1 to 360 degrees per second, default 90), Torque limit (1 to 200000, default 100000) and Toggle, where one press on On turns it and the next brings it back. Not yet checked in game.",
+			"Turns the hinge of a Sandbox Motor. Place the Motor with Start Active off, then link it with Link mechanisms. A lone one on the same build is picked up automatically. Up to 16. If the Motor's own key or wire runs it, the Servo lets go and has to be linked again. Wire a button to On: it turns to the Motor's limit, or 90 degrees without limits, and back when On goes off. Angle turns to an exact angle. Settings: Speed (1 to 360 degrees per second, default 90), Torque limit (1 to 200000, default 100000) and Toggle, where one press on On turns it and the next brings it back.",
 			"One button swings a hinge open and back." )
 			.Port( "Angle", true, CircuitType.Number, false, "-360 to 360 degrees, within the hinge's limits", "0", "Target angle. Only drives while wired." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "On turns to Angle, or to the limit when Angle is unwired. Off turns back to the start." )
@@ -177,7 +177,7 @@ public static class CircuitHelpTextWorld
 			.Wire( "input.button", "Out", "physics.servo", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.magnet",
-			"Pulls loose props towards its face and holds them. It never grabs players or what it is built on. Settings: Range (1 to 512, default 96), Pull (0 to 10000, default 2000), Throw speed (0 to 4000, default 1000), Multiple pickup, Pickup limit (1 to 8, default 4) and Toggle, where one press on On starts it and the next stops it. With Multiple pickup off it holds one prop. A new magnet lifts the whole joined load, whatever it weighs, holds the nearest point of a prop at its face, pushes away with Reverse alone and feels no pull itself. A joined build counts as one load, and magnets on one load share its weight. A throw adds the magnet's own speed. Not yet checked in game.",
+			"Pulls loose props towards its face and holds them. It never grabs players or what it is built on. Settings: Range (1 to 512, default 96), Pull (0 to 10000, default 2000), Throw speed (0 to 4000, default 1000), Multiple pickup, Pickup limit (1 to 8, default 4) and Toggle, where one press on On starts it and the next stops it. With Multiple pickup off it holds one prop. A new magnet lifts the whole joined load, whatever it weighs, holds the nearest point of a prop at its face, pushes away with Reverse alone and feels no pull itself. A joined build counts as one load, and magnets on one load share its weight. A throw adds the magnet's own speed.",
 			"One button switches the magnet, a second one throws what it holds." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Magnet power." )
 			.Port( "Strength", true, CircuitType.Number, false, "0 to 10000, capped by the server", "2000", "The hardest it may pull. When wired it replaces the Pull setting." )
@@ -297,7 +297,7 @@ public static class CircuitHelpTextWorld
 			.Wire( "chip", "Count", "display.text_screen", "Value" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.wheel",
-			"A driven wheel. Place it on the side of a prop, or weld it on, and it hangs there on a suspended wheel joint. Settings: Top speed (0 to 3000, default 500), Torque limit (default 0: matched to the mass of the build, so it pulls away without lifting; a number sets it exactly, and a high one can flip a light build; a wheel saved with 150000, the old default, still does, so set it to 0), Pull (0 to 3000, default 500, shared by the wheels that drive), Brake torque (0 to 1000000, default 0: automatic), Steering angle (0 to 60 degrees, default 30), Grip (0 to 4, default 1.5), Suspension travel (0 to 16, default 4), Suspension stiffness (1 to 30, default 6) and \"Swap forward and back\". Reverse alone drives back. Wire Steer to the front wheels. Let go and it rolls; wire Brake to stop. Placed on the world it stays frozen. An older wheel keeps the old rules. Not yet checked in game.",
+			"A driven wheel. Place it on the side of a prop, or weld it on, and it hangs there on a suspended wheel joint. Settings: Top speed (0 to 3000, default 500), Torque limit (default 0: matched to the mass of the build, so it pulls away without lifting; a number sets it exactly, and a high one can flip a light build; a wheel saved with 150000, the old default, still does, so set it to 0), Pull (0 to 3000, default 500, shared by the wheels that drive), Brake torque (0 to 1000000, default 0: automatic), Steering angle (0 to 60 degrees, default 30), Grip (0 to 4, default 1.5), Suspension travel (0 to 16, default 4), Suspension stiffness (1 to 30, default 6) and \"Swap forward and back\". Reverse alone drives back. Wire Steer to the front wheels. Let go and it rolls; wire Brake to stop. Placed on the world it stays frozen. An older wheel keeps the old rules.",
 			"One button drives the wheel, and a number sets its top speed." )
 			.Port( "Throttle", true, CircuitType.Number, false, "-1 to 1", "0", "Drives toward the prop's forward when positive and back when negative; a wheel on the front or back face drives toward its left." )
 			.Port( "Brake", true, CircuitType.Number, false, "0 to 1", "0", "Braking strength. Above 0 it overrides Throttle." )

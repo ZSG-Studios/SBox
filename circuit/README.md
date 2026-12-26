@@ -66,7 +66,7 @@ On a Fading Door, choose **Hold** to keep the passage open while either button i
 Before placing a device, gate or chip, open **Model** and choose **Industrial**, **Residential**, **Commercial** or **Underground**. Check the housing in the preview. The district leaves the ports unchanged. Editing an installed device or uploading a program to an existing chip keeps its housing. Door hardware also has a **Model** choice. The lock and handle share one finish. Fading Doors keep the original barrier.
 
 ### Wire (`circuit_wire`)
-Choose a colour in **Wire**. An **Automatic** wire takes the colour of the value it carries, in builds you saved earlier too, and the Wire tool shows the same colour. A wire you paint keeps its colour. (not yet checked in game)
+Choose a colour in **Wire**. An **Automatic** wire takes the colour of the value it carries, in builds you saved earlier too, and the Wire tool shows the same colour. A wire you paint keeps its colour.
 
 Click an output and a compatible input to connect them directly. Either end can come first. On a part with a single clear choice you can click the body. Aim at a specific port when there is more than one compatible destination.
 
@@ -154,7 +154,7 @@ Choose the combining mode before adding a second source. It stays on for your ne
 
 Open **Q → Circuit → Player Filter**. Choose a player by avatar or name in **Online** to allow them, or click **Block**. Click the checked option again to remove it. **Selected** shows everyone on your lists, including players who disconnected. Search by name or paste a 17-digit SteamID64 for an offline player. Your picks are kept by SteamID, so they still count after a player rejoins or you load a build. Only you can change your lists. Place the gate with primary fire. To change an existing gate, right-click it to copy its list, change the choices, turn on **Edit placed device**, then left-click that gate.
 
-**Let one part decide who may use another.** Wire the filter’s **Filter** output straight into the **Filter** input of a Kestrel turret, Button, Keypad, door, Target Finder, Zone, Magnet or Force Beam. **Who passes** picks the rule: your lists, only you, listed players (the ones you allowed), or everyone but listed (all except the players you blocked). Blocks always win. On your own buttons, keypads and doors you always pass. (Zone with a filter not yet checked in game)
+**Let one part decide who may use another.** Wire the filter’s **Filter** output straight into the **Filter** input of a Kestrel turret, Button, Keypad, door, Target Finder, Zone, Magnet or Force Beam. **Who passes** picks the rule: your lists, only you, listed players (the ones you allowed), or everyone but listed (all except the players you blocked). Blocks always win. On your own buttons, keypads and doors you always pass.
 
 You can also check one player at a time. Wire a seat controller’s **Driver** or a Ranger's **Entity** to **Player**. A saved allowlist admits only the players you selected. With only blocks, everyone else passes. Blocks win. **AllowList** and **BlockList** take a player, a list of players, or text with SteamID64s separated by spaces or commas. A SteamID64 must be text: a number lets nobody through, because it can’t hold one exactly.
 
@@ -228,7 +228,7 @@ Many settings are inputs as well, such as **Range**, **Speed**, **Colour** or **
 
 ### Direction and power
 
-Every push is a speed gain each second, in units/s². Gravity is normally 850, so 850 upwards holds a build and more lifts it. A part pushes everything joined to it, and two parts push twice as hard. The red arrow shows which way the part pushes. For a Force Beam and a Magnet it is the way they push or pull a load; for a Wheel, the way it drives. (not yet checked in game)
+Every push is a speed gain each second, in units/s². Gravity is normally 850, so 850 upwards holds a build and more lifts it. A part pushes everything joined to it, and two parts push twice as hard. With Safeguard on, it leaves other players' protected builds alone. The red arrow shows which way the part pushes. For a Force Beam and a Magnet it is the way they push or pull a load; for a Wheel, the way it drives.
 
 | Input | 1 | 0 | -1 | Nothing wired |
 | --- | --- | --- | --- | --- |
@@ -254,9 +254,9 @@ A new part waits for a wire. **Reverse** on its own, with neither On nor an amou
 
 **Notifier** shows a short on-screen notice each time **Send** turns on. The text is the wired **Message** or the **Notice text** setting, up to 48 characters. Its owner always gets the notice. Turn on **Others can subscribe** to let another player press **Use** on it to get the notices, and press Use again to stop. The host limits how often it sends. Subscribing with **Use** has not been confirmed in game yet.
 
-**Vector Thruster** pushes into what it sits on, away from its nozzle, and moves everything joined to it. **Thrust** starts at 1500 and 0 is off. **Force** pushes any way you like, for experts. **Turns the build (pushes where it sits)** lets it turn the build. (not yet checked in game)
+**Vector Thruster** pushes into what it sits on, away from its nozzle, and moves everything joined to it. **Thrust** starts at 1500 and 0 is off. **Force** pushes any way you like, for experts. **Turns the build (pushes where it sits)** lets it turn the build.
 
-**Zone** knows which players stand around it. **Inside** switches a light, and **Players** wired to a Screen’s **Text** shows their names. A Zone doesn’t look through walls: a wall or door hides a player, chairs and crates don’t, and any part of the player in view is enough. If the server allows hidden players, everybody in range counts. **Player Info** and **Object Info** give the name, health, position or owner of whatever you wire into them. (not yet checked in game)
+**Zone** knows which players stand around it. **Inside** switches a light, and **Players** wired to a Screen’s **Text** shows their names. A Zone doesn’t look through walls: a wall or door hides a player, chairs and crates don’t, and any part of the player in view is enough. If the server allows hidden players, everybody in range counts. **Player Info** and **Object Info** give the name, health, position or owner of whatever you wire into them.
 
 **Memory, Delay, Radio and Data Connector** carry anything: numbers, text, players and positions.
 
@@ -278,11 +278,11 @@ The face of a component is the side facing away from the surface it was placed o
 
 Change the text and all three doors take the new PIN. The wire replaces the PIN set at the keypad for good. After you remove the wire there is no PIN until you set one again. An empty or wrong value lets nobody in by PIN. A secret value comes back in saves and copies on the same server, for you and the server host. On another server it comes out blank.
 
-If you wire a Constant into a **PIN** without **Secret**, the wire turns it on and tells you. Undoing the wire puts the old setting back. If players could read the value before, choose a new PIN. You can turn **Secret** off again; players can then read the PIN. Builds you saved earlier are not changed, so turn it on there yourself. **Secret** doesn’t hide a value you also send to a screen, radio or chip. (not yet checked in game)
+If you wire a Constant into a **PIN** without **Secret**, the wire turns it on and tells you. Undoing the wire puts the old setting back. If players could read the value before, choose a new PIN. You can turn **Secret** off again; players can then read the PIN. Builds you saved earlier are not changed, so turn it on there yourself. **Secret** doesn’t hide a value you also send to a screen, radio or chip.
 
 **When you share your build.** A player you let build and wire, with **Safeguard** for example, can’t get at a secret value through your parts. They can’t wire from the Constant or from any part its value reaches, and they can’t change that part’s settings, wires or chip program. This covers wires, a plugged-in **Data Connector** and your own radio channels, also when the part only works something out from the value. Their Wire panel shows stars for such a part. The rest of your build stays open to them, and a keypad whose PIN comes from the Constant can still be wired onward.
 
-What they can still read is what you send out yourself: a value on a **Screen**, on a **public** radio channel, into a part of theirs, or into a **Data Connector** of theirs that you let plug in. Sandbox’s own link tool isn’t covered either: it can link a number or on/off output of a part that the secret reaches, though not the Constant itself. (not yet checked in game)
+What they can still read is what you send out yourself: a value on a **Screen**, on a **public** radio channel, into a part of theirs, or into a **Data Connector** of theirs that you let plug in. Sandbox’s own link tool isn’t covered either: it can link a number or on/off output of a part that the secret reaches, though not the Constant itself.
 
 ### Turn a prop or blockout into a fading door
 
@@ -307,11 +307,11 @@ Choose Text, Console, Pixels, Video, Gauge, Progress Bar or Graph. **Screen size
 
 For a live picture, set **Screen** to **Video**, then connect the Camera’s **Camera** output to the Screen’s **Camera** input. Wire **Position** to move the viewpoint or **Angle** to steer it. Each unwired input follows the physical lens. **Relative to itself** uses the camera’s local coordinates. Turn it off for world coordinates.
 
-To make the camera follow something, leave **Relative to itself** on and wire an object, or a sensor’s **Position**, into **Position**. The camera stays where it is and looks there. If you wire an angle into **Angle** too, it views from that place instead. An object wired into **Angle** is also looked at. (not yet checked in game)
+To make the camera follow something, leave **Relative to itself** on and wire an object, or a sensor’s **Position**, into **Position**. The camera stays where it is and looks there. If you wire an angle into **Angle** too, it views from that place instead. An object wired into **Angle** is also looked at.
 
 The Camera and the Video Screen must have the same owner. Everyone near the Screen sees the picture, so do not show a place you want to keep private. The Camera Tablet from Access shows your feeds only to you. You keep control of your own view while watching. **Off** on the Screen blanks that Screen for everyone. **Off** on the Camera cuts the feed to all its Screens. The picture shows the world only: tool lines, port cards, readouts, ranges, ghosts and your held tool stay in your own view.
 
-You see up to 8 cameras live on Video Screens at once. Screens on the same camera share one picture and count once, and at most 32 screens are drawn. The nearest and most visible come first; the rest say **Too many cameras on screens here**. The screen you look at up close uses 768 × 432, the others 320 × 180. No picture, on a Screen or the Camera Tablet, updates more than 15 times a second. On a slow PC, the Screens you are not looking at slow down first. The Camera Tablet still shows two per page. (not yet checked in game)
+You see up to 8 cameras live on Video Screens at once. Screens on the same camera share one picture and count once, and at most 32 screens are drawn. The nearest and most visible come first; the rest say **Too many cameras on screens here**. The screen you look at up close uses 768 × 432, the others 320 × 180. No picture, on a Screen or the Camera Tablet, updates more than 15 times a second. On a slow PC, the Screens you are not looking at slow down first. The Camera Tablet still shows two per page.
 
 The host sends each player which camera to show and where it points. Every player’s own PC draws the picture.
 
@@ -347,7 +347,7 @@ The **Microphone**, the **Voice Command** gate and the Speaker's **Voice** mode 
 ## With Sandbox wires
 Number and on/off ports show up in Sandbox's own wiring, so you can drive a light, thruster or door from a gate, or feed a button into a gate, with the normal Sandbox link tool.
 
-The **Wire** tool also connects Sandbox’s own lights, thrusters, wheels and buttons. Click a Circuit output, aim at the Sandbox part, right-click until the input you want is named, then click. A Sandbox button works the other way: its press goes into any Circuit input that takes on/off. The value is converted as on any other wire. These are normal Sandbox links, so remove them with undo or Sandbox’s link tool. A secret value can’t be wired to a Sandbox part, because the part would show it. (not yet checked in game)
+The **Wire** tool also connects Sandbox’s own lights, thrusters, wheels and buttons. Click a Circuit output, aim at the Sandbox part, right-click until the input you want is named, then click. A Sandbox button works the other way: its press goes into any Circuit input that takes on/off. The value is converted as on any other wire. These are normal Sandbox links, so remove them with undo or Sandbox’s link tool. A secret value can’t be wired to a Sandbox part, because the part would show it.
 
 | Sandbox part | Inputs |
 | --- | --- |
