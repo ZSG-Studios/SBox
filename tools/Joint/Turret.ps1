@@ -90,7 +90,13 @@ $use = @'
 var turret = Game.ActiveScene.GetAllComponents<KestrelTurret>().First();
 Look( new Vector3( -90, 0, 0 ), turret.GameObject.GetBounds().Center );
 turret.Operate( false, false );
-return turret.Gun.IsValid() ? (turret.Armed ? "armed" : "mounted") : "nothing";
+if ( turret.Gun.IsValid() ) return turret.Armed ? "armed" : "mounted";
+var eye = player.EyeTransform;
+var sight = scene.Trace.Ray( eye.Position, eye.Position + eye.Rotation.Forward * 128f ).IgnoreGameObjectHierarchy( player.GameObject ).Run();
+var held = player.GetComponent<PlayerInventory>().ActiveWeapon;
+return $"nothing (health={turret.Health}, owner is caller={turret.GameObject.GetComponent<Ownable>()?.Owner == me}, active={turret.Active}, " +
+	$"sight hit={sight.Hit} {sight.GameObject?.Name} root={sight.GameObject?.Root.Name} solid start={sight.StartedSolid}, eye {eye.Position} turret {turret.WorldPosition}, " +
+	$"held={(held.IsValid() ? held.GameObject.Name : "nothing")}, parts=" + string.Join( ",", turret.GameObject.Children.Select( x => x.Name ) ) + ")";
 '@
 
 # What the case asks of the gun between mounting and arming.
