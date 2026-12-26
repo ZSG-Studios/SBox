@@ -5,8 +5,8 @@ With the context menu open, a guest's tool click acts on what is under the mouse
 Safeguard allows or refuses it by that object.
 
 .DESCRIPTION
-Two boxes, the guest's and the host's, and the guest holds the Remover. The menu key is held and a left click sent
-through the engine's input router with the cursor on one box and the screen centre on the other.
+Two boxes, the guest's and the host's, and the guest holds the Remover. The menu key is held and a left click made
+as the tool's attack action with the cursor on one box and the screen centre on the other.
 - Cursor on the host's box, centre on the guest's: nothing may be removed.
 - Cursor on the guest's box, centre on the host's: the guest's box goes. This also shows the clicks arrive at all.
 Both the cursor's and the eyes' rays are read on the guest before each click: a cursor the script could not put on
@@ -50,7 +50,15 @@ void Send( string method, params object[] values )
 		? Enum.Parse( types[i].ParameterType, (string)x ) : Convert.ChangeType( x, types[i].ParameterType ) ).ToArray() );
 }
 var token = new GameObject( true, "joint_menu" );
-Action hold = () => { if ( token.IsValid() ) Sandbox.Input.SetAction( "inspectmenu", true ); };
+var clickUntil = 0.0;
+var clicked = false;
+Action hold = () =>
+{
+	if ( !token.IsValid() ) return;
+	Sandbox.Input.SetAction( "inspectmenu", true );
+	// The tool reads this action; a mouse event sent to the router did not reach it in the guest's window.
+	if ( clicked ) Sandbox.Input.SetAction( "attack1", Time.NowDouble < clickUntil );
+};
 Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, hold, "joint", "menu" );
 Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, hold, "joint", "menu" );
 try
@@ -71,10 +79,9 @@ try
 	var eyes = Under( "Player.FindLocalPlayer().EyeTransform.ForwardRay" );
 	if ( cursor == "__AT__" && eyes == "__CENTRE__" )
 	{
-		Send( "OnMouseButton", "MouseLeft", true, 1 );
-		await Task.Delay( 120, cancellationToken );
-		Send( "OnMouseButton", "MouseLeft", false, 1 );
-		await Task.Delay( 600, cancellationToken );
+		clickUntil = Time.NowDouble + 0.15;
+		clicked = true;
+		await Task.Delay( 700, cancellationToken );
 	}
 	return new { problem = "", cursor, eyes };
 }
