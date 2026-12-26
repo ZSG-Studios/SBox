@@ -1,5 +1,9 @@
 # Stack changelog
 
+## 26 December 2026
+
+- With **Freeze** and **Weld** on, copies of a loose prop move with it instead of holding it still.
+
 ## 24 December 2026
 
 - Runs in normal Sandbox again and needs nothing else. Removed: the Stack limits a server owner could set from the console. The built-in limits stay.

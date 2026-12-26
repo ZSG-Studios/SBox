@@ -19,7 +19,8 @@ public static class StackCopier
 	/// Spawns a copy of <paramref name="source"/> (a prop, see <see cref="StackSource.Find"/>) at
 	/// <paramref name="at"/>, owned by <paramref name="owner"/>. Model, skin and body groups are always
 	/// copied; material (with any <see cref="LookComponents"/>), colour and physics surface only when
-	/// <paramref name="request"/> asks.
+	/// <paramref name="request"/> asks. A copy that will be welded to a loose prop is left loose and given
+	/// its motion, so it moves with it instead of holding it still.
 	/// </summary>
 	public static GameObject Spawn( GameObject source, Transform at, StackRequest request, Connection owner )
 	{
@@ -56,7 +57,9 @@ public static class StackCopier
 
 		if ( request.CopyMaterial ) CopyMaterial( source, go );
 		if ( request.CopyPhysics ) CopySurface( source, go );
-		if ( request.Freeze ) Freeze( go );
+		var carrier = request.Weld == StackWeld.None ? null : Loose( source );
+		if ( carrier is not null ) Carry( go, carrier );
+		else if ( request.Freeze ) Freeze( go );
 
 		if ( go.Network.Active ) go.Network.Refresh();
 		return go;
@@ -107,6 +110,20 @@ public static class StackCopier
 
 		foreach ( var collider in copy.GetComponents<Collider>() )
 			collider.Surface = surface;
+	}
+
+	// The original's body when it can move. Every weld of a stack leads back to it.
+	static Rigidbody Loose( GameObject source )
+	{
+		var body = source.GetComponent<Rigidbody>();
+		return body.IsValid() && body.MotionEnabled ? body : null;
+	}
+
+	// So a copy welded to a moving build does not drag it.
+	static void Carry( GameObject copy, Rigidbody carrier )
+	{
+		var body = copy.GetComponent<Rigidbody>();
+		if ( body.IsValid() ) body.Velocity = carrier.GetVelocityAtPoint( copy.WorldPosition );
 	}
 
 	/// <summary>

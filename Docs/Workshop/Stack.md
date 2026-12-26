@@ -28,7 +28,7 @@ Turn one fence post into a row, a single tread into stairs or a wall panel into 
 [list]
 [*]Open [b]Q → Tools → Building → Stack[/b] and aim at a prop you own.
 [*]Set [b]Count[/b] to the number of extra props you want. Right-click to cycle through six directions.
-[*]Use [b]Offset[/b] to leave a gap between posts. Enable [b]Freeze[/b] to keep the copies in place, then left-click when the preview looks right.
+[*]Use [b]Offset[/b] to leave a gap between posts. Enable [b]Freeze[/b] to keep the copies in place (copies welded to a loose prop move with it), then left-click when the preview looks right.
 [/list]
 
 [h2]Make stairs and curves[/h2]
@@ -73,7 +73,7 @@ Turn one fence post into a row, a single tread into stairs or a wall panel into 
 [list]
 [*]Open [b]Q → Tools → Building → Stack[/b] and aim at a prop you own.
 [*]Set [b]Count[/b] to the number of extra props you want. Right-click to cycle through six directions.
-[*]Use [b]Offset[/b] to leave a gap between posts. Enable [b]Freeze[/b] to keep the copies in place, then left-click when the preview looks right.
+[*]Use [b]Offset[/b] to leave a gap between posts. Enable [b]Freeze[/b] to keep the copies in place (copies welded to a loose prop move with it), then left-click when the preview looks right.
 [/list]
 
 [h2]Make stairs and curves[/h2]

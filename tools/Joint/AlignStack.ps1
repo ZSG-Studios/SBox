@@ -1,0 +1,129 @@
+# Covers: align, stack
+# Align on a welded Circuit button and against a player, and Stack with Weld from a loose and a frozen prop.
+# Only definitions: Run-Joint.ps1 calls Test-JointAlignStack.
+
+# A loose deck that does not fall, a button welded on it, and a wall standing beside the player.
+$build = @'
+foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
+	if ( old.IsValid() ) old.DestroyImmediate();
+var deck = Box( "ja_deck", new Vector3( 200, 0, 30 ), new Vector3( 80, 80, 8 ), Color.White );
+var free = deck.GetComponent<Rigidbody>(); free.Gravity = false; free.MotionEnabled = true;
+CircuitLimits.Reset();
+var made = CircuitHost.Hooks().Spawn( new CircuitSpawnRequest { Caller = me, Entry = "input.button", WeldTo = deck,
+	Surface = new Transform( new Vector3( 180, 0, 34 ), Rotation.Identity ) } );
+if ( made is null || !made.Ok ) return "FAILED button: " + made?.Reason;
+made.Object.Name = "ja_button";
+made.Object.Tags.Add( Mark );
+Ownable.Set( made.Object, me );
+var wall = Box( "ja_wall", new Vector3( 0, 120, 40 ), new Vector3( 8, 60, 70 ), Color.Red );
+player.WorldPosition = Vector3.Zero;
+Look( new Vector3( 0, 0, 0 ), new Vector3( 200, 0, 30 ) );
+return Done();
+'@
+
+# The button is moved 30 along the deck by Align, and the wall into the player.
+$align = @'
+var button = scene.GetAllObjects( false ).First( x => x.Name == "ja_button" );
+var wall = scene.GetAllObjects( false ).First( x => x.Name == "ja_wall" );
+AlignActionResult Move( GameObject target, Vector3 by ) => AlignHost.Hooks().Act( me, new AlignActionRequest
+	{ Mode = AlignActionMode.Offset, Target = target, Constructs = new AlignConstructSet(), OffsetPosition = by, Space = AlignSpace.World } );
+var moved = Move( button, new Vector3( 30, 0, 0 ) );
+var into = Move( wall, player.WorldPosition.WithZ( wall.WorldPosition.z ) - wall.WorldPosition );
+Game.Scripting.Globals.Set<string>( "joint.marker", moved.UndoMarker.IsValid() ? moved.UndoMarker.Id.ToString() : "" );
+return $"{moved.Reason};{into.Reason}";
+'@
+
+# Button from the deck along x, the player's and the wall's distance from where they started.
+$where = @'
+var scene = Game.ActiveScene;
+var deck = scene.GetAllObjects( false ).First( x => x.Name == "ja_deck" );
+var button = scene.GetAllObjects( false ).First( x => x.Name == "ja_button" );
+var wall = scene.GetAllObjects( false ).First( x => x.Name == "ja_wall" );
+var player = Player.FindLocalPlayer();
+var local = button.WorldPosition - deck.WorldPosition;
+return $"{local.x:0.0};{deck.WorldPosition.x:0.0};{player.WorldPosition.WithZ( 0 ).Length:0.0};{wall.WorldPosition.y:0.0}";
+'@
+
+$push = @'
+var deck = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "ja_deck" );
+deck.GetComponent<Rigidbody>().Velocity = new Vector3( 0, 0, __UP__ );
+return "";
+'@
+
+$undo = @'
+var id = Guid.Parse( Game.Scripting.Globals.Get<string>( "joint.marker", "" ) );
+Game.ActiveScene.GetAllObjects( false ).First( x => x.Id == id ).GetComponent<AlignUndoMarker>().Restore();
+return "";
+'@
+
+# Stack welds two copies, Freeze on, onto a loose and a frozen prop.
+$stack = @'
+foreach ( var (name, at, loose) in new[] { ("ja_loose", new Vector3( 300, -200, 60 ), true), ("ja_frozen", new Vector3( 300, 200, 60 ), false) } )
+{
+	var prop = Box( name, at, new Vector3( 24, 24, 24 ), Color.Green );
+	var body = prop.GetComponent<Rigidbody>(); body.Gravity = false; body.MotionEnabled = loose;
+	var request = new StackRequest { Count = 2, Freeze = true, Weld = StackWeld.Chain };
+	var job = new StackJob( me, prop, request, StackServerHost.Placements( prop, request ), null );
+	for ( var i = 0; i < 10 && !job.Done; i++ ) job.Step( 2 );
+	foreach ( var copy in job.Copies() ) { copy.Tags.Add( Mark ); copy.Name = name + "_copy"; if ( loose ) copy.GetComponent<Rigidbody>().Gravity = false; }
+}
+return "";
+'@
+
+$carry = @'
+Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "ja_loose" ).GetComponent<Rigidbody>().Velocity = new Vector3( 0, 0, 60 );
+return "";
+'@
+
+# How many copies of each can move, and how high the lowest loose copy and its original are.
+$stacked = @'
+var all = Game.ActiveScene.GetAllObjects( false ).ToList();
+var loose = all.Where( x => x.Name == "ja_loose_copy" ).ToList();
+var frozen = all.Where( x => x.Name == "ja_frozen_copy" ).ToList();
+var first = all.First( x => x.Name == "ja_loose" );
+return $"{loose.Count( x => x.GetComponent<Rigidbody>().MotionEnabled )}/{loose.Count};{frozen.Count( x => !x.GetComponent<Rigidbody>().MotionEnabled )}/{frozen.Count};{first.WorldPosition.z:0.0};{(loose.Count > 0 ? loose.Min( x => x.WorldPosition.z ) : 0f):0.0}";
+'@
+
+function Read-AlignStack( [string] $Code ) { return ( Invoke-Script $script:HostGame $Code ).Split( ';' ) }
+
+function Test-JointAlignStack {
+	$part = 'Align on a welded part'
+	try {
+		Invoke-HostStage $build | Out-Null
+		Wait-State -What 'the player standing still' { [double]( Read-AlignStack $where )[2] -lt 1 }
+		$reasons = ( Invoke-HostStage $align ).Split( ';' )
+		Judge $part "the button is moved (refused '$( $reasons[0] )')" ( $reasons[0] -eq '' )
+		Start-Sleep -Seconds 1
+		$held = Read-AlignStack $where
+		Judge $part "the weld holds its new place (from the deck $( $held[0] ), moved from -20 to 10)" ( [math]::Abs( [double]$held[0] - 10 ) -lt 3 )
+		Judge 'Align into a player' "the wall is refused (reason '$( $reasons[1] )')" ( $reasons[1] -eq 'align.refuse.player_in_way' )
+		Judge 'Align into a player' "neither is moved (player $( $held[2] ), wall at y $( $held[3] ))" ( [double]$held[2] -lt 2 -and [math]::Abs( [double]$held[3] - 120 ) -lt 1 )
+		Invoke-Script $script:HostGame $push.Replace( '__UP__', '60' ) | Out-Null
+		Start-Sleep -Seconds 1
+		$flown = Read-AlignStack $where
+		Judge $part "the button flies with the deck (from the deck $( $flown[0] ))" ( [math]::Abs( [double]$flown[0] - 10 ) -lt 3 )
+		Invoke-Script $script:HostGame $push.Replace( '__UP__', '0' ) | Out-Null
+		Invoke-Script $script:HostGame $undo | Out-Null
+		Start-Sleep -Seconds 1
+		$back = Read-AlignStack $where
+		Judge $part "undo puts it back and the weld holds (from the deck $( $back[0] ))" ( [math]::Abs( [double]$back[0] + 20 ) -lt 3 )
+		Save-Picture 'align-part'
+	}
+	catch { Judge $part "$_" $false }
+
+	$case = 'Stack with Weld'
+	try {
+		Invoke-HostStage $stack | Out-Null
+		$start = Read-AlignStack $stacked
+		Invoke-Script $script:HostGame $carry | Out-Null
+		Start-Sleep -Seconds 1
+		$now = Read-AlignStack $stacked
+		Judge $case "copies of the loose prop are loose ($( $now[0] ))" ( $now[0] -eq '2/2' )
+		Judge $case "copies of the frozen prop stay frozen ($( $now[1] ))" ( $now[1] -eq '2/2' )
+		$rose = [double]$now[2] - [double]$start[2]
+		$followed = [double]$now[3] - [double]$start[3]
+		Judge $case "the loose prop is not pinned and its copies go with it (rose $rose, copies $followed)" ( $rose -gt 20 -and [math]::Abs( $rose - $followed ) -lt 5 )
+		Save-Picture 'stack-weld'
+	}
+	catch { Judge $case "$_" $false }
+}

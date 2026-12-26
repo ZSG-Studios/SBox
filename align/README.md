@@ -35,6 +35,8 @@ Open **Q → Tools → Building → Align**. You build *constructs* (points, lin
 
 Every action is one undo entry: undo puts the prop back exactly where it was.
 
+A Circuit part or sign that is welded to a build stays welded, in its new place. A move that would put something inside a player is refused ("A player is in the way"), and so is the undo of one: the prop stays where it is. Seated and noclipping players don't count.
+
 ## Settings
 **Pick**
 - **Secondary picks**: hit position, bounding-box centre, nearest bone, nearest attachment, midpoint (2 clicks); line through 2 points (pointing from the first to the second), line along the hit normal; plane at the hit normal, plane through 3 points.

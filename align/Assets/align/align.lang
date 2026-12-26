@@ -127,6 +127,7 @@
   "refuse.no_player": { "en": "You need to be playing to do that" },
   "refuse.world": { "en": "The map can't be moved" },
   "refuse.player": { "en": "Players can't be aligned" },
+  "refuse.player_in_way": { "en": "A player is in the way" },
   "refuse.too_far": { "en": "That's too far away" },
   "refuse.bad_point": { "en": "That point isn't on the object" },
   "refuse.no_bounds": { "en": "The map has no centre to pick" },

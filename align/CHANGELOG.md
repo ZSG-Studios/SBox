@@ -1,5 +1,10 @@
 # Align changelog
 
+## 26 December 2026
+
+- A welded Circuit part or sign stays where you align it, instead of being pulled back by its weld.
+- A move or undo that would put a prop inside a player is refused.
+
 ## 24 December 2026
 
 - Runs in normal Sandbox again and needs nothing else.
