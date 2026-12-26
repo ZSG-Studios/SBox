@@ -9,7 +9,9 @@ Only defines Test-JointGhostingGuest, for the joint runner (joint-case-interface
 Solid, on every tick, for the host on their own props and at the same time for the guest, chosen by the host, on the
 host's props: sit, ride and stand up; walk, stand and jump on frozen, loose and moving plates; bump and lean on crates;
 hold a prop with the Physgun and by hand.
-Blocked, with the guest a stranger who uses their own props: push (one crate, and a joined pair), drop, throw, lift, trap.
+Then the two are strangers: right mouse button on the frozen floor the other stands on; push (a crate and a joined pair, and a
+crate at the guest); ram from a seat, both ways; lift; trap; a prop moved onto the host; props spawned under, beside and around
+both; and a wall carried past the guest, who then runs into it. Drop, throw and flick are in Guards.ps1, which uses this rig.
 
 A rig on each game steers its own player with input and looks at every watched prop on every physics tick: the ghost tag,
 whether the two rule sets a player collides with (the walking trace and the body) still hit it, and whether that changed.
@@ -30,20 +32,25 @@ var home = Player.FindLocalPlayer().WorldPosition;
 var walking = false; var bumping = false; GameObject walkOn = null; var walkTo = Vector3.Zero; var pace = 1f; var bumpEnds = 0.0;
 var aiming = false; var aimFrom = Vector3.Zero; var aimTo = Vector3.Zero; var aimBegan = 0.0; var aimFor = 0.0;
 var keys = new Dictionary<string, double>();
-var rides = new Dictionary<Rigidbody, Vector3>(); var rideBegan = 0.0;
+var rides = new Dictionary<Rigidbody, Vector3>(); var rideBegan = 0.0; var ram = 0f; var ramEnds = 0.0;
+GameObject lookAt = null; var flickLets = 0.0;
 
 // What was seen since "begin". Per prop: 0 ticks, 1 ghost, 2 passable, 3 changes, 4 state now, 5 top speed, 6 stood on,
-// 7 touched, 8 held, 9 overdue now, 10 longest overdue, 11 moved, 12 player's middle inside it, 13 state at the start.
-var names = new List<string>();
+// 7 touched, 8 held, 9 overdue now, 10 longest overdue, 11 moved, 12 player's middle inside it, 13 state at the start,
+// 14 pulled at with the right mouse button, 15 frozen, 16 top speed in the hand, 17 top speed from the second tick to a quarter
+// second after it, 18 frozen after it, 19 ticks after it, 20 when its fall began, 21 how long it fell, 22 when it appeared,
+// 23 when it was first a ghost (both in milliseconds of the PC's clock, the same for both games).
+var names = new List<string>(); var pending = new List<string>(); var inHand = false; var letGo = -1.0;
 var things = new Dictionary<string, GameObject>();
 var from = new Dictionary<string, Vector3>();
 var rows = new Dictionary<string, double[]>();
 var why = new Dictionary<string, string>();
-// The player: 0 sideways, 1 up, 2 lowest health, 3 health at the start, 4 landings, 5 was on the ground, 6 seated ticks.
-var self = new double[7];
+// The player: 0 sideways, 1 up, 2 lowest health, 3 health at the start, 4 landings, 5 was on the ground, 6 seated ticks, 7 down.
+var self = new double[8];
 var start = Vector3.Zero;
 
 GameObject Named( string name ) => scene.GetAllObjects( false ).FirstOrDefault( x => x.Name == name && x.Root == x );
+double Clock() => (DateTime.UtcNow - DateTime.UtcNow.Date).TotalMilliseconds;
 Physgun Gun( Player who ) => who.GetComponent<PlayerInventory>()?.GetWeapon<Physgun>();
 GameObject Holds( Player who )
 {
@@ -51,16 +58,26 @@ GameObject Holds( Player who )
 	var gun = Gun( who );
 	return gun.IsValid() && gun._state.Active && gun._state.IsValid() ? gun._state.GameObject.Root : null;
 }
+GameObject Pulls( Player who ) => Gun( who ) is { } gun && gun.IsValid() && gun._stateHovered.Pulling && gun._stateHovered.IsValid() ? gun._stateHovered.GameObject.Root : null;
+bool Add( string name )
+{
+	var go = Named( name );
+	if ( go is null ) return false;
+	things[name] = go; from[name] = go.WorldPosition; why[name] = ""; rows[name] = new double[24]; rows[name][4] = -1; rows[name][22] = Clock();
+	names.Add( name );
+	return true;
+}
 BBox Around( Player who, float margin )
 {
-	var wide = who.Controller.BodyRadius + margin;
+	// BodyRadius is the whole width.
+	var wide = who.Controller.BodyRadius * 0.5f + margin;
 	return new BBox( who.WorldPosition + new Vector3( -wide, -wide, -margin ), who.WorldPosition + new Vector3( wide, wide, who.Controller.CurrentHeight + margin ) );
 }
 // Someone is stuck in what reaches this, not in what they only touch or stand on.
 BBox Middle( Player who )
 {
-	var wide = who.Controller.BodyRadius * 0.6f;
-	return new BBox( who.WorldPosition + new Vector3( -wide, -wide, 8 ), who.WorldPosition + new Vector3( wide, wide, who.Controller.CurrentHeight - 6 ) );
+	var wide = who.Controller.BodyRadius * 0.5f - 0.5f;
+	return new BBox( who.WorldPosition + new Vector3( -wide, -wide, 8 ), who.WorldPosition + new Vector3( wide, wide, who.Controller.CurrentHeight - 2 ) );
 }
 // Swept down through the prop with the rules of a player's tags. Only this prop carries its name as a tag.
 bool Hits( GameObject go, string name, IEnumerable<string> tags )
@@ -87,6 +104,8 @@ void Steer()
 	else if ( aiming )
 	{
 		var eye = scene.Camera.WorldPosition;
+		if ( lookAt.IsValid() ) aimFrom = aimTo = lookAt.GetBounds().Center;
+		if ( flickLets > 0 && now >= flickLets ) { keys["attack1"] = now; flickLets = 0; }
 		var part = aimFor <= 0 ? 1f : (float)Math.Clamp( (now - aimBegan) / aimFor, 0, 1 );
 		var look = Rotation.Slerp( Rotation.LookAt( aimFrom - eye ), Rotation.LookAt( aimTo - eye ), part ).Angles();
 		who.Controller.EyeAngles = new Angles( look.pitch, look.yaw, 0 );
@@ -102,6 +121,13 @@ void Ride()
 {
 	if ( !token.IsValid() || rides.Count == 0 ) return;
 	var time = (float)(Time.NowDouble - rideBegan);
+	if ( ram != 0 )
+	{
+		var over = Time.NowDouble >= ramEnds;
+		foreach ( var body in rides.Keys ) if ( body.IsValid() ) { body.Velocity = over ? Vector3.Zero : Vector3.Forward * ram; body.AngularVelocity = Vector3.Zero; }
+		if ( over ) { rides.Clear(); ram = 0; }
+		return;
+	}
 	foreach ( var (body, origin) in rides )
 	{
 		if ( !body.IsValid() ) continue;
@@ -112,11 +138,19 @@ void Ride()
 }
 void Record()
 {
-	if ( !token.IsValid() || names.Count == 0 ) return;
+	if ( !token.IsValid() ) return;
+	foreach ( var name in pending.ToArray() ) if ( Add( name ) ) pending.Remove( name );
+	if ( names.Count == 0 ) return;
 	var who = Player.FindLocalPlayer();
 	if ( !who.IsValid() ) return;
 	var everyone = scene.GetAllComponents<Player>().Where( x => x.IsValid() ).ToList();
 	var held = everyone.Select( Holds ).Where( x => x.IsValid() ).ToHashSet();
+	var pulled = everyone.Select( Pulls ).Where( x => x.IsValid() ).ToHashSet();
+	// Let go: the hand was on any of what is watched, and is not now.
+	var gripped = names.Any( n => things[n].IsValid() && held.Contains( things[n] ) );
+	if ( inHand && !gripped ) letGo = Time.NowDouble;
+	if ( gripped ) letGo = -1;
+	inHand = gripped;
 	// Watched props are judged as one build, as Safeguard does: it comes back whole, once nobody is in any of it.
 	var stuck = names.Any( n => things[n].IsValid() && (held.Contains( things[n] ) || everyone.Any( p => Middle( p ).Overlaps( things[n].GetBounds() ) )) );
 	var ground = who.Controller.GroundObject;
@@ -135,7 +169,22 @@ void Record()
 		if ( ghost ) row[1]++;
 		if ( passable ) row[2]++;
 		if ( ghost && why[name] == "" ) why[name] = __REASON__;
-		row[5] = Math.Max( row[5], go.GetComponent<Rigidbody>()?.Velocity.Length ?? 0f );
+		if ( ghost && row[23] == 0 ) row[23] = Clock();
+		var body = go.GetComponent<Rigidbody>();
+		var speed = body?.Velocity.Length ?? 0f;
+		var still = body.IsValid() && !body.MotionEnabled;
+		row[5] = Math.Max( row[5], speed );
+		if ( pulled.Contains( go ) ) row[14]++;
+		if ( still ) row[15]++;
+		if ( gripped ) row[16] = Math.Max( row[16], speed );
+		if ( letGo >= 0 )
+		{
+			row[19]++;
+			if ( still ) row[18]++;
+			if ( row[19] >= 2 && Time.NowDouble - letGo <= 0.25 ) row[17] = Math.Max( row[17], speed );
+		}
+		if ( row[20] == 0 && go.WorldPosition.z < from[name].z - 40 ) row[20] = Time.NowDouble;
+		if ( row[20] > 0 && row[21] == 0 && go.WorldPosition.z < 300 ) row[21] = Time.NowDouble - row[20];
 		if ( ground.IsValid() && ground.Root == go ) row[6]++;
 		if ( Around( who, 3f ).Overlaps( go.GetBounds() ) ) row[7]++;
 		if ( held.Contains( go ) ) row[8]++;
@@ -149,6 +198,7 @@ void Record()
 	var gone = who.WorldPosition - start;
 	self[0] = Math.Max( self[0], gone.WithZ( 0 ).Length );
 	self[1] = Math.Max( self[1], gone.z );
+	self[7] = Math.Max( self[7], -gone.z );
 	self[2] = Math.Min( self[2], who.Health );
 	var on = who.Controller.IsOnGround ? 1 : 0;
 	if ( on == 1 && self[5] == 0 ) self[4]++;
@@ -172,7 +222,9 @@ string Read()
 	var gap = walking ? ((walkOn.IsValid() ? walkOn.WorldPosition : Vector3.Zero) + walkTo - who.WorldPosition).WithZ( 0 ).Length : 0f;
 	var aimed = aiming && Time.NowDouble - aimBegan >= aimFor;
 	var weapon = who.GetComponent<PlayerInventory>()?.ActiveWeapon;
-	var text = $"{ground?.Root?.Name};{Holds( who )?.Name};{(who.IsSeated ? 1 : 0)};{(walking ? 1 : 0)};{N( gap )};{(aimed ? 1 : 0)};{(weapon is Physgun ? 1 : 0)};{(who.Controller.IsOnGround ? 1 : 0)};" + string.Join( ";", self.Select( N ) );
+	var mode = (weapon as Toolgun)?.GetCurrentMode();
+	var tool = mode is WeldTool ? "weld" : mode is RemoverTool ? "remover" : "";
+	var text = $"{ground?.Root?.Name};{Holds( who )?.Name};{tool};{(who.IsSeated ? 1 : 0)};{(walking ? 1 : 0)};{N( gap )};{(aimed ? 1 : 0)};{(weapon is Physgun ? 1 : 0)};{(who.Controller.IsOnGround ? 1 : 0)};{keys.Count};" + string.Join( ";", self.Select( N ) );
 	foreach ( var name in names ) text += "|" + name + ";" + why[name] + ";" + string.Join( ";", rows[name].Select( N ) );
 	return text;
 }
@@ -200,10 +252,19 @@ string Do( string command )
 			Input.AnalogMove = Vector3.Zero;
 			return "";
 		case "aim":
-			walking = false; aimFrom = aimTo = V( 1 ); aimFor = 0; aimBegan = Time.NowDouble; aiming = true;
+			walking = false; lookAt = null; aimFrom = aimTo = V( 1 ); aimFor = 0; aimBegan = Time.NowDouble; aiming = true;
 			return "";
+		case "look":
+			lookAt = Named( words[1] );
+			if ( lookAt is null ) return "no " + words[1];
+			walking = false; aimFor = 0; aimBegan = Time.NowDouble; aiming = true;
+			return "";
+		case "flick":
+			// Let go while it is still swung.
+			flickLets = Time.NowDouble + F( 4 ) * 0.7;
+			goto case "sweep";
 		case "sweep":
-			aimFrom = aimTo; aimTo = V( 1 ); aimFor = F( 4 ); aimBegan = Time.NowDouble; aiming = true;
+			lookAt = null; aimFrom = aimTo; aimTo = V( 1 ); aimFor = F( 4 ); aimBegan = Time.NowDouble; aiming = true;
 			return "";
 		case "press":
 			keys[words[1]] = words.Length > 2 ? Time.NowDouble + F( 2 ) : double.MaxValue / 2;
@@ -214,6 +275,9 @@ string Do( string command )
 		case "physgun":
 			var items = who.GetComponent<PlayerInventory>();
 			items.SwitchWeapon( items.GetWeapon<Physgun>() );
+			return "";
+		case "tool":
+			who.GetComponent<PlayerInventory>().SetToolMode( words[1] );
 			return "";
 		case "carry":
 			return who.GetComponent<PlayerCarry>().TryPickup( Named( words[1] )?.GetComponent<Rigidbody>() ) ? "" : "could not pick up " + words[1];
@@ -226,29 +290,32 @@ string Do( string command )
 			Named( words[1] )?.GetComponentInChildren<BaseChair>()?.AskToLeave( who.Controller );
 			return "";
 		case "ride":
-			rides.Clear(); rideBegan = Time.NowDouble;
+			rides.Clear(); rideBegan = Time.NowDouble; ram = 0;
 			foreach ( var name in words.Skip( 1 ) )
 				if ( Named( name )?.GetComponent<Rigidbody>() is { } body ) rides[body] = body.WorldPosition; else return "no body on " + name;
 			return "";
+		case "ram":
+			rides.Clear();
+			foreach ( var name in words.Skip( 3 ) )
+				if ( Named( name )?.GetComponent<Rigidbody>() is { } body ) rides[body] = body.WorldPosition; else return "no body on " + name;
+			ram = F( 1 ); ramEnds = Time.NowDouble + F( 2 );
+			return "";
 		case "park":
 			foreach ( var body in rides.Keys ) if ( body.IsValid() ) { body.Velocity = Vector3.Zero; body.AngularVelocity = Vector3.Zero; }
-			rides.Clear();
+			rides.Clear(); ram = 0;
 			return "";
+		// "expect" is for what is about to be spawned: it is watched from its first tick.
 		case "begin":
-			names.Clear(); things.Clear(); rows.Clear(); why.Clear(); from.Clear();
-			foreach ( var name in words.Skip( 1 ) )
-			{
-				var go = Named( name );
-				if ( go is null ) return "no " + name;
-				things[name] = go; from[name] = go.WorldPosition; why[name] = ""; rows[name] = new double[14]; rows[name][4] = -1;
-			}
+		case "expect":
+			names.Clear(); pending.Clear(); things.Clear(); rows.Clear(); why.Clear(); from.Clear(); inHand = false; letGo = -1;
+			if ( words[0] == "expect" ) pending.AddRange( words.Skip( 1 ) );
+			else foreach ( var name in words.Skip( 1 ) ) if ( !Add( name ) ) return "no " + name;
 			start = who.WorldPosition;
-			self = new double[] { 0, 0, who.Health, who.Health, 0, who.Controller.IsOnGround ? 1 : 0, 0 };
-			names.AddRange( words.Skip( 1 ) );
+			self = new double[] { 0, 0, who.Health, who.Health, 0, who.Controller.IsOnGround ? 1 : 0, 0, 0 };
 			return "";
 		case "read": return Read();
 		case "end":
-			names.Clear(); rides.Clear(); walking = false; aiming = false;
+			names.Clear(); pending.Clear(); rides.Clear(); walking = false; aiming = false;
 			Input.AnalogMove = Vector3.Zero;
 			foreach ( var action in keys.Keys ) Input.SetAction( action, false );
 			keys.Clear();
@@ -276,7 +343,7 @@ return "ok";
 
 # One scene for every case. The host's lane is at y 400 and the guest's at -400, all of it the host's; the guest's own
 # props are around x -700 and beyond. Everything is more than Safeguard's 250 units from the next case.
-$script:GhostStage = @'
+$script:GhostPut = @'
 foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x && x.Name != "joint_ghosting" ).ToArray() )
 	if ( old.IsValid() ) old.DestroyImmediate();
 var guest = Connection.All.First( x => !x.IsHost );
@@ -294,6 +361,38 @@ GameObject Put( string name, Vector3 centre, Vector3 size, bool loose, float mas
 	made.Add( go );
 	return go;
 }
+GameObject Seat( string name, Vector3 at, GameObject on, Connection owner = null )
+{
+	var chair = GameObject.Clone( "entities/sents/chairs/plastic-chair.prefab", new CloneConfig { Transform = new Transform( at ), StartEnabled = true } );
+	if ( !chair.IsValid() ) { problems.Add( "no chair" ); return null; }
+	chair.Name = name;
+	Own( chair );
+	if ( owner is not null ) Ownable.Set( chair, owner );
+	foreach ( var body in chair.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) ) { body.MassOverride = 10; body.Gravity = false; }
+	CircuitPhysics.Join( chair, on, true );
+	made.Add( chair );
+	return chair;
+}
+string Finish( params Vector3[] flat )
+{
+	foreach ( var go in made )
+	{
+		// The rig finds one prop among all by its name as a tag; guests get tags with a refresh.
+		go.Tags.Add( go.Name );
+		go.Network.Refresh();
+	}
+	foreach ( var spot in flat )
+	{
+		var floor = scene.Trace.Ray( spot + Vector3.Up * 40, spot + Vector3.Down * 40 ).WithoutTags( Mark, "player" ).Run();
+		if ( !floor.Hit || MathF.Abs( floor.HitPosition.z ) > 1 ) problems.Add( $"no flat floor at {spot}" );
+	}
+	return Done();
+}
+// Round the guest at (-700, -220): a bearing of 0 is the host at (-700, 0), 220 units off.
+Vector3 Bear( float degrees, float reach, float z ) => new Vector3( -700 + reach * MathF.Sin( degrees * MathF.PI / 180 ), -220 + reach * MathF.Cos( degrees * MathF.PI / 180 ), z );
+var crate = new Vector3( 50, 50, 50 );
+'@
+$script:GhostStage = @'
 foreach ( var (end, y, side) in new[] { ("h", 400f, 1f), ("g", -400f, -1f) } )
 {
 	Put( "jg_frozen_" + end, new Vector3( -300, y, 6 ), new Vector3( 140, 140, 12 ), false, 0, Color.White );
@@ -306,23 +405,17 @@ foreach ( var (end, y, side) in new[] { ("h", 400f, 1f), ("g", -400f, -1f) } )
 	var deck = Put( "jg_deck_" + end, new Vector3( 560, y, 8.5f ), new Vector3( 280, 220, 12 ), true, 500, Color.Blue, null, false );
 	var panel = Put( "jg_panel_" + end, new Vector3( 560, y + side * 104, 30 ), new Vector3( 280, 10, 30 ), true, 50, Color.Blue, null, false );
 	CircuitPhysics.Join( panel, deck, true );
-	var chair = GameObject.Clone( "entities/sents/chairs/plastic-chair.prefab", new CloneConfig { Transform = new Transform( new Vector3( 560, y, 15 ) ), StartEnabled = true } );
-	if ( !chair.IsValid() ) { problems.Add( "no chair" ); continue; }
-	chair.Name = "jg_chair_" + end;
-	Own( chair );
-	foreach ( var body in chair.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) ) { body.MassOverride = 10; body.Gravity = false; }
-	CircuitPhysics.Join( chair, deck, true );
-	made.Add( chair );
+	Seat( "jg_chair_" + end, new Vector3( 560, y, 15 ), deck );
 }
-// Round the guest at (-700, -220): a bearing of 0 is the host at (-700, 0), 220 units off.
-Vector3 Bear( float degrees, float reach, float z ) => new Vector3( -700 + reach * MathF.Sin( degrees * MathF.PI / 180 ), -220 + reach * MathF.Cos( degrees * MathF.PI / 180 ), z );
-var crate = new Vector3( 50, 50, 50 );
 Put( "jg_push", Bear( 60, 220, 25.5f ), crate, true, 100, Color.Magenta, guest );
 var low = Put( "jg_pair", Bear( -70, 220, 25.5f ), crate, true, 100, Color.Magenta, guest );
 var high = Put( "jg_pair_top", Bear( -70, 220, 75.5f ), crate, true, 100, Color.Magenta, guest );
 CircuitPhysics.Join( high, low, true );
-Put( "jg_drop", Bear( 115, 273, 25.5f ), crate, true, 100, Color.Magenta, guest );
-Put( "jg_throw", Bear( 0, 60, 13.5f ), new Vector3( 26, 26, 26 ), true, 25, Color.Magenta, guest );
+Put( "jg_push_h", Bear( 115, 273, 25.5f ), crate, true, 100, Color.Yellow );
+// Beside the guest's frozen plate, for the right mouse button; a wall to carry past them; one to be set down on the host.
+Put( "jg_click", new Vector3( -300, -250, 6 ), new Vector3( 100, 100, 12 ), false, 0, Color.Magenta, guest );
+Put( "jg_wall", new Vector3( 200, -120, 45.5f ), new Vector3( 120, 10, 90 ), true, 100, Color.Yellow );
+Put( "jg_moved", new Vector3( -1300, 0, 40 ), new Vector3( 60, 60, 80 ), false, 0, Color.Magenta, guest );
 Put( "jg_lift", new Vector3( -700, 600, 4.5f ), new Vector3( 110, 110, 8 ), true, 100, Color.Magenta, guest );
 // A cage without a floor that floats above where the host will stand.
 GameObject first = null;
@@ -331,23 +424,12 @@ foreach ( var (name, x, y) in new[] { ("jg_cage", 0f, -49f), ("jg_cage_back", 0f
 	var wall = Put( name, new Vector3( -1100 + x, y, 155 ), x == 0 ? new Vector3( 90, 8, 90 ) : new Vector3( 8, 90, 90 ), true, 50, Color.Magenta, guest, false );
 	if ( first is null ) first = wall; else CircuitPhysics.Join( wall, first, true );
 }
-foreach ( var go in made )
-{
-	// The rig finds one prop among all by its name as a tag; guests get tags with a refresh.
-	go.Tags.Add( go.Name );
-	go.Network.Refresh();
-}
-foreach ( var spot in new[] { new Vector3( -420, 400, 0 ), new Vector3( 830, 400, 0 ), new Vector3( -420, -400, 0 ), new Vector3( 830, -400, 0 ), new Vector3( -700, 0, 0 ), new Vector3( -700, -220, 0 ), new Vector3( -700, 600, 0 ), new Vector3( -1100, 0, 0 ), new Vector3( -1100, -350, 0 ) } )
-{
-	var floor = scene.Trace.Ray( spot + Vector3.Up * 40, spot + Vector3.Down * 40 ).WithoutTags( Mark, "player" ).Run();
-	if ( !floor.Hit || MathF.Abs( floor.HitPosition.z ) > 1 ) problems.Add( $"no flat floor at {spot}" );
-}
-return Done();
+return Finish( new Vector3( -420, 400, 0 ), new Vector3( 830, 400, 0 ), new Vector3( -420, -400, 0 ), new Vector3( 830, -400, 0 ), new Vector3( -700, 0, 0 ), new Vector3( -700, -220, 0 ), new Vector3( -700, 600, 0 ), new Vector3( -1100, 0, 0 ), new Vector3( -1100, -350, 0 ), new Vector3( 1000, 450, 0 ), new Vector3( 1000, -450, 0 ), new Vector3( 200, 0, 0 ), new Vector3( -1300, -200, 0 ), new Vector3( -1300, -360, 0 ), new Vector3( -900, 0, 0 ) );
 '@
 
 # How many of the stage's props Safeguard watches and which still move, on the host.
 $script:GhostSettled = @'
-var all = Game.ActiveScene.GetAllObjects( false ).Where( x => x.Name.StartsWith( "jg_" ) && x.Root == x ).ToList();
+var all = Game.ActiveScene.GetAllObjects( false ).Where( x => x.Root == x && (x.Name.StartsWith( "jg_" ) || x.Name.StartsWith( "jd_" ) && x.Name != "jd_control") ).ToList();
 var watched = all.Count( x => x.GetComponent<SafeguardPropSafety>().IsValid() );
 var moving = all.Count( x => (x.GetComponent<Rigidbody>()?.Velocity.Length ?? 0) > 2 );
 return $"{(all.Count > 0 && watched == all.Count && moving == 0 ? "ready" : "")} {watched} of {all.Count} watched, {moving} moving";
@@ -368,16 +450,17 @@ function ConvertTo-GhostNumber( [string] $Text ) { [double]::Parse( $Text, [cult
 function Read-Rig( [int] $On ) {
 	$parts = ( Invoke-Rig $On 'read' ).Split( '|' )
 	$f = $parts[0].Split( ';' )
-	$n = @( $f[2..14] | ForEach-Object { ConvertTo-GhostNumber $_ } )
+	$n = @( $f[3..17] | ForEach-Object { ConvertTo-GhostNumber $_ } )
 	$props = @{}
 	foreach ( $part in $parts | Select-Object -Skip 1 ) {
 		$p = $part.Split( ';' )
-		$v = @( $p[2..15] | ForEach-Object { ConvertTo-GhostNumber $_ } )
+		$v = @( $p[2..25] | ForEach-Object { ConvertTo-GhostNumber $_ } )
 		$props[$p[0]] = [pscustomobject]@{ Why = $p[1]; Ticks = $v[0]; Ghost = $v[1]; Passable = $v[2]; Changes = $v[3]; Now = $v[4]; Speed = $v[5]; Stood = $v[6]
-			Touched = $v[7]; Held = $v[8]; Overdue = $v[10]; Moved = $v[11]; Inside = $v[12]; Start = $v[13] }
+			Touched = $v[7]; Held = $v[8]; Overdue = $v[10]; Moved = $v[11]; Inside = $v[12]; Start = $v[13]
+			Pulled = $v[14]; Frozen = $v[15]; HeldSpeed = $v[16]; FreeSpeed = $v[17]; FreeFrozen = $v[18]; Free = $v[19]; Fell = $v[21]; Seen = $v[22]; GhostAt = $v[23] }
 	}
-	[pscustomobject]@{ Ground = $f[0]; Holds = $f[1]; Seated = $n[0] -eq 1; Walking = $n[1] -eq 1; Gap = $n[2]; Aimed = $n[3] -eq 1; Physgun = $n[4] -eq 1; OnGround = $n[5] -eq 1
-		Side = $n[6]; Up = $n[7]; Health = $n[8]; HealthBefore = $n[9]; Landings = $n[10]; SeatedTicks = $n[12]; Props = $props }
+	[pscustomobject]@{ Ground = $f[0]; Holds = $f[1]; Tool = $f[2]; Seated = $n[0] -eq 1; Walking = $n[1] -eq 1; Gap = $n[2]; Aimed = $n[3] -eq 1; Physgun = $n[4] -eq 1; OnGround = $n[5] -eq 1
+		Keys = $n[6]; Side = $n[7]; Up = $n[8]; Health = $n[9]; HealthBefore = $n[10]; Landings = $n[11]; SeatedTicks = $n[13]; Down = $n[14]; Props = $props }
 }
 
 # The two who use the host's props side by side. __E__ is their letter, __Y__ their lane, numbers in <x,y> are in it.
@@ -438,7 +521,7 @@ function Invoke-GhostCase( [string] $Case, [scriptblock] $Body ) {
 	catch { Judge $Case "played to its end: $_" $false }
 	finally {
 		foreach ( $on in $script:HostGame, $script:GuestGame ) {
-			try { Invoke-Rig $on 'stop;release attack1;release attack2;release jump;drop;park' | Out-Null } catch { Judge $Case "the keys are let go: $_" $false }
+			try { Invoke-Rig $on 'stop;release attack1;release attack2;release jump;release run;drop;park' | Out-Null } catch { Judge $Case "the keys are let go: $_" $false }
 		}
 		Say "TIME | $Case | $( $clock.Elapsed.TotalSeconds.ToString( '0.0', [cultureinfo]::InvariantCulture ) ) s"
 	}
@@ -469,36 +552,50 @@ function Test-GhostPlate( [string] $Kind, [string] $Place, [int] $Fastest ) {
 	}
 }
 
-# The guest takes a prop of their own with the Physgun. $Aim is a point on it.
+# Who attacks whom from here on: 'guest' uses their own props against the host, or 'host' against the guest.
+function Set-GhostRoles( [string] $By ) {
+	$script:GhostBy = @{ Name = $By; On = $( if ( $By -eq 'guest' ) { $script:GuestGame } else { $script:HostGame } ) }
+	$script:GhostTo = if ( $By -eq 'guest' ) { @{ Name = 'host'; On = $script:HostGame } } else { @{ Name = 'guest'; On = $script:GuestGame } }
+}
+function Wait-Rig( $Who, [string] $What, [scriptblock] $RigIs, [int] $Seconds = 10 ) {
+	Wait-State -What "the $( $Who.Name ): $What" -Seconds $Seconds { [bool]( & $RigIs ( Read-Rig $Who.On ) ) }
+}
+# The attacker takes a prop of their own with the Physgun. $Aim is a point on it.
 function Start-GhostGrab( [string] $Name, [string] $From, [string] $Aim ) {
-	Invoke-Rig $script:GuestGame "place $From;physgun;aim $Aim" | Out-Null
-	Wait-State -What 'the guest has the Physgun out' -Seconds 10 { $r = Read-Rig $script:GuestGame; $r.Physgun -and $r.OnGround }
-	Invoke-Rig $script:GuestGame 'press attack1' | Out-Null
-	Wait-State -What "the guest holds $Name" -Seconds 10 { ( Read-Rig $script:GuestGame ).Holds -eq $Name }
+	Invoke-Rig $script:GhostBy.On "place $From;physgun;aim $Aim" | Out-Null
+	Wait-Rig $script:GhostBy 'has the Physgun out' { param( $r ) $r.Physgun -and $r.OnGround }
+	Invoke-Rig $script:GhostBy.On 'press attack1' | Out-Null
+	Wait-Rig $script:GhostBy "holds $Name" { param( $r ) $r.Holds -eq $Name }
 }
-function Wait-GhostSweep {
-	Wait-State -What 'the guest''s aim arrived' -Seconds 10 { ( Read-Rig $script:GuestGame ).Aimed }
+function Wait-GhostSweep { Wait-Rig $script:GhostBy 'the aim arrived' { param( $r ) $r.Aimed } }
+function Stop-GhostGrab {
+	Invoke-Rig $script:GhostBy.On 'release attack1' | Out-Null
+	Wait-Rig $script:GhostBy 'let go' { param( $r ) -not $r.Holds } 5
 }
-function Set-GhostHost( [string] $At ) {
-	Invoke-Rig $script:HostGame "place $At" | Out-Null
-	Wait-State -What 'the host stands' -Seconds 10 { ( Read-Rig $script:HostGame ).OnGround }
+function Set-GhostVictim( [string] $At ) {
+	Invoke-Rig $script:GhostTo.On "place $At" | Out-Null
+	Wait-Rig $script:GhostTo 'stands' { param( $r ) $r.OnGround }
 }
-function Start-GhostAttack( [string[]] $Props ) {
-	foreach ( $on in $script:HostGame, $script:GuestGame ) { Invoke-Rig $on "begin $( $Props -join ' ' )" | Out-Null }
+function Start-GhostAttack( [string[]] $Props, [string] $How = 'begin' ) {
+	foreach ( $on in $script:HostGame, $script:GuestGame ) { Invoke-Rig $on "$How $( $Props -join ' ' )" | Out-Null }
 }
-# The host was reached, and neither moved nor hurt.
+# The victim was reached, and neither moved nor hurt.
 function Test-Unharmed( [string] $Case, [string[]] $Props, [double] $Far = 8, [double] $High = 8 ) {
-	$r = Read-Rig $script:HostGame
+	$r = Read-Rig $script:GhostTo.On
+	$name = $script:GhostTo.Name
 	$reached = 0
 	foreach ( $prop in $Props ) { $reached += $r.Props[$prop].Touched }
-	Judge $Case "the prop reaches the host ($reached ticks at them)" ( $reached -gt 0 )
-	Judge $Case "the host is not moved (sideways $( $r.Side ) of $Far, up $( $r.Up ) of $High units)" ( $r.Side -le $Far -and $r.Up -le $High )
-	Judge $Case "the host is not hurt (health $( $r.HealthBefore ), lowest $( $r.Health ))" ( $r.Health -ge $r.HealthBefore )
+	Judge $Case "the prop reaches the $name ($reached ticks at them)" ( $reached -gt 0 )
+	Judge $Case "the $name is not moved (sideways $( $r.Side ) of $Far, up $( $r.Up ) of $High units)" ( $r.Side -le $Far -and $r.Up -le $High )
+	Judge $Case "the $name is not hurt (health $( $r.HealthBefore ), lowest $( $r.Health ))" ( $r.Health -ge $r.HealthBefore )
 }
-# The host walks out of whatever is on them. After that it must be solid again on both games, without flickering.
-function Test-SolidAgain( [string] $Case, [string[]] $Props, [string] $Away, [int] $MostChanges ) {
-	Invoke-Rig $script:HostGame "walk - $Away 1" | Out-Null
-	Wait-State -What 'the host walked out of the prop' -Seconds 10 { ( Read-Rig $script:HostGame ).Gap -lt 12 }
+# The victim walks out of whatever is on them. After that it must be solid again on both games, without flickering.
+function Test-SolidAgain( [string] $Case, [string[]] $Props, [string] $Away, [int] $MostChanges, [int] $Seconds = 10 ) {
+	Invoke-Rig $script:GhostTo.On "walk - $Away 1" | Out-Null
+	$out = $true
+	try { Wait-Rig $script:GhostTo 'walked out of the prop' { param( $r ) $r.Gap -lt 12 } $Seconds } catch { $out = $false }
+	Judge $Case "the $( $script:GhostTo.Name ) walks out of it" $out
+	if ( -not $out ) { return }
 	foreach ( $side in 'host', 'guest' ) {
 		$on = if ( $side -eq 'host' ) { $script:HostGame } else { $script:GuestGame }
 		$late = $false
@@ -506,45 +603,101 @@ function Test-SolidAgain( [string] $Case, [string[]] $Props, [string] $Away, [in
 		$r = Read-Rig $on
 		foreach ( $prop in $Props ) {
 			$row = $r.Props[$prop]
-			# Safeguard settles for 0.5 s; the guest hears of it a moment later.
-			$limit = if ( $side -eq 'host' ) { 0.8 } else { 1.1 }
+			# Safeguard settles for 0.5 s and the audit allows 1; the guest hears of it a moment later.
+			$limit = if ( $side -eq 'host' ) { 1 } else { 1.3 }
 			Judge $Case "$prop is solid again once free, on the $side's game ($( $row.Overdue ) of $limit s, now $( if ( $late ) { 'still a ghost' } else { 'solid' } ); $( Format-Ghost $row ), $MostChanges changes allowed)" (
 				-not $late -and $row.Now -eq 0 -and $row.Overdue -le $limit -and $row.Changes -le $MostChanges )
 		}
 	}
 }
+# How long after the host the guest's game made the prop a ghost, or after it appeared there.
+function Test-GhostDelay( [string] $Case, [string] $Prop, [int] $Most = 150 ) {
+	$h = ( Read-Rig $script:HostGame ).Props[$Prop]
+	$g = ( Read-Rig $script:GuestGame ).Props[$Prop]
+	if ( -not $h -or -not $g ) { Judge $Case "$Prop is watched on both games" $false; return }
+	$late = [math]::Round( $g.GhostAt - [math]::Max( $h.GhostAt, $g.Seen ) )
+	Judge $Case "the guest's game has the ghost soon after the host's ($late of $Most ms)" ( $h.GhostAt -gt 0 -and $g.GhostAt -gt 0 -and $late -le $Most )
+}
 function Remove-GhostProps( [string[]] $Props ) {
 	Invoke-Script $script:HostGame "foreach ( var name in new[] { `"$( $Props -join '", "' )`" } ) Game.ActiveScene.GetAllObjects( false ).FirstOrDefault( x => x.Name == name && x.Root == x )?.Destroy(); return `"`";" | Out-Null
 }
 
+# The rig on both games, the scene, and everything at rest. $Rigged gets each game that has the rig, for Stop-GhostScene.
+function Start-GhostScene( [string] $Stage, [string] $Prefix, [Collections.ArrayList] $Rigged ) {
+	# The rig comes first: placing the scene keeps it.
+	foreach ( $on in $script:HostGame, $script:GuestGame ) {
+		# Only the host knows why a prop is a ghost.
+		$reason = if ( $on -eq $script:HostGame ) { 'go.GetComponent<SafeguardPropSafety>()?.GhostReason ?? "tag without a reason"' } else { '"seen as a ghost"' }
+		$said = Invoke-Script $on $script:GhostRig.Replace( '__REASON__', $reason )
+		if ( $said -ne 'ok' ) { throw "The rig did not start: $said. NOT PLAYED." }
+		$Rigged.Add( $on ) | Out-Null
+	}
+	# Out of the way of what is about to appear.
+	Invoke-Rig $script:HostGame 'place 0 0 0' | Out-Null
+	Invoke-Rig $script:GuestGame 'place 0 -60 0' | Out-Null
+	Invoke-HostStage ( $script:GhostPut + "`n" + $Stage ) | Out-Null
+	Set-GhostShared $false
+	Wait-GhostScene $Prefix
+	Wait-State -What 'the host can be hurt (no spawn protection)' -Seconds 30 { ( Invoke-Script $script:HostGame 'return Player.FindLocalPlayer().IsSpawnProtected ? "no" : "yes";' ) -eq 'yes' }
+	if ( ( Invoke-Script $script:HostGame 'return Player.FindLocalPlayer().PlayerData.IsGodMode ? "yes" : "no";' ) -eq 'yes' ) { throw 'The host is in god mode, so health proves nothing. NOT PLAYED.' }
+}
+function Wait-GhostScene( [string] $Prefix ) {
+	Wait-State -What 'Safeguard watches every prop and all lie still' -Seconds 20 { ( Invoke-Script $script:HostGame $script:GhostSettled ) -like 'ready*' }
+	Wait-State -What 'the guest has every prop' -Seconds 20 {
+		( Invoke-Script $script:GuestGame "return Game.ActiveScene.GetAllObjects( false ).Count( x => x.Root == x && x.Name.StartsWith( `"$Prefix`" ) && x.Tags.Has( x.Name ) ).ToString();" ) -eq
+		( Invoke-Script $script:HostGame "return Game.ActiveScene.GetAllObjects( false ).Count( x => x.Root == x && x.Name.StartsWith( `"$Prefix`" ) ).ToString();" )
+	}
+}
+# The guest is chosen by the host for "Build and wire", or a stranger.
+function Set-GhostShared( [bool] $On ) {
+	if ( $On ) { $ask = 'SafeguardMenu.Request( "trust", Guid.Empty, Connection.All.First( x => !x.IsHost ).Id, "build", 1 ); return "";' }
+	else { $ask = 'SafeguardMenu.Request( "clear", Guid.Empty, Guid.Empty, "", 0 ); return "";' }
+	Invoke-Script $script:HostGame $ask | Out-Null
+	$want = if ( $On ) { 'yes' } else { 'no' }
+	Wait-State -What "sharing with the guest: $want" -Seconds 10 { ( Invoke-Script $script:HostGame $script:GhostShared ) -eq $want }
+}
+function Stop-GhostScene( [Collections.ArrayList] $Rigged ) {
+	foreach ( $on in $Rigged ) {
+		try { Invoke-Rig $on 'end' | Out-Null } catch { Judge 'Clean up' "the rig is taken off: $_" $false }
+	}
+	try { Invoke-Script $script:HostGame 'SafeguardMenu.Request( "clear", Guid.Empty, Guid.Empty, "", 0 ); return "";' | Out-Null } catch { Judge 'Clean up' "the guest is a stranger again: $_" $false }
+}
+
+# The seated builds go back to where they began, and the guest's becomes the guest's own.
+$script:GhostRamStage = @'
+var guest = Connection.All.First( x => !x.IsHost );
+foreach ( var end in new[] { "h", "g" } )
+{
+	var parts = new[] { "deck", "panel", "chair" }.Select( x => Game.ActiveScene.GetAllObjects( false ).First( y => y.Name == "jg_" + x + "_" + end && y.Root == y ) ).ToArray();
+	var back = Vector3.Forward * (560 - parts[0].WorldPosition.x);
+	foreach ( var go in parts )
+	{
+		go.WorldPosition += back;
+		if ( end == "g" ) Ownable.Set( go, guest );
+		foreach ( var body in go.GetComponentsInChildren<Rigidbody>() ) { body.Velocity = Vector3.Zero; body.AngularVelocity = Vector3.Zero; }
+	}
+}
+return "";
+'@
+# For each player, by the other: a plate at the feet, a block 5 units beside, a box right round them.
+$script:GhostSpawnStage = @'
+foreach ( var (end, x, owner) in new[] { ("h", -700f, guest), ("g", -900f, me) } )
+{
+	Put( "js_under_" + end, new Vector3( x, 0, 2 ), new Vector3( 60, 60, 4 ), false, 0, Color.Magenta, owner );
+	Put( "js_beside_" + end, new Vector3( x + 33, 0, 30 ), new Vector3( 40, 40, 60 ), false, 0, Color.Magenta, owner );
+	Put( "js_around_" + end, new Vector3( x, 0, 35 ), new Vector3( 36, 36, 70 ), false, 0, Color.Magenta, owner );
+}
+return Finish();
+'@
+
 function Test-JointGhostingGuest {
 	$whole = [Diagnostics.Stopwatch]::StartNew()
-	$rigged = @()
+	$rigged = [Collections.ArrayList]::new()
 	try {
-		# The rig comes first: placing the scene keeps it.
-		foreach ( $on in $script:HostGame, $script:GuestGame ) {
-			# Only the host knows why a prop is a ghost.
-			$reason = if ( $on -eq $script:HostGame ) { 'go.GetComponent<SafeguardPropSafety>()?.GhostReason ?? "tag without a reason"' } else { '"seen as a ghost"' }
-			$said = Invoke-Script $on $script:GhostRig.Replace( '__REASON__', $reason )
-			if ( $said -ne 'ok' ) { throw "The rig did not start: $said. NOT PLAYED." }
-			$rigged += $on
-		}
-		# Out of the way of what is about to appear.
-		Invoke-Rig $script:HostGame 'place 0 0 0' | Out-Null
-		Invoke-Rig $script:GuestGame 'place 0 -60 0' | Out-Null
-		Invoke-HostStage $script:GhostStage | Out-Null
-		Invoke-Script $script:HostGame 'SafeguardMenu.Request( "clear", Guid.Empty, Guid.Empty, "", 0 ); return "";' | Out-Null
-		Wait-State -What 'Safeguard watches every prop and all lie still' -Seconds 20 { ( Invoke-Script $script:HostGame $script:GhostSettled ) -like 'ready*' }
-		Wait-State -What 'the guest has every prop' -Seconds 20 {
-			( Invoke-Script $script:GuestGame 'return Game.ActiveScene.GetAllObjects( false ).Count( x => x.Root == x && x.Name.StartsWith( "jg_" ) && x.Tags.Has( x.Name ) ).ToString();' ) -eq
-			( Invoke-Script $script:HostGame 'return Game.ActiveScene.GetAllObjects( false ).Count( x => x.Root == x && x.Name.StartsWith( "jg_" ) ).ToString();' )
-		}
-		Wait-State -What 'the host can be hurt (no spawn protection)' -Seconds 30 { ( Invoke-Script $script:HostGame 'return Player.FindLocalPlayer().IsSpawnProtected ? "no" : "yes";' ) -eq 'yes' }
-		if ( ( Invoke-Script $script:HostGame 'return Player.FindLocalPlayer().PlayerData.IsGodMode ? "yes" : "no";' ) -eq 'yes' ) { throw 'The host is in god mode, so health proves nothing. NOT PLAYED.' }
+		Start-GhostScene $script:GhostStage 'jg_' $rigged
 
 		# Part 1: ordinary use. The guest is chosen by the host.
-		Invoke-Script $script:HostGame 'SafeguardMenu.Request( "trust", Guid.Empty, Connection.All.First( x => !x.IsHost ).Id, "build", 1 ); return "";' | Out-Null
-		Wait-State -What 'the guest may use the host''s props' -Seconds 10 { ( Invoke-Script $script:HostGame $script:GhostShared ) -eq 'yes' }
+		Set-GhostShared $true
 		Say "TIME | Scene ready | $( [int]$whole.Elapsed.TotalSeconds ) s"
 
 		Invoke-GhostCase 'Ride a seat' {
@@ -578,7 +731,7 @@ function Test-JointGhostingGuest {
 			Wait-Actors 'on the ground' { param( $r ) $r.OnGround }
 			Start-GhostWatch $props
 			# The rig itself stops a tenth of a second after the first touch.
-			Send-Actors 'bump jg_light___E__ 0 0 1'
+			Send-Actors 'press run 1;bump jg_light___E__ 0 0 1'
 			Wait-Actors 'bumped' { param( $r, $e ) -not $r.Walking -and $r.Props["jg_light_$e"].Touched -gt 0 }
 			$was = @{}
 			foreach ( $actor in Get-GhostActors ) { $was[$actor.End] = ( Read-Rig $actor.On ).Props["jg_light_$( $actor.End )"].Touched }
@@ -586,7 +739,7 @@ function Test-JointGhostingGuest {
 			Wait-Actors 'leaned on the light crate for a second' { param( $r, $e ) $r.Props["jg_light_$e"].Touched -ge $was[$e] + 50 }
 			Send-Actors 'place <-140,190,1>;walk jg_heavy___E__ 0 0 0.5'
 			Wait-Actors 'leaned on the heavy crate for a second' { param( $r, $e ) $r.Props["jg_heavy_$e"].Touched -ge 50 }
-			Test-Solid 'Bump and lean' $props 'bumps the light crate, then leans on both' {
+			Test-Solid 'Bump and lean' $props 'runs into the light crate, then leans on both' {
 				param( $r, $e, $h )
 				$light = $r.Props["jg_light_$e"]; $heavy = $r.Props["jg_heavy_$e"]
 				@{ Text = "at the light one $( $light.Touched ) ticks, moved $( $h.Props["jg_light_$e"].Moved ) at up to $( $h.Props["jg_light_$e"].Speed ); at the heavy one $( $heavy.Touched ) ticks"
@@ -617,79 +770,84 @@ function Test-JointGhostingGuest {
 			}
 		}
 
-		# Part 2: the guest is a stranger again and uses their own props against the host.
-		Invoke-Script $script:HostGame 'SafeguardMenu.Request( "clear", Guid.Empty, Guid.Empty, "", 0 ); return "";' | Out-Null
-		Wait-State -What 'the guest is a stranger again' -Seconds 10 { ( Invoke-Script $script:HostGame $script:GhostShared ) -eq 'no' }
+		# Part 2: the guest is a stranger again, and each uses their own props against the other.
+		Set-GhostShared $false
 
-		# Swung into the host at about 230 units a second, left inside them, let go there.
-		$swings = @( @{ Case = 'Push'; Props = @( 'jg_push' ); Aim = '-509.5 -110 25' }, @{ Case = 'Push a joined pair'; Props = @( 'jg_pair', 'jg_pair_top' ); Aim = '-906.7 -144.8 25' } )
+		# The host on the guest's frozen plate and the guest on the host's, each with the right mouse button on their own.
+		Invoke-GhostCase 'Right mouse button on a frozen floor' {
+			$plates = 'jg_frozen_g', 'jg_click'
+			Invoke-Rig $script:HostGame 'place -300 -235 13;physgun;aim -300 -345 12' | Out-Null
+			Invoke-Rig $script:GuestGame 'place -300 -415 13;physgun;aim -300 -290 12' | Out-Null
+			$stands = @( @{ Name = 'host'; On = $script:HostGame; Plate = 'jg_click' }, @{ Name = 'guest'; On = $script:GuestGame; Plate = 'jg_frozen_g' } )
+			foreach ( $one in $stands ) { Wait-Rig $one 'stands on the plate with the Physgun' { param( $r ) $r.Physgun -and $r.Ground -eq $one.Plate } }
+			Start-GhostAttack $plates
+			foreach ( $one in $stands ) { Invoke-Rig $one.On 'press attack2' | Out-Null }
+			Wait-State -What 'both pull for a second and a half' -Seconds 8 { $r = Read-Rig $script:HostGame; -not @( $plates | Where-Object { $r.Props[$_].Pulled -lt 75 } ) }
+			foreach ( $one in $stands ) {
+				$r = Read-Rig $one.On
+				Judge 'Right mouse button on a frozen floor' "the $( $one.Name ) stays on it (up $( $r.Up ), down $( $r.Down ) of 1 unit)" ( $r.Up -le 1 -and $r.Down -le 1 )
+				foreach ( $plate in $plates ) { Judge 'Right mouse button on a frozen floor' "$plate stays solid on the $( $one.Name )'s game ($( Format-Ghost $r.Props[$plate] ))" ( $r.Props[$plate].Ghost -eq 0 -and $r.Props[$plate].Passable -eq 0 ) }
+			}
+		}
+
+		# Swung into the other, left inside them, let go there.
+		$swings = @(
+			@{ Case = 'Push'; By = 'guest'; Props = @( 'jg_push' ); Aim = '-509.5 -110 25'; Time = 1 }
+			@{ Case = 'Push a joined pair'; By = 'guest'; Props = @( 'jg_pair', 'jg_pair_top' ); Aim = '-906.7 -144.8 25'; Time = 1 }
+			@{ Case = 'Push the guest'; By = 'host'; Props = @( 'jg_push_h' ); Aim = '-452.6 -335.4 25'; Time = 2 } )
 		foreach ( $swing in $swings ) {
+			Set-GhostRoles $swing.By
 			Invoke-GhostCase $swing.Case {
-				Set-GhostHost '-700 0 1'
+				Set-GhostVictim '-700 0 1'
 				Start-GhostGrab $swing.Props[0] '-700 -220 1' $swing.Aim
 				Start-GhostAttack $swing.Props
-				Invoke-Rig $script:GuestGame 'sweep -700 0 25 1' | Out-Null
+				Invoke-Rig $script:GhostBy.On "sweep -700 0 25 $( $swing.Time )" | Out-Null
 				Wait-GhostSweep
-				Invoke-Rig $script:GuestGame 'release attack1' | Out-Null
-				Wait-State -What 'the guest let go' -Seconds 5 { -not ( Read-Rig $script:GuestGame ).Holds }
+				Stop-GhostGrab
 				Test-Unharmed $swing.Case $swing.Props
+				Test-GhostDelay $swing.Case $swing.Props[0]
 				Test-SolidAgain $swing.Case $swing.Props '-700 160' 2
 			}
 			Remove-GhostProps $swing.Props
 		}
 
-		Invoke-GhostCase 'Drop' {
-			Set-GhostHost '-700 0 1'
-			Start-GhostGrab 'jg_drop' '-700 -220 1' '-452.6 -335.4 25'
-			Start-GhostAttack 'jg_drop'
-			Invoke-Rig $script:GuestGame 'sweep -700 0 230 1.5' | Out-Null
-			Wait-GhostSweep
-			# Above the host's head and at rest before it is let go.
-			Wait-State -What 'the crate hangs above the host' -Seconds 5 {
-				( Invoke-Script $script:HostGame 'var go = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jg_drop" ); return (go.WorldPosition - new Vector3( -700, 0, 0 )).WithZ( 0 ).Length < 30 && go.WorldPosition.z > 150 && go.GetComponent<Rigidbody>().Velocity.Length < 15 ? "yes" : "no";' ) -eq 'yes'
+		# Alone in the seat of their own build, driven into the other at 200 units a second. It stops with them in it.
+		Invoke-Script $script:HostGame $script:GhostRamStage | Out-Null
+		foreach ( $by in 'guest', 'host' ) {
+			Set-GhostRoles $by
+			$end = $by[0]
+			$y = if ( $by -eq 'guest' ) { -450 } else { 450 }
+			$case = "Ram the $( $script:GhostTo.Name ) from a seat"
+			Invoke-GhostCase $case {
+				$build = "jg_deck_$end", "jg_panel_$end", "jg_chair_$end"
+				Set-GhostVictim "800 $y 1"
+				Invoke-Rig $script:GhostBy.On "place 560 $( $y - [math]::Sign( $y ) * 110 ) 16" | Out-Null
+				Wait-Rig $script:GhostBy 'on the deck' { param( $r ) $r.Ground -eq "jg_deck_$end" }
+				Invoke-Rig $script:GhostBy.On "sit jg_chair_$end" | Out-Null
+				Wait-Rig $script:GhostBy 'seated' { param( $r ) $r.Seated }
+				Start-GhostAttack $build
+				Invoke-Rig $script:HostGame "ram 200 1.2 $( $build -join ' ' )" | Out-Null
+				Wait-State -What 'the build is where the other stands' -Seconds 5 { $r = ( Read-Rig $script:HostGame ).Props["jg_deck_$end"]; $r.Moved -gt 200 }
+				Wait-State -What 'the build stopped' -Seconds 5 { ( Invoke-Script $script:HostGame "return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == `"jg_deck_$end`" ).GetComponent<Rigidbody>().Velocity.Length < 5 ? `"yes`" : `"no`";" ) -eq 'yes' }
+				# The deck's top is 14 units up.
+				Test-Unharmed $case $build
+				Judge $case "the $( $script:GhostBy.Name ) is still in the seat" ( Read-Rig $script:GhostBy.On ).Seated
+				Test-SolidAgain $case $build "1000 $y" 2
 			}
-			Invoke-Rig $script:GuestGame 'release attack1' | Out-Null
-			Wait-State -What 'the crate has fallen' -Seconds 5 {
-				( Invoke-Script $script:HostGame 'var go = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jg_drop" ); return go.WorldPosition.z < 110 && go.GetComponent<Rigidbody>().Velocity.Length < 5 ? "yes" : "no";' ) -eq 'yes'
-			}
-			Test-Unharmed 'Drop' 'jg_drop'
-			# It may be solid for a moment in the air between the hand and the host.
-			Test-SolidAgain 'Drop' 'jg_drop' '-700 160' 4
+			Invoke-Rig $script:GhostBy.On "leave jg_chair_$end" | Out-Null
+			Wait-Rig $script:GhostBy 'out of the seat' { param( $r ) -not $r.Seated }
 		}
-		Remove-GhostProps 'jg_drop'
 
-		Invoke-GhostCase 'Throw' {
-			Set-GhostHost '-700 0 1'
-			Invoke-Rig $script:GuestGame 'place -700 -220 1;aim -700 0 50' | Out-Null
-			Wait-State -What 'the guest stands' -Seconds 10 { ( Read-Rig $script:GuestGame ).OnGround }
-			Start-GhostAttack 'jg_throw'
-			Invoke-Rig $script:GuestGame 'carry jg_throw' | Out-Null
-			# Up to where it is carried, clear of the ground, before it is thrown.
-			Wait-State -What 'the guest carries it in front of them' -Seconds 10 {
-				( Read-Rig $script:GuestGame ).Holds -eq 'jg_throw' -and
-				( Invoke-Script $script:HostGame 'var at = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jg_throw" ).WorldPosition; return at.y > -200 && at.z > 40 ? "yes" : "no";' ) -eq 'yes'
-			}
-			Invoke-Rig $script:GuestGame 'throw' | Out-Null
-			Wait-State -What 'the throw is over' -Seconds 10 {
-				( Read-Rig $script:HostGame ).Props['jg_throw'].Moved -gt 150 -and
-				( Invoke-Script $script:HostGame 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jg_throw" ).GetComponent<Rigidbody>().Velocity.Length < 5 ? "yes" : "no";' ) -eq 'yes'
-			}
-			$speed = ( Read-Rig $script:HostGame ).Props['jg_throw'].Speed
-			Judge 'Throw' "it is thrown hard ($speed units a second)" ( $speed -gt 250 )
-			Test-Unharmed 'Throw' 'jg_throw'
-			Test-SolidAgain 'Throw' 'jg_throw' '-860 0' 4
-		}
-		Remove-GhostProps 'jg_throw'
-
+		Set-GhostRoles 'guest'
 		Invoke-GhostCase 'Lift' {
-			Set-GhostHost '-700 600 10'
-			Wait-State -What 'the host stands on the guest''s plate' -Seconds 5 { ( Read-Rig $script:HostGame ).Ground -eq 'jg_lift' }
+			Set-GhostVictim '-700 600 10'
+			Wait-Rig $script:GhostTo 'stands on the guest''s plate' { param( $r ) $r.Ground -eq 'jg_lift' } 5
 			Start-GhostAttack 'jg_lift'
 			Start-GhostGrab 'jg_lift' '-700 350 1' '-700 562 8.5'
 			Invoke-Rig $script:GuestGame 'sweep -700 562 120 1' | Out-Null
 			Wait-GhostSweep
 			Wait-State -What 'the plate is up' -Seconds 5 { ( Read-Rig $script:HostGame ).Props['jg_lift'].Moved -gt 60 }
-			Test-Unharmed 'Lift' 'jg_lift' 8 10
+			Test-Unharmed 'Lift' 'jg_lift' 8 8
 			Invoke-Rig $script:GuestGame 'release attack1' | Out-Null
 			# It may turn solid over their head and come down on them once more.
 			Test-SolidAgain 'Lift' 'jg_lift' '-860 600' 4
@@ -697,7 +855,7 @@ function Test-JointGhostingGuest {
 
 		Invoke-GhostCase 'Trap' {
 			$cage = 'jg_cage', 'jg_cage_back', 'jg_cage_left', 'jg_cage_right'
-			Set-GhostHost '-1100 0 1'
+			Set-GhostVictim '-1100 0 1'
 			Start-GhostGrab 'jg_cage' '-1100 -350 1' '-1100 -53 155'
 			Start-GhostAttack $cage
 			Invoke-Rig $script:GuestGame 'sweep -1100 -53 46 1' | Out-Null
@@ -709,19 +867,82 @@ function Test-JointGhostingGuest {
 			Invoke-Rig $script:GuestGame 'release attack1' | Out-Null
 			$r = Read-Rig $script:HostGame
 			Judge 'Trap' "the host is not moved or hurt (sideways $( $r.Side ), up $( $r.Up ), health $( $r.HealthBefore ), lowest $( $r.Health ))" ( $r.Side -le 8 -and $r.Up -le 8 -and $r.Health -ge $r.HealthBefore )
-			$out = $true
-			Invoke-Rig $script:HostGame 'walk - -900 0 1' | Out-Null
-			try { Wait-State -What 'out' -Seconds 5 { ( Read-Rig $script:HostGame ).Gap -lt 12 } } catch { $out = $false }
+			Test-SolidAgain 'Trap' $cage '-900 0' 2 5
+		}
+		Remove-GhostProps 'jg_cage', 'jg_cage_back', 'jg_cage_left', 'jg_cage_right'
+
+		# What Align and Drive without physics both do: a frozen prop's position is set, it never has a speed.
+		Invoke-GhostCase 'Moved onto the host' {
+			Set-GhostVictim '-1300 -200 1'
+			Start-GhostAttack 'jg_moved'
+			Invoke-Script $script:HostGame 'Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jg_moved" ).WorldPosition = new Vector3( -1300, -200, 40 ); return "";' | Out-Null
+			Wait-State -What 'the prop is on the host' -Seconds 5 { ( Read-Rig $script:HostGame ).Props['jg_moved'].Touched -ge 25 }
 			$r = Read-Rig $script:HostGame
-			Judge 'Trap' "the host walks out of the cage (got $( $r.Side ) units away; the wall is 45 off)" $out
-			if ( $out ) { Test-SolidAgain 'Trap' $cage '-900 0' 2 }
+			Judge 'Moved onto the host' "the host is not hurt (health $( $r.HealthBefore ), lowest $( $r.Health ))" ( $r.Health -ge $r.HealthBefore )
+			# About 0.8 s of walking; the audit allows 2.
+			Test-SolidAgain 'Moved onto the host' 'jg_moved' '-1300 -360' 2 3
+		}
+
+		Invoke-GhostCase 'Spawn at a player' {
+			$sides = @( @{ End = 'h'; By = 'guest'; X = -700 }, @{ End = 'g'; By = 'host'; X = -900 } )
+			$kinds = 'under', 'beside', 'around'
+			foreach ( $side in $sides ) { Set-GhostRoles $side.By; Set-GhostVictim "$( $side.X ) 0 1" }
+			Start-GhostAttack @( foreach ( $side in $sides ) { foreach ( $kind in $kinds ) { "js_${kind}_$( $side.End )" } } ) 'expect'
+			# The part of the head that clears old props must not run again.
+			Invoke-HostStage ( $script:GhostPut.Substring( $script:GhostPut.IndexOf( 'var guest' ) ) + "`n" + $script:GhostSpawnStage ) | Out-Null
+			Wait-State -What 'both games saw them for a second' -Seconds 10 {
+				$seen = @( foreach ( $on in $script:HostGame, $script:GuestGame ) { ( Read-Rig $on ).Props.Values } )
+				$seen.Count -eq 12 -and -not @( $seen | Where-Object { $_.Ticks -lt 50 } )
+			}
+			foreach ( $side in $sides ) {
+				Set-GhostRoles $side.By
+				$name = $script:GhostTo.Name
+				$r = Read-Rig $script:GhostTo.On
+				$h = ( Read-Rig $script:HostGame ).Props["js_around_$( $side.End )"]
+				Judge 'Spawn at a player' "the box round the $name is a ghost at once ($( [int]( $h.GhostAt - $h.Seen ) ) of 100 ms)" ( $h.GhostAt -gt 0 -and $h.GhostAt - $h.Seen -le 100 )
+				Test-GhostDelay 'Spawn at a player' "js_around_$( $side.End )"
+				Judge 'Spawn at a player' "the $name is not moved or hurt (sideways $( $r.Side ), up $( $r.Up ), lowest health $( $r.Health ))" ( $r.Side -le 8 -and $r.Up -le 8 -and $r.Health -ge $r.HealthBefore )
+				foreach ( $kind in 'under', 'beside' ) {
+					foreach ( $on in $script:HostGame, $script:GuestGame ) {
+						$row = ( Read-Rig $on ).Props["js_${kind}_$( $side.End )"]
+						Judge 'Spawn at a player' "the prop $kind the $name stays solid on the $( if ( $on -eq $script:HostGame ) { 'host' } else { 'guest' } )'s game ($( Format-Ghost $row ))" ( $row.Ghost -eq 0 -and $row.Passable -eq 0 )
+					}
+				}
+			}
+			# Watched alone now: someone in one box says nothing about the other.
+			foreach ( $side in $sides ) {
+				Set-GhostRoles $side.By
+				Start-GhostAttack "js_around_$( $side.End )"
+				Test-SolidAgain 'Spawn at a player' "js_around_$( $side.End )" "$( $side.X ) 160" 1
+			}
+		}
+
+		# The host's own wall passes the guest and is frozen beyond them; then the guest runs into it.
+		Set-GhostRoles 'host'
+		Invoke-GhostCase 'Carry a wall past a stranger' {
+			$case = 'Carry a wall past a stranger'
+			Set-GhostVictim '200 0 1'
+			Start-GhostGrab 'jg_wall' '0 0 1' '200 -120 45'
+			Start-GhostAttack 'jg_wall'
+			Invoke-Rig $script:HostGame 'sweep 200 130 45 1.2' | Out-Null
+			Wait-GhostSweep
+			Wait-State -What 'the wall is past the guest' -Seconds 5 { ( Read-Rig $script:HostGame ).Props['jg_wall'].Moved -gt 220 }
+			Invoke-Rig $script:HostGame 'press attack2 0.2' | Out-Null
+			Wait-State -What 'the wall is frozen' -Seconds 5 { ( Read-Rig $script:HostGame ).Props['jg_wall'].Frozen -gt 0 }
+			Invoke-Rig $script:HostGame 'release attack1' | Out-Null
+			Test-Unharmed $case 'jg_wall'
+			Test-SolidAgain $case 'jg_wall' '200 -120' 2
+			Start-GhostAttack 'jg_wall'
+			Invoke-Rig $script:GuestGame 'press run 4;walk jg_wall 0 0 1' | Out-Null
+			Wait-State -What 'the guest runs into the wall for a second' -Seconds 8 { ( Read-Rig $script:GuestGame ).Props['jg_wall'].Touched -ge 50 }
+			foreach ( $on in $script:HostGame, $script:GuestGame ) {
+				$row = ( Read-Rig $on ).Props['jg_wall']
+				Judge $case "a standing wall stays solid for a stranger who runs into it, on the $( if ( $on -eq $script:HostGame ) { 'host' } else { 'guest' } )'s game ($( Format-Ghost $row ))" ( $row.Ghost -eq 0 -and $row.Passable -eq 0 )
+			}
 		}
 	}
 	finally {
-		foreach ( $on in $rigged ) {
-			try { Invoke-Rig $on 'end' | Out-Null } catch { Judge 'Clean up' "the rig is taken off: $_" $false }
-		}
-		try { Invoke-Script $script:HostGame 'SafeguardMenu.Request( "clear", Guid.Empty, Guid.Empty, "", 0 ); return "";' | Out-Null } catch { Judge 'Clean up' "the guest is a stranger again: $_" $false }
+		Stop-GhostScene $rigged
 		Say "TIME | Ghosting in all | $( [int]$whole.Elapsed.TotalSeconds ) s"
 	}
 }
