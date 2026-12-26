@@ -45,24 +45,54 @@ function Close-Editor {
 	if ( -not $window.WaitForExit( 90000 ) ) { Stop-Process -Id $process.Id; $window.WaitForExit( 30000 ) | Out-Null }
 }
 
+# A turret whose assets are first compiled by the editor that plays them may not be placeable, so each version is
+# opened once on its own, until its compiled files are on disk, and closed. The run itself starts a fresh editor.
+function Initialize-TurretAssets( [string] $Folder, [string] $Name ) {
+	Write-Host "== compiling the $Name turret's assets"
+	Open-Editor
+	try {
+		$deadline = [DateTime]::UtcNow.AddMinutes( 5 )
+		do {
+			$sources = @( Get-ChildItem -LiteralPath $Folder -Recurse -File | Where-Object Extension -in '.prefab', '.sent', '.vmdl', '.vmat' )
+			$missing = @( $sources | Where-Object { -not ( Test-Path -LiteralPath "$( $_.FullName )_c" ) } | ForEach-Object Name )
+			if ( $sources.Count -and -not $missing.Count ) { Write-Host "$( $sources.Count ) assets compiled."; return }
+			Start-Sleep -Seconds 5
+		} while ( [DateTime]::UtcNow -lt $deadline )
+		throw "STOPPED: after five minutes in the editor the $Name turret still has $( $missing.Count ) of $( $sources.Count ) assets uncompiled: $( $missing -join ', ' )"
+	}
+	finally { Close-Editor }
+}
+# The turret scripts exit 3 when no turret can be placed: nothing after that would mean anything.
+function Assert-TurretPlaced( [string] $Name ) {
+	if ( $LASTEXITCODE -eq 3 ) { throw "STOPPED: the turret could not be placed in $Name. See $out\$Name.log for why." }
+}
+
 & "$PSScriptRoot\Addons.ps1" -Off
 try {
 	if ( $phases -contains 'old' ) {
 		Remove-TurretLink
-		if ( Test-Path -LiteralPath $oldCopy ) { Remove-Item -LiteralPath $oldCopy -Recurse -Force }
-		New-Item -ItemType Directory -Force $oldCopy | Out-Null
-		$zip = Join-Path $oldCopy 'old.zip'
-		& git -C "$root\..\circuit_turret" archive --format=zip -o $zip d095711 Assets/turret
-		if ( $LASTEXITCODE ) { throw 'Could not export d095711.' }
-		Expand-Archive -LiteralPath $zip -DestinationPath $oldCopy
+		# An earlier export is kept, with the files the editor compiled in it.
+		if ( -not ( Test-Path -LiteralPath "$oldCopy\Assets\turret\kestrel.prefab" ) ) {
+			New-Item -ItemType Directory -Force $oldCopy | Out-Null
+			$zip = Join-Path $oldCopy 'old.zip'
+			& git -C "$root\..\circuit_turret" archive --format=zip -o $zip d095711 Assets/turret
+			if ( $LASTEXITCODE ) { throw 'Could not export d095711.' }
+			Expand-Archive -LiteralPath $zip -DestinationPath $oldCopy -Force
+		}
 		New-Item -ItemType Junction -Path $link -Target ( Join-Path $oldCopy 'Assets\turret' ) | Out-Null
-		try { Open-Editor; Invoke-Phase 'turret-old' @( "$PSScriptRoot\Turret.ps1", '-Label', 'old', '-Cases', 'post,cross,empty,byhand' ) }
+		try {
+			Initialize-TurretAssets "$oldCopy\Assets\turret" 'old'
+			Open-Editor
+			Invoke-Phase 'turret-old' @( "$PSScriptRoot\Turret.ps1", '-Label', 'old', '-Cases', 'post,cross,empty,byhand' )
+			Assert-TurretPlaced 'turret-old'
+		}
 		finally { Close-Editor; Remove-TurretLink }
 	}
+	if ( $phases -contains 'turret' -or $phases -contains 'guest' ) { Initialize-TurretAssets "$root\..\circuit_turret\Assets\turret" 'current' }
 	Open-Editor
 	try {
-		if ( $phases -contains 'turret' ) { Invoke-Phase 'turret-new' @( "$PSScriptRoot\Turret.ps1", '-Label', 'new' ) }
-		if ( $phases -contains 'guest' ) { Invoke-Phase 'turret-guest' @( "$PSScriptRoot\TurretGuest.ps1" ) }
+		if ( $phases -contains 'turret' ) { Invoke-Phase 'turret-new' @( "$PSScriptRoot\Turret.ps1", '-Label', 'new' ); Assert-TurretPlaced 'turret-new' }
+		if ( $phases -contains 'guest' ) { Invoke-Phase 'turret-guest' @( "$PSScriptRoot\TurretGuest.ps1" ); Assert-TurretPlaced 'turret-guest' }
 		if ( $phases -contains 'sharing' ) { Invoke-Phase 'sharing' @( "$PSScriptRoot\Sharing.ps1" ) }
 		if ( $phases -contains 'protect' ) { Invoke-Phase 'protect' ( @( "$PSScriptRoot\Protect.ps1" ) + $( if ( $Refusal ) { '-Refusal', $Refusal } ) ) }
 		if ( $phases -contains 'pages' ) { Invoke-Phase 'sharing-pages' @( "$PSScriptRoot\SharingPage.ps1" ) }
@@ -70,8 +100,11 @@ try {
 	}
 	finally { Close-Editor }
 }
-finally { & "$PSScriptRoot\Addons.ps1" -Restore }
+finally {
+	& "$PSScriptRoot\Addons.ps1" -Restore
+	# Written for a run that stopped early too.
+	$summary | Set-Content -LiteralPath ( Join-Path $out 'summary.txt' )
+}
 if ( $phases -contains 'tests' ) { Invoke-Phase 'turret-check' @( "$root\..\circuit_turret\Tools\Check.ps1" ) }
-$summary | Set-Content -LiteralPath ( Join-Path $out 'summary.txt' )
 $summary | ForEach-Object { Write-Host $_ }
 if ( $summary -match '^FAIL' ) { exit 1 }

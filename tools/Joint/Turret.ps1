@@ -247,6 +247,7 @@ if ( mode is "guided" or "unguided" or "empty" or "byhand" ) Check( launched >= 
 return Report();
 '@
 
+$unplaced = $false
 foreach ( $case in $Cases -split ',' ) {
 	Say "== $case"
 	$gun = if ( $case -eq 'post' -or $case -eq 'cross' ) { 'm4a1' } else { 'rpg' }
@@ -276,10 +277,14 @@ foreach ( $case in $Cases -split ',' ) {
 			}
 		}
 	}
-	catch { Say "FAIL | $case | $_" }
+	catch {
+		Say "FAIL | $case | $_"
+		if ( "$_" -match 'FAILED turret' ) { $unplaced = $true; Say 'STOPPED: the turret could not be placed, so no other case is tried.'; break }
+	}
 }
 $bad = @( $script:Lines | Where-Object { $_ -like 'FAIL*' } ).Count
 Say "RESULT: $( if ( $bad ) { "FAIL ($bad)" } else { 'PASS' } )"
 New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
 [IO.File]::WriteAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
+if ( $unplaced ) { exit 3 }
 if ( $bad ) { exit 1 }

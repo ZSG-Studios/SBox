@@ -185,4 +185,5 @@ catch { $failure = "$_" }
 if ( $failure ) { Say "RESULT: FAIL`n$failure" } else { Say 'RESULT: PASS' }
 New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
 [IO.File]::WriteAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
+if ( $failure -match 'FAILED turret' ) { exit 3 }
 if ( $failure ) { exit 1 }
