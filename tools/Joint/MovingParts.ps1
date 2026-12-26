@@ -6,7 +6,7 @@ Parts on moving builds: one aircraft of 60 welded roots, used by every case, wit
 .DESCRIPTION
 Case functions for Run-Joint.ps1, which opens the editor, joins the second player, and gives Judge and Wait-State.
 Test-JointParts: a button brought onto the plane with the real Physgun; unfrozen and flown by its thrusters, without
-and with a pilot; launched by hand; a forced lag spike in flight. Safeguard's rules are switched in the same session
+and with a pilot; a button and a sign frozen alone in flight; launched by hand; a forced lag spike in flight. Safeguard's rules are switched in the same session
 and put back after. Every case prints every body: MotionEnabled, speed, offset from its place on the hull, and the
 worst of both. Test-JointPartsGuest: the second player's part does not weld to the protected aircraft.
 Not covered here: a chip, a press and the Wire panel in flight, the duplicator, Blueprint.
@@ -194,6 +194,10 @@ while ( token.IsValid() ) await Task.Delay( 100, cancellationToken );
 return new { text = "done" };
 '@
 
+$height = 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).WorldPosition.z.ToString( "0" );'
+$pin = 'foreach ( var go in Game.ActiveScene.GetAllObjects( false ).Where( x => x.Name is "jm_p_button" or "jm_p_sign" ) ) go.GetComponent<Rigidbody>().MotionEnabled = false; return "";'
+$pinned = 'return Game.ActiveScene.GetAllObjects( false ).Count( x => (x.Name is "jm_p_button" or "jm_p_sign") && !x.GetComponent<Rigidbody>().MotionEnabled ).ToString();'
+
 # Safeguard's rules and build protection, on or off, in the running host.
 $rules = @'
 var host = SafeguardHost.For( Game.ActiveScene );
@@ -225,11 +229,8 @@ function Invoke-Game( [string] $Code, [hashtable] $With = @{} ) {
 	foreach ( $key in $With.Keys ) { $Code = $Code.Replace( "__${key}__", "$( $With[$key] )" ) }
 	return Invoke-Script $script:HostGame $Code
 }
-# Back to where every case starts. The wait lets each part see itself frozen before the next case moves the build.
-function Reset-Build {
-	Invoke-Game $reset | Out-Null
-	Start-Sleep -Milliseconds 500
-}
+# Back to where every case starts.
+function Reset-Build { Invoke-Game $reset | Out-Null }
 function Start-Record( [bool] $Fly, [bool] $Pilot, [double] $Seconds ) {
 	return Invoke-Game $record @{ FLY = "$Fly".ToLower(); PILOT = "$Pilot".ToLower(); SECONDS = "$Seconds" }
 }
@@ -317,6 +318,25 @@ function Test-JointParts {
 				}
 			}
 
+			# A part frozen alone in flight, as a right click does, must come free: it is never the brake.
+			Invoke-Timed "Frozen in flight, $state" {
+				Reset-Build
+				$start = [double]( Start-Record $true $false 3 )
+				Wait-State -What 'take off' { [double]( Invoke-Game $height ) -gt $start + 30 }
+				Invoke-Game $pin | Out-Null
+				$box.free = $false
+				try { Wait-State -What 'the button and the sign free again' -Seconds 2 { ( Invoke-Game $pinned ) -eq '0' }; $box.free = $true }
+				catch { Say "NOTE | Frozen in flight, $state | $_" }
+				Judge "Frozen in flight, $state" 'a button and a sign frozen in flight come free by themselves' $box.free
+				Wait-State -What 'the report' -Seconds 30 { Invoke-Game 'return Game.Scripting.Globals.Get( "joint.report", "" );' }
+				$rows = ( Invoke-Game 'return Game.Scripting.Globals.Get( "joint.report", "" );' ).Split( '|' )
+				foreach ( $row in $rows | Where-Object { $_ -match '^jm_p_(button|sign);' } ) {
+					$name, $free, $speed, $offset, $rest = $row.Split( ';' )
+					Say "BODY | Frozen in flight, $state | $name | $free | $speed | $offset"
+					Judge "Frozen in flight, $state" "$name ends in its place (off $offset)" ( $free -eq '1' -and [double]$offset -lt 3 )
+				}
+			}
+
 			Invoke-Timed "Launch by hand, $state" {
 				Reset-Build
 				Start-Record $false $false 14 | Out-Null
@@ -329,7 +349,7 @@ function Test-JointParts {
 			Invoke-Timed "Lag spike, $state" {
 				Reset-Build
 				$start = [double]( Start-Record $true $false 4.5 )
-				Wait-State -What 'take off' { [double]( Invoke-Game 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).WorldPosition.z.ToString( "0" );' ) -gt $start + 30 }
+				Wait-State -What 'take off' { [double]( Invoke-Game $height ) -gt $start + 30 }
 				Invoke-Code $script:HostGame $spike | Out-Null
 				Read-Record "Lag spike, $state" | Out-Null
 				$loose = Invoke-Game 'var b = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_loose" ).GetComponent<Rigidbody>(); return $"{(b.MotionEnabled ? 1 : 0)};{b.Velocity.Length:0}";'
