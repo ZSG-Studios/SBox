@@ -8,8 +8,8 @@ Nothing here goes to Steam without the user's yes.
 The mount eases into and out of a swing, keeps pace with a moving target and looks smoother to other players.
 A very short break in the line no longer loses the target.
 Its own rocket no longer counts as in the way.
+A knocked-down NPC is aimed at where its body lies, and by its head again when it stands up.
 A target whose head is out of sight is aimed at by the middle of its body.
-Known issue: the turret can still lose a target that is lying down.
 The mount moves with your build: move it with the physgun and it is welded where you let go.
 The Ammo output no longer reads 0 for a mounted gun.
 ```
@@ -21,8 +21,8 @@ Development build.
 The mount eases into and out of a swing, keeps pace with a moving target and looks smoother to other players.
 A very short break in the line no longer loses the target.
 Its own rocket no longer counts as in the way.
+A knocked-down NPC is aimed at where its body lies, and by its head again when it stands up.
 A target whose head is out of sight is aimed at by the middle of its body.
-Known issue: the turret can still lose a target that is lying down.
 The mount moves with your build: move it with the physgun and it is welded where you let go.
 The Ammo output no longer reads 0 for a mounted gun.
 ```
