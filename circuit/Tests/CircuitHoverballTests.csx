@@ -68,7 +68,8 @@ public static class CircuitHoverballTests
 			rig.Feed( ball, "On", true );
 			rig.Feed( ball, "Up", true );
 			rig.Run( 100, 0.05f );
-			var lead = CircuitHoverHold.Lead( 100, ball.Strength, CircuitPhysics.Gravity( ball.Scene ).z );
+			var lead = CircuitHoverHold.Lead( 100, ball.Strength,
+				made ? CircuitPhysics.Gravity( ball.Scene ).z : CircuitHost.Limits().MaxAcceleration / CircuitHoverHold.Reserve );
 			check.Near( z + (float)lead, (float)ball.Target, 0.1f, name + ": a blocked ball's target waits" );
 			rig.Feed( ball, "Up", false );
 			rig.Run( 1, 0.05f );

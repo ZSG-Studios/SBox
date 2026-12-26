@@ -18,9 +18,13 @@ public static class CircuitHoverHoldTests
 		foreach ( var fresh in new[] { true, false } )
 		{
 			FromGround( check, fresh );
-			TooHeavy( check, fresh );
 			Ceiling( check, fresh );
 		}
+		TooHeavy( check );
+		// An old ball climbs with whatever the server's limit lets it lift, each ball for itself.
+		foreach ( var build in new[] { 12.0, 15.0, 16.0, 18.0 } ) Loaded( check, false, 1, build );
+		Loaded( check, false, 4, 5 );
+		HeavyFromGround( check );
 		Switched( check );
 		return check.Result();
 	}
@@ -30,26 +34,28 @@ public static class CircuitHoverHoldTests
 	{
 		var name = $"{(fresh ? "new" : "old")}, {count} on {build:0} kg: ";
 		var flight = new CircuitHoverFlight( count, fresh, build );
+		// The lighter the build under it, the longer the load swings.
+		var wait = build < 20 ? 40 : 6;
 		flight.Fly( 1, 0 );
 		flight.Load = 90;
-		flight.Fly( 6, 0 );
+		flight.Fly( wait, 0 );
 		var rest = flight.Z;
 		check.True( rest > -Gravity * 90 / build / (flight.Stiffness * flight.Stiffness) - 1, name + $"the load leaves it at {rest:0.0}" );
 		for ( var press = 1; press <= 2; press++ )
 		{
 			flight.Fly( 1, Speed );
-			flight.Fly( 6, 0 );
+			flight.Fly( wait, 0 );
 			check.True( Math.Abs( flight.Z - rest - press * Speed ) < 3, name + $"press {press} climbs 100 each: {flight.Z - rest:0.0}" );
 		}
 		// A tap too short to get it moving must not lower it either.
 		flight.Fly( 0.1, Speed );
-		flight.Fly( 6, 0 );
+		flight.Fly( wait, 0 );
 		check.True( Math.Abs( flight.Z - rest - 2.1 * Speed ) < 3, name + $"a short tap climbs 10: {flight.Z - rest:0.0}" );
 		flight.Load = 0;
 		flight.Fly( 8, 0 );
 		check.True( Math.Abs( flight.Z - 2.1 * Speed ) < 1, name + $"the load off, it is where Up put it: {flight.Z:0.0}" );
 		flight.Fly( 1, -Speed );
-		flight.Fly( 6, 0 );
+		flight.Fly( wait, 0 );
 		check.True( Math.Abs( flight.Z - 1.1 * Speed ) < 1, name + $"Down lowers it 100: {flight.Z:0.0}" );
 	}
 
@@ -63,9 +69,9 @@ public static class CircuitHoverHoldTests
 	}
 
 	// More than it can lift: Up does nothing, and never lowers it.
-	static void TooHeavy( CircuitCheck check, bool fresh )
+	static void TooHeavy( CircuitCheck check )
 	{
-		var flight = new CircuitHoverFlight( 1, fresh, 12 );
+		var flight = new CircuitHoverFlight( 1, true, 12 );
 		flight.Load = 90;
 		flight.Fly( 6, 0 );
 		var rest = flight.Z;
@@ -74,7 +80,27 @@ public static class CircuitHoverHoldTests
 			flight.Fly( 0.1, Speed );
 			flight.Fly( 1, 0 );
 		}
-		check.True( flight.Z > rest - 1, $"{(fresh ? "new" : "old")}: taps under too much don't drop it: {rest:0.0} to {flight.Z:0.0}" );
+		check.True( flight.Z > rest - 1, $"new: taps under too much don't drop it: {rest:0.0} to {flight.Z:0.0}" );
+	}
+
+	// An old ball under a load it carries, but which its first presses don't move: it lifts off and stays up.
+	static void HeavyFromGround( CircuitCheck check )
+	{
+		var flight = new CircuitHoverFlight( 1, false, 15 ) { Load = 90, Low = 0 };
+		flight.Fly( 0.1, 0 );
+		flight.Fly( 4, Speed );
+		var up = flight.Z;
+		check.True( up > 100, $"old: Up lifts 90 kg off the ground on 15 kg, {up:0.0}" );
+		flight.Fly( 6, 0 );
+		check.True( Math.Abs( flight.Z - up ) < 25, $"and holds it there: {flight.Z:0.0}" );
+
+		flight = new CircuitHoverFlight( 1, false, 15 ) { Load = 90, Low = 0 };
+		for ( var press = 0; press < 4; press++ )
+		{
+			flight.Fly( 1, Speed );
+			flight.Fly( 1, 0 );
+		}
+		check.True( flight.Z > 150, $"old: so do presses of a second, {flight.Z:0.0}" );
 	}
 
 	static void Ceiling( CircuitCheck check, bool fresh )
@@ -93,7 +119,7 @@ public static class CircuitHoverHoldTests
 			flight.Fly( 0.1, Speed );
 			flight.Fly( 0.1, 0 );
 		}
-		var most = CircuitHoverHold.Lead( Speed, flight.Stiffness, Gravity );
+		var most = CircuitHoverHold.Lead( Speed, flight.Stiffness, fresh ? Gravity : CircuitHoverFlight.Strongest / CircuitHoverHold.Reserve );
 		check.True( flight.Balls[0].Target <= most + 0.01, name + $"taps under a ceiling stay within the lead: {flight.Balls[0].Target:0.0}" );
 
 		// Up into it, then straight to Down: it answers at once.
@@ -119,6 +145,9 @@ public static class CircuitHoverHoldTests
 /// <summary>One build in the air for <see cref="CircuitHoverHoldTests"/>.</summary>
 public sealed class CircuitHoverFlight
 {
+	/// <summary>The server's limit for one ball.</summary>
+	public const double Strongest = 10000;
+
 	public List<CircuitHoverHold> Balls { get; set; } = new();
 	public bool Learns { get; set; }
 	public double Stiffness { get; set; }
@@ -146,10 +175,10 @@ public sealed class CircuitHoverFlight
 			var push = 0.0;
 			foreach ( var ball in Balls )
 			{
-				ball.Move( climb, Z, Stiffness, 850, 0.02, Learns );
-				push += (850 + ball.Spring( Z, Speed, Stiffness )) / Balls.Count;
+				ball.Move( climb, Z, Stiffness, 850, 0.02, Learns, Strongest * Balls.Count );
+				push += Math.Clamp( (850 + ball.Spring( Z, Speed, Stiffness )) / Balls.Count, -Strongest, Strongest );
 			}
-			var gain = Math.Clamp( push, -10000, 10000 ) * Build / (Build + Load) - 850;
+			var gain = push * Build / (Build + Load) - 850;
 			for ( var step = 0; step < 4; step++ )
 			{
 				Speed += gain * 0.005;

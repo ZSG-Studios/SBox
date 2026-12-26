@@ -27,6 +27,8 @@ public sealed class CircuitHoverHold
 	int heading;
 	double from;
 	double sag;
+	// Where the build was a tick ago.
+	double was = double.NaN;
 
 	/// <summary>Holds height <paramref name="z"/> from now on, as if it had just been switched on there.</summary>
 	public void Start( double z )
@@ -44,13 +46,15 @@ public sealed class CircuitHoverHold
 		heading = 0;
 		from = Target;
 		sag = 0;
+		was = double.NaN;
 	}
 
 	/// <summary>
 	/// One tick of <paramref name="climb"/> units a second with the build at <paramref name="z"/>. A new ball
-	/// <paramref name="learns"/> what a load needs.
+	/// <paramref name="learns"/> what a load needs; an old one climbs with all it has, which is
+	/// <paramref name="strongest"/>, the acceleration the build's balls can give together.
 	/// </summary>
-	public void Move( double climb, double z, double stiffness, double gravity, double delta, bool learns )
+	public void Move( double climb, double z, double stiffness, double gravity, double delta, bool learns, double strongest )
 	{
 		var way = Math.Sign( climb );
 		if ( way != heading )
@@ -67,8 +71,12 @@ public sealed class CircuitHoverHold
 
 		var before = Target;
 		var next = Target + climb * delta;
-		Target = Ahead( before, next, z, Lead( climb, stiffness, gravity ) );
-		Blocked = way != 0 && Target != next;
+		var lead = Lead( climb, stiffness, gravity );
+		Target = Ahead( before, next, z, learns ? lead : Math.Max( lead, Lead( climb, stiffness, strongest / Reserve ) ) );
+		// An old one pulling harder than that is held back only if it isn't getting anywhere.
+		Blocked = way != 0 && (Target != next ||
+			!learns && (Target - z) * way > lead + sag && (z - was) * way < Math.Abs( climb ) * delta / 2);
+		was = z;
 		Rate = delta > 0 ? (Target - before) / delta : 0;
 
 		if ( !learns ) Load = 0;

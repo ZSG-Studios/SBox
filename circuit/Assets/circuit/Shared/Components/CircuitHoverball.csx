@@ -226,7 +226,9 @@ public sealed class CircuitHoverball : CircuitForcePart
 		// A ball with nothing to do goes along with the others on its build, or they would pull against each other.
 		if ( climb == 0 && NewPush && !toHeight && !toOffset ) climb = Others();
 
-		hold.Move( climb, Height(), Stiffness(), CircuitPhysics.Gravity( Scene ).z, delta, NewPush );
+		// Each ball's share is capped on its own.
+		var strongest = (double)CircuitHost.Limits().MaxAcceleration * Math.Max( 1, sharers );
+		hold.Move( climb, Height(), Stiffness(), CircuitPhysics.Gravity( Scene ).z, delta, NewPush, strongest );
 	}
 
 	// The fastest climb asked of another ball on the build.
