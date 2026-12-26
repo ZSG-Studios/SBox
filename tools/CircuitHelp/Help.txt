@@ -89,8 +89,8 @@ W sensor.ranger.Distance>gate.max.A; input.constant.Out>gate.max.B; gate.max.Out
 Flips the sign of A.
 < A|N|any number|0|The number to flip.
 > Out|N|any number|0|Minus A.
-E Turns a climb speed into a descent speed.
-W input.constant.Out>gate.negate.A; gate.negate.Out>physics.hoverball.ZVelocity
+E A button hovers and sinks: turns a climb speed into a descent speed.
+W input.constant.Out>gate.negate.A; gate.negate.Out>physics.hoverball.ZVelocity; input.button.Out>physics.hoverball.On
 @gate.abs
 The size of A without its sign.
 < A|N|any number|0|Any number.
@@ -350,7 +350,7 @@ Builds a vector from three numbers.
 < Y|N|any number|0|Left and right part.
 < Z|N|any number|0|Up and down part.
 > Out|V|any vector|0, 0, 0|The vector (X, Y, Z).
-E A button switches an upward thrust. Set the Constant to at least 1000.
+E A button switches an upward thrust. Set the Constant to at least 1000 and turn Relative to itself off on the thruster.
 W input.constant.Out>gate.vector_compose.Z; gate.vector_compose.Out>physics.vector_thruster.Force; input.button.Out>physics.vector_thruster.Multiplier
 @gate.vector_split
 Splits a vector into its three numbers.
@@ -378,7 +378,7 @@ Multiplies every part of a vector by a number.
 < Vector|V|any vector|0, 0, 0|The vector to resize.
 < Scale|N|any number|0|The factor. Unwired it is 0, so wire it. A negative number reverses the direction.
 > Out|V|any vector|0, 0, 0|The resized vector.
-E Turns a direction into a thrust of chosen strength.
+E Turns a direction into a thrust of chosen strength. Turn Relative to itself off on the thruster.
 W gate.vector_normalize.Out>gate.vector_scale.Vector; input.constant.Out>gate.vector_scale.Scale; gate.vector_scale.Out>physics.vector_thruster.Force
 @gate.vector_length
 The length of a vector.
@@ -402,7 +402,7 @@ W gate.vector_normalize.Out>gate.vector_dot.A; gate.vector_compose.Out>gate.vect
 The cross product: a vector at right angles to both A and B.
 < A,B|V|any vector|0, 0, 0|A vector.
 > Out|V|any vector|0, 0, 0|The cross product A x B.
-E Pushes sideways to the way you are moving.
+E Pushes sideways to the way you are moving. Turn Relative to itself off on the thruster.
 W sensor.speedometer.Velocity>gate.vector_cross.A; input.constant.Out>gate.vector_compose.Z; gate.vector_compose.Out>gate.vector_cross.B; gate.vector_cross.Out>physics.vector_thruster.Force
 @gate.vector_distance
 The distance between two positions.
@@ -850,7 +850,7 @@ W sensor.ranger.Entity>sensor.object_info.Object; sensor.object_info.Owner>displ
 
 @physics.forcer
 A force beam that pushes the first prop or entity in front of it. On is all you need: it pushes with the Strength setting (1 to 10000, default 1000), in units per second squared and capped by the server. Force scales that, and a negative number pulls. With Toggle, one press on On starts it and the next stops it. The Beam length setting is 1 to 4096, default 100.
-< Force|N|multiplies the Strength setting; negative pulls|0|How hard to push. 0 is off; a button sends 1, which pushes at Strength. Gravity is 800.
+< Force|N|multiplies the Strength setting; negative pulls|0|How hard to push. 0 is off; a button sends 1, which pushes at Strength. Gravity is normally 850.
 < Length|N|above 0, up to 4096 units|0|Beam length. 0 or less uses the Beam length setting.
 < On|B|on/off|off|Pushes while on. If Force is wired too, On switches it.
 < Reverse|B|on/off|off|Pulls instead of pushing.
@@ -862,12 +862,12 @@ E Hold a button to push what is in front.
 W input.button.Out>physics.forcer.On
 @physics.vector_thruster
 Pushes the prop it is welded to, out of its own face. Wire a button to On and it flies: the push is the Thrust setting, or 1500 while that is 0. Power scales it. Force is for experts and pushes any way you like; Relative to itself (on by default) reads it relative to the part. Push at mount point pushes where the thruster sits, so it can turn the build. With Toggle, one press on On starts it and the next stops it. On the bare world it moves nothing.
-< Force|V|acceleration in units per second squared, capped by the server|unwired: the Thrust setting, -10000 to 10000, default 0|Direction and strength of the push. Unwired, Thrust pushes out of the face, negative into it. Gravity is 800.
-< Multiplier|N|any number|1|Scales Force. Once wired, 0 means off and a negative number reverses it.
+< Force|V|acceleration in units per second squared, capped by the server|unwired: the Thrust setting, -10000 to 10000, default 0|Direction and strength of the push. Unwired, Thrust pushes out of the face, negative into it. With Relative to itself on, X is out of the face, Y left and Z up along the part; off, they are the world's and Z is up. Gravity is normally 850.
+< Multiplier|N|any number|1|Scales the push. Once wired, 0 means off and a negative number reverses it.
 < On|B|on/off|on|Pushes while on. Unwired it is always on.
 < Power|N|1 is full, -1 the same backwards|1|How much of the push to use.
 < Reverse|B|on/off|off|Pushes the other way.
-< Thrust|N|-10000 to 10000|the Thrust setting|Replaces the setting while wired. Gravity is 800.
+< Thrust|N|-10000 to 10000|the Thrust setting|Replaces the setting while wired. Gravity is normally 850.
 < AtMount|B|on/off|the Push at mount point setting|Replaces the setting while wired.
 > Active|B|on/off|off|On while it pushes.
 > Thrust|N|units per second squared|0|How hard it pushes out of its face now.

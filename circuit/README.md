@@ -236,7 +236,7 @@ Many settings are inputs as well, such as **Range**, **Speed**, **Colour** or **
 
 **Notifier** shows a short on-screen notice each time **Send** turns on. The text is the wired **Message** or the **Notice text** setting, up to 48 characters. Its owner always gets the notice. Turn on **Others can subscribe** to let another player press **Use** on it to get the notices, and press Use again to stop. The host limits how often it sends. Subscribing with **Use** has not been confirmed in game yet.
 
-**Vector Thruster** pushes with its **Thrust** setting (units/s², gravity is 800), or with 1500 while that is 0. **Force** pushes any way you like, for experts. **Push at mount point** lets it turn the build. (not yet checked in game)
+**Vector Thruster** pushes with its **Thrust** setting (units/s², gravity is normally 850), or with 1500 while that is 0. **Force** pushes any way you like, for experts. **Push at mount point** lets it turn the build. (not yet checked in game)
 
 **Zone** knows which players stand around it. **Inside** switches a light, and **Players** wired to a Screen’s **Text** shows their names. A Zone doesn’t look through walls: a wall or door hides a player, chairs and crates don’t, and any part of the player in view is enough. If the server allows hidden players, everybody in range counts. **Player Info** and **Object Info** give the name, health, position or owner of whatever you wire into them. (not yet checked in game)
 

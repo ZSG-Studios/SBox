@@ -109,11 +109,12 @@ public static class CircuitHelpTextMath
 		);
 		list.Add( new CircuitHelpEntry( "gate.negate",
 			"Flips the sign of A.",
-			"Turns a climb speed into a descent speed." )
+			"A button hovers and sinks: turns a climb speed into a descent speed." )
 			.Port( "A", true, CircuitType.Number, false, "any number", "0", "The number to flip." )
 			.Port( "Out", false, CircuitType.Number, false, "any number", "0", "Minus A." )
 			.Wire( "input.constant", "Out", "gate.negate", "A" )
 			.Wire( "gate.negate", "Out", "physics.hoverball", "ZVelocity" )
+			.Wire( "input.button", "Out", "physics.hoverball", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "gate.abs",
 			"The size of A without its sign.",

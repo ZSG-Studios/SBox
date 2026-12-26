@@ -366,7 +366,7 @@ Odd = Count % 2
 		if ( platform is null ) return;
 		var thruster = Part( build, "physics.vector_thruster", Top( build, platform, 0, 0 ), platform, "Lift thruster" ) as CircuitVectorThruster;
 		if ( thruster is null ) return;
-		// Out of its face, which is up here. Gravity is 800.
+		// Out of its face, which is up here. Gravity is normally 850.
 		thruster.Thrust = 1100;
 		Wire( build, button, "Out", thruster, "On" );
 	}
@@ -441,7 +441,7 @@ local Way = Want - entity():pos()
 if (Way:length() > 200) { Way = Way:normalized() * 200 }
 
 # Towards the spot, less the speed it already has, plus enough to beat gravity.
-Push = Way * 6 - entity():vel() * 4 + vec(0, 0, 800)
+Push = Way * 6 - entity():vel() * 4 + vec(0, 0, 850)
 ";
 
 	// The finder on the board sees the player; the chip steers a floating platform with a lamp over them.

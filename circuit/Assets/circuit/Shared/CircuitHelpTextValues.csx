@@ -5,7 +5,7 @@ public static class CircuitHelpTextValues
 	{
 		list.Add( new CircuitHelpEntry( "gate.vector_compose",
 			"Builds a vector from three numbers.",
-			"A button switches an upward thrust. Set the Constant to at least 1000." )
+			"A button switches an upward thrust. Set the Constant to at least 1000 and turn Relative to itself off on the thruster." )
 			.Port( "X", true, CircuitType.Number, false, "any number", "0", "Forward and back part." )
 			.Port( "Y", true, CircuitType.Number, false, "any number", "0", "Left and right part." )
 			.Port( "Z", true, CircuitType.Number, false, "any number", "0", "Up and down part." )
@@ -48,7 +48,7 @@ public static class CircuitHelpTextValues
 		);
 		list.Add( new CircuitHelpEntry( "gate.vector_scale",
 			"Multiplies every part of a vector by a number.",
-			"Turns a direction into a thrust of chosen strength." )
+			"Turns a direction into a thrust of chosen strength. Turn Relative to itself off on the thruster." )
 			.Port( "Vector", true, CircuitType.Vector, false, "any vector", "0, 0, 0", "The vector to resize." )
 			.Port( "Scale", true, CircuitType.Number, false, "any number", "0", "The factor. Unwired it is 0, so wire it. A negative number reverses the direction." )
 			.Port( "Out", false, CircuitType.Vector, false, "any vector", "0, 0, 0", "The resized vector." )
@@ -84,7 +84,7 @@ public static class CircuitHelpTextValues
 		);
 		list.Add( new CircuitHelpEntry( "gate.vector_cross",
 			"The cross product: a vector at right angles to both A and B.",
-			"Pushes sideways to the way you are moving." )
+			"Pushes sideways to the way you are moving. Turn Relative to itself off on the thruster." )
 			.Port( "A", true, CircuitType.Vector, false, "any vector", "0, 0, 0", "A vector." )
 			.Port( "B", true, CircuitType.Vector, false, "any vector", "0, 0, 0", "A vector." )
 			.Port( "Out", false, CircuitType.Vector, false, "any vector", "0, 0, 0", "The cross product A x B." )

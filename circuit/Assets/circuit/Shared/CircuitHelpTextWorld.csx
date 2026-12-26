@@ -108,7 +108,7 @@ public static class CircuitHelpTextWorld
 		list.Add( new CircuitHelpEntry( "physics.forcer",
 			"A force beam that pushes the first prop or entity in front of it. On is all you need: it pushes with the Strength setting (1 to 10000, default 1000), in units per second squared and capped by the server. Force scales that, and a negative number pulls. With Toggle, one press on On starts it and the next stops it. The Beam length setting is 1 to 4096, default 100.",
 			"Hold a button to push what is in front." )
-			.Port( "Force", true, CircuitType.Number, false, "multiplies the Strength setting; negative pulls", "0", "How hard to push. 0 is off; a button sends 1, which pushes at Strength. Gravity is 800." )
+			.Port( "Force", true, CircuitType.Number, false, "multiplies the Strength setting; negative pulls", "0", "How hard to push. 0 is off; a button sends 1, which pushes at Strength. Gravity is normally 850." )
 			.Port( "Length", true, CircuitType.Number, false, "above 0, up to 4096 units", "0", "Beam length. 0 or less uses the Beam length setting." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Pushes while on. If Force is wired too, On switches it." )
 			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "Pulls instead of pushing." )
@@ -121,12 +121,12 @@ public static class CircuitHelpTextWorld
 		list.Add( new CircuitHelpEntry( "physics.vector_thruster",
 			"Pushes the prop it is welded to, out of its own face. Wire a button to On and it flies: the push is the Thrust setting, or 1500 while that is 0. Power scales it. Force is for experts and pushes any way you like; Relative to itself (on by default) reads it relative to the part. Push at mount point pushes where the thruster sits, so it can turn the build. With Toggle, one press on On starts it and the next stops it. On the bare world it moves nothing.",
 			"One button makes it fly." )
-			.Port( "Force", true, CircuitType.Vector, false, "acceleration in units per second squared, capped by the server", "unwired: the Thrust setting, -10000 to 10000, default 0", "Direction and strength of the push. Unwired, Thrust pushes out of the face, negative into it. Gravity is 800." )
-			.Port( "Multiplier", true, CircuitType.Number, false, "any number", "1", "Scales Force. Once wired, 0 means off and a negative number reverses it." )
+			.Port( "Force", true, CircuitType.Vector, false, "acceleration in units per second squared, capped by the server", "unwired: the Thrust setting, -10000 to 10000, default 0", "Direction and strength of the push. Unwired, Thrust pushes out of the face, negative into it. With Relative to itself on, X is out of the face, Y left and Z up along the part; off, they are the world's and Z is up. Gravity is normally 850." )
+			.Port( "Multiplier", true, CircuitType.Number, false, "any number", "1", "Scales the push. Once wired, 0 means off and a negative number reverses it." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "on", "Pushes while on. Unwired it is always on." )
 			.Port( "Power", true, CircuitType.Number, false, "1 is full, -1 the same backwards", "1", "How much of the push to use." )
 			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "Pushes the other way." )
-			.Port( "Thrust", true, CircuitType.Number, false, "-10000 to 10000", "the Thrust setting", "Replaces the setting while wired. Gravity is 800." )
+			.Port( "Thrust", true, CircuitType.Number, false, "-10000 to 10000", "the Thrust setting", "Replaces the setting while wired. Gravity is normally 850." )
 			.Port( "AtMount", true, CircuitType.Bool, false, "on/off", "the Push at mount point setting", "Replaces the setting while wired." )
 			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while it pushes." )
 			.Port( "Thrust", false, CircuitType.Number, false, "units per second squared", "0", "How hard it pushes out of its face now." )
