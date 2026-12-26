@@ -100,6 +100,34 @@ await Task.Delay( (int)(__SECONDS__ * 300) + 900, cancellationToken );
 return new { text = (int)apart + "|" + held + "|" + hovered + "|" + waited.ToString( "0.0" ) + "|" + ever };
 '@
 
+# The games draw on a desktop nobody sees, so each camera has to give a real picture, not a black one.
+$smokeShot = @'
+var bitmap = new Bitmap( 640, 360 );
+try
+{
+	Game.ActiveScene.Camera.RenderToBitmap( bitmap, false );
+	System.IO.File.WriteAllBytes( @"__OUT__", bitmap.ToPng() );
+}
+finally { bitmap.Dispose(); }
+return new { text = "ok" };
+'@
+
+function Test-SmokePicture( [int] $Game, [string] $Who ) {
+	$path = Join-Path $script:PictureFolder "smoke-$Who.png"
+	Invoke-Code $Game $smokeShot @{ OUT = $path } | Out-Null
+	Add-Type -AssemblyName System.Drawing
+	$bitmap = [Drawing.Bitmap]::new( $path )
+	$levels = @()
+	try {
+		for ( $x = 10; $x -lt $bitmap.Width; $x += 40 ) {
+			for ( $y = 10; $y -lt $bitmap.Height; $y += 40 ) { $c = $bitmap.GetPixel( $x, $y ); $levels += ( $c.R + $c.G + $c.B ) / 3 }
+		}
+	}
+	finally { $bitmap.Dispose() }
+	$range = $levels | Measure-Object -Minimum -Maximum -Average
+	Judge "Smoke, $Who" "the camera's picture is not black (mean $([int]$range.Average), from $([int]$range.Minimum) to $([int]$range.Maximum): $path)" ( $range.Average -gt 8 -and $range.Maximum - $range.Minimum -gt 10 )
+}
+
 function Test-SmokeHands( [int] $Game, [string] $Who ) {
 	Invoke-HostStage $smokeProps.Replace( '__WHO__', $(if ( $Who -eq 'guest' ) { 'Connection.All.First( x => !x.IsHost )' } else { 'Connection.Local' }) ) | Out-Null
 	Start-Sleep -Seconds 2
@@ -120,6 +148,7 @@ function Test-SmokeHands( [int] $Game, [string] $Who ) {
 function Test-JointSmokeGuest {
 	Invoke-HostStage 'player.WorldPosition = new Vector3( -200, -200, 0 ); return Done();' | Out-Null
 	Test-SmokeHands $script:GuestGame 'guest'
+	Test-SmokePicture $script:GuestGame 'guest'
 }
 
 function Test-JointSmoke {
@@ -131,4 +160,5 @@ function Test-JointSmoke {
 	$there = Invoke-Script $script:HostGame 'return Game.ActiveScene.GetAllObjects( false ).Count( x => x.Root == x && x.Name.StartsWith( "sm_" ) ).ToString();'
 	Judge 'Smoke' "the prop, the welded build, the seat and the held prop are there ($there of 5)" ( $there -eq '5' )
 	Test-SmokeHands $script:HostGame 'host'
+	Test-SmokePicture $script:HostGame 'host'
 }
