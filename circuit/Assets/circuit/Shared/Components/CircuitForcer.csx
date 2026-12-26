@@ -7,7 +7,7 @@
 /// (another player's props, another player). Force and Hit are also Sandbox signal ports.
 /// </summary>
 [Title( "#circuit.component.forcer" ), Icon( "keyboard_double_arrow_right" )]
-public sealed class CircuitForcer : CircuitComponent
+public sealed class CircuitForcer : CircuitForcePart
 {
 	float length = 100;
 	float strength = 1000;

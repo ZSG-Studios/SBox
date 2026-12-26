@@ -1,5 +1,5 @@
 [Title( "#circuit.component.servo" ), Icon( "rotate_right" )]
-public sealed class CircuitServo : CircuitComponent
+public sealed class CircuitServo : CircuitForcePart
 {
 	float ownTorque = 10000;
 	float ownSpeed = 90;

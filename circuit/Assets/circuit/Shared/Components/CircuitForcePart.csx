@@ -1,0 +1,49 @@
+/// <summary>
+/// A part whose direction or power has an old and a new rule. A part saved before the new rules keeps
+/// the old one (<see cref="NewPush"/> is false unless the catalogue made the part), and every change of
+/// direction, sign, default or meaning branches on it. It also publishes the push for the arrow.
+/// </summary>
+public class CircuitForcePart : CircuitComponent
+{
+	bool newPush;
+
+	/// <summary>
+	/// Whether it follows the new rules. Saved, and carried by copies, so an owner can switch an old part
+	/// over and back. Over a network call only the owner or the host may change it.
+	/// </summary>
+	[Property, ClientEditable, Title( "#circuit.setting.new_push" )]
+	public bool NewPush
+	{
+		get => newPush;
+		set { if ( MayEditSettings( Rpc.Caller ) && (!Rpc.Calling || OwnerOrHost( Rpc.Caller )) ) newPush = value; }
+	}
+
+	/// <summary>The push it gives now, in units/s², signed by direction, in the part's own space.</summary>
+	[Sync( SyncFlags.FromHost )] public Vector3 PushNow { get; set; }
+
+	/// <summary>What On would give while it gives nothing, the same way.</summary>
+	[Sync( SyncFlags.FromHost )] public Vector3 PushIdle { get; set; }
+
+	/// <summary>Called by the catalogue on a part it has just made, before the placing tool's settings.</summary>
+	public void Fresh()
+	{
+		newPush = true;
+		OnFresh();
+	}
+
+	/// <summary>Defaults that differ on a new part. Never in a field initialiser: an old save would load them.</summary>
+	protected virtual void OnFresh() { }
+
+	/// <summary>
+	/// Publishes the real push for the arrow, both given in world directions. Host only; whole units, so a
+	/// steady push sends nothing.
+	/// </summary>
+	public void ShowPush( Vector3 now, Vector3 idle )
+	{
+		if ( !Networking.IsHost ) return;
+		PushNow = Whole( WorldRotation.Inverse * now );
+		PushIdle = Whole( WorldRotation.Inverse * idle );
+	}
+
+	static Vector3 Whole( Vector3 value ) => new( MathF.Round( value.x ), MathF.Round( value.y ), MathF.Round( value.z ) );
+}

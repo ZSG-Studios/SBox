@@ -9,7 +9,7 @@
 /// one button makes it fly. With none of them wired it behaves as it always has.
 /// </summary>
 [Title( "#circuit.component.vector_thruster" ), Icon( "rocket_launch" )]
-public sealed class CircuitVectorThruster : CircuitComponent
+public sealed class CircuitVectorThruster : CircuitForcePart
 {
 	/// <summary>The push On or Power asks for while the Thrust setting is 0; gravity is 800.</summary>
 	public const float DefaultThrust = 1500;

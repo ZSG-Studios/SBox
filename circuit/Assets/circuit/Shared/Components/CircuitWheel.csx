@@ -6,7 +6,7 @@
 /// Speed, Rpm and Grounded report what it's doing. Placed on the world it's frozen, like any part.
 /// </summary>
 [Title( "#circuit.component.wheel" ), Icon( "tire_repair" )]
-public sealed class CircuitWheel : CircuitComponent
+public sealed class CircuitWheel : CircuitForcePart
 {
 	// Which way the engine's motor and steering angles run, checked by CircuitWheelTests.
 	const float SpinSign = -1f;

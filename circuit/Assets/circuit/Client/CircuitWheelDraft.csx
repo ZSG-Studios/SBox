@@ -1,5 +1,5 @@
 /// <summary>The Wheel's settings before it's placed.</summary>
-public sealed class CircuitWheelDraft : CircuitPartSettings
+public sealed class CircuitWheelDraft : CircuitForceDraft
 {
 	[Property, Title( "#circuit.setting.top_speed" ), Range( 0, 3000 )]
 	public float TopSpeed

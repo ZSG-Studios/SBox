@@ -592,7 +592,18 @@ public sealed class CircuitNumpadOutputDraft : CircuitPartSettings
 	}
 }
 
-public sealed class CircuitForcerDraft : CircuitPartSettings
+/// <summary>The settings of a part with old and new rules. A copy of an old part arrives unticked.</summary>
+public class CircuitForceDraft : CircuitPartSettings
+{
+	[Property, Title( "#circuit.setting.new_push" )]
+	public bool NewPush
+	{
+		get => Values.Read( "NewPush" ) is not { } node || Json.FromNode<bool>( node );
+		set => Values.Write( "NewPush", Json.ToNode( value ) );
+	}
+}
+
+public sealed class CircuitForcerDraft : CircuitForceDraft
 {
 	[Property, Title( "#circuit.setting.length" ), Range( 1, 4096 )]
 	public float Length
@@ -616,7 +627,7 @@ public sealed class CircuitForcerDraft : CircuitPartSettings
 	}
 }
 
-public sealed class CircuitHoverballDraft : CircuitPartSettings
+public sealed class CircuitHoverballDraft : CircuitForceDraft
 {
 	[Property, Title( "#circuit.setting.strength" ), Range( 1, 20 )]
 	public float Strength
@@ -657,7 +668,7 @@ public sealed class CircuitWeldLatchDraft : CircuitPartSettings
 	}
 }
 
-public sealed class CircuitVectorThrusterDraft : CircuitPartSettings
+public sealed class CircuitVectorThrusterDraft : CircuitForceDraft
 {
 	[Property, Title( "#circuit.setting.thrust" ), Range( -10000, 10000 )]
 	public float Thrust
@@ -715,7 +726,7 @@ public sealed class CircuitRangerDraft : CircuitPartSettings
 	}
 }
 
-public sealed class CircuitGpsDraft : CircuitPartSettings
+public sealed class CircuitGpsDraft : CircuitForceDraft
 {
 	[Property, Title( "#circuit.setting.motion_face" )]
 	public CircuitMotionFace ReadoutMode
@@ -839,7 +850,7 @@ public sealed class CircuitMeterDraft : CircuitScreenDraft
 	}
 }
 
-public sealed class CircuitServoDraft : CircuitPartSettings
+public sealed class CircuitServoDraft : CircuitForceDraft
 {
 	[Property, Title( "#circuit.setting.speed" )]
 	public float Speed
@@ -863,7 +874,7 @@ public sealed class CircuitServoDraft : CircuitPartSettings
 	}
 }
 
-public sealed class CircuitHydraulicDraft : CircuitPartSettings
+public sealed class CircuitHydraulicDraft : CircuitForceDraft
 {
 	[Property, Title( "#circuit.setting.move_speed" ), Range( 0, 10000 )]
 	public float Speed
@@ -1085,7 +1096,7 @@ public sealed class CircuitOnChangeDraft : CircuitPartSettings
 	}
 }
 
-public sealed class CircuitMagnetDraft : CircuitPartSettings
+public sealed class CircuitMagnetDraft : CircuitForceDraft
 {
 	[Property, Title( "#circuit.setting.multiple" )]
 	public bool Multiple

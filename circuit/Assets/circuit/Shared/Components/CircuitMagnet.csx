@@ -1,6 +1,6 @@
 /// <summary>Spring pickup, with no persistent weld or ownership transfer.</summary>
 [Title( "#circuit.component.magnet" ), Icon( "attractions" )]
-public sealed class CircuitMagnet : CircuitComponent
+public sealed class CircuitMagnet : CircuitForcePart
 {
 	bool ownToggleOn;
 	float ownThrowSpeed = 1000;

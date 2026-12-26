@@ -184,6 +184,9 @@ public class CircuitComponent : Component, IPhysgunEvent
 	/// </summary>
 	public virtual bool Thinks => false;
 
+	/// <summary>Whether it now takes a share of lifting its build, as a hoverball that is on does.</summary>
+	public virtual bool SharesLift => false;
+
 	/// <summary>
 	/// Another addon's part states the nameplate modelled into its casing, in the space of its root model:
 	/// x is the recess floor, y across, z up. Circuit's own casings need no statement.

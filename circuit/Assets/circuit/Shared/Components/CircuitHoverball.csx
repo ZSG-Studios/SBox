@@ -5,7 +5,7 @@
 /// push stays within MaxAcceleration. On, ZVelocity and TargetZ are also Sandbox signal ports.
 /// </summary>
 [Title( "#circuit.component.hoverball" ), Icon( "flight" )]
-public sealed class CircuitHoverball : CircuitComponent
+public sealed class CircuitHoverball : CircuitForcePart
 {
 	const int MaxAssembly = 64;
 

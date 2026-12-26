@@ -4,7 +4,7 @@ public enum CircuitMotionFace { Position, Rotation, Speed }
 /// Sensor: where it is in the world, every tick. X, Y and Z are also Sandbox signal outputs.
 /// </summary>
 [Title( "#circuit.component.gps" ), Icon( "my_location" )]
-public sealed class CircuitGps : CircuitComponent
+public sealed class CircuitGps : CircuitForcePart
 {
 	/// <summary>
 	/// The X coordinate, as a stock Sandbox signal output.

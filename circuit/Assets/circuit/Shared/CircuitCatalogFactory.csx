@@ -225,20 +225,27 @@ public sealed class CircuitCatalogFactory
 	public CircuitComponent CreateRemapGate( GameObject go ) => go.AddComponent<CircuitRemapGate>();
 	public CircuitComponent CreateRandomGate( GameObject go ) => go.AddComponent<CircuitRandomGate>();
 	public CircuitComponent CreateLookAtGate( GameObject go ) => go.AddComponent<CircuitLookAtGate>();
-	public CircuitComponent CreateGps( GameObject go ) => go.AddComponent<CircuitGps>();
-	public CircuitComponent CreateGyroscope( GameObject go ) => go.AddComponent<CircuitGyroscope>();
+	public CircuitComponent CreateGps( GameObject go ) => Fresh( go.AddComponent<CircuitGps>() );
+	public CircuitComponent CreateGyroscope( GameObject go ) => Fresh( go.AddComponent<CircuitGyroscope>() );
 	public CircuitComponent CreateSpeedometer( GameObject go ) => go.AddComponent<CircuitSpeedometer>();
 	public CircuitComponent CreateRanger( GameObject go ) => go.AddComponent<CircuitRanger>();
 	public CircuitComponent CreateTargetFinder( GameObject go ) => go.AddComponent<CircuitTargetFinder>();
-	public CircuitComponent CreateForcer( GameObject go ) => go.AddComponent<CircuitForcer>();
-	public CircuitComponent CreateVectorThruster( GameObject go ) => go.AddComponent<CircuitVectorThruster>();
-	public CircuitComponent CreateHoverball( GameObject go ) => go.AddComponent<CircuitHoverball>();
-	public CircuitComponent CreateHydraulicController( GameObject go ) => go.AddComponent<CircuitHydraulicController>();
-	public CircuitComponent CreateServo( GameObject go ) => go.AddComponent<CircuitServo>();
-	public CircuitComponent CreateMagnet( GameObject go ) => go.AddComponent<CircuitMagnet>();
+	public CircuitComponent CreateForcer( GameObject go ) => Fresh( go.AddComponent<CircuitForcer>() );
+	// A part with old and new rules is new when the catalogue makes it; loading and pasting never come here.
+	static CircuitComponent Fresh( CircuitForcePart part )
+	{
+		part.Fresh();
+		return part;
+	}
+
+	public CircuitComponent CreateVectorThruster( GameObject go ) => Fresh( go.AddComponent<CircuitVectorThruster>() );
+	public CircuitComponent CreateHoverball( GameObject go ) => Fresh( go.AddComponent<CircuitHoverball>() );
+	public CircuitComponent CreateHydraulicController( GameObject go ) => Fresh( go.AddComponent<CircuitHydraulicController>() );
+	public CircuitComponent CreateServo( GameObject go ) => Fresh( go.AddComponent<CircuitServo>() );
+	public CircuitComponent CreateMagnet( GameObject go ) => Fresh( go.AddComponent<CircuitMagnet>() );
 	public CircuitComponent CreateWeight( GameObject go ) => go.AddComponent<CircuitWeight>();
 	public CircuitComponent CreateWeldLatch( GameObject go ) => go.AddComponent<CircuitWeldLatch>();
-	public CircuitComponent CreateWheel( GameObject go ) => go.AddComponent<CircuitWheel>();
+	public CircuitComponent CreateWheel( GameObject go ) => Fresh( go.AddComponent<CircuitWheel>() );
 	public CircuitComponent CreateWirelessRadio( GameObject go ) => go.AddComponent<CircuitWirelessRadio>();
 	public CircuitComponent CreateDataPlug( GameObject go ) => go.AddComponent<CircuitDataPlug>();
 	public CircuitComponent CreateDataSocket( GameObject go ) => go.AddComponent<CircuitDataSocket>();

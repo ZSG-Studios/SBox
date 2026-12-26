@@ -3,7 +3,7 @@
 /// Sandbox signal outputs.
 /// </summary>
 [Title( "#circuit.component.gyroscope" ), Icon( "explore" )]
-public sealed class CircuitGyroscope : CircuitComponent
+public sealed class CircuitGyroscope : CircuitForcePart
 {
 	/// <summary>
 	/// The pitch, as a stock Sandbox signal output.

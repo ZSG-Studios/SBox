@@ -173,6 +173,7 @@ public static class CircuitWireSettings
 			case "Channel": return part is CircuitWirelessRadio && Integer( node );
 			case "Shared": return part is CircuitWirelessRadio && Boolean( node );
 			case "Thrust": return part is CircuitVectorThruster && Number( node );
+			case "NewPush": return part is CircuitForcePart && Boolean( node );
 			case "AtMount": return part is CircuitVectorThruster && Boolean( node );
 			case "Step": return part is CircuitCounterGate && Number( node );
 			case "Seconds": return (part is CircuitDelayGate || part is CircuitSequencerGate || part is CircuitOnChangeGate) && Number( node );

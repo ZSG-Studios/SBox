@@ -5,7 +5,7 @@
 /// Length is also a Sandbox signal input; Count is how many it drives.
 /// </summary>
 [Title( "#circuit.component.hydraulic" ), Icon( "unfold_more" )]
-public sealed class CircuitHydraulicController : CircuitComponent
+public sealed class CircuitHydraulicController : CircuitForcePart
 {
 	bool driven;
 	float checkTargets;

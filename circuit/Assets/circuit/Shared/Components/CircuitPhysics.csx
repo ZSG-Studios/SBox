@@ -69,6 +69,40 @@ public static class CircuitPhysics
 		body.ApplyForce( force );
 		return force;
 	}
+	/// <summary>The most bodies one build is walked to. Past it the parts go by the bodies found.</summary>
+	public const int MaxJoined = 256;
+
+	static readonly CircuitBuilds builds = new();
+
+	/// <summary>
+	/// Everything joined to <paramref name="start"/> that moves, itself included: the one walk every force
+	/// part uses. Springs and ropes don't count, nor do players, and the walk stops at a body
+	/// <paramref name="component"/> may not touch. Shared by the parts of one owner on the build.
+	/// </summary>
+	public static CircuitAssembly Joined( CircuitComponent component, Rigidbody start )
+	{
+		return builds.Of( component, start );
+	}
+
+	/// <summary>Walks every build again at the next call. For tests, where time stands still.</summary>
+	public static void Forget() => builds.Forget();
+
+	/// <summary>
+	/// Gives every moving body of <paramref name="assembly"/> the same <paramref name="acceleration"/>
+	/// (capped) for this tick. Returns that acceleration, or zero when nothing was pushed.
+	/// </summary>
+	public static Vector3 PushAll( CircuitAssembly assembly, Vector3 acceleration )
+	{
+		var each = Cap( acceleration );
+		if ( each.IsNearZeroLength || assembly.Bodies.Count == 0 ) return Vector3.Zero;
+
+		foreach ( var body in assembly.Bodies ) Push( body, each );
+		return each;
+	}
+
+	/// <summary>The map's gravity, as an acceleration. Sandbox's is 850 down by default.</summary>
+	public static Vector3 Gravity( Scene scene ) => scene.PhysicsWorld.Gravity;
+
 	/// <summary>
 	/// Joins <paramref name="anchor"/> to <paramref name="target"/> with a weld (else a no-collide)
 	/// held by a new child of the anchor, which isn't saved or networked: whoever made it rebuilds
@@ -166,5 +200,126 @@ public sealed class CircuitSwitch
 		else if ( input && !held ) latched = !latched;
 		held = input;
 		return latched;
+	}
+}
+
+/// <summary>The builds walked lately, each under every member.</summary>
+public sealed class CircuitBuilds
+{
+	// The members are walked again this often, and sooner when one is gone or gains or loses a joint.
+	const double Fresh = 0.25;
+
+	readonly Dictionary<Rigidbody, List<CircuitAssembly>> known = new();
+	double forgetAt;
+	int walked;
+
+	public void Forget() => known.Clear();
+
+	public CircuitAssembly Of( CircuitComponent component, Rigidbody start )
+	{
+		var now = Time.NowDouble;
+		if ( now > forgetAt )
+		{
+			known.Clear();
+			forgetAt = now + 10;
+		}
+
+		if ( !component.IsValid() || !start.IsValid() ) return new CircuitAssembly();
+
+		var owner = component.Owner?.Id ?? Guid.Empty;
+		if ( !known.TryGetValue( start, out var here ) ) known[start] = here = new List<CircuitAssembly>();
+		var found = here.FirstOrDefault( x => x.Owner == owner );
+		if ( found is not null && found.Holds( now ) ) return found;
+
+		// A few ticks apart, so builds placed together aren't all walked on one tick.
+		found = new CircuitAssembly { Owner = owner, Until = now + Fresh + (walked++ % 8) * 0.0125 };
+		found.Walk( component, start );
+		here.RemoveAll( x => x.Owner == owner );
+		foreach ( var member in found.Members )
+		{
+			if ( !known.TryGetValue( member, out var list ) ) known[member] = list = new List<CircuitAssembly>();
+			list.RemoveAll( x => x.Owner == owner );
+			list.Add( found );
+		}
+
+		found.Holds( now );
+		return found;
+	}
+}
+
+/// <summary>A joined build as <see cref="CircuitPhysics.Joined"/> found it.</summary>
+public sealed class CircuitAssembly
+{
+	/// <summary>Every body of the walk.</summary>
+	public List<Rigidbody> Members { get; set; } = new();
+
+	/// <summary>The members that move this tick.</summary>
+	public List<Rigidbody> Bodies { get; set; } = new();
+
+	/// <summary>Their mass together.</summary>
+	public float Mass { get; set; }
+
+	/// <summary>How many parts on them share lifting the build (hoverballs that are on).</summary>
+	public int Lifting { get; set; }
+
+	public Guid Owner { get; set; }
+	public double Until { get; set; }
+
+	List<int> joints = new();
+	List<CircuitComponent> parts = new();
+	double read = -1;
+
+	public void Walk( CircuitComponent component, Rigidbody start )
+	{
+		if ( !May( component, start ) ) return;
+
+		var seen = new HashSet<Rigidbody> { start };
+		Members.Add( start );
+		for ( var i = 0; i < Members.Count; i++ )
+		{
+			var count = 0;
+			foreach ( var joint in Members[i].Joints )
+			{
+				count++;
+				if ( !joint.IsValid() || joint is SpringJoint ) continue;
+				for ( var end = 0; end < 2; end++ )
+				{
+					var go = end == 0 ? joint.Object1 : joint.Object2;
+					var other = go.IsValid() ? go.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ) : null;
+					if ( !other.IsValid() || !other.MotionEnabled || Members.Count >= CircuitPhysics.MaxJoined || !seen.Add( other ) ) continue;
+					if ( May( component, other ) ) Members.Add( other );
+				}
+			}
+			joints.Add( count );
+			parts.AddRange( Members[i].GameObject.Components.GetAll<CircuitComponent>( FindMode.EverythingInSelf ) );
+		}
+	}
+
+	static bool May( CircuitComponent component, Rigidbody body )
+	{
+		var go = body.GameObject;
+		return !go.Root.Tags.Has( "player" ) && OwnableExtensions.FindPlayer( go ) is null && CircuitPhysics.MayTouch( component, go );
+	}
+
+	/// <summary>Reads this tick's moving bodies, mass and lifting parts, once. False when it must be walked again.</summary>
+	public bool Holds( double now )
+	{
+		if ( now > Until ) return false;
+		if ( now == read ) return true;
+
+		Bodies.Clear();
+		Mass = 0;
+		for ( var i = 0; i < Members.Count; i++ )
+		{
+			var body = Members[i];
+			if ( !body.IsValid() || body.Joints.Count() != joints[i] ) return false;
+			if ( !body.MotionEnabled ) continue;
+			Bodies.Add( body );
+			Mass += body.Mass;
+		}
+
+		Lifting = parts.Count( x => x.IsValid() && x.SharesLift );
+		read = now;
+		return true;
 	}
 }
