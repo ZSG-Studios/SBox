@@ -134,34 +134,6 @@ public sealed class SafeguardJoins
 		return found;
 	}
 
-	/// <summary>The ids of all roots that are tied, over any number of joins, to one of another owner. Each root is
-	/// looked at once. Those with an empty key belong to nobody and only pass it on.</summary>
-	public HashSet<Guid> Crossing( System.Func<GameObject, Guid> keyOf )
-	{
-		var ids = new HashSet<Guid>();
-		var seen = new HashSet<GameObject>();
-		foreach ( var start in joins.Keys )
-		{
-			if ( !seen.Add( start ) || !Follows( start ) ) continue;
-			var found = new List<GameObject> { start };
-			var key = Guid.Empty;
-			var crosses = false;
-			for ( var i = 0; i < found.Count; i++ )
-			{
-				var here = keyOf( found[i] );
-				if ( key == Guid.Empty ) key = here;
-				else if ( here != Guid.Empty && here != key ) crosses = true;
-				foreach ( var join in joins[found[i]] )
-				{
-					var next = join.From == found[i] ? join.To : join.From;
-					if ( !join.Look && seen.Add( next ) && Follows( next ) ) found.Add( next );
-				}
-			}
-			if ( crosses )
-				foreach ( var root in found ) ids.Add( root.Id );
-		}
-		return ids;
-	}
 
 	/// <summary>Whether this part's own owner joined it to something of the caller's: directly, or with
 	/// <paramref name="far"/> through more of their own joints.</summary>

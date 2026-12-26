@@ -260,20 +260,7 @@ public static class SafeguardProtectionTests
 			tie.DestroyImmediate();
 		}
 		groups.Read( shared.Scene );
-		// Whose build is whose: only what is tied to another owner's needs the host to look at a copy.
-		var mine = Guid.NewGuid();
-		var theirs = Guid.NewGuid();
-		var wire = Wire( shared, closed, null );
-		groups.Read( shared.Scene );
-		System.Func<GameObject, Guid> split = x => x == closed || x == beyond ? theirs : mine;
-		check.True( groups.Joins.Crossing( x => made.Contains( x ) ? split( x ) : Guid.Empty )
-			.SetEquals( new[] { shared.Id, wing.Id, closed.Id, beyond.Id } ), "all of a build that reaches another owner's is named" );
-		check.True( groups.Joins.Crossing( x => made.Contains( x ) ? mine : Guid.Empty ).Count == 0, "one owner's joined builds are not" );
-		check.True( groups.Joins.Crossing( x => x == wing ? mine : x == beyond ? theirs : Guid.Empty ).Count == 4,
-			"what nobody owns in between passes it on" );
-		wire.DestroyImmediate();
-		groups.Read( shared.Scene );
-		check.True( groups.Joins.Crossing( x => made.Contains( x ) ? split( x ) : Guid.Empty ).Count == 0, "without the wire, nothing is" );
+
 		var none = new List<GameObject>();
 		groups.Joins.Copied( shared, x => x != roped && x != closed, none );
 		check.True( none.Count == 0, "with nothing tied to it, a build is copied as usual; a rope's look ties nothing" );

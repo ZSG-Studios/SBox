@@ -9,9 +9,9 @@ public sealed class SafeguardCopyAsk
 }
 
 /// <summary>Copying with Sandbox's Duplicator. It takes along everything joined or wired to what the player aims at
-/// and asks only about that one root. Sandbox makes a guest's plain copy itself unless the build reaches something
-/// closed to them: then the host sends one without that. A click with Run always goes through the host, because
-/// Sandbox would copy everything from the clicks before again, also what was closed since.</summary>
+/// and asks only about that one root. So a guest's click asks the host first: Sandbox makes a plain copy itself if
+/// the host finds nothing closed to them, else the host sends one without that. A click with Run always gets the
+/// host's copy, because Sandbox would copy everything from the clicks before again, also what was closed since.</summary>
 public static class SafeguardCopy
 {
 	// On a player's own machine: clicks in order, one asked at a time, so each builds on the answer before it.
@@ -27,7 +27,7 @@ public static class SafeguardCopy
 		if ( waiting.Count > 0 && RealTime.Now > waiting[0].Sent + 3 ) waiting.Clear();
 		var aim = tool.TraceSelect();
 		var add = Input.Down( "run" );
-		if ( !aim.IsValid() || aim.IsWorld || aim.IsPlayer || !add && waiting.Count == 0 && !Reaches( caller, aim.GameObject.Root ) )
+		if ( !aim.IsValid() || aim.IsWorld || aim.IsPlayer )
 		{
 			// Sandbox's own click, which also drops the copy when it aims at nothing. No earlier answer may undo it.
 			waiting.Clear();
@@ -57,18 +57,6 @@ public static class SafeguardCopy
 	public static DuplicatorTool Tool( Player player ) =>
 		(player?.GetComponent<PlayerInventory>()?.ActiveWeapon as Toolgun)?.GetCurrentMode() as DuplicatorTool;
 
-	// The host says once a second which builds reach another owner's. A joint just made is seen here.
-	static bool Reaches( Connection caller, GameObject root )
-	{
-		if ( SafeguardOpen.Reaches( root.Id ) ) return true;
-		if ( !root.Tags.Has( SafeguardProtection.Tag ) ) return false;
-		var linked = new LinkedGameObjectBuilder { RejectPlayers = true };
-		linked.AddConnected( root );
-		foreach ( var part in linked.Objects )
-			if ( part.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner is { } owner && owner != caller &&
-				!SafeguardOpen.Has( owner.Id ) ) return true;
-		return false;
-	}
 
 	// About eight a second, and ten at once when a slow connection delivers them together.
 	static bool Free( Guid caller )
