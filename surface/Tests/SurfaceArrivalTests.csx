@@ -38,7 +38,59 @@ public static class SurfaceArrivalTests
 			SurfaceFixture.Destroy( swapped );
 			SurfaceFixture.Destroy( hidden );
 		}
+		check.Equal( "", Notices(), "one notice per paste, when something was lost" );
 		return check.Result();
+	}
+
+	static string Notices()
+	{
+		var check = new SurfaceCheck();
+		var props = new List<GameObject>();
+		try
+		{
+			const string tinted = "{\"all\":{\"tint\":\"1,0,0\"}}";
+
+			// Under the limit nothing is lost, and nothing is said.
+			SurfaceFixture.Reset();
+			SurfaceServerHost.Policy().MaxEditedPerPlayer = 3;
+			for ( var i = 0; i < 3; i++ )
+				check.Equal( tinted, ArriveOwned( props, tinted ).Look, "a paste within the limit keeps its looks" );
+			check.Equal( 0, SurfaceArrivalNotice.Flush( true ).Count, "no notice when nothing is lost" );
+			check.Equal( 3, SurfaceServerHost.Edited( Connection.Local ), "each prop counted once" );
+
+			SurfaceFixture.Reset();
+			SurfaceServerHost.Policy().MaxEditedPerPlayer = 1;
+			for ( var i = 0; i < 3; i++ ) ArriveOwned( props, tinted );
+			var notes = SurfaceArrivalNotice.Flush( true );
+			check.Equal( 1, notes.Count, "one notice for the whole paste" );
+			if ( notes.Count == 1 )
+			{
+				check.Equal( "#surface.lost.limit", notes[0].Phrase, "the reason" );
+				check.Equal( "2", notes[0].Tokens["count"], "how many" );
+			}
+
+			SurfaceFixture.Reset();
+			SurfaceServerHost.Policy().AllowMaterial = false;
+			for ( var i = 0; i < 2; i++ ) ArriveOwned( props, "{\"all\":{\"material\":\"materials/default.vmat\"}}" );
+			notes = SurfaceArrivalNotice.Flush( true );
+			check.Equal( 1, notes.Count, "one notice for forbidden materials" );
+			if ( notes.Count == 1 ) check.Equal( "#surface.lost.blocked", notes[0].Phrase, "not allowed" );
+		}
+		finally
+		{
+			SurfaceServerHost.Policy().Reset();
+			SurfaceServerHost.Clear();
+			foreach ( var prop in props ) SurfaceFixture.Destroy( prop );
+		}
+		return check.Result();
+	}
+
+	static SurfaceState ArriveOwned( List<GameObject> props, string look )
+	{
+		var prop = SurfaceFixture.Prop();
+		props.Add( prop );
+		Ownable.Set( prop, Connection.Local );
+		return Arrive( prop, look );
 	}
 
 	// What a paste does: the component is there with its saved text, and the next refresh is the first.

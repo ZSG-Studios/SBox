@@ -2,6 +2,9 @@
 
 ## 26 December 2026
 
+- A paste, duplicate or loaded save that loses Surface looks or materials now says how many and why,
+  in one notice.
+- A material that can't be loaded no longer blanks a pasted prop's other materials.
 - The eyedropper picks up the terrain layer under the crosshair.
 - On a compiled map's walls and floors it now says that the game doesn't let tools read them.
 

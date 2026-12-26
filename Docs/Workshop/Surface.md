@@ -17,6 +17,7 @@ Pictures, in `Exports/Workshop/new`: `surface_eyedropper.png`. `surface_before.p
 ```text
 - The eyedropper picks up the terrain layer under the crosshair.
 - On the walls and floors of most maps it now tells you that the game does not let tools read them.
+- A paste or loaded save that loses a look or material now says how many and why.
 ```
 
 ## Change notes (DEV)
@@ -25,6 +26,7 @@ Pictures, in `Exports/Workshop/new`: `surface_eyedropper.png`. `surface_before.p
 Development build.
 - The eyedropper picks up the terrain layer under the crosshair.
 - On the walls and floors of most maps it now tells you that the game does not let tools read them.
+- A paste or loaded save that loses a look or material now says how many and why.
 ```
 
 ## Page description (release)

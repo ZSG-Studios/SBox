@@ -69,7 +69,8 @@ ignores tint.
 - Materials on `generic.shader` take only tint.
 - Blend materials (`blendable.shader`) take only scale and masked tint; the tool says so when asked for more.
 - Glow turns a material's detail texture off: with it on, nothing glows (seen on the wooden chair).
-- A copy that arrives with an owner counts toward `MaxEditedPerPlayer`; over the limit it arrives without its look.
+- A copy that arrives with an owner counts toward `MaxEditedPerPlayer`; over the limit it arrives without its look, and
+  `SurfaceArrivalNotice` tells the owner once per paste.
 - While the listen host is previewing, a full refresh of that prop from another tool can't carry the
   preview: the preview lives only on the host's scene objects.
 - The eyedropper reads map faces from `MeshComponent`, and terrain from

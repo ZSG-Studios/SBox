@@ -31,6 +31,8 @@ public static class SurfaceServerHost
 		public readonly Dictionary<Guid, List<float>> Requests = new();
 		public readonly Dictionary<string, HashSet<GameObject>> Edited = new();
 		public readonly Dictionary<Guid, List<float>> Lookups = new();
+		// Arrived props whose material is still being fetched: they count though they show nothing yet.
+		public readonly HashSet<GameObject> Held = new();
 	}
 
 	static readonly SurfaceServerState state = new();
@@ -42,7 +44,7 @@ public static class SurfaceServerHost
 	public static int Edited( Connection owner )
 	{
 		if ( owner is null || !state.Edited.TryGetValue( owner.SteamId.ToString(), out var props ) ) return 0;
-		props.RemoveWhere( prop => !prop.IsValid() || prop.IsDestroyed || Look( prop ) == "" );
+		props.RemoveWhere( prop => !prop.IsValid() || prop.IsDestroyed || ( Look( prop ) == "" && !state.Held.Contains( prop ) ) );
 		return props.Count;
 	}
 
@@ -59,6 +61,8 @@ public static class SurfaceServerHost
 		state.Requests.Clear();
 		state.Edited.Clear();
 		state.Lookups.Clear();
+		state.Held.Clear();
+		SurfaceArrivalNotice.Clear();
 	}
 
 	/// <summary>New material names one player may have the host look up each second.</summary>
@@ -142,7 +146,7 @@ public static class SurfaceServerHost
 		var after = document.Write();
 		if ( after == before ) return SurfaceRefusal.Quiet();
 
-		if ( before == "" && policy.MaxEditedPerPlayer > 0 && Edited( request.Caller ) >= policy.MaxEditedPerPlayer )
+		if ( before == "" && Full( request.Caller, root ) )
 			return SurfaceRefusal.Limit( "surface.refuse.limit", policy.MaxEditedPerPlayer );
 
 		Commit( request, root, before, after );
@@ -164,6 +168,7 @@ public static class SurfaceServerHost
 
 	static void Commit( SurfaceRequest request, GameObject root, string before, string after )
 	{
+		state.Held.Remove( root );
 		Write( root, after );
 		request.Undo = SurfaceUndo.Create( root, before, after, request.Caller );
 		Count( request.Caller, root, after );
@@ -176,12 +181,13 @@ public static class SurfaceServerHost
 	{
 		var key = owner.SteamId.ToString();
 		if ( !state.Edited.TryGetValue( key, out var props ) ) state.Edited[key] = props = new HashSet<GameObject>();
-		if ( look == "" ) props.Remove( root );
+		if ( look == "" && !state.Held.Contains( root ) ) props.Remove( root );
 		else props.Add( root );
 	}
 
 	static bool Full( Connection owner, GameObject root )
-		=> state.Policy.MaxEditedPerPlayer > 0 && Look( root ) == "" && Edited( owner ) >= state.Policy.MaxEditedPerPlayer;
+		=> state.Policy.MaxEditedPerPlayer > 0 && Look( root ) == "" && Edited( owner ) >= state.Policy.MaxEditedPerPlayer
+			&& !( state.Edited.TryGetValue( owner.SteamId.ToString(), out var props ) && props.Contains( root ) );
 
 	/// <summary>
 	/// Undo one change: put the look from before it back, if the player may still change the prop and
@@ -202,7 +208,8 @@ public static class SurfaceServerHost
 
 	/// <summary>
 	/// A look that came with a prop instead of through a request: held to the same rules, against the
-	/// prop's owner, and rewritten as the host would have written it. What isn't allowed is removed.
+	/// prop's owner, and rewritten as the host would have written it. What isn't allowed is removed, and
+	/// the owner is told once per paste (<see cref="SurfaceArrivalNotice"/>).
 	/// </summary>
 	public static void Arrived( SurfaceState arriving )
 	{
@@ -217,55 +224,86 @@ public static class SurfaceServerHost
 		var document = SurfaceDocument.Read( text );
 		var policy = state.Policy;
 
-		var refused = !SurfaceGameItems.Allows( "surface" ) || SurfaceTargets.Root( root ) != root
-			|| ( owner is not null && ( !SurfaceBuildGuard.Allows( owner, root, false )
-				|| ( policy.MaxEditedPerPlayer > 0 && Edited( owner ) >= policy.MaxEditedPerPlayer ) ) );
+		var blocked = !SurfaceGameItems.Allows( "surface" ) || SurfaceTargets.Root( root ) != root
+			|| ( owner is not null && !SurfaceBuildGuard.Allows( owner, root, false ) );
+		// Loading a save gives props no owner, so no limit applies to them.
+		var over = !blocked && owner is not null && policy.MaxEditedPerPlayer > 0 && Edited( owner ) >= policy.MaxEditedPerPlayer;
+		var refused = blocked || over;
+
+		// Text that reads as no look at all has nothing to lose.
+		var carried = document.Write() != "";
+		if ( carried && refused ) SurfaceArrivalNotice.Lost( owner, root, over ? SurfaceArrivalNotice.Limit : SurfaceArrivalNotice.Blocked );
 
 		// A paste carries the colliders as they were, surface included.
 		var original = Loadable( document.OriginalSurface );
 		if ( document.Surface != "" && ( refused || !policy.AllowSurface || Loadable( document.Surface ) == "" ) )
 		{
+			if ( !refused ) SurfaceArrivalNotice.Lost( owner, root, policy.AllowSurface ? SurfaceArrivalNotice.Missing : SurfaceArrivalNotice.Blocked );
 			foreach ( var collider in root.GetComponentsInChildren<Collider>() )
 				collider.Surface = original == "" ? null : GameResource.Load<Surface>( original );
 			document.Surface = "";
 		}
 		document.OriginalSurface = document.Surface == "" ? "" : original;
 
+		if ( !refused && !policy.AllowMaterial && ( document.All.Material != "" || document.Slots.Values.Any( x => x.Material != "" ) ) )
+			SurfaceArrivalNotice.Lost( owner, root, SurfaceArrivalNotice.Blocked );
 		document.All = Allowed( document.All );
 		foreach ( var slot in document.Slots.Keys.ToList() ) document.Slots[slot] = Allowed( document.Slots[slot] );
 
 		if ( refused ) arriving.Look = "";
 		else Admit( arriving, document, owner );
-		if ( owner is not null && arriving.Look != "" ) Count( owner, root, arriving.Look );
+		if ( owner is not null && !refused ) Count( owner, root, arriving.Look );
 		if ( refused ) Log.Info( $"Surface: removed an arriving look from {root.Name} ({root.Id})" );
 	}
 
 	// Write an arriving look. Materials the host doesn't have are held back until it has fetched them.
 	static void Admit( SurfaceState arriving, SurfaceDocument document, Connection owner )
 	{
+		var root = arriving.GameObject;
 		var all = new List<SurfaceSettings> { document.All };
 		all.AddRange( document.Slots.Values );
 		var missing = all.Select( x => x.Material ).Where( x => x != "" && !SurfaceMaterials.Known( x ) ).Distinct().ToList();
 
+		if ( missing.Count > ArrivingFetches ) SurfaceArrivalNotice.Lost( owner, root, SurfaceArrivalNotice.Missing );
 		foreach ( var settings in all )
 			if ( missing.IndexOf( settings.Material ) >= ArrivingFetches ) settings.Material = "";
-		var full = document.Write();
+		var asked = all.Select( x => x.Material ).ToList();
 
 		foreach ( var settings in all )
 			if ( missing.Contains( settings.Material ) ) settings.Material = "";
 		var held = document.Write();
 		arriving.Look = held;
 
-		var root = arriving.GameObject;
 		var wanted = missing.Take( ArrivingFetches ).ToList();
-		foreach ( var path in wanted )
-			SurfaceMaterials.Get( path, () =>
+		if ( wanted.Count == 0 ) return;
+
+		state.Held.Add( root );
+		SurfaceArrivalNotice.Fetching( owner, root );
+		var left = wanted.Count;
+		System.Action settled = () =>
+		{
+			if ( --left > 0 ) return;
+
+			// Only if nobody has touched it since.
+			var waiting = state.Held.Remove( root );
+			if ( waiting && arriving.IsValid() && arriving.Look == held )
 			{
-				// Only if nobody has touched it since.
-				if ( !arriving.IsValid() || arriving.Look != held || !wanted.All( x => SurfaceMaterials.Known( x ) ) ) return;
+				// A material that couldn't be loaded must not take the ones that could with it.
+				for ( var i = 0; i < all.Count; i++ )
+					all[i].Material = asked[i] == "" || SurfaceMaterials.Known( asked[i] ) ? asked[i] : "";
+				if ( !wanted.All( x => SurfaceMaterials.Known( x ) ) )
+					SurfaceArrivalNotice.Lost( owner, root, SurfaceArrivalNotice.Missing );
+
+				var full = document.Write();
 				Write( root, full );
 				if ( owner is not null ) Count( owner, root, full );
-			} );
+			}
+
+			SurfaceArrivalNotice.Fetched( owner );
+		};
+
+		foreach ( var path in wanted )
+			if ( SurfaceMaterials.Get( path, settled, settled ) is not null ) settled();
 	}
 
 	static SurfaceSettings Allowed( SurfaceSettings settings )

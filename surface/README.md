@@ -60,3 +60,7 @@ The host's `SurfacePolicy` sets the number of changed props per player (200), re
 (10), whether materials and surfaces may be changed, and the widest values accepted. Each player keeps
 up to 128 changes to undo. A host game can veto a change with `SurfaceBuildGuard.Use( rule )`, or switch
 the tool off with `SurfaceGameItems`.
+
+A paste, duplicate or loaded save is held to the same rules. When props arrive without all of their
+look (over the limit, not allowed, or a material that can't be loaded), their owner gets one notice
+saying how many and why; after loading a save, which leaves props without an owner, the host gets it.
