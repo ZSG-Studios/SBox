@@ -96,6 +96,7 @@ $known = @(
 	@{ Name = 'forcesdrive'; File = 'ForcesDrive.ps1'; Function = 'ForcesDrive' }
 	@{ Name = 'forcespaste'; File = 'ForcesPaste.ps1'; Function = 'ForcesPaste' }
 	@{ Name = 'riders'; File = 'Riders.ps1'; Function = 'Riders' }
+	@{ Name = 'seatleave'; File = 'SeatLeave.ps1'; Function = 'SeatLeave' }
 	@{ Name = 'copying'; File = 'Copying.ps1'; Function = 'Copying' }
 	@{ Name = 'blueprint'; File = 'BlueprintZone.ps1'; Function = 'Blueprint' }
 	@{ Name = 'alignstack'; File = 'AlignStack.ps1'; Function = 'AlignStack' }
@@ -272,7 +273,7 @@ try {
 					# First what one player can show, then what needs the second. The motion unit tests make players of their
 					# own in the live scene, so they run last.
 					$soloFirst = 'parts', 'forces', 'forcespull', 'forcesdrive', 'forcespaste', 'blueprint', 'turret', 'mount', 'alignstack'
-					$guestFirst = 'sharing', 'protect', 'riders', 'copying', 'forces', 'ghosting', 'guards', 'cost', 'menu', 'page', 'turretguest'
+					$guestFirst = 'sharing', 'protect', 'riders', 'seatleave', 'copying', 'forces', 'ghosting', 'guards', 'cost', 'menu', 'page', 'turretguest'
 					$sort = { param( $names ) @( foreach ( $name in $names ) { $plan | Where-Object { $_.Name -eq $name } } ) + @( $plan | Where-Object { $_.Name -notin $names } ) }
 					$solo = @( & $sort $soloFirst | Where-Object { $_.Solo } )
 					$rest = @( $solo | Where-Object { $_.Name -ne 'riders' } )
