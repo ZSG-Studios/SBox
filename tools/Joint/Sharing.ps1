@@ -201,7 +201,7 @@ return new { text = "sent" };
 '@
 
 # Why a click did nothing: what the guest holds and what its eye line meets.
-$aim = @'
+$seeing = @'
 var said = Game.Scripting.Run<string>( "var who = Player.FindLocalPlayer(); var w = who.GetComponent<PlayerInventory>()?.ActiveWeapon; var mode = (w as Toolgun)?.GetCurrentMode(); return (mode is RemoverTool ? \"Remover\" : w is Toolgun ? \"another tool\" : w is Physgun ? \"Physgun\" : \"no tool\");" );
 var camera = Game.ActiveScene.Camera;
 var body = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer().GameObject;" );
@@ -226,7 +226,7 @@ function Test-Hands( [string] $Phase, [bool] $Allowed, [string] $Block = 'joint_
 	Judge $Phase "the guest $(if ( $Allowed ) { 'removes' } else { 'cannot remove' }) a block with the Remover" ( $gone -eq $Allowed )
 	if ( $Allowed -and -not $gone ) {
 		# The check above stays failed. This only tells a missed click from a refused one.
-		Say "NOTE | $Phase | $( ( Invoke-Code $script:GuestGame $aim ).text )"
+		Say "NOTE | $Phase | $( ( Invoke-Code $script:GuestGame $seeing ).text )"
 		Start-Hands $remover 'joint_spare' 0.2 0
 		Start-Sleep -Seconds 3
 		Say "NOTE | $Phase | after a second click the block is $( if ( ( Get-HostState ).Spare -eq 'gone' ) { 'removed' } else { 'still there' } )"
