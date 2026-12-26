@@ -106,14 +106,14 @@ public static class CircuitHelpTextWorld
 			.Wire( "sensor.object_info", "Owner", "display.text_screen", "Text" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.forcer",
-			"A force beam that pushes the first prop or entity in front of it. On is all you need: it pushes with the Strength setting (1 to 10000, default 1000), in units per second squared and capped by the server. Force scales that, and a negative number pulls. With Toggle, one press on On starts it and the next stops it. The Beam length setting is 1 to 4096, default 100.",
+			"A force beam that pushes the first prop or entity in front of it. On is all you need: it pushes with the Push setting (1 to 10000, default 1000), in units per second squared and capped by the server. Force scales that, and a negative number pulls. With Toggle, one press on On starts it and the next stops it. The Beam length setting is 1 to 4096, default 100. A new beam pushes the whole joined build, never its own, and Reverse alone pulls. Not yet checked in game.",
 			"Hold a button to push what is in front." )
-			.Port( "Force", true, CircuitType.Number, false, "multiplies the Strength setting; negative pulls", "0", "How hard to push. 0 is off; a button sends 1, which pushes at Strength. Gravity is normally 850." )
+			.Port( "Force", true, CircuitType.Number, false, "share of the Push setting; negative pulls", "0", "Share of Push: 1 is full, -1 pulls." )
 			.Port( "Length", true, CircuitType.Number, false, "above 0, up to 4096 units", "0", "Beam length. 0 or less uses the Beam length setting." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Pushes while on. If Force is wired too, On switches it." )
 			.Port( "Reverse", true, CircuitType.Bool, false, "on/off", "off", "Pulls instead of pushing." )
-			.Port( "Strength", true, CircuitType.Number, false, "0 to 10000", "the Strength setting", "Replaces the setting while wired." )
-			.Port( "Filter", true, CircuitType.Entity, false, "a Player Filter's Filter output", "none", "Only push players it lets through, and things that belong to them." )
+			.Port( "Strength", true, CircuitType.Number, false, "0 to 10000", "the Push setting", "Replaces the setting while wired." )
+			.Port( "Filter", true, CircuitType.Entity, false, "a Player Filter's Filter output", "none", "Only push props that belong to players it lets through. It never pushes players." )
 			.Port( "Hit", false, CircuitType.Bool, false, "on/off", "off", "On while the beam is pushing something you may move." )
 			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while the beam is on, even with nothing in front." )
 			.Wire( "input.button", "Out", "physics.forcer", "On" )
@@ -175,10 +175,10 @@ public static class CircuitHelpTextWorld
 			.Wire( "input.button", "Out", "physics.servo", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.magnet",
-			"Pulls loose props towards its face and holds them. It never grabs players or what it is built on. Settings: Range (1 to 512, default 96), Strength (0 to 10000, default 2000), Throw speed (0 to 4000, default 1000), Multiple pickup, Pickup limit (1 to 8, default 4) and Toggle, where one press on On starts it and the next stops it. With Multiple pickup off it holds one prop.",
+			"Pulls loose props towards its face and holds them. It never grabs players or what it is built on. Settings: Range (1 to 512, default 96), Pull (0 to 10000, default 2000), Throw speed (0 to 4000, default 1000), Multiple pickup, Pickup limit (1 to 8, default 4) and Toggle, where one press on On starts it and the next stops it. With Multiple pickup off it holds one prop. A new magnet lifts the whole joined load, whatever it weighs, holds the nearest point of a prop at its face, pushes away with Reverse alone and feels no pull itself. A throw adds the magnet's own speed. Not yet checked in game.",
 			"One button switches the magnet, a second one throws what it holds." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Magnet power." )
-			.Port( "Strength", true, CircuitType.Number, false, "0 to 10000, capped by the server", "2000", "Pull strength. When wired it replaces the setting." )
+			.Port( "Strength", true, CircuitType.Number, false, "0 to 10000, capped by the server", "2000", "The hardest it may pull. When wired it replaces the Pull setting." )
 			.Port( "Range", true, CircuitType.Number, false, "0 to 512 units", "96", "Reach. When wired it replaces the setting." )
 			.Port( "Release", true, CircuitType.Bool, false, "on/off", "off", "Lets go and grabs nothing while on." )
 			.Port( "Throw", true, CircuitType.Bool, false, "rising edge", "off", "Throws what it holds out of its face, then waits a second before it grabs again." )

@@ -245,6 +245,10 @@ tip.suspension
 tip.stiffness
 tip.reversed
 tip.wheel_torque
+tip.push
+tip.pull
+setting.push
+setting.pull
 tip.new_push
 setting.new_push
 tip.text

@@ -256,6 +256,8 @@ public static class CircuitSheetPhrase
             case "#circuit.setting.pick": label.Text = "Pick"; return;
             case "#circuit.setting.pickup_limit": label.Text = "Pickup limit"; return;
             case "#circuit.setting.port_names": label.Text = "Show port names"; return;
+            case "#circuit.setting.pull": label.Text = "Pull (units/s², gravity is normally 850)"; return;
+            case "#circuit.setting.push": label.Text = "Push (units/s², gravity is normally 850)"; return;
             case "#circuit.setting.reset_hint": label.Text = "Restore the placement defaults for this part. Existing devices stay unchanged."; return;
             case "#circuit.setting.reversed": label.Text = "Reversed"; return;
             case "#circuit.setting.roll": label.Text = "Roll"; return;
@@ -343,6 +345,8 @@ public static class CircuitSheetPhrase
             case "#circuit.tip.players": label.Text = "Include players when searching for targets within range."; return;
             case "#circuit.tip.props": label.Text = "Include props when searching for targets within range."; return;
             case "#circuit.tip.public": label.Text = "Share this radio channel with other players. Leave off for your own radios."; return;
+            case "#circuit.tip.pull": label.Text = "The hardest it may pull, as a speed gain each second."; return;
+            case "#circuit.tip.push": label.Text = "How hard a Force of 1 pushes, as a speed gain each second."; return;
             case "#circuit.tip.radius": label.Text = "Set how far the light reaches around the lamp."; return;
             case "#circuit.tip.range": label.Text = "Set the maximum distance at which this device can reach a target."; return;
             case "#circuit.tip.resolution": label.Text = "Choose the number of pixels along each side of the digital screen."; return;
@@ -479,6 +483,8 @@ public static class CircuitSheetPhrase
             case "Find players": return Resolve( "#circuit.tip.players" );
             case "Find props": return Resolve( "#circuit.tip.props" );
             case "Shared with everyone": return Resolve( "#circuit.tip.public" );
+            case "Pull (units/s², gravity is normally 850)": return Resolve( "#circuit.tip.pull" );
+            case "Push (units/s², gravity is normally 850)": return Resolve( "#circuit.tip.push" );
             case "Light radius": return Resolve( "#circuit.tip.radius" );
             case "Range (units)": return Resolve( "#circuit.tip.range" );
             case "Pixels per side": return Resolve( "#circuit.tip.resolution" );
