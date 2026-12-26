@@ -29,6 +29,7 @@ internal static class SafeguardAdminRules
 		if ( key == "ProtectFixtures" && value >= 0 && value <= 1 ) { r.ProtectFixtures = value == 1; return true; }
 		if ( key == "Guards" && value >= 0 && value <= 1 ) { r.Guards = value == 1; return true; }
 		if ( key == "MaxUnfrozenPerPlayer" && value >= 0 && value <= 10000 ) { r.MaxUnfrozenPerPlayer = value; return true; }
+		if ( key == "MaxUnfrozenBodiesPerPlayer" && value >= 0 && value <= 100000 ) { r.MaxUnfrozenBodiesPerPlayer = value; return true; }
 		if ( key == "MaxUnfrozenTotal" && value >= 0 && value <= 100000 ) { r.MaxUnfrozenTotal = value; return true; }
 		if ( key == "LagFrameMs" && value >= 0 && value <= 10000 ) { r.LagFrameMs = value; return true; }
 		if ( key == "LagFrames" && value >= 1 && value <= 600 ) { r.LagFrames = value; return true; }
@@ -71,6 +72,7 @@ internal static class SafeguardAdminRules
 		lines.Add( "ProtectFixtures=" + (r.ProtectFixtures ? 1 : 0) );
 		lines.Add( "Guards=" + (r.Guards ? 1 : 0) );
 		lines.Add( "MaxUnfrozenPerPlayer=" + r.MaxUnfrozenPerPlayer );
+		lines.Add( "MaxUnfrozenBodiesPerPlayer=" + r.MaxUnfrozenBodiesPerPlayer );
 		lines.Add( "MaxUnfrozenTotal=" + r.MaxUnfrozenTotal );
 		lines.Add( "LagFrameMs=" + r.LagFrameMs );
 		lines.Add( "LagFrames=" + r.LagFrames );

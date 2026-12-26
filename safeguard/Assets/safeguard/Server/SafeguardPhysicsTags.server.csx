@@ -11,29 +11,38 @@ public static class SafeguardPhysicsTags
 		if ( go.Tags.Has( tag, false ) == on ) return;
 		if ( on ) go.Tags.Add( tag );
 		else go.Tags.Remove( tag );
-		Resend( go );
+		Resend( go, tag != GhostTag() ? 2 : on ? 0 : 1 );
 	}
 
-	// A guest gets an object's tags only with its spawn or a refresh. A few roots go each frame,
-	// each once however often it changed, so a full world doesn't go out in one.
-	static readonly Queue<GameObject> changed = new();
-	static readonly HashSet<GameObject> waiting = new();
+	// A guest gets an object's tags only with its spawn or a refresh. A few roots go each frame, each once:
+	// ghosts first, then what turns solid, then everything else, so a big paste delays no ghost.
+	static readonly Queue<GameObject>[] changed = { new(), new(), new() };
+	static readonly Dictionary<GameObject, int> waiting = new();
 
-	public static void Resend( GameObject go )
+	public static void Resend( GameObject go ) => Resend( go, 2 );
+
+	static void Resend( GameObject go, int rank )
 	{
 		if ( !Networking.IsHost || !go.IsValid() ) return;
 		var root = go.Root;
 		// A player's object belongs to their own machine; a refresh from here would overwrite it.
-		if ( root.Network.Active && !IsPlayer( root ) && waiting.Add( root ) ) changed.Enqueue( root );
+		if ( !root.Network.Active || IsPlayer( root ) || waiting.TryGetValue( root, out var queued ) && queued <= rank ) return;
+		waiting[root] = rank;
+		changed[rank].Enqueue( root );
 	}
 
 	public static void Flush()
 	{
-		for ( var sent = 0; sent < 8 && changed.Count > 0; sent++ )
-		{
-			var root = changed.Dequeue();
-			waiting.Remove( root );
-			if ( root.IsValid() && !root.IsDestroyed && root.Network.Active ) root.Network.Refresh();
-		}
+		var sent = 0;
+		for ( var rank = 0; rank < changed.Length; rank++ )
+			while ( sent < 8 && changed[rank].Count > 0 )
+			{
+				var root = changed[rank].Dequeue();
+				// Moved to a faster queue meanwhile, or sent from it.
+				if ( !waiting.TryGetValue( root, out var queued ) || queued != rank ) continue;
+				waiting.Remove( root );
+				if ( root.IsValid() && !root.IsDestroyed && root.Network.Active ) root.Network.Refresh();
+				sent++;
+			}
 	}
 }

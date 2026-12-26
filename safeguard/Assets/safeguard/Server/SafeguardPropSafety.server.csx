@@ -16,6 +16,17 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 	public int Collisions;
 	public long Order;
 
+	// Host bookkeeping for the guards.
+	public Connection LastHolder;
+	public bool WasHeld;
+	public bool WasNoclip;
+	public Vector3? LastPosition;
+	/// <summary>Who was inside it, or about to be hit, when it became a ghost.</summary>
+	public readonly List<Player> Caught = new();
+	public float Settle = 0.5f;
+	public RealTimeSince SinceSolid = 1000;
+	public RealTimeSince SinceMoving = 1000;
+
 	/// <summary>Host: a physgun or carry holds this root, from Sandbox's synced grab state (set every tick).</summary>
 	public bool HeldBySync;
 

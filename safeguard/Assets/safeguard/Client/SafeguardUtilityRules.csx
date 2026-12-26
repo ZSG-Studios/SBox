@@ -55,6 +55,7 @@ public static class SafeguardUtilityRules
 				page.Section( "#safeguard.rule.help15" );
 				page.Rule( values, "Guards", "#safeguard.rule.guards", 0 );
 				page.Rule( values, "MaxUnfrozenPerPlayer", "#safeguard.rule.maxunfrozenperplayer", 1, 0, 10000 );
+				page.Rule( values, "MaxUnfrozenBodiesPerPlayer", "#safeguard.rule.maxunfrozenbodiesperplayer", 1, 0, 100000 );
 				page.Rule( values, "MaxUnfrozenTotal", "#safeguard.rule.maxunfrozentotal", 1, 0, 100000 );
 				page.Note( "#safeguard.rule.help16" );
 				page.Section( "#safeguard.rule.help17" );

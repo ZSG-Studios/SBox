@@ -39,13 +39,17 @@ public static class SafeguardBodies
 	public static void Freeze( GameObject root )
 	{
 		if ( !root.IsValid() ) return;
+		var changed = false;
 		foreach ( var body in root.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) )
 		{
 			if ( !body.MotionEnabled ) continue;
 			body.Velocity = Vector3.Zero;
 			body.AngularVelocity = Vector3.Zero;
 			body.MotionEnabled = false;
+			changed = true;
 		}
+		// Frozen bodies reach a guest only with a refresh.
+		if ( changed ) SafeguardPhysicsTags.Resend( root );
 	}
 
 	/// <summary>Sandbox marks weapons as owned too; a weapon's damage is combat, not a prop.</summary>

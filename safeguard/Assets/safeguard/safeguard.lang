@@ -252,6 +252,12 @@
   "rule.maxunfrozenperplayer": {
     "en": "Unfrozen per player"
   },
+  "rule.maxunfrozenbodiesperplayer": {
+    "en": "Unfrozen parts per player"
+  },
+  "rule.maxunfrozenbodiesperplayer_tip": {
+    "en": "Freeze whole builds beyond this many unfrozen parts of one player, however they are joined. One build in use is spared. Zero disables this limit."
+  },
   "rule.maxunfrozentotal": {
     "en": "Unfrozen total"
   },
@@ -389,13 +395,13 @@
     "en": "A new prop with someone truly stuck inside it lets them through until they are out. Touching it does not count."
   },
   "rule.ghostheld_tip": {
-    "en": "Let a held prop or build pass through a stranger it is closing on. Holding your own things near yourself does nothing."
+    "en": "Let a held prop pass through a player it is closing on, even slowly."
   },
   "rule.ghostheldradius_tip": {
     "en": "How near a stranger must be for a held prop closing on them to ghost. 0 means any distance."
   },
   "rule.antipush_tip": {
-    "en": "Let a thrown, sat-in or self-driven prop or build pass through a stranger it is coming at. Its owners, their Build and wire players and whoever holds it are never affected, and walking into a prop does nothing."
+    "en": "Let the part of a prop or build coming at a player pass through them. Never for whoever moves it, or a player who shared all their builds with the mover, and walking into a prop does nothing. A ridden build is slowed instead."
   },
   "rule.pushspeed_tip": {
     "en": "Speed in units per second above which push prevention activates. Lower values catch slower props."
@@ -407,7 +413,7 @@
     "en": "Speed in units per second above which a prop under a player becomes passable."
   },
   "rule.anticlimb_tip": {
-    "en": "Let a held prop pass through a stranger standing on it, so it cannot lift them."
+    "en": "Let a held or driven prop pass through a player standing on it, so it cannot lift them."
   },
   "rule.blockpropdamage_tip": {
     "en": "Protect players from damage caused by prop impacts."
@@ -419,7 +425,7 @@
     "en": "Allow driven vehicle crashes to hurt drivers and pedestrians despite damage protection."
   },
   "rule.throwlimit_tip": {
-    "en": "Limit the speed of loose props and unpowered builds as players release them. Very fast throws can be frozen instead."
+    "en": "For a moment after a player lets go, hold a prop or whole build to the throw speed. Falling and thrusters afterwards are not limited."
   },
   "rule.maxthrowspeed_tip": {
     "en": "Maximum release speed in units per second. Raise the freeze threshold first if needed."
@@ -434,10 +440,10 @@
     "en": "Enable unfrozen prop limits and the slow-frame response."
   },
   "rule.maxunfrozenperplayer_tip": {
-    "en": "Freeze the newest beyond this many unfrozen props and builds of one player. A joined build counts once and freezes whole; one someone sits in or holds is never frozen. Zero disables this limit."
+    "en": "Freeze the newest beyond this many unfrozen props and builds of one player. A joined build counts once and freezes whole. One build in use is spared; parts welded to something frozen are not counted. Zero disables this limit."
   },
   "rule.maxunfrozentotal_tip": {
-    "en": "Freeze the newest beyond this many unfrozen props across the server, counting every part and freezing whole builds, loose props first. Zero disables the server limit."
+    "en": "Freeze beyond this many unfrozen parts across the server, taking whole builds from whoever has the most. Zero disables the server limit."
   },
   "rule.lagframems_tip": {
     "en": "Frame duration in milliseconds that counts as slow. Zero disables the slow-frame response."
@@ -446,7 +452,7 @@
     "en": "Number of slow frames in a row required before the server acts. Raise it to tolerate brief spikes."
   },
   "rule.lagaction_tip": {
-    "en": "On lag, freeze loose props first; if it returns within a minute, parked builds, then self-driven ones. Never what someone sits in or holds. Remove deletes them instead."
+    "en": "On lag, freeze loose props first; if it returns within a minute, parked builds, then self-driven ones, and the largest build in use. Remove deletes what is not in use instead."
   },
   "rule.pickups_tip": {
     "en": "Apply lifetime, speed, merging and count rules to registered pickups."

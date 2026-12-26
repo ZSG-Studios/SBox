@@ -5,7 +5,7 @@
 ```text
 - New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on your builds, until you revoke it. Players trusted with all your builds are remembered.
 - Fixed: parts of your builds freezing or moving wrong. A joined build counts as one, freezes whole or not at all, and you are told why.
-- Fixed: props ghosting when you sit, walk on or bump them. Only a threat to someone else ghosts a prop now.
+- Fixed: props ghosting when you sit, walk on or bump them. A prop now ghosts only where it threatens someone it should not hit.
 - Fixed: losing control of your own build when someone else joined something to it, and chosen players' welds disappearing.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
 - Corrected a hint: tagged fixtures resist physgun grabs, and only tagged NPCs take no damage.
@@ -17,7 +17,7 @@
 Development build.
 - New: Build and wire under Sharing. Pick players who may use the physgun, tools and wiring on your builds, until you revoke it. Players trusted with all your builds are remembered.
 - Fixed: parts of your builds freezing or moving wrong. A joined build counts as one, freezes whole or not at all, and you are told why.
-- Fixed: props ghosting when you sit, walk on or bump them. Only a threat to someone else ghosts a prop now.
+- Fixed: props ghosting when you sit, walk on or bump them. A prop now ghosts only where it threatens someone it should not hit.
 - Fixed: losing control of your own build when someone else joined something to it, and chosen players' welds disappearing.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
 - Corrected a hint: tagged fixtures resist physgun grabs, and only tagged NPCs take no damage.
@@ -56,7 +56,7 @@ Nothing is shared until you choose it. Sandbox ownership rules still apply.
 [*]Admins can open [b]Utilities → Safeguard → Server → Access[/b] to turn build protection on or off, set whether others can pick locks, and set grant duration and recipient limits.
 [*]Rules the server owner changes are saved and stay after restarts.
 [*]Use [b]Movement[/b] and [b]Damage[/b] to tune ghosting, push protection and throw speeds.
-[*]A welded or roped build counts as one, is frozen whole or not at all, and is left alone while someone sits in it. You are told when something of yours is frozen.
+[*]A welded build freezes whole or not at all, one build in use is spared, and you are told when something of yours is frozen.
 [*]Set physics limits under [b]Guards[/b]. Choose [b]Freeze[/b] over [b]Remove[/b] if you want to preserve builds during slowdowns.
 [/list]
 
@@ -108,7 +108,7 @@ Nothing is shared until you choose it. Sandbox ownership rules still apply.
 [*]Admins can open [b]Utilities → Safeguard → Server → Access[/b] to turn build protection on or off, set whether others can pick locks, and set grant duration and recipient limits.
 [*]Rules the server owner changes are saved and stay after restarts.
 [*]Use [b]Movement[/b] and [b]Damage[/b] to tune ghosting, push protection and throw speeds.
-[*]A welded or roped build counts as one, is frozen whole or not at all, and is left alone while someone sits in it. You are told when something of yours is frozen.
+[*]A welded build freezes whole or not at all, one build in use is spared, and you are told when something of yours is frozen.
 [*]Set physics limits under [b]Guards[/b]. Choose [b]Freeze[/b] over [b]Remove[/b] if you want to preserve builds during slowdowns.
 [/list]
 

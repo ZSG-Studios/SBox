@@ -2,8 +2,8 @@
 
 ## 26 December 2026
 
-- Fixed: props ghosting when you sat on, walked on, held or lightly bumped them. They now ghost only when they threaten someone who is not an owner, a Build and wire player or the holder, and turn solid as soon as nobody is stuck inside. (not yet checked in game)
-- Fixed: parts of your own builds freezing or moving wrong. A joined build now counts once, is frozen whole or not at all, and is left alone while someone sits in it or holds it. Thrown builds that drive themselves are not slowed. (not yet checked in game)
+- Fixed: props ghosting when you sat on, walked on, held or lightly bumped them. Only the part coming at, trapping or lifting a player now turns passable, never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers. (not yet checked in game)
+- Fixed: parts of your own builds freezing or moving wrong. Builds freeze whole, a build in use is spared (one per player), parts welded to something frozen are not counted, and the throw limit acts only for a moment after release. New: Unfrozen parts per player. Freeze-on-throw is now off by default. (not yet checked in game)
 - Added: a notice whenever Safeguard freezes or removes something of yours, saying why. The lag guard takes loose props first.
 - Fixed: being locked out of your own build when the host, an admin, or a player you shared with now or earlier joined something to it. You can now also move, unfreeze and remove the part they joined. (not yet checked in game)
 - Fixed: welds, ropes, sliders, motors and hydraulics of a **Build and wire** player disappeared at once. (not yet checked in game)

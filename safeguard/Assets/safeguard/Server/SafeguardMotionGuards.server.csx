@@ -11,29 +11,29 @@ public sealed class SafeguardMotionGuards
 	int quiet;
 	double quietUntil;
 	readonly SafeguardFreezeNotices notices = new();
-	SafeguardGroups groups = new();
-	/// <summary>The joined groups, shared with the host's sharing checks.</summary>
-	public SafeguardGroups Groups { get => groups; set => groups = value; }
+	readonly SafeguardBodyGroups groups = new();
+	/// <summary>What moves together, shared with the ghosting.</summary>
+	public SafeguardBodyGroups Bodies => groups;
+	int spikes;
 	/// <summary>How many owners the last guard told.</summary>
 	public int Told => notices.Told;
 
-	/// <summary>Host: slow (or freeze) a loose prop or unpowered build a player let go of, threw or punted, for
-	/// as long as Sandbox counts it as thrown. What drives itself, is sat in or is held is left alone.</summary>
+	/// <summary>Seconds after a release, throw or punt in which the speed limit applies.</summary>
+	const float ThrowWindow = 0.25f;
+
+	/// <summary>Host: for a moment after a player lets go of a build, hold all of it to the throw speed by one
+	/// factor. What gravity, thrusters or wheels add afterwards is no throw.</summary>
 	public void LimitThrow( SafeguardPropSafety safety, SafeguardPhysicsRules current )
 	{
-		if ( safety.Held ) return;
+		if ( safety.Held || safety.SinceReleased > ThrowWindow ) return;
 		var root = safety.GameObject;
-		if ( DamageBlame.GetThrownVelocity( root ) is null ) return;
-
-		var max = (float)current.MaxThrowSpeed;
-		var speed = SafeguardBodies.Speed( root );
-		if ( speed <= max ) return;
-
 		groups.Refresh( root.Scene );
 		var group = groups.Of( root );
-		if ( SafeguardUse.Occupied( group ) || SafeguardUse.Held( group ) || SafeguardUse.Driven( group ) ) return;
+		var max = (float)current.MaxThrowSpeed;
+		var speed = group.Max( x => SafeguardBodies.Speed( x ) );
+		if ( speed <= max || SafeguardUse.Held( group ) ) return;
 
-		if ( current.FreezeThrowAbove > 0 && speed > current.FreezeThrowAbove )
+		if ( current.FreezeThrowAbove > 0 && speed > current.FreezeThrowAbove && !SafeguardUse.InUse( group ) )
 		{
 			groups.Read( root.Scene );
 			group = groups.Of( root );
@@ -44,7 +44,6 @@ public sealed class SafeguardMotionGuards
 			return;
 		}
 
-		// The whole build by one factor, so no part drags the rest.
 		var scale = max / speed;
 		foreach ( var part in group )
 			foreach ( var body in part.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) )
@@ -128,7 +127,7 @@ public sealed class SafeguardMotionGuards
 			}
 			var group = groups.Of( root );
 			foreach ( var part in group ) judged.Add( part );
-			if ( SafeguardUse.Occupied( group ) || SafeguardUse.Held( group ) ) continue;
+			if ( SafeguardUse.InUse( group ) ) continue;
 			Freeze( group );
 			notices.Add( group );
 			var rate = count / window;
@@ -146,39 +145,38 @@ public sealed class SafeguardMotionGuards
 	sealed class Unit
 	{
 		public List<GameObject> Parts;
+		public readonly Dictionary<Guid, int> Owned = new();
 		public int Roots;
 		public long Order = long.MaxValue;
 		public Guid Owner;
-		public bool Spared;
+		public bool Used;
 		public bool Frozen;
 	}
 
-	// The unfrozen roots as whole groups: loose props before builds, newest first in each.
+	// The moving roots as whole groups: what is not in use first, loose props before builds, newest first.
 	List<Unit> Units( List<SafeguardPropSafety> moving )
 	{
 		var units = new Dictionary<GameObject, Unit>();
 		var found = new List<Unit>();
-		var owned = new Dictionary<Unit, Dictionary<Guid, int>>();
 		foreach ( var safety in moving )
 		{
 			var root = safety.GameObject;
 			if ( !units.TryGetValue( root, out var unit ) )
 			{
 				unit = new Unit { Parts = groups.Of( root ) };
-				unit.Spared = SafeguardUse.Occupied( unit.Parts ) || SafeguardUse.Held( unit.Parts );
+				unit.Used = SafeguardUse.InUse( unit.Parts );
 				foreach ( var part in unit.Parts ) units[part] = unit;
 				units[root] = unit;
 				found.Add( unit );
-				owned[unit] = new();
 			}
 			unit.Roots++;
 			unit.Order = Math.Min( unit.Order, safety.Order );
-			if ( SafeguardUse.Owner( root ) is { } owner ) owned[unit][owner.Id] = owned[unit].GetValueOrDefault( owner.Id ) + 1;
+			if ( SafeguardUse.Owner( root ) is { } owner ) unit.Owned[owner.Id] = unit.Owned.GetValueOrDefault( owner.Id ) + 1;
 		}
 		// A build counts for whoever has the most of it.
 		foreach ( var unit in found )
-			if ( owned[unit].Count > 0 ) unit.Owner = owned[unit].OrderByDescending( x => x.Value ).First().Key;
-		return found.OrderBy( x => x.Parts.Count > 1 ? 1 : 0 ).ThenByDescending( x => x.Order ).ToList();
+			if ( unit.Owned.Count > 0 ) unit.Owner = unit.Owned.OrderByDescending( x => x.Value ).First().Key;
+		return found.OrderBy( x => x.Used ? 1 : 0 ).ThenBy( x => x.Parts.Count > 1 ? 1 : 0 ).ThenByDescending( x => x.Order ).ToList();
 	}
 
 	private void UnfrozenGuard( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current )
@@ -186,7 +184,9 @@ public sealed class SafeguardMotionGuards
 		unfrozen.Clear();
 		var perOwner = new Dictionary<Guid, int>();
 		var over = false;
-		var signature = current.MaxUnfrozenPerPlayer * 397 ^ current.MaxUnfrozenTotal;
+		var units = current.MaxUnfrozenPerPlayer;
+		var bodies = current.MaxUnfrozenBodiesPerPlayer;
+		var signature = units * 397 ^ bodies * 31 ^ current.MaxUnfrozenTotal;
 		foreach ( var safety in tracked )
 		{
 			if ( !safety.IsValid() ) continue;
@@ -200,42 +200,49 @@ public sealed class SafeguardMotionGuards
 			if ( owner == Guid.Empty ) continue;
 			var count = perOwner.GetValueOrDefault( owner ) + 1;
 			perOwner[owner] = count;
-			over |= current.MaxUnfrozenPerPlayer > 0 && count > current.MaxUnfrozenPerPlayer;
+			over |= units > 0 && count > units || bodies > 0 && count > bodies;
 		}
 		over |= current.MaxUnfrozenTotal > 0 && unfrozen.Count > current.MaxUnfrozenTotal;
 		if ( !over || signature == quiet && RealTime.Now < quietUntil ) return;
 
 		groups.Read( unfrozen[0].GameObject.Scene );
-		var units = Units( unfrozen );
+		// What a rigid weld holds to something frozen can't move and takes no place.
+		var loose = unfrozen.Where( x => !groups.Pinned( x.GameObject ) ).ToList();
+		var all = Units( loose );
 		var froze = false;
 
-		if ( current.MaxUnfrozenPerPlayer > 0 )
-		{
-			foreach ( var owner in perOwner.Keys )
-			{
-				var mine = units.Where( x => x.Owner == owner && !SafeguardUse.Held( x.Parts ) ).ToList();
-				var excess = mine.Count - current.MaxUnfrozenPerPlayer;
-				foreach ( var unit in mine )
-				{
-					if ( excess <= 0 ) break;
-					if ( unit.Spared ) continue;
-					froze |= Take( unit );
-					excess--;
-				}
-			}
-			notices.Send( "frozen_limit" );
-		}
+		// Each owner keeps one build in use, the biggest, whatever the counts.
+		var spared = new Dictionary<Guid, Unit>();
+		foreach ( var unit in all.Where( x => x.Used ) )
+			if ( !spared.TryGetValue( unit.Owner, out var best ) || unit.Parts.Count > best.Parts.Count ) spared[unit.Owner] = unit;
+		var free = all.Where( x => !spared.TryGetValue( x.Owner, out var kept ) || kept != x ).ToList();
+		var mine = new Dictionary<Guid, int>();
+		foreach ( var safety in loose )
+			if ( SafeguardUse.Owner( safety.GameObject ) is { } owner ) mine[owner.Id] = mine.GetValueOrDefault( owner.Id ) + 1;
 
-		// The server's limit still counts every root, so no welded heap gets past it.
+		foreach ( var owner in mine.Keys.ToArray() )
+		{
+			var extraUnits = units > 0 ? all.Count( x => x.Owner == owner ) - units : 0;
+			foreach ( var unit in free.Where( x => x.Owner == owner ) )
+			{
+				if ( extraUnits <= 0 && (bodies <= 0 || mine[owner] <= bodies) ) break;
+				froze |= Take( unit, mine );
+				extraUnits--;
+			}
+		}
+		notices.Send( "frozen_limit" );
+
+		// The server's limit counts every part and takes from whoever has the most.
 		if ( current.MaxUnfrozenTotal > 0 )
 		{
-			var left = units.Where( x => !x.Frozen ).Sum( x => x.Roots );
-			foreach ( var unit in units )
+			var left = all.Where( x => !x.Frozen ).Sum( x => x.Roots );
+			while ( left > current.MaxUnfrozenTotal )
 			{
-				if ( left <= current.MaxUnfrozenTotal ) break;
-				if ( unit.Spared || unit.Frozen ) continue;
-				froze |= Take( unit );
-				left -= unit.Roots;
+				var next = free.Where( x => !x.Frozen ).OrderBy( x => x.Used ? 1 : 0 )
+					.ThenByDescending( x => mine.GetValueOrDefault( x.Owner ) ).FirstOrDefault();
+				if ( next is null ) break;
+				froze |= Take( next, mine );
+				left -= next.Roots;
 			}
 			notices.Send( "frozen_total" );
 		}
@@ -248,10 +255,12 @@ public sealed class SafeguardMotionGuards
 		}
 	}
 
-	bool Take( Unit unit )
+	bool Take( Unit unit, Dictionary<Guid, int> mine )
 	{
 		Freeze( unit.Parts );
 		unit.Frozen = true;
+		foreach ( var pair in unit.Owned )
+			if ( mine.ContainsKey( pair.Key ) ) mine[pair.Key] -= pair.Value;
 		notices.Add( unit.Parts );
 		return true;
 	}
@@ -271,28 +280,35 @@ public sealed class SafeguardMotionGuards
 	}
 
 	/// <summary>One lag spike's answer: loose props first; if the lag comes back within a minute, builds that
-	/// stand on their own, then ones that drive themselves. Returns how many props and builds it took.</summary>
+	/// stand on their own, then ones that drive themselves. What is in use is spared the first time only: after
+	/// that the largest of it goes too. Returns how many props and builds it took.</summary>
 	public int LagSpike( List<SafeguardPropSafety> tracked, SafeguardPhysicsRules current )
 	{
-		if ( sinceLagAction > 60f ) lagStage = 0;
+		if ( sinceLagAction > 60f ) lagStage = spikes = 0;
 		sinceLagAction = 0;
+		spikes++;
 		var moving = tracked.Where( x => x.IsValid() && x.GameObject.IsValid() && !x.GameObject.IsDestroyed && Awake( x.GameObject ) ).ToList();
 		if ( moving.Count == 0 ) return 0;
 		groups.Read( moving[0].GameObject.Scene );
-		var units = Units( moving ).Where( x => !x.Spared ).ToList();
+		var units = Units( moving );
+		var idle = units.Where( x => !x.Used ).ToList();
 		int Kind( Unit unit ) => SafeguardUse.Driven( unit.Parts ) ? 2 : unit.Parts.Count > 1 ? 1 : 0;
 
 		var taken = new List<Unit>();
 		for ( ; lagStage <= 2 && taken.Count == 0; lagStage++ )
-			taken = units.Where( x => Kind( x ) <= lagStage ).ToList();
-		// Everything was taken once already: whatever moves again.
-		if ( taken.Count == 0 ) taken = units;
+			taken = idle.Where( x => Kind( x ) <= lagStage ).ToList();
+		// Everything idle was taken once already: whatever moves again.
+		if ( taken.Count == 0 ) taken = idle;
+		if ( spikes > 1 && units.Where( x => x.Used ).OrderByDescending( x => x.Parts.Count ).FirstOrDefault() is { } largest )
+			taken.Add( largest );
+		if ( taken.Count == 0 ) return 0;
 
 		var remove = current.LagAction == SafeguardLagAction.Remove;
 		foreach ( var unit in taken )
 		{
 			notices.Add( unit.Parts );
-			if ( !remove ) Freeze( unit.Parts );
+			// Nothing someone uses is ever destroyed.
+			if ( !remove || unit.Used ) Freeze( unit.Parts );
 			else
 				foreach ( var part in unit.Parts.ToArray() ) part.Destroy();
 		}

@@ -83,16 +83,55 @@ public static class SafeguardMotionTests
 			Clear();
 
 			var thrown = Props( 3, true, true );
-			Launch( thrown, 1000 );
-			DamageBlame.Blame( thrown[0].GameObject, player );
-			guards = new SafeguardMotionGuards();
-			guards.LimitThrow( thrown[0], rules );
-			check.True( thrown.All( x => x.GameObject.Components.Get<Rigidbody>().Velocity.Length < 501 ), "a thrown build slows as one" );
 			var engine = new GameObject( thrown[2].GameObject, true, "engine" );
 			engine.Components.Create<ThrusterEntity>( false );
 			Launch( thrown, 1000 );
-			new SafeguardMotionGuards().LimitThrow( thrown[0], rules );
-			check.True( thrown.All( x => x.GameObject.Components.Get<Rigidbody>().Velocity.Length > 999 ), "a launched build with a thruster is not slowed" );
+			thrown[0].SinceReleased = 0;
+			guards = new SafeguardMotionGuards();
+			guards.LimitThrow( thrown[0], rules );
+			check.True( thrown.All( x => x.GameObject.Components.Get<Rigidbody>().Velocity.Length < 501 ), "a released build slows as one, thruster or not" );
+			Launch( thrown, 1000 );
+			thrown[0].SinceReleased = 1;
+			guards.LimitThrow( thrown[0], rules );
+			check.True( thrown.All( x => x.GameObject.Components.Get<Rigidbody>().Velocity.Length > 999 ), "a moment later its speed is its own" );
+			Launch( thrown, 3000 );
+			thrown[0].SinceReleased = 0;
+			guards.LimitThrow( thrown[0], new SafeguardPhysicsRules { FreezeThrowAbove = 2500 } );
+			check.Equal( 3, Frozen( thrown ), "a saved freeze speed takes the whole build" );
+			Clear();
+
+			// What a weld holds to something frozen takes no place; a rope or spring joins nothing.
+			var wall = Props( 1, false, true );
+			wall[0].GameObject.Components.Get<Rigidbody>().MotionEnabled = false;
+			var buttons = Props( 3, false, true );
+			foreach ( var button in buttons ) button.GameObject.AddComponent<FixedJoint>().Body = wall[0].GameObject;
+			var crate = Props( 1, false, true );
+			guards = new SafeguardMotionGuards();
+			guards.Guard( buttons.Concat( crate ).ToList(), new SafeguardPhysicsRules { MaxUnfrozenPerPlayer = 1 } );
+			check.True( crate[0].GameObject.Components.Get<Rigidbody>().MotionEnabled, "buttons on a frozen wall take no slot" );
+			var roped = Props( 2, false, true );
+			roped[1].GameObject.AddComponent<SpringJoint>().Body = roped[0].GameObject;
+			var bodies = new SafeguardBodyGroups();
+			bodies.Read( scene );
+			check.Equal( 1, bodies.Of( roped[0].GameObject ).Count, "a rope merges nothing" );
+			Clear();
+
+			// The part budget catches a welded heap, sparing one build in use.
+			var heap = Props( 8, true, true );
+			var small = Props( 2, true, true );
+			new GameObject( heap[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
+			new GameObject( small[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
+			guards = new SafeguardMotionGuards();
+			guards.Guard( heap.Concat( small ).ToList(), new SafeguardPhysicsRules { MaxUnfrozenBodiesPerPlayer = 5 } );
+			check.True( Frozen( heap ) == 0 && Frozen( small ) == 2, "one build in use is spared, not any number" );
+			Clear();
+
+			// The lag guard spares what is in use once.
+			var used = Props( 2, true, true );
+			new GameObject( used[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
+			guards = new SafeguardMotionGuards();
+			check.Equal( 0, guards.LagSpike( used, rules ), "a first spike leaves a build in use" );
+			check.Equal( 1, guards.LagSpike( used, rules ), "lag that goes on does not" );
 			Clear();
 
 			Ghosts( check, player, new SafeguardPhysicsRules { GhostHeldRadius = 0 }, Props, Clear );
@@ -107,89 +146,106 @@ public static class SafeguardMotionTests
 		System.Func<int, bool, bool, List<SafeguardPropSafety>> props, System.Action clear )
 	{
 		// What happens to a build of this many parts: owned or not, moving at this speed towards the player,
-		// held, stood on, with the player inside it, sat in, thrown.
-		bool Case( bool owned, float speed, bool held, bool stands, bool inside, bool seated, bool thrown, int count, string what, bool ghost )
+		// held, stood on, with the player inside it.
+		void Case( bool owned, float speed, bool held, bool stands, bool inside, int count, string what, bool ghost )
 		{
 			var build = props( count, true, owned );
 			var first = build[0].GameObject;
 			var centre = player.WorldPosition + Vector3.Up * 36;
+			// Beside the player, so the distance is a real one.
+			first.WorldPosition = centre + Vector3.Forward * 60;
 			foreach ( var part in build )
-				part.GameObject.Components.Get<Rigidbody>().Velocity = (centre - first.WorldPosition).Normal * speed;
-			if ( held ) build[0].Holders = 1;
-			if ( thrown ) DamageBlame.Blame( first, player );
-			if ( seated ) new GameObject( build[count - 1].GameObject, true, "pilot" ).Components.Create<Player>( false );
+				part.GameObject.Components.Get<Rigidbody>().Velocity = Vector3.Backward * speed;
+			if ( held )
+			{
+				build[0].Holders = 1;
+				DamageBlame.Blame( first, player );
+			}
 			var ghosting = new SafeguardGhosting();
 			ghosting.Meet( first, player, stands, inside );
-			ghosting.Evaluate( build, rules, new SafeguardGroups() );
-			var right = build.All( x => x.Ghosted == ghost );
-			check.True( right, what );
+			ghosting.Evaluate( build, rules, new SafeguardBodyGroups() );
+			check.True( build[0].Ghosted == ghost, what );
+			// Only the part at the player, never the rest of the build.
+			check.True( build.Skip( 1 ).All( x => !x.Ghosted ), what + ": only the part at the player" );
 			foreach ( var part in build ) SafeguardGhosting.SetGhost( part, false, null );
 			clear();
-			return right;
 		}
 
-		// Blocked: killing and pushing, trapping, lifting; a joined build as one, sat in or not.
-		Case( false, 400, false, false, false, false, true, 1, "a prop flung at a stranger ghosts", true );
-		Case( false, 400, false, false, false, false, true, 2, "and a whole joined build with it", true );
-		Case( false, 400, false, false, false, true, false, 2, "a stranger may not ram with a build they sit in", true );
-		Case( false, 20, true, false, false, false, false, 1, "a held prop closing on a stranger ghosts", true );
-		Case( false, 20, true, false, false, false, false, 2, "so does a held joined build", true );
-		Case( false, 0, true, false, true, false, false, 1, "and one held into them", true );
-		Case( false, 0, true, true, false, false, false, 1, "and one lifting them", true );
-		Case( false, 300, false, true, false, false, true, 1, "and one thrown under them", true );
+		// Blocked: killing and pushing, trapping, lifting; the owner of the prop is whoever moves it.
+		Case( false, 400, false, false, false, 1, "a prop coming at a stranger ghosts", true );
+		Case( false, 400, false, false, false, 3, "so does the front of a build", true );
+		Case( false, 20, true, false, false, 1, "a held prop closing slowly ghosts", true );
+		Case( false, 0, true, false, true, 1, "and one held into them", true );
+		Case( false, 0, true, true, false, 1, "and one lifting them", true );
 
-		// Solid: your own, a nudge, standing, leaning, riding, sitting.
-		Case( true, 400, false, false, false, false, true, 2, "your own build stays solid", false );
-		Case( true, 20, true, false, false, false, false, 1, "so does what you may hold as its owner", false );
-		Case( false, 400, false, false, false, false, false, 1, "a prop nobody holds, threw or drives", false );
-		Case( false, -400, false, false, false, false, true, 1, "one moving away stays solid", false );
-		Case( false, 0, false, false, false, false, false, 1, "leaning on a still prop", false );
-		Case( false, 0, true, false, false, false, false, 1, "a prop held still beside someone", false );
-		Case( false, 400, false, true, false, false, false, 2, "the floor under a rider", false );
-		Case( false, 0, false, false, false, true, false, 2, "a still build someone sits in", false );
+		// Solid: your own, a nudge, standing, leaning, riding.
+		Case( true, 400, false, false, false, 2, "your own build stays solid", false );
+		Case( false, 20, false, false, false, 1, "a slow prop nobody handles", false );
+		Case( false, -400, false, false, false, 1, "one moving away stays solid", false );
+		Case( false, 0, false, false, false, 1, "leaning on a still prop", false );
+		Case( false, 400, false, true, false, 2, "the floor under a rider", false );
 
-		// A thruster drives a build.
-		var rocket = props( 2, true, false );
-		new GameObject( rocket[1].GameObject, true, "engine" ).Components.Create<ThrusterEntity>( false );
-		check.True( SafeguardUse.Driven( rocket.Select( x => x.GameObject ).ToList() ), "a thruster is known as a drive" );
-		clear();
-
-		// The owner rides their flung build at a stranger: riding lets nobody off.
+		// A stranger ram: seated in or not, and past a rider, which is braked instead of dropped.
 		var bystander = new GameObject( true, "stranger" );
 		var victim = bystander.Components.Create<Player>( false );
-		var ram = props( 2, true, true );
-		var front = ram[1].GameObject;
-		bystander.WorldPosition = front.WorldPosition + new Vector3( 100, 0, -36 );
-		foreach ( var part in ram ) part.GameObject.Components.Get<Rigidbody>().Velocity = new Vector3( 400, 0, 0 );
-		DamageBlame.Blame( ram[0].GameObject, player );
-		var riding = new SafeguardGhosting();
-		riding.Meet( ram[0].GameObject, player, true, false );
-		riding.Evaluate( ram, rules, new SafeguardGroups() );
-		check.True( ram.All( x => !x.Ghosted ), "an owner riding their own build leaves it solid" );
-		riding.Meet( front, victim, false, false );
-		riding.Evaluate( ram, rules, new SafeguardGroups() );
-		check.True( ram.All( x => x.Ghosted ), "but it ghosts for a stranger in its way" );
-		foreach ( var part in ram ) SafeguardGhosting.SetGhost( part, false, null );
+		foreach ( var ridden in new[] { false, true } )
+		{
+			var ram = props( 2, true, true );
+			var front = ram[1].GameObject;
+			new GameObject( ram[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
+			bystander.WorldPosition = front.WorldPosition + new Vector3( 60, 0, -36 );
+			foreach ( var part in ram ) part.GameObject.Components.Get<Rigidbody>().Velocity = new Vector3( 400, 0, 0 );
+			var ghosting = new SafeguardGhosting();
+			// The owner rides the back of it.
+			if ( ridden ) ghosting.Meet( ram[0].GameObject, player, true, false );
+			ghosting.Meet( front, victim, false, false );
+			ghosting.Evaluate( ram, rules, new SafeguardBodyGroups() );
+			check.True( ram[1].Ghosted && !ram[0].Ghosted, "a ram ghosts where it meets a stranger, sat in or ridden" );
+			check.True( !ridden || front.Components.Get<Rigidbody>().Velocity.Length < 100, "a ridden one is braked too" );
+			foreach ( var part in ram ) SafeguardGhosting.SetGhost( part, false, null );
+			clear();
+		}
 		bystander.DestroyImmediate();
+
+		// Moved by position, as Drive without physics and Align do; a floor that was always there is not.
+		var moved = props( 1, false, false );
+		moved[0].GameObject.Components.Get<Rigidbody>().MotionEnabled = false;
+		var placing = new SafeguardGhosting();
+		placing.Meet( moved[0].GameObject, player, false, true );
+		placing.Evaluate( moved, rules, new SafeguardBodyGroups() );
+		check.True( !moved[0].Ghosted, "a frozen prop that stays put is solid" );
+		moved[0].GameObject.WorldPosition += Vector3.Forward * 20;
+		placing.Evaluate( moved, rules, new SafeguardBodyGroups() );
+		check.True( moved[0].Ghosted, "moved into a player it is a ghost" );
+		SafeguardGhosting.SetGhost( moved[0], false, null );
 		clear();
 
-		// Coming back: not at once, and not while someone is stuck in it, but with someone standing on it.
+		// Release: not at once; kept by those caught while inside; not by the one only standing on it.
 		var prop = props( 1, false, false );
 		var safety = prop[0];
-		SafeguardGhosting.SetGhost( safety, true, "test" );
-		var fresh = new SafeguardGhosting();
-		fresh.Meet( safety.GameObject, player, false, false );
-		fresh.Evaluate( prop, rules, new SafeguardGroups() );
-		check.True( safety.Ghosted, "a ghost does not flicker back at once" );
-		safety.SinceGhosted = 1;
 		var caught = new SafeguardGhosting();
 		caught.Meet( safety.GameObject, player, false, true );
-		caught.Evaluate( prop, rules, new SafeguardGroups() );
-		check.True( safety.Ghosted, "it stays one while someone is stuck in it" );
+		safety.SpawnCheck = true;
+		caught.Evaluate( prop, rules, new SafeguardBodyGroups() );
+		check.True( safety.Ghosted, "spawned around a player it is a ghost" );
+		safety.SinceGhosted = 10;
+		caught.Evaluate( prop, rules, new SafeguardBodyGroups() );
+		check.True( safety.Ghosted, "and stays one while they are inside" );
 		var stoodOn = new SafeguardGhosting();
 		stoodOn.Meet( safety.GameObject, player, true, false );
-		stoodOn.Evaluate( prop, rules, new SafeguardGroups() );
-		check.True( !safety.Ghosted, "and turns solid with someone only on it" );
+		safety.SinceGhosted = 0;
+		stoodOn.Evaluate( prop, rules, new SafeguardBodyGroups() );
+		check.True( safety.Ghosted, "it does not flicker back at once" );
+		safety.SinceGhosted = 1;
+		stoodOn.Evaluate( prop, rules, new SafeguardBodyGroups() );
+		check.True( !safety.Ghosted, "and turns solid once nobody is inside" );
+		safety.Ghosted = true;
+		safety.SinceGhosted = 10;
+		safety.SinceMoving = 10;
+		var walkedIn = new SafeguardGhosting();
+		walkedIn.Meet( safety.GameObject, player, false, true );
+		walkedIn.Evaluate( prop, rules, new SafeguardBodyGroups() );
+		check.True( !safety.Ghosted, "someone who walks in later does not keep it a ghost" );
 		clear();
 	}
 }

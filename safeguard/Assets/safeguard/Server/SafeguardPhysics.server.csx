@@ -4,7 +4,8 @@ public sealed class SafeguardPhysics
 	readonly SafeguardGhosting ghosting = new();
 	readonly SafeguardFixtures fixtures = new();
 	readonly SafeguardMotionGuards guards = new();
-	public SafeguardGroups Groups => guards.Groups;
+	/// <summary>Everything joined, links and ropes too: what sharing covers.</summary>
+	public SafeguardGroups Groups { get; set; } = new();
 	private readonly List<SafeguardPropSafety> tracked = new();
 	RealTimeSince sinceAdopt = 10;
 	long order;
@@ -71,6 +72,8 @@ public sealed class SafeguardPhysics
 		if ( !go.IsValid() ) return false;
 		var safety = Adopt( go.Root );
 		if ( !safety.IsValid() ) return false;
+		// A real spawn, not an old prop taken up again after a load.
+		if ( safety.SinceAdopted < 1 ) safety.SpawnCheck = true;
 		var current = rules;
 		if ( !(current.Enabled && current.Ghosting && current.GhostOnSpawn) || safety.Ghosted ) return true;
 		// Ghost in the same frame, before the first physics step can shove a player; the next tick unghosts
@@ -78,7 +81,7 @@ public sealed class SafeguardPhysics
 		var bounds = go.Root.GetBounds();
 		foreach ( var player in Scene.GetAllComponents<Player>() )
 		{
-			if ( !player.IsValid() || player.Health <= 0 || !SafeguardGhosting.Body( player ).Overlaps( bounds ) ) continue;
+			if ( !player.IsValid() || player.Health <= 0 || !SafeguardGhosting.Collides( player ) || !SafeguardGhosting.Body( player ).Overlaps( bounds ) ) continue;
 			SafeguardGhosting.SetGhost( safety, true, "spawned inside a player" );
 			break;
 		}
@@ -107,6 +110,7 @@ public sealed class SafeguardPhysics
 		safety = root.AddComponent<SafeguardPropSafety>();
 		safety.Order = ++order;
 		safety.SinceAdopted = 0;
+		safety.SpawnCheck = false;
 		// Copied from a ghosted original (duplicator, save): judged afresh like a new spawn.
 		if ( root.Tags.Has( GhostTag() ) ) safety.Ghosted = true;
 		return safety;
@@ -139,7 +143,7 @@ public sealed class SafeguardPhysics
 		}
 
 		ghosting.Collect( Scene, tracked, fixtures, current );
-		ghosting.Evaluate( tracked, current, guards.Groups );
+		ghosting.Evaluate( tracked, current, guards.Bodies );
 		if ( current.ThrowOn )
 			foreach ( var safety in tracked ) guards.LimitThrow( safety, current );
 		if ( current.GuardsOn ) guards.Guard( tracked, current );

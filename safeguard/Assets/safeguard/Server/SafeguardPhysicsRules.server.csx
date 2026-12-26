@@ -15,7 +15,7 @@ public sealed class SafeguardPhysicsRules
 	/// <summary>Highest speed (units per second) of a prop shortly after a player handled it.</summary>
 	public int MaxThrowSpeed { get; set; } = 500;
 	/// <summary>A released prop faster than this is frozen instead of slowed. 0 never freezes.</summary>
-	public int FreezeThrowAbove { get; set; } = 2500;
+	public int FreezeThrowAbove { get; set; }
 
 	// Ghosting
 	/// <summary>Spawn and hold ghosting. Off leaves push, surf and climb ghosting to their own switches.</summary>
@@ -48,6 +48,8 @@ public sealed class SafeguardPhysicsRules
 	public bool Guards { get; set; } = true;
 	/// <summary>Unfrozen player-made props one player may have; the newest beyond it are frozen. 0 = no limit.</summary>
 	public int MaxUnfrozenPerPlayer { get; set; } = 40;
+	/// <summary>Unfrozen player-made parts one player may have, however they are joined. 0 = no limit.</summary>
+	public int MaxUnfrozenBodiesPerPlayer { get; set; } = 150;
 	/// <summary>Unfrozen player-made props on the server; the newest beyond it are frozen. 0 = no limit.</summary>
 	public int MaxUnfrozenTotal { get; set; } = 300;
 	/// <summary>A host frame longer than this (milliseconds) counts as a lag frame. 0 turns the lag guard off.</summary>
