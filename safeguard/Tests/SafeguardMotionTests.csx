@@ -205,20 +205,23 @@ public static class SafeguardMotionTests
 		// A stranger ram: seated in or not, and past a rider, which is braked instead of dropped.
 		var bystander = new GameObject( true, "stranger" );
 		var victim = bystander.Components.Create<Player>( false );
-		foreach ( var ridden in new[] { false, true } )
+		// 0: nobody rides; 1: the owner rides the back; 2: the front; 3: and has just hopped above it.
+		for ( var ride = 0; ride < 4; ride++ )
 		{
 			var ram = props( 2, true, true );
 			var front = ram[1].GameObject;
 			new GameObject( ram[0].GameObject, true, "pilot" ).Components.Create<Player>( false );
+			if ( ride > 1 ) front.WorldPosition = player.WorldPosition + Vector3.Down * 30;
 			bystander.WorldPosition = front.WorldPosition + new Vector3( 60, 0, -36 );
 			foreach ( var part in ram ) part.GameObject.Components.Get<Rigidbody>().Velocity = new Vector3( 400, 0, 0 );
 			var ghosting = new SafeguardGhosting();
-			// The owner rides the back of it.
-			if ( ridden ) ghosting.Meet( ram[0].GameObject, player, true, false );
+			if ( ride > 0 ) ghosting.Meet( ride == 1 ? ram[0].GameObject : front, player, true, false );
+			if ( ride == 3 ) ghosting.NewTick();
 			ghosting.Meet( front, victim, false, false );
 			ghosting.Evaluate( ram, rules, new SafeguardBodyGroups() );
-			check.True( ram[1].Ghosted && !ram[0].Ghosted, "a ram ghosts where it meets a stranger, sat in or ridden" );
-			check.True( !ridden || front.Components.Get<Rigidbody>().Velocity.Length < 100, "a ridden one is braked too" );
+			var speed = front.Components.Get<Rigidbody>().Velocity.Length;
+			if ( ride < 2 ) check.True( ram[1].Ghosted && !ram[0].Ghosted && speed > 399, $"ram {ride}: the part that hits ghosts and nothing is slowed" );
+			else check.True( !ram[1].Ghosted && speed < 100, $"ram {ride}: a ridden part that would hit stays solid and is slowed" );
 			foreach ( var part in ram ) SafeguardGhosting.SetGhost( part, false, null );
 			clear();
 		}
@@ -319,6 +322,25 @@ public static class SafeguardMotionTests
 			Done( ship );
 		}
 
+		// Jumping in a moving cabin: the walls still move with the rider, and nothing is slowed.
+		foreach ( var aboard in new[] { true, false } )
+		{
+			var cabin = props( 2, true, false );
+			cabin[0].GameObject.WorldPosition = player.WorldPosition + Vector3.Down * 30;
+			cabin[1].GameObject.WorldPosition = beside;
+			foreach ( var part in cabin ) Body( part ).Velocity = Vector3.Backward * 400;
+			var ghosting = new SafeguardGhosting();
+			// The other one never stood on it.
+			if ( aboard ) ghosting.Meet( cabin[0].GameObject, player, true, false );
+			ghosting.NewTick();
+			ghosting.Meet( cabin[0].GameObject, victim, true, false );
+			ghosting.Meet( cabin[1].GameObject, player, false, false );
+			Judge( ghosting, cabin );
+			if ( aboard ) check.True( !cabin[0].Ghosted && !cabin[1].Ghosted && Body( cabin[1] ).Velocity.Length > 399, "a jumper aboard keeps the wall solid and the craft fast" );
+			else check.True( cabin[1].Ghosted, "someone who never stood on it is measured against the world" );
+			Done( cabin );
+		}
+
 		// Two on a held plate do not cover for each other.
 		var lifted = props( 1, false, false );
 		Hold( lifted[0] );
@@ -345,13 +367,40 @@ public static class SafeguardMotionTests
 			var sled = props( 2, true, false );
 			if ( seated ) new GameObject( sled[1].GameObject, true, "pilot" ).Components.Create<Player>( false );
 			Body( sled[0] ).Velocity = Vector3.Forward * 200;
-			DamageBlame.Blame( sled[0].GameObject, player );
+			sled[0].SinceReleased = 0;
 			var ghosting = new SafeguardGhosting();
 			ghosting.Meet( sled[0].GameObject, player, true, false );
 			Judge( ghosting, sled );
 			check.True( sled[0].Ghosted != seated, seated ? "a touched craft keeps its passenger at take-off" : "a platform thrown under someone ghosts" );
 			Done( sled );
 		}
+
+		// A lift or crate set down and moving later, or with the deck it was set down on, was not thrown.
+		foreach ( var deck in new[] { 0f, 300f } )
+		{
+			var lift = props( 1, false, false );
+			Body( lift[0] ).Velocity = Vector3.Forward * deck;
+			lift[0].LetGo = Vector3.Forward * deck;
+			lift[0].SinceReleased = 0;
+			var ghosting = new SafeguardGhosting();
+			ghosting.Meet( lift[0].GameObject, player, true, false );
+			Judge( ghosting, lift );
+			lift[0].SinceReleased = 1;
+			Body( lift[0] ).Velocity = Vector3.Forward * (deck + (deck > 0 ? 0 : 200));
+			Judge( ghosting, lift );
+			check.True( !lift[0].Ghosted, deck > 0 ? "a crate set down on a moving deck stays under its rider" : "a lift touched gently keeps its rider when it starts" );
+			Done( lift );
+		}
+
+		// A grab the host never accepted holds nothing; a pull has no pickup to wait for.
+		var claimed = props( 1, false, false );
+		var claims = new SafeguardGhosting();
+		check.True( !claims.Counts( claimed[0], Connection.Local, false ), "a grab with no pickup is not believed" );
+		check.True( claims.Counts( claimed[0], Connection.Local, true ), "a pull is" );
+		claimed[0].Holders = 1;
+		check.True( claims.Counts( claimed[0], Connection.Local, false ), "an accepted grab is" );
+		claimed[0].Holders = 0;
+		Done( claimed );
 
 		// Held by their own hand a prop is safe for them; by a physgun with nobody behind it, it is not.
 		foreach ( var mounted in new[] { false, true } )

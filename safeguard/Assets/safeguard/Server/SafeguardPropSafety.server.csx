@@ -23,6 +23,10 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 	/// <summary>How fast the floor under its holder moved when the hold began: letting go of something aboard a
 	/// craft is no throw.</summary>
 	public Vector3 Carrier;
+	/// <summary>How fast the floor under its holder moves, kept from when it was let go.</summary>
+	public Vector3 LetGo;
+	/// <summary>Let go of fast, measured against that floor: thrown, not set down.</summary>
+	public bool Thrown;
 	public Vector3? LastPosition;
 	/// <summary>Who was inside it, or about to be hit, when it became a ghost.</summary>
 	public readonly List<Player> Caught = new();
