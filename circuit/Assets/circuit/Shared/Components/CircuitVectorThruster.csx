@@ -218,7 +218,11 @@ public sealed class CircuitVectorThruster : CircuitForcePart
 	protected override void Think( float delta )
 	{
 		Look();
-		if ( !on && shown >= 0 && Resting() ) return;
+		if ( !on && shown >= 0 && Resting() )
+		{
+			if ( world ) HoldIdle();
+			return;
+		}
 		Gather();
 		Rest( !on );
 	}

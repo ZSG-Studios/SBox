@@ -140,6 +140,7 @@ public sealed class CircuitHoverball : CircuitForcePart
 			age += delta;
 			if ( age > 2 ) raised = 0;
 			Set( "Z", Height() );
+			HoldIdle();
 			return;
 		}
 		Arm();

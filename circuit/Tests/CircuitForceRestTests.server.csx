@@ -18,6 +18,7 @@ public static class CircuitForceRestTests
 			Settings( check, rig, new Vector3( 6000, -5500, 4000 ) );
 			Others( check, rig, new Vector3( 6000, -5000, 4000 ) );
 			Rights( check, rig, new Vector3( 6000, -4000, 4000 ) );
+			Turning( check, rig, new Vector3( 6000, -3500, 4000 ) );
 		}
 		finally { rig.Dispose(); }
 		return check.Result();
@@ -169,6 +170,37 @@ public static class CircuitForceRestTests
 		pull.Value = 1;
 		Tick();
 		check.True( magnet.Powered, "it is powered on the tick On comes" );
+	}
+
+	// The idle arrow of a resting part on a turning build.
+	static void Turning( CircuitCheck check, CircuitTestRig rig, Vector3 at )
+	{
+		var ball = Part( rig, "physics.hoverball", at );
+		// Its arrow is the weight it would hold.
+		ball.GameObject.GetComponent<Rigidbody>().Gravity = true;
+		Tick();
+		var up = ball.PushIdle.Length;
+		check.True( up > 100, $"a ball that is off shows an idle arrow: {up:0}" );
+		check.True( Rests( ball ), "and rests" );
+		ball.WorldRotation = new Angles( 40, 25, 60 ).ToRotation();
+		Tick();
+		check.Near( Vector3.Up * up, ball.WorldRotation * ball.PushIdle, 2f, "turned, a resting ball's arrow still points up on that tick" );
+		check.True( Rests( ball ), "and it goes on resting" );
+
+		var jet = (CircuitVectorThruster)Part( rig, "physics.vector_thruster", at + Vector3.Left * 200 );
+		jet.Relative = false;
+		rig.Feed( jet, "Force", new Vector3( 0, 0, 500 ) );
+		check.True( Rests( jet ), "a thruster given a world Force but not switched on rests" );
+		jet.WorldRotation = new Angles( 40, 25, 60 ).ToRotation();
+		Tick();
+		check.Near( Vector3.Up * 500, jet.WorldRotation * jet.PushIdle, 2f, "and its arrow stays the world's too" );
+
+		var own = (CircuitVectorThruster)Part( rig, "physics.vector_thruster", at + Vector3.Left * 400 );
+		Tick();
+		var idle = own.PushIdle;
+		own.WorldRotation = new Angles( 40, 25, 60 ).ToRotation();
+		Tick();
+		check.True( !idle.IsNearZeroLength && own.PushIdle == idle, "one that pushes its own way turns its arrow with it" );
 	}
 
 	static void Rights( CircuitCheck check, CircuitTestRig rig, Vector3 at )

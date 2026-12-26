@@ -117,6 +117,23 @@ public class CircuitForcePart : CircuitComponent
 		if ( !Networking.IsHost ) return;
 		PushNow = Whole( PushFrame.Inverse * now );
 		PushIdle = Whole( PushFrame.Inverse * idle );
+		idleWorld = idle;
+		idleTurn = WorldRotation;
+	}
+
+	Vector3 idleWorld;
+	Rotation idleTurn;
+
+	/// <summary>
+	/// Keeps the idle arrow of a resting part pointing the same way in the world while its build turns, from what
+	/// <see cref="ShowPush"/> was last given. Only for an arrow that does not turn with the part.
+	/// </summary>
+	protected void HoldIdle()
+	{
+		var turn = WorldRotation;
+		if ( turn == idleTurn ) return;
+		idleTurn = turn;
+		PushIdle = Whole( PushFrame.Inverse * idleWorld );
 	}
 
 	static Vector3 Whole( Vector3 value ) => new( MathF.Round( value.x ), MathF.Round( value.y ), MathF.Round( value.z ) );
