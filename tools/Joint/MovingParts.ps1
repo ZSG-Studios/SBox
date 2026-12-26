@@ -12,6 +12,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
 . "$root\tools\Workshop\Pictures.ps1"
 . "$PSScriptRoot\Guest.ps1"
+. "$PSScriptRoot\Hands.ps1"
 $script:PictureFolder = Join-Path $root 'Exports\Joint\parts'
 $script:Lines = [Collections.Generic.List[string]]::new()
 function Judge( [string] $Phase, [string] $What, [bool] $Ok ) {
@@ -76,41 +77,6 @@ foreach ( var go in scene.GetAllObjects( false ).Where( x => x.Name.StartsWith( 
 	rows.Add( $"{go.Name};{local.x:0.0};{local.y:0.0};{local.z:0.0};{(joint?.Body is { } on ? on.Root.Name : "")};{(body is { MotionEnabled: true } ? 1 : 0)};{go.WorldPosition.x:0.0};{go.WorldPosition.y:0.0};{go.WorldPosition.z:0.0}" );
 }
 return string.Join( "|", rows );
-'@
-
-# One Physgun action on a world point: drag it to another, drag and freeze, a click that moves nothing, or reload.
-$hands = @'
-var body = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer().GameObject;" );
-var controller = body.GetComponent<PlayerController>();
-Game.Scripting.Run<string>( "var i = Player.FindLocalPlayer().GetComponent<PlayerInventory>(); i.SwitchWeapon( i.GetWeapon<Physgun>() ); return \"\";" );
-body.WorldPosition = new Vector3( 20, 0, 0 );
-await Task.Delay( 900, cancellationToken );
-var from = new Vector3( __FX__f, __FY__f, __FZ__f );
-var to = new Vector3( __TX__f, __TY__f, __TZ__f );
-var mode = "__MODE__";
-Angles Toward( Vector3 at ) => Rotation.LookAt( at - Game.ActiveScene.Camera.WorldPosition ).Angles();
-for ( var i = 0; i < 20; i++ ) { controller.EyeAngles = Toward( from ); await Task.Delay( 30, cancellationToken ); }
-var start = Rotation.From( Toward( from ) );
-var end = Rotation.From( Toward( to ) );
-var token = new GameObject( true, "joint_hands" );
-var began = Time.NowDouble;
-Action step = () =>
-{
-	if ( !token.IsValid() ) return;
-	var time = (float)(Time.NowDouble - began);
-	if ( mode == "reload" ) Sandbox.Input.SetAction( "reload", time > 0.1f && time < 0.3f );
-	else
-	{
-		Sandbox.Input.SetAction( "attack1", time > 0.1f && time < (mode == "click" ? 0.3f : 2.2f) );
-		if ( mode != "click" ) controller.EyeAngles = Rotation.Slerp( start, end, Math.Clamp( (time - 0.5f) / 1.2f, 0f, 1f ) ).Angles();
-		if ( mode == "freeze" ) Sandbox.Input.SetAction( "attack2", time > 1.9f && time < 2.1f );
-	}
-	if ( time > 2.6f ) token.Destroy();
-};
-Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "hands" );
-Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", "hands" );
-await Task.Delay( 4000, cancellationToken );
-return new { text = "done" };
 '@
 
 # The hull is flown up and along for two seconds; how far any welded part strays from its place on it, tick by tick.
@@ -192,10 +158,6 @@ function Get-Gap( $a, $b ) { [math]::Sqrt( [math]::Pow( $a[0] - $b[0], 2 ) + [ma
 function Get-Slot( [float] $Yaw, [float] $Reach = 200, [float] $Height = 22 ) {
 	$r = $Yaw * [math]::PI / 180
 	return [double[]]( ( 20 + $Reach * [math]::Cos( $r ) ), ( $Reach * [math]::Sin( $r ) ), $Height )
-}
-function Use-Hands( [string] $Mode, $From, $To = $From ) {
-	$with = @{ MODE = $Mode; FX = "$($From[0])"; FY = "$($From[1])"; FZ = "$($From[2])"; TX = "$($To[0])"; TY = "$($To[1])"; TZ = "$($To[2])" }
-	Invoke-Code $script:HostGame $hands $with | Out-Null
 }
 # Welded parts of the build that moved from their place on the hull, or aren't free although the hull is.
 function Test-Follows( [string] $Phase, $Before, $After ) {

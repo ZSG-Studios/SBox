@@ -50,6 +50,18 @@ Look( new Vector3( 0, 0, 0 ), new Vector3( 300, 0, 0 ) );
 return Done();
 '@
 
+# A shipped door with Circuit's keypad fitted, inside the zone and next to the other things.
+$door = @'
+var model = Model.Load( "models/sbox/doors/door_b/door_b.vmdl" );
+var size = model.Bounds.Size;
+var door = Stand( "models/sbox/doors/door_b/door_b.vmdl", 450, -170, size.x > size.y ? 90f : 0f );
+door.Name = "jz_door";
+CircuitLimits.Reset();
+var fit = CircuitDoorInstall.Hooks().Fit( new CircuitDoorRequest { Caller = me, Target = door, Hardware = "keypad", Label = "Joint door", District = 1 } );
+if ( fit is null || !fit.Ok || !door.GetComponent<CircuitDoorDevice>().IsValid() ) return "FAILED keypad: " + fit?.Reason;
+return Done();
+'@
+
 # Shared by the bodies below: the player, the tool, one key press held for a moment, and what is on the screen.
 $common = @'
 var body = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer().GameObject;" );
@@ -88,7 +100,7 @@ await Task.Delay( 2500, cancellationToken );
 var held = Game.Scripting.Run<string>( "var t = (BlueprintTool)Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>().GetCurrentMode(); return t.CopyCount + \"|\" + (t.CopyText ?? \"\");" );
 var split = held.IndexOf( '|' );
 var text = held.Substring( split + 1 );
-var names = new[] { "jz_wall", "jz_float", "jz_outside", "jz_hull", "jz_wing_left", "jz_wing_right", "jz_mapweld", "JZ lamp", "JZ button" };
+var names = new[] { "jz_wall", "jz_float", "jz_outside", "jz_hull", "jz_wing_left", "jz_wing_right", "jz_mapweld", "jz_door", "JZ lamp", "JZ button" };
 return new { count = int.Parse( held.Substring( 0, split ) ), has = string.Join( ",", names.Where( x => text.Contains( x ) ) ), drawn = Drawn() };
 '@
 
@@ -101,7 +113,7 @@ Game.Scripting.Run<string>( "var t = (BlueprintTool)Player.FindLocalPlayer().Get
 for ( var i = 0; i < 20; i++ ) { Aim( new Vector3( 300, __SIDE__, 0 ) ); await Task.Delay( 30, cancellationToken ); }
 var before = Game.ActiveScene.GetAllObjects( false ).Select( x => x.Id ).ToHashSet();
 await Tap( "attack1" );
-var names = new[] { "jz_wall", "jz_float", "jz_hull", "jz_wing_left", "jz_wing_right", "jz_mapweld" };
+var names = new[] { "jz_wall", "jz_float", "jz_hull", "jz_wing_left", "jz_wing_right", "jz_mapweld", "jz_door" };
 GameObject New( string name ) => Named( name ).FirstOrDefault( x => !before.Contains( x.Id ) );
 GameObject Part( string label ) => Game.Scripting.Run<GameObject>( "return Game.ActiveScene.GetAllComponents<CircuitComponent>().Where( x => x.WireLabel == \"" + label + "\" && MathF.Abs( x.WorldPosition.y - __SIDE__ ) < 400 ).Select( x => x.GameObject ).LastOrDefault();" );
 for ( var i = 0; i < 40 && names.Any( x => New( x ) is null ); i++ ) await Task.Delay( 100, cancellationToken );
@@ -166,6 +178,8 @@ try {
 		$script:HostGame = $script:HarnessEditorId
 		try {
 			Invoke-HostStage $build | Out-Null
+			$fitted = $true
+			try { Invoke-HostStage $door | Out-Null } catch { $fitted = $false; $script:Failed.Add( "$_" ); Say "FAIL | Door | NOT TESTED, the keypad could not be fitted: $_" }
 			$held = Invoke-Zone $copy
 			Save-Picture 'zone-copied'
 			Say "NOTE | Copy | $( $held.count ) objects held: $( $held.has )"
@@ -175,6 +189,13 @@ try {
 
 			$frozen = Test-Paste 'Paste frozen' 900 $true $held
 			Save-Picture 'zone-pasted-frozen'
+			if ( $fitted ) {
+				$doors = Invoke-Script $script:HostGame 'return string.Join( ",", Game.ActiveScene.GetAllObjects( false ).Where( x => x.Name == "jz_door" && x.WorldPosition.y > 500 ).Select( x => x.GetComponent<CircuitDoorDevice>( true ).IsValid() ? "locked" : "plain" ) );'
+				Judge 'Door' "the door is copied and arrives without the lock ($doors)" ( "$( $held.has )".Split( ',' ) -contains 'jz_door' -and $doors -eq 'plain' )
+				$told = @( "$( $held.drawn )" -split ' / ' | Where-Object { $_ -match 'door' } )
+				Say "NOTE | Door | notices naming a door after the copy: $( $told -join ' // ' )"
+				Judge 'Door' "one notice names the door ($( $told.Count ) texts)" ( $told.Count -eq 1 )
+			}
 			Judge 'Paste frozen' "it lands at the height it was copied at (wall centre $( $frozen.height ), built at 25)" ( [math]::Abs( $frozen.height - 25 ) -lt 4 )
 			Judge 'Paste frozen' "it arrives frozen (free: $( $frozen.free ))" ( -not $frozen.free )
 			$let = Invoke-Zone $reload
