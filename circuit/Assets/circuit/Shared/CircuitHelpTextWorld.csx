@@ -119,7 +119,7 @@ public static class CircuitHelpTextWorld
 			.Wire( "input.button", "Out", "physics.forcer", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.vector_thruster",
-			"Pushes into what it sits on, away from its nozzle, and moves everything joined to it the same. Wire a button to On and it flies: Thrust starts at 1500, and 0 is no push. It waits until On, Power, Reverse, Force or Thrust is wired. Power scales it, and Reverse alone runs it backwards. Force is for experts and pushes any way you like; Relative to itself (on by default) reads it relative to the part. \"Turns the build\" pushes where the thruster sits; off, it moves the build straight. With Toggle, one press on On starts it and the next stops it. On the bare world it moves nothing. An older thruster keeps the old rules: it pushes out of its face. Not yet checked in game.",
+			"Pushes into what it sits on, away from its nozzle, and moves everything joined to it the same. Wire a button to On and it flies: Thrust starts at 1500, and 0 is no push. It waits until On, Power, Reverse, Force or Thrust is wired. Power scales it, and Reverse alone runs it backwards. Force is for experts and pushes any way you like; Relative to itself (on by default) reads it relative to the part. \"Turns the build\" pushes where the thruster sits; off, it moves the build straight. With Toggle, one press on On starts it and the next stops it. On the bare world it moves nothing. An older thruster keeps the old rules: it pushes out of its face. One switched to the new rules keeps 1500 for a Thrust of 0. Not yet checked in game.",
 			"One button makes it fly." )
 			.Port( "Force", true, CircuitType.Vector, false, "acceleration in units per second squared, capped by the server", "unwired: the Thrust setting, -10000 to 10000, default 1500", "Direction and strength of the push. Unwired, Thrust pushes into what the thruster sits on, negative out of its face. With Relative to itself on, X is out of the face, Y left and Z up along the part; off, they are the world's and Z is up. Gravity is normally 850." )
 			.Port( "Multiplier", true, CircuitType.Number, false, "any number", "1", "Scales the push. Once wired, 0 means off and a negative number reverses it." )
@@ -177,7 +177,7 @@ public static class CircuitHelpTextWorld
 			.Wire( "input.button", "Out", "physics.servo", "On" )
 		);
 		list.Add( new CircuitHelpEntry( "physics.magnet",
-			"Pulls loose props towards its face and holds them. It never grabs players or what it is built on. Settings: Range (1 to 512, default 96), Pull (0 to 10000, default 2000), Throw speed (0 to 4000, default 1000), Multiple pickup, Pickup limit (1 to 8, default 4) and Toggle, where one press on On starts it and the next stops it. With Multiple pickup off it holds one prop. A new magnet lifts the whole joined load, whatever it weighs, holds the nearest point of a prop at its face, pushes away with Reverse alone and feels no pull itself. A throw adds the magnet's own speed. Not yet checked in game.",
+			"Pulls loose props towards its face and holds them. It never grabs players or what it is built on. Settings: Range (1 to 512, default 96), Pull (0 to 10000, default 2000), Throw speed (0 to 4000, default 1000), Multiple pickup, Pickup limit (1 to 8, default 4) and Toggle, where one press on On starts it and the next stops it. With Multiple pickup off it holds one prop. A new magnet lifts the whole joined load, whatever it weighs, holds the nearest point of a prop at its face, pushes away with Reverse alone and feels no pull itself. A joined build counts as one load, and magnets on one load share its weight. A throw adds the magnet's own speed. Not yet checked in game.",
 			"One button switches the magnet, a second one throws what it holds." )
 			.Port( "On", true, CircuitType.Bool, false, "on/off", "off", "Magnet power." )
 			.Port( "Strength", true, CircuitType.Number, false, "0 to 10000, capped by the server", "2000", "The hardest it may pull. When wired it replaces the Pull setting." )
@@ -188,9 +188,9 @@ public static class CircuitHelpTextWorld
 			.Port( "Filter", true, CircuitType.Entity, false, "a Player Filter's Filter output", "none", "Only take props that belong to players it lets through. Props nobody owns are left alone." )
 			.Port( "ThrowSpeed", true, CircuitType.Number, false, "0 to 4000 units per second", "the Throw speed setting", "Replaces the setting while wired." )
 			.Port( "Multiple", true, CircuitType.Bool, false, "on/off", "the Multiple pickup setting", "Replaces the setting while wired." )
-			.Port( "Limit", true, CircuitType.Number, false, "1 to 8", "the Pickup limit setting", "Replaces the setting while wired." )
+			.Port( "Limit", true, CircuitType.Number, false, "1 to 8", "the Pickup limit setting", "The most it holds; new magnets count a joined build as one. Replaces the setting while wired." )
 			.Port( "Holding", false, CircuitType.Bool, false, "on/off", "off", "On while holding something." )
-			.Port( "Count", false, CircuitType.Number, false, "0 to 8", "0", "How many props are held." )
+			.Port( "Count", false, CircuitType.Number, false, "0 to 8", "0", "How many loads are held. A new magnet counts a joined build as one; an older one counts props." )
 			.Port( "Active", false, CircuitType.Bool, false, "on/off", "off", "On while the magnet has power." )
 			.Wire( "input.button", "Out", "physics.magnet", "On" )
 			.Wire( "input.button#2", "Out", "physics.magnet", "Throw" )
