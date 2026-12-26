@@ -83,6 +83,8 @@ if ( target is null ) return new { text = "no target" };
 for ( var i = 0; i < 25; i++ ) { controller.EyeAngles = Rotation.LookAt( target.WorldPosition - Game.ActiveScene.Camera.WorldPosition ).Angles(); await Task.Delay( 30, cancellationToken ); }
 var camera = Game.ActiveScene.Camera;
 var hit = Game.ActiveScene.Trace.Ray( camera.WorldPosition, camera.WorldPosition + camera.WorldRotation.Forward * 600 ).IgnoreGameObjectHierarchy( body ).Run();
+// Named now: a tool that works may remove what it hit.
+var seen = hit.Hit ? hit.GameObject.Root.Name : "nothing";
 var token = new GameObject( true, "joint_bare" );
 var began = Time.NowDouble;
 var start = controller.EyeAngles;
@@ -97,7 +99,7 @@ Action step = () =>
 Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "bare" );
 Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", "bare" );
 await Task.Delay( (int)(__SECONDS__ * 1000) + 1800, cancellationToken );
-return new { text = hit.Hit ? hit.GameObject.Root.Name : "nothing" };
+return new { text = seen };
 '@
 
 function Get-BareMode( [string] $Name ) { "i.SetToolMode( \`"$Name\`" );" }
@@ -108,9 +110,9 @@ $nbTries = @(
 	@{ Name = 'Physgun'; Take = 'i.SwitchWeapon( i.GetWeapon<Physgun>() );'; Setup = ''; Key = 'attack1'; Seconds = '2'; Turn = '20' }
 	@{ Name = 'Remover'; Take = ( Get-BareMode 'remover' ); Setup = ''; Key = 'attack1'; Seconds = '0.15'; Turn = '0' }
 	@{ Name = 'Stack'; Take = ( Get-BareMode 'stack' ); Setup = "var t = $( $nbHeld.Replace( '__TYPE__', 'StackTool' ) ); t.Count = 1;"; Key = 'attack1'; Seconds = '0.15'; Turn = '0' }
-	@{ Name = 'Align'; Take = ( Get-BareMode 'align' ); Setup = "var t = $( $nbHeld.Replace( '__TYPE__', 'AlignTool' ) ); t.Mode = AlignActionMode.Offset; t.OffsetPosition = new Vector3( 0, 0, 30 ); t.Space = AlignSpace.World;"; Key = 'attack1'; Seconds = '0.15'; Turn = '0' }
+	@{ Name = 'Align'; Take = ( Get-BareMode 'align' ); Setup = "var t = $( $nbHeld.Replace( '__TYPE__', 'AlignTool' ) ); t.Action = AlignActionMode.Offset; t.OffsetPosition = new Vector3( 0, 0, 30 ); t.Space = AlignSpace.World;"; Key = 'attack1'; Seconds = '0.15'; Turn = '0' }
 	@{ Name = 'Sign'; Take = ( Get-BareMode 'sign' ); Setup = ''; Key = 'attack1'; Seconds = '0.15'; Turn = '0' }
-	@{ Name = 'Surface'; Take = ( Get-BareMode 'surface' ); Setup = ''; Key = 'attack1'; Seconds = '0.15'; Turn = '0' }
+	@{ Name = 'Surface'; Take = ( Get-BareMode 'surface' ); Setup = "var t = $( $nbHeld.Replace( '__TYPE__', 'SurfaceTool' ) ); t.Tint = Color.Red;"; Key = 'attack1'; Seconds = '0.15'; Turn = '0' }
 )
 
 function Reset-Bare {
