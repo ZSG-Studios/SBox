@@ -423,6 +423,9 @@ var token = new GameObject( true, "joint_servo" );
 var began = Time.NowDouble;
 var stage = 0;
 var reached = -1.0;
+var high = 0f;
+var flips = 0;
+var was = false;
 var read = new List<string>();
 var c = System.Globalization.CultureInfo.InvariantCulture;
 string Now() => "count " + servo.Output( "Count" ).Number.ToString( "0", c ) + " angle " + joint.Angle.ToString( "0", c ) + " mode " + joint.Motor;
@@ -430,18 +433,19 @@ Action step = () =>
 {
 	if ( !token.IsValid() ) return;
 	var t = Time.NowDouble - began;
-	if ( seated ) motor.ForwardSignal( 0 );
 	if ( stage == 0 && t > 0.5 ) { on.Value = 1; on.RunEvaluate(); stage = 1; }
 	else if ( stage == 1 && reached < 0 && MathF.Abs( joint.Angle - 90 ) <= 1 ) reached = t - 0.5;
+	if ( stage == 1 ) { high = MathF.Max( high, joint.Angle ); var now = servo.Output( "Reached" ).IsOn; if ( now != was ) { flips++; was = now; } }
 	if ( stage == 1 && t > 3.5 ) { read.Add( Now() ); read.Add( servo.Output( "Active" ).IsOn ? "1" : "0" ); read.Add( servo.Output( "Reached" ).IsOn ? "1" : "0" ); on.Value = 0; on.RunEvaluate(); stage = 2; }
 	else if ( stage == 2 && t > 6 ) { read.Add( joint.Angle.ToString( "0", c ) ); motor.ForwardSignal( 1 ); stage = 3; }
 	else if ( stage == 3 && t > 6.3 )
 	{
 		read.Add( Now() );
-		Game.Scripting.Globals.Set( "joint.servo", reached.ToString( "0.00", c ) + ";" + string.Join( ";", read ) );
+		Game.Scripting.Globals.Set( "joint.servo", reached.ToString( "0.00", c ) + ";" + string.Join( ";", read ) + ";" + high.ToString( "0.0", c ) + ";" + flips );
 		arm.GetComponent<Rigidbody>().MotionEnabled = false;
 		token.Destroy();
 	}
+	if ( seated ) motor.ForwardSignal( stage == 3 ? 1 : 0 );
 };
 scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "servo" );
 return Done();
@@ -518,6 +522,7 @@ function Test-Servo {
 		# reached after; at 3.5 s on: state, Active, Reached; angle after off; state after the motor's own key.
 		$n = @( (Read-Joint 'servo') -split ';' )
 		Say "FORCE | servo, seated $seated | $($n -join ' | ')"
+		Say "FORCE | servo, seated $seated | while on: highest angle $($n[6]), Reached changed $($n[7]) times"
 		Judge "servo, seated $seated" "count 1, at 90 degrees in 1 to 2.5 s, Active and Reached on, back to 0 (reached $($n[0]) s, $($n[1]), angle after off $($n[4]))" ( [double] $n[0] -ge 0.8 -and [double] $n[0] -le 2.5 -and $n[1] -like 'count 1 angle *' -and $n[2] -eq '1' -and $n[3] -eq '1' -and [math]::Abs( [double] $n[4] ) -le 2 )
 		Judge "servo, seated $seated" "the motor's own key takes the hinge back ($($n[5]))" ( $n[5] -like 'count 0 *TargetVelocity' )
 	}
