@@ -89,12 +89,29 @@ public static class BlueprintConstraints
 
 	/// <summary>
 	/// Takes the joints that have no other end out of a copy of <paramref name="root"/>, such as the weld a part
-	/// keeps after its prop is deleted.
+	/// keeps after its prop is deleted. With no other joint on it the copy is frozen: a paste can't tell it had one.
 	/// </summary>
 	public static void DropDead( JsonNode entry, GameObject root )
 	{
 		var dead = root.GetComponentsInChildren<Joint>( true, true ).Where( x => Holds( x, root ) && !x.Body.IsValid() ).Select( x => x.Id ).ToHashSet();
-		if ( dead.Count > 0 ) Remove( entry, dead );
+		if ( dead.Count == 0 ) return;
+		Remove( entry, dead );
+		// A body's joints include those other objects made to it.
+		if ( !root.GetComponentsInChildren<Rigidbody>( true, true ).SelectMany( x => x.Joints ).Any( x => x.IsValid() && x.Body.IsValid() ) )
+			FreezeEntry( entry );
+	}
+
+	static void FreezeEntry( JsonNode entry )
+	{
+		if ( entry is not JsonObject obj ) return;
+		if ( obj["Children"] is JsonArray children )
+			foreach ( var child in children ) FreezeEntry( child );
+		if ( obj["Components"] is not JsonArray components ) return;
+		foreach ( var component in components.OfType<JsonObject>() )
+		{
+			var type = component["__type"]?.ToString() ?? "";
+			if ( type.EndsWith( "Rigidbody" ) || type.EndsWith( "ModelPhysics" ) ) component["MotionEnabled"] = false;
+		}
 	}
 
 	static void Remove( JsonNode entry, HashSet<Guid> dead )

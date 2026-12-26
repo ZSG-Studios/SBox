@@ -79,10 +79,14 @@ public static class BlueprintAreaTests
 			check.True( !lone.GetComponent<Rigidbody>().MotionEnabled, "what lost its only mount stays frozen" );
 			check.True( moved.GetComponent<Rigidbody>().MotionEnabled, "what still has one is let go" );
 
-			var spare = carrier.AddComponent<FixedJoint>( false );
-			var entry = new JsonObject { ["Components"] = new JsonArray( new JsonObject { [BlueprintSanitizer.IdKey] = spare.Id.ToString(), ["__type"] = "Sandbox.FixedJoint" } ) };
-			BlueprintConstraints.DropDead( entry, carrier );
-			check.Equal( 0, entry["Components"].AsArray().Count, "a copy leaves a dead weld out" );
+			var alone = world.Prop( new Vector3( 120f, -120f, 0f ) );
+			var spare = alone.AddComponent<FixedJoint>( false );
+			var entry = new JsonObject { ["Components"] = new JsonArray(
+				new JsonObject { [BlueprintSanitizer.IdKey] = spare.Id.ToString(), ["__type"] = "Sandbox.FixedJoint" },
+				new JsonObject { ["__type"] = "Sandbox.Rigidbody", ["MotionEnabled"] = true } ) };
+			BlueprintConstraints.DropDead( entry, alone );
+			check.True( entry["Components"].AsArray().Count == 1, "a copy leaves a dead weld out" );
+			check.True( entry["Components"][0]["MotionEnabled"].ToString() == "false", "and copies what hung only on it as frozen" );
 
 			var bridged = new JsonObject { ["Components"] = new JsonArray( new JsonObject { ["__type"] = "CircuitWireBridge" }, new JsonObject { ["__type"] = "CircuitWireReceiver" } ) };
 			check.Equal( 0, BlueprintCircuitFormat.Check( bridged ), "what Circuit adds for a Sandbox wire is no unsupported part" );

@@ -8,7 +8,8 @@ with Paste frozen on and one with it off.
 Only definitions: Run-Joint.ps1 calls Test-JointBlueprint, in its own Play session. One player, real tool and real input.
 The zone has a wall and nothing else of it outside the box, a block high over the floor, a small aircraft carrying two
 wired Circuit parts, a Sandbox light wired from one of them, a door with a keypad fitted, a block welded to the map, a
-prop nobody owns, and a block out of reach. Each paste is compared with the source by value: places, welds, wires.
+prop nobody owns, and a block out of reach. A button and a sign are moved after their first props
+are gone, for the dead welds (audit findings 21 and 25). Save and load is not covered: it would replace the shared scene. Each paste is compared with the source by value: places, welds, wires.
 One picture is taken, of the box, to look at.
 #>
 # Says how long the case that just ended took.
@@ -40,6 +41,15 @@ var light = Box( "jz_light", new Vector3( 260, -200, 16 ), new Vector3( 24, 24, 
 var device = light.AddComponent<PointLightEntity>();
 light.Network.Refresh();
 if ( button is not null && CircuitSandboxWire.Connect( button, "Out", device, "TurnOn", out var link ) is { } refused ) problems.Add( "wire to the light: " + refused );
+var post = Box( "jz_post", new Vector3( 280, -172, 16 ), new Vector3( 20, 20, 20 ), Color.Cyan );
+Part( "input.button", "JZ spare", new Vector3( 280, -172, 26 ), Vector3.Up, post );
+var rack = Box( "jz_rack", new Vector3( 300, 180, 60 ), new Vector3( 16, 16, 16 ), Color.Cyan );
+var design = SignDesign.Default();
+design.Lines[0].Text = "JZ";
+var sign = SignServerHost.Spawn( me, design, new Transform( new Vector3( 291, 180, 60 ), Rotation.LookAt( new Vector3( -1, 0, 0 ) ) ), rack );
+sign.Name = "jz_sign";
+sign.Tags.Add( Mark );
+Box( "jz_mast", new Vector3( 308, 160, 150 ), new Vector3( 10, 60, 60 ), Color.Cyan );
 var pinned = Box( "jz_mapweld", new Vector3( 420, 120, 14 ), new Vector3( 28, 28, 28 ), Color.Black );
 var ground = scene.Trace.Ray( new Vector3( 420, 120, -1 ), new Vector3( 420, 120, -500 ) ).IgnoreGameObjectHierarchy( pinned ).Run();
 if ( ground.GameObject.IsValid() ) Weld( pinned, ground.GameObject ); else problems.Add( "no map floor to weld to" );
@@ -65,11 +75,44 @@ if ( fit is null || !fit.Ok || !door.GetComponent<CircuitDoorDevice>().IsValid()
 return Done();
 '@
 
+# The sign comes off its rack as the Physgun takes it, the button's post is deleted under it, and both are put
+# where the Physgun would let them go.
+$move = @'
+var spare = scene.GetAllComponents<CircuitComponent>().First( x => x.WireLabel == "JZ spare" ).GameObject;
+var sign = scene.GetAllObjects( false ).First( x => x.Name == "jz_sign" );
+SignPartMount.Lift( sign );
+scene.GetAllObjects( false ).First( x => x.Name == "jz_post" ).DestroyImmediate();
+var left = spare.Components.GetAll<FixedJoint>( FindMode.EverythingInSelfAndDescendants ).ToList();
+var note = left.Count + " joints, " + left.Count( x => x.Active && !x.Body.IsValid() ) + " enabled with no body";
+CircuitPartMount.Lift( spare );
+foreach ( var go in new[] { spare, sign } ) go.GetComponent<Rigidbody>().MotionEnabled = false;
+spare.WorldPosition = new Vector3( 320, -96, 40 );
+sign.WorldPosition = new Vector3( 301, 160, 150 );
+return note;
+'@
+$drop = @'
+var spare = scene.GetAllComponents<CircuitComponent>().First( x => x.WireLabel == "JZ spare" ).GameObject;
+var sign = scene.GetAllObjects( false ).First( x => x.Name == "jz_sign" );
+CircuitPartMount.Drop( spare, new CircuitPartLift(), me, x => true );
+SignPartMount.Drop( sign, new SignPartLift(), me, x => true );
+foreach ( var go in new[] { spare, sign } ) go.GetComponent<Rigidbody>().MotionEnabled = true;
+scene.GetAllObjects( false ).First( x => x.Name == "jz_rack" ).DestroyImmediate();
+return (CircuitPartMount.Mounted( spare )?.Body?.Name ?? "nothing") + "|" + (SignPartMount.Mounted( sign )?.Body?.Name ?? "nothing");
+'@
+# The mast goes from under the sign. What is on the sign is counted at once, before anything of ours can tidy it.
+$fell = @'
+var sign = scene.GetAllObjects( false ).First( x => x.Name == "jz_sign" );
+var height = sign.WorldPosition.z;
+scene.GetAllObjects( false ).First( x => x.Name == "jz_mast" ).DestroyImmediate();
+var left = sign.Components.GetAll<FixedJoint>( FindMode.EverythingInSelfAndDescendants ).ToList();
+return height + "|" + left.Count + " joints, " + left.Count( x => x.Active && !x.Body.IsValid() ) + " enabled with no body";
+'@
+
 # The zone around y = __Y__, by value: each thing's place from the wall or the hull, the welds, the wires, what is frozen.
 $values = @'
 var y = __Y__f;
 var members = new Dictionary<string, GameObject>();
-foreach ( var key in new[] { "jz_wall", "jz_float", "jz_hull", "jz_wing_left", "jz_wing_right", "jz_mapweld", "jz_door", "jz_light", "JZ lamp", "JZ button" } )
+foreach ( var key in new[] { "jz_wall", "jz_float", "jz_hull", "jz_wing_left", "jz_wing_right", "jz_mapweld", "jz_door", "jz_light", "jz_sign", "JZ lamp", "JZ button", "JZ spare" } )
 {
 	var go = key.StartsWith( "JZ" )
 		? Game.ActiveScene.GetAllComponents<CircuitComponent>().Where( x => x.WireLabel == key && MathF.Abs( x.WorldPosition.y - y ) < 450 ).Select( x => x.GameObject ).LastOrDefault()
@@ -103,9 +146,10 @@ foreach ( var key in members.Keys )
 var frozen = members.Where( m => m.Value.GetComponent<Rigidbody>() is { MotionEnabled: false } ).Select( m => m.Key );
 var locked = By( "jz_door" ) is { } found && found.GetComponent<CircuitDoorDevice>( true ).IsValid();
 var wall = By( "jz_wall" );
+var dead = members.Where( m => m.Value.Components.GetAll<Joint>( FindMode.EverythingInSelfAndDescendants ).Any( x => x.Active && !x.Body.IsValid() ) ).Select( m => m.Key ).ToList();
 return string.Join( "|", string.Join( ",", members.Keys ), string.Join( ",", places.OrderBy( x => x ) ),
 	string.Join( ",", welds.OrderBy( x => x ) ), string.Join( ",", wires.OrderBy( x => x ) ), string.Join( ",", frozen ),
-	locked ? "locked" : "plain", wall.IsValid() ? MathF.Round( wall.WorldPosition.z ).ToString() : "" );
+	locked ? "locked" : "plain", wall.IsValid() ? MathF.Round( wall.WorldPosition.z ).ToString() : "", string.Join( ",", dead ) );
 '@
 
 # Shared by the bodies below: the player, the tool, waiting for a state, one key press, and what is on the screen.
@@ -171,7 +215,7 @@ return new { was };
 $copy = @'
 var names = new[] { "jz_hull", "jz_wing_left", "jz_wing_right" };
 var bodies = names.SelectMany( x => Named( x ) ).Select( x => x.GetComponent<Rigidbody>() )
-	.Concat( Game.Scripting.Run<List<Rigidbody>>( "return Game.ActiveScene.GetAllComponents<CircuitComponent>().Where( x => x.WireLabel == \"JZ lamp\" || x.WireLabel == \"JZ button\" ).Select( x => x.GameObject.GetComponent<Rigidbody>() ).ToList();" ) )
+	.Concat( Game.Scripting.Run<List<Rigidbody>>( "return Game.ActiveScene.GetAllComponents<CircuitComponent>().Where( x => x.WireLabel.StartsWith( \"JZ\" ) == true ).Select( x => x.GameObject.GetComponent<Rigidbody>() ).ToList();" ) )
 	.Where( x => x.IsValid() ).ToArray();
 foreach ( var one in bodies ) { one.MotionEnabled = true; one.Gravity = false; one.Velocity = new Vector3( 0, 0, 40 ); }
 var hull = Named( "jz_hull" ).First();
@@ -212,8 +256,8 @@ await Until( () => near.All( x => x.MotionEnabled ), 3 );
 var still = string.Join( ",", near.Where( x => !x.MotionEnabled ).Select( x => x.GameObject.Name ) );
 var start = hull.WorldPosition;
 foreach ( var one in near ) one.Gravity = false;
-if ( hull.GetComponent<Rigidbody>() is { MotionEnabled: true } pushed ) pushed.Velocity = new Vector3( 0, 0, 120 );
-await Until( () => hull.WorldPosition.Distance( start ) > 40, 3 );
+if ( hull.GetComponent<Rigidbody>() is { MotionEnabled: true } pushed ) pushed.Velocity = new Vector3( 0, 0, 300 );
+await Until( () => hull.WorldPosition.Distance( start ) > 500, 5 );
 return new { bodies = near.Length, still, moved = hull.WorldPosition.Distance( start ) };
 '@
 
@@ -222,7 +266,7 @@ function Read-Zone( [int] $Y ) {
 	$parts = ( Invoke-Script $script:HostGame $values.Replace( '__Y__', "$Y" ) ).Split( '|' )
 	$list = { param( $text ) @( "$text".Split( ',' ) | Where-Object { $_ } ) }
 	return [pscustomobject]@{ Members = & $list $parts[0]; Places = & $list $parts[1]; Welds = & $list $parts[2]
-		Wires = & $list $parts[3]; Frozen = & $list $parts[4]; Door = $parts[5]; Wall = $parts[6] }
+		Wires = & $list $parts[3]; Frozen = & $list $parts[4]; Door = $parts[5]; Wall = $parts[6]; Dead = & $list $parts[7] }
 }
 # Both ways: what is missing from the paste and what it has that the source did not.
 function Compare-Values( [string] $Phase, [string] $What, $Source, $Pasted ) {
@@ -247,6 +291,7 @@ function Test-Paste( [string] $Phase, [int] $Side, [bool] $Frozen, $Source, [int
 	# The weld to the map is the one thing a paste must not have.
 	Compare-Values $Phase 'welds' @( $Source.Welds | Where-Object { $_ -notmatch 'outside' } ) $pasted.Welds
 	Compare-Values $Phase 'wires' $Source.Wires $pasted.Wires
+	Judge $Phase "no joint without its other end is on ($( $pasted.Dead -join ', ' ))" ( $pasted.Dead.Count -eq 0 )
 	Judge $Phase "the door arrives without the lock ($( $pasted.Door ))" ( $pasted.Door -eq 'plain' -and $pasted.Members -contains 'jz_door' )
 	return $pasted
 }
@@ -255,7 +300,7 @@ $aircraft = '^(JZ|jz_hull|jz_wing)'
 # The tool as it was, the player back at the start, and nothing of the zone left for the next phase, pasted or not.
 $tidy = @'
 foreach ( var go in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Root == x && (x.Tags.Has( Mark ) || x.Name.StartsWith( "jz_" ) ||
-	x.GetComponent<CircuitComponent>() is { } part && part.WireLabel is "JZ lamp" or "JZ button") ).ToArray() )
+	x.GetComponent<CircuitComponent>() is { } part && part.WireLabel is "JZ lamp" or "JZ button" or "JZ spare") ).ToArray() )
 	if ( go.IsValid() ) go.Destroy();
 var was = "__WAS__".Split( '|' );
 player.GetComponent<PlayerInventory>().SetToolMode( "blueprint" );
@@ -275,8 +320,18 @@ function Test-JointBlueprint {
 		$script:Clock = [Diagnostics.Stopwatch]::StartNew()
 		Invoke-HostStage $build | Out-Null
 		try { Invoke-HostStage $door | Out-Null } catch { $script:Failed.Add( "$_" ); Say "FAIL | Door | NOT TESTED, the keypad could not be fitted: $_" }
+		Say "NOTE | Dead weld | the button's joints right after its post was deleted: $( Invoke-HostStage $move )"
+		$on = ( Invoke-HostStage $drop ).Split( '|' )
+		Judge 'Dead weld' "the moved button is welded to the aircraft ($( $on[0] )) and the sign to the mast ($( $on[1] ))" ( $on[0] -eq 'jz_hull' -and $on[1] -eq 'jz_mast' )
+		$gone = ( Invoke-HostStage $fell ).Split( '|' )
+		Say "NOTE | Dead weld | the sign's joints right after its mast was deleted: $( $gone[1] )"
+		# A measured second: long enough for the sign to fall if nothing holds it.
+		Start-Sleep -Seconds 1
+		$now = [double]( Invoke-HostStage 'return scene.GetAllObjects( false ).First( x => x.Name == "jz_sign" ).WorldPosition.z.ToString();' )
+		Judge 'Dead weld' "the sign stays where it was when its mast is deleted (from $( $gone[0] ) to $now)" ( [math]::Abs( [double]$gone[0] - $now ) -lt 3 )
 		$source = Read-Zone 0
-		Judge 'Build' "the source is as planned ($( $source.Members.Count ) things, $( $source.Wires.Count ) wires, door $( $source.Door ))" ( $source.Members.Count -eq 10 -and $source.Wires.Count -eq 2 -and $source.Door -eq 'locked' )
+		Judge 'Dead weld' "no joint without its other end is on in the source ($( $source.Dead -join ', ' ))" ( $source.Dead.Count -eq 0 )
+		Judge 'Build' "the source is as planned ($( $source.Members.Count ) things, $( $source.Wires.Count ) wires, door $( $source.Door ))" ( $source.Members.Count -eq 12 -and $source.Wires.Count -eq 2 -and $source.Door -eq 'locked' )
 		Add-Time 'Build'
 		$was = ( Invoke-Zone $aim ).was
 		Save-Picture 'zone-box'
@@ -297,14 +352,16 @@ function Test-JointBlueprint {
 		Judge 'Paste frozen' "everything arrives frozen ($( $frozen.Frozen.Count ) of $( $frozen.Members.Count ))" ( $frozen.Frozen.Count -eq $frozen.Members.Count )
 		Add-Time 'Paste frozen'
 		$let = Invoke-Zone $reload
-		Judge 'Unfreeze' "one Physgun reload leaves no part frozen, $( $let.bodies ) bodies (still: $( $let.still ))" ( $let.bodies -ge 5 -and -not $let.still )
-		Judge 'Unfreeze' "the pasted aircraft moves ($( [math]::Round( $let.moved ) ) units)" ( $let.moved -gt 40 )
+		Judge 'Unfreeze' "one Physgun reload leaves no part frozen, $( $let.bodies ) bodies (still: $( $let.still ))" ( $let.bodies -ge 6 -and -not $let.still )
+		Judge 'Unfreeze' "the pasted aircraft travels 500 units, so nothing pins it ($( [math]::Round( $let.moved ) ))" ( $let.moved -ge 500 )
 		Compare-Places 'Unfreeze' $source.Places ( Read-Zone 900 ).Places $aircraft
 		Add-Time 'Unfreeze and move'
 		$loose = Test-Paste 'Paste unfrozen' -900 $false $source $held.count
 		Compare-Places 'Paste unfrozen' $source.Places $loose.Places $aircraft
 		$stuck = @( $loose.Frozen | Where-Object { $_ -match $aircraft } )
 		Judge 'Paste unfrozen' "no part of the aircraft is frozen ($( $stuck -join ', ' ))" ( $stuck.Count -eq 0 )
+		Start-Sleep -Seconds 1
+		Compare-Places 'Sign a second later' $loose.Places ( Read-Zone -900 ).Places '^jz_sign'
 		Add-Time 'Paste unfrozen'
 	}
 	finally { Invoke-HostStage $tidy.Replace( '__WAS__', $was ) | Out-Null }
