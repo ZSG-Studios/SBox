@@ -1,6 +1,7 @@
 /// <summary>Spring pickup, with no persistent weld or ownership transfer. A new magnet
 /// (<see cref="CircuitForcePart.NewPush"/>) holds a prop by its nearest point, pulls everything joined to
-/// it the same, and pushes away on Reverse alone.</summary>
+/// it the same, counts a joined build as one load, and pushes away on Reverse alone. Magnets on one load
+/// share its weight.</summary>
 [Title( "#circuit.component.magnet" ), Icon( "attractions" )]
 public sealed class CircuitMagnet : CircuitForcePart
 {
@@ -29,11 +30,34 @@ public sealed class CircuitMagnet : CircuitForcePart
 	// Where on each held load the magnet has it, in that body's own space: fixed at pickup.
 	readonly Dictionary<Rigidbody, Vector3> grips = new();
 	public bool Holds( Rigidbody body ) => body.IsValid() && held.Contains( body );
+	/// <summary>How many grip points it keeps.</summary>
+	public int Grips => grips.Count;
+
+	// Who is lifting each body, so magnets on one load carry its weight between them and not each all of it.
+	static readonly Dictionary<Rigidbody, List<CircuitMagnet>> lifters = new();
+	readonly List<Rigidbody> carrying = new();
+
+	void Carry( Rigidbody body )
+	{
+		if ( !lifters.TryGetValue( body, out var list ) ) lifters[body] = list = new List<CircuitMagnet>();
+		list.Add( this );
+		carrying.Add( body );
+	}
+
+	void LetGo()
+	{
+		foreach ( var body in carrying )
+			if ( lifters.TryGetValue( body, out var list ) && list.Remove( this ) && list.Count == 0 ) lifters.Remove( body );
+		carrying.Clear();
+	}
+
+	int Sharing( Rigidbody body ) => lifters.TryGetValue( body, out var list ) ? Math.Max( 1, list.Count( x => x.IsValid() ) ) : 1;
 	/// <summary>What it is pulling now. Host only.</summary>
 	public IReadOnlyList<Rigidbody> Holding => held;
 
 	protected override void OnDisabled()
 	{
+		LetGo();
 		held.Clear();
 		grips.Clear();
 		assembly.Clear();
@@ -95,9 +119,14 @@ public sealed class CircuitMagnet : CircuitForcePart
 	}
 
 	// What a load is joined to comes with it, for a new magnet; an old one pulls only the body it grabbed.
-	IEnumerable<Rigidbody> LoadOf( Rigidbody body ) => NewPush
-		? CircuitPhysics.Joined( this, body ).Bodies.Where( x => FilterAllows( "Filter", CircuitPhysics.Whose( x.GameObject ) ) )
-		: new[] { body };
+	List<Rigidbody> LoadOf( Rigidbody body )
+	{
+		if ( !NewPush ) return new List<Rigidbody> { body };
+		var bodies = CircuitPhysics.Joined( this, body ).Bodies;
+		return IsWired( "Filter" ) ? CircuitForcer.Passing( bodies, x => FilterAllows( "Filter", x ) ) : bodies.ToList();
+	}
+
+	bool SameBuild( Rigidbody a, Rigidbody b ) => a == b || CircuitPhysics.Joined( this, a ).Members.Contains( b );
 
 	// A new press on Throw sends what it holds out of its face and waits a second before grabbing again.
 	void Fling()
@@ -111,7 +140,9 @@ public sealed class CircuitMagnet : CircuitForcePart
 				if ( load.IsValid() && CircuitPhysics.MayTouch( this, load.GameObject ) )
 					foreach ( var body in LoadOf( load ) )
 						if ( thrown.Add( body ) ) body.Velocity = velocity;
+			LetGo();
 			held.Clear();
+			grips.Clear();
 			grabAfter = Time.NowDouble + 1;
 		}
 		throwHeld = press;
@@ -144,6 +175,7 @@ public sealed class CircuitMagnet : CircuitForcePart
 		var pulling = Vector3.Zero;
 		if ( !Powered )
 		{
+			LetGo();
 			held.Clear();
 			grips.Clear();
 			next = 0;
@@ -154,40 +186,65 @@ public sealed class CircuitMagnet : CircuitForcePart
 			if ( (search || held.Count > 0) && !assembly.Collect( GameObject ) )
 			{
 				held.Clear();
+				grips.Clear();
 				search = false;
 				next = Time.NowDouble + 0.1;
 			}
 			if ( search )
 			{
 				next = Time.NowDouble + 0.1;
+				var found = Scene.FindInPhysics( new Sphere( WorldPosition, reach ) )
+					.Select( x => x.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors ) )
+					.Where( x => Eligible( x, reach ) ).Distinct()
+					.OrderBy( x => Nearest( x ).Distance( WorldPosition ) ).ToList();
+				var before = held.ToList();
 				held.Clear();
-				foreach ( var found in Scene.FindInPhysics( new Sphere( WorldPosition, reach ) ) )
+				foreach ( var near in found )
 				{
-					var body = found.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndAncestors );
-					if ( !Eligible( body, reach ) || held.Contains( body ) ) continue;
-					var distance = Nearest( body ).Distance( WorldPosition );
-					var index = 0;
-					while ( index < held.Count && Nearest( held[index] ).Distance( WorldPosition ) <= distance ) index++;
-					if ( index >= count ) continue;
-					held.Insert( index, body );
-					if ( held.Count > count ) held.RemoveAt( count );
+					if ( held.Count >= count ) break;
+					var body = near;
+					if ( NewPush )
+					{
+						// One load for a whole build, and it keeps the prop it had, so two near ones don't swap.
+						if ( held.Any( x => SameBuild( x, near ) ) ) continue;
+						body = before.FirstOrDefault( x => found.Contains( x ) && SameBuild( x, near ) ) ?? near;
+					}
+					held.Add( body );
 				}
+				foreach ( var gone in grips.Keys.Where( x => !held.Contains( x ) ).ToList() ) grips.Remove( gone );
 			}
 			var carried = Carried();
-			// Two loads of one build are pulled once.
-			var pulled = new HashSet<Rigidbody>();
 			for ( var i = held.Count - 1; i >= 0; i-- )
+				if ( i >= count || !Eligible( held[i], reach ) ) { grips.Remove( held[i] ); held.RemoveAt( i ); }
+			// Nearest first: of two loads that have since been joined, the nearer decides.
+			var pulled = new HashSet<Rigidbody>();
+			var loads = held.Select( x => LoadOf( x ).Where( y => pulled.Add( y ) ).ToList() ).ToList();
+			var reverse = Bool( "Reverse" );
+			LetGo();
+			if ( !reverse )
+				foreach ( var member in pulled ) Carry( member );
+			for ( var i = 0; i < held.Count; i++ )
 			{
+				if ( loads[i].Count == 0 ) continue;
 				var body = held[i];
-				if ( i >= count || !Eligible( body, reach ) ) { grips.Remove( body ); held.RemoveAt( i ); continue; }
-				var pull = (WorldPosition + WorldRotation.Forward * 5 - Grip( body )) * 100 - (body.Velocity - carried) * 20;
-				// Hold the weight up as well, so a load sits at the face and not below it.
-				if ( body.Gravity ) pull -= CircuitPhysics.Gravity( Scene ) * body.GravityScale;
-				if ( Bool( "Reverse" ) ) pull = (body.WorldPosition - WorldPosition).Normal * strength;
+				Vector3 pull;
+				if ( reverse )
+				{
+					grips.Remove( body );
+					pull = (body.WorldPosition - WorldPosition).Normal * strength;
+				}
+				else
+				{
+					pull = (WorldPosition + WorldRotation.Forward * 5 - Grip( body )) * 100 - (body.Velocity - carried) * 20;
+					// Hold the weight up as well, so a load sits at the face and not below it.
+					var weight = body.Gravity ? CircuitPhysics.Gravity( Scene ) * -body.GravityScale : Vector3.Zero;
+					// Magnets on one load share the weight; new ones share the whole hold.
+					var share = Sharing( body );
+					pull = NewPush ? (pull + weight) / share : pull + weight / share;
+				}
 				if ( pull.Length > strength ) pull = pull.Normal * strength;
 				pulling = pull;
-				foreach ( var member in LoadOf( body ) )
-					if ( pulled.Add( member ) ) CircuitPhysics.Push( member, pull );
+				foreach ( var member in loads[i] ) CircuitPhysics.Push( member, pull );
 			}
 		}
 		// The arrow: toward the face, or away on Reverse, at the hardest it may pull.
