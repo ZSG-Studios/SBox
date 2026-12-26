@@ -5,6 +5,7 @@
 ```text
 - Fixed: props ghosting when you sit, walk on or hold them. Only the part coming at or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
 - Fixed: bumping into or leaning on props no longer makes them ghost, and neither does walking on a moving plate.
+- Fixed: something spawned on another player no longer pushes them aside.
 - A floor you stand on stays solid whatever is held elsewhere in the build.
 - Fixed: parts of your own builds freezing or moving wrong. A joined build freezes whole.
 - The throw limit acts only for a moment after you let go, and freeze-on-throw is off unless the owner turns it on. New limit: unfrozen parts per player.
@@ -19,7 +20,6 @@
 - Fixed: a physgun mounted in the world could pull anyone's build. It now counts as its owner.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
 - Known issue: a tray set down on a moving deck can briefly turn passable.
-- Known issue: something spawned on or right beside another player can nudge them a little, with no damage.
 - Known issue: adding a loose map prop to a copy with Run makes it impossible to paste.
 ```
 
@@ -29,6 +29,7 @@
 Development build.
 - Fixed: props ghosting when you sit, walk on or hold them. Only the part coming at or lifting a player turns passable, and never for whoever moves it or a player who shared all their builds with them. Sitting in a build no longer lets it ram strangers.
 - Fixed: bumping into or leaning on props no longer makes them ghost, and neither does walking on a moving plate.
+- Fixed: something spawned on another player no longer pushes them aside.
 - A floor you stand on stays solid whatever is held elsewhere in the build.
 - Fixed: parts of your own builds freezing or moving wrong. A joined build freezes whole.
 - The throw limit acts only for a moment after you let go, and freeze-on-throw is off unless the owner turns it on. New limit: unfrozen parts per player.
@@ -43,7 +44,6 @@ Development build.
 - Fixed: a physgun mounted in the world could pull anyone's build. It now counts as its owner.
 - Removed from Sharing: Axis locks and Collisions, which changed nothing in Sandbox. Keypad stays.
 - Known issue: a tray set down on a moving deck can briefly turn passable.
-- Known issue: something spawned on or right beside another player can nudge them a little, with no damage.
 - Known issue: adding a loose map prop to a copy with Run makes it impossible to paste.
 ```
 
