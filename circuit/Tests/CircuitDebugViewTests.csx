@@ -8,6 +8,7 @@ public static class CircuitDebugViewTests
 	{
 		var check = new CircuitCheck();
 		Cover( check );
+		Placed( check );
 		var scene = Game.ActiveScene;
 		if ( !scene.Camera.IsValid() ) return "A playing camera is required";
 		var rig = new CircuitTestRig();
@@ -17,6 +18,8 @@ public static class CircuitDebugViewTests
 		{
 			limits.FinderScansPerSecond = 0;
 			var origin = scene.Camera.WorldPosition + Vector3.Up * 600;
+
+			Pushes( check, rig, origin + Vector3.Left * 600 );
 
 			var ranger = (CircuitRanger)rig.Spawn( "sensor.ranger", origin );
 			ranger.Range = 200;
@@ -58,6 +61,73 @@ public static class CircuitDebugViewTests
 			rig.Dispose();
 		}
 		return check.Result();
+	}
+
+	// The arrow follows what the host published, not the settings.
+	static void Pushes( CircuitCheck check, CircuitTestRig rig, Vector3 at )
+	{
+		var part = (CircuitVectorThruster)rig.Spawn( "physics.vector_thruster", at );
+		part.WorldRotation = Rotation.FromYaw( 90 );
+		var face = part.WorldRotation.Forward;
+
+		Show( part, Vector3.Zero, Vector3.Zero );
+		check.Equal( 0, CircuitDebugView.Last().Arrows.Count, "no push, no arrow" );
+
+		Show( part, Vector3.Forward * 1500, Vector3.Forward * 1500 );
+		var arrow = Arrow( check, "pushing out of its face" );
+		if ( arrow is not null )
+		{
+			check.True( arrow.Hit && Vector3.Dot( arrow.To - arrow.From, face ) > 30, "a bright arrow out of the face" );
+			check.Near( at, arrow.From, 0.1f, "from the part" );
+		}
+
+		Show( part, Vector3.Zero, Vector3.Backward * 1500 );
+		arrow = Arrow( check, "idle, On would push into the surface" );
+		if ( arrow is not null )
+		{
+			check.True( !arrow.Hit, "a faint arrow while idle" );
+			check.True( Vector3.Dot( arrow.To - arrow.From, face ) < -30, "into the surface" );
+			check.True( Vector3.Dot( arrow.From - at, face ) > 0 && Vector3.Dot( arrow.To - at, face ) > 0, "all of it in front of the part, not inside the prop" );
+		}
+
+		Show( part, Vector3.Left * 9000, Vector3.Zero );
+		arrow = Arrow( check, "a sideways Force" );
+		if ( arrow is not null )
+			check.True( Math.Abs( Vector3.Dot( arrow.To - arrow.From, face ) ) < 0.1f && Math.Abs( arrow.To.Distance( arrow.From ) - 60 ) < 0.1f, "points sideways and stops growing" );
+	}
+
+	static void Show( CircuitForcePart part, Vector3 now, Vector3 idle )
+	{
+		part.PushNow = now;
+		part.PushIdle = idle;
+		CircuitDebugView.Last().Clear();
+		CircuitDebugView.Draw( part, false );
+	}
+
+	static CircuitDebugMark Arrow( CircuitCheck check, string what )
+	{
+		var found = CircuitDebugView.Last().Arrows.FirstOrDefault();
+		check.True( found is not null, what + " draws an arrow" );
+		return found;
+	}
+
+	// Before the click: the same rules as the part has after it.
+	static void Placed( CircuitCheck check )
+	{
+		var fresh = new CircuitPushSettings();
+		var up = Vector3.Up;
+		check.Near( -up * 1500, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( null ), false ), 0.1f, "a new thruster pushes into its surface" );
+		check.Near( up * 700, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"Thrust\":-700}" ), false ), 0.1f, "a negative Thrust turns it round" );
+		check.Near( up * 900, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"NewPush\":false,\"Thrust\":900}" ), false ), 0.1f, "a copied old thruster keeps its direction" );
+		check.Near( up * 1500, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"NewPush\":false,\"Thrust\":0}" ), false ), 0.1f, "where 0 stands for the default" );
+		check.True( CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "{\"Thrust\":0}" ), false ).IsNearZeroLength, "on a new one 0 is 0" );
+		check.Near( -up * 1500, CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh.Read( "not json" ), false ), 0.1f, "unreadable settings are the defaults" );
+		check.True( CircuitPushArrow.Placed( "physics.vector_thruster", up, fresh, true ).IsNearZeroLength, "nothing moves a part frozen on the world" );
+		var side = Vector3.Forward;
+		check.True( Vector3.Dot( CircuitPushArrow.Placed( "physics.forcer", side, fresh, true ), side ) > 0, "the beam pushes away from its face" );
+		check.True( Vector3.Dot( CircuitPushArrow.Placed( "physics.magnet", side, fresh, true ), side ) < 0, "the magnet pulls to its face" );
+		check.True( CircuitPushArrow.Placed( "physics.hoverball", side, fresh, false ).z > 0, "a hoverball goes up on any side" );
+		check.True( CircuitPushArrow.Placed( "input.button", side, fresh, false ).IsNearZeroLength, "a button has no arrow" );
 	}
 
 	// Cards 40 wide and 20 high, 100 ahead of an eye at the origin.

@@ -563,7 +563,8 @@ world only affect things the chip's owner may change.
 | `vector entity:toWorld(vector)` | Local position to world |
 | `vector entity:toLocal(vector)` | World position to local |
 | `string entity:model()` | Model path |
-| `void entity:applyForce(vector)` | Push (needs access; capped at MaxAcceleration x mass) |
+| `void entity:accelerate(vector)` | Push the whole joined build, in units/s² (needs access; capped at MaxAcceleration). Mass doesn't matter: `vec(0, 0, 850)` cancels normal gravity. Lasts one tick, so call it every tick with `runOnTick(1)` |
+| `void entity:applyForce(vector)` | Push one body with a force: mass x units/s², for one tick (needs access; capped at MaxAcceleration x mass) |
 | `void entity:applyOffsetForce(vector, vector)` | Push at a world position (same caps) |
 | `void entity:applyTorque(vector)` | Twist (same caps) |
 | `entity chassis()` | The prop the chip is welded to, else the chip |

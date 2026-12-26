@@ -5,9 +5,9 @@
 /// <summary>
 /// Entity functions: the chip itself (entity()) and its owner (owner()); any entity's position,
 /// angles, velocity, mass, name, owner and direction vectors, converting between its local and
-/// world space; and pushing physics objects (applyForce, applyOffsetForce, applyTorque). Reading
-/// works on anything; pushing only on objects the chip's owner may change, with forces cut to
-/// the policy's MaxAcceleration times the body's mass.
+/// world space; and pushing physics objects (applyForce, applyOffsetForce, applyTorque on one body,
+/// accelerate on everything joined to it). Reading works on anything; pushing only on objects the
+/// chip's owner may change, with forces cut to the policy's MaxAcceleration times the body's mass.
 /// </summary>
 public static class CircuitChipEntityLib
 {
@@ -53,6 +53,7 @@ public static class CircuitChipEntityLib
 		t.Method( "e", "applyForce", "v", "", ( r, a ) => Push( r, E( a ), (Vector3)a[1], Vector3.Zero, false, false ), 5 );
 		t.Method( "e", "applyOffsetForce", "vv", "", ( r, a ) => Push( r, E( a ), (Vector3)a[1], (Vector3)a[2], true, false ), 5 );
 		t.Method( "e", "applyTorque", "v", "", ( r, a ) => Push( r, E( a ), (Vector3)a[1], Vector3.Zero, false, true ), 5 );
+		t.Method( "e", "accelerate", "v", "", ( r, a ) => Accelerate( r, E( a ), (Vector3)a[1] ), 10 );
 	}
 
 	static GameObject E( object[] a ) => a[0] as GameObject;
@@ -97,6 +98,21 @@ public static class CircuitChipEntityLib
 	/// Whether vector <paramref name="v"/> has no NaN or infinite axis.
 	/// </summary>
 	public static bool IsFinite( Vector3 v ) => float.IsFinite( v.x ) && float.IsFinite( v.y ) && float.IsFinite( v.z );
+
+	// The same push the force parts give: units/s² for the whole joined build, so mass doesn't matter.
+	static object Accelerate( CircuitChipRuntime runtime, GameObject entity, Vector3 acceleration )
+	{
+		var body = Body( entity );
+		if ( body is null || !IsFinite( acceleration ) ) return null;
+		if ( !CircuitChipSystem.MayChange( runtime, body.GameObject ) ) return null;
+
+		var limit = runtime.Policy.MaxAcceleration;
+		if ( acceleration.Length > limit ) acceleration = acceleration.Normal * limit;
+		var build = CircuitPhysics.Joined( runtime.Chip, body );
+		runtime.Spend( build.Bodies.Count );
+		runtime.LastForce = CircuitPhysics.PushAll( build, acceleration ) * build.Mass;
+		return null;
+	}
 
 	static object Push( CircuitChipRuntime runtime, GameObject entity, Vector3 force, Vector3 at, bool offset, bool torque )
 	{

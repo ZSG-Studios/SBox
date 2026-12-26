@@ -16,6 +16,9 @@ public sealed class CircuitDebugFrame
 	/// <summary>Range spheres, centred on From, with To.x as the radius.</summary>
 	public readonly List<CircuitDebugMark> Spheres = new();
 
+	/// <summary>Push arrows. Hit is true while the part pushes, false for what On would do.</summary>
+	public readonly List<CircuitDebugMark> Arrows = new();
+
 	public int Searches;
 
 	/// <summary>Where the port cards are while this draw runs, or null when none show.</summary>
@@ -25,13 +28,15 @@ public sealed class CircuitDebugFrame
 	{
 		Lines.Clear();
 		Spheres.Clear();
+		Arrows.Clear();
 		Searches = 0;
 	}
 }
 
 /// <summary>
-/// Local Wire overlay for every part that traces or searches: lasers with their hit points,
-/// range spheres, sight lines and a label naming the source. Draws only, on this machine.
+/// Local Wire overlay for every part that traces, searches or pushes: lasers with their hit points,
+/// range spheres, sight lines and a label naming the source, and an arrow along each push. Draws
+/// only, on this machine.
 /// </summary>
 public static class CircuitDebugView
 {
@@ -66,13 +71,9 @@ public static class CircuitDebugView
 	public static bool Draw( CircuitComponent part, bool focus )
 	{
 		if ( !part.IsValid() || !part.Active || part.GameObject.IsDestroyed ) return false;
-		if ( part is CircuitVectorThruster thruster )
-		{
-			Arrow( thruster, focus );
-			return true;
-		}
+		var pushes = part is CircuitForcePart force && Arrow( force, focus );
 		var reach = CircuitRangeGuide.Reach( part );
-		if ( !float.IsFinite( reach ) || reach <= 0 ) return false;
+		if ( !float.IsFinite( reach ) || reach <= 0 ) return pushes;
 
 		var color = Tone( part ).WithAlpha( focus ? 1f : 0.7f );
 		if ( CircuitRangeGuide.Directional( part ) ) Beam( part, reach, color, focus );
@@ -82,19 +83,23 @@ public static class CircuitDebugView
 		return true;
 	}
 
-	// Which way a positive Thrust pushes. The arrow turns round when Thrust is negative.
-	static void Arrow( CircuitVectorThruster part, bool focus )
+	// The push the host published: bright while it pushes, faint for what On would do. The number is on the part.
+	static bool Arrow( CircuitForcePart part, bool focus )
 	{
-		Color tone = "#ff5a4f";
-		var color = tone.WithAlpha( focus ? 1f : 0.7f );
-		var from = part.WorldPosition;
-		var along = part.WorldRotation.Forward * (part.Thrust < 0 ? -1f : 1f);
-		var tip = from + along * 32;
+		var pushing = !part.PushNow.IsNearZeroLength;
+		var push = pushing ? part.PushNow : part.PushIdle;
+		if ( push.IsNearZeroLength || !CircuitPlacement.IsFinite( push ) ) return false;
+
+		var along = CircuitPushArrow.Frame( part ) * push;
+		var from = CircuitPushArrow.Tail( part.WorldPosition, part.WorldRotation.Forward, along );
+		var tip = from + along.Normal * CircuitPushArrow.Length( along.Length );
+		var color = CircuitPushArrow.Tone().WithAlpha( pushing ? (focus ? 1f : 0.8f) : (focus ? 0.4f : 0.25f) );
+		var side = CircuitPushArrow.Side( along, part.Scene.Camera );
 		Laser( part, from, tip, color, focus );
-		Laser( part, tip, tip - along * 7 + part.WorldRotation.Right * 4, color, focus );
-		Laser( part, tip, tip - along * 7 - part.WorldRotation.Right * 4, color, focus );
-		Traced( part, from, tip, false );
-		if ( focus ) Label( part, "Push", color );
+		Laser( part, tip, tip - along.Normal * 7 + side * 4, color, focus );
+		Laser( part, tip, tip - along.Normal * 7 - side * 4, color, focus );
+		frame.Arrows.Add( new CircuitDebugMark { Part = part, From = from, To = tip, Hit = pushing } );
+		return true;
 	}
 
 	static Color Tone( CircuitComponent part )

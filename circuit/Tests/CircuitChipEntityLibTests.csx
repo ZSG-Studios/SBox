@@ -82,6 +82,30 @@ public static class CircuitChipEntityLibTests
 			rig.Circuit.Feed( pusher, "Force", new Vector3( 0, 0, 1e12f ) );
 			check.Near( cap, CircuitChipTestRig.Runtime( pusher ).LastForce.z, 1f, "applyTorque, capped too" );
 
+			// accelerate gives units/s² to everything joined, so the same number does the same to a light and a heavy build.
+			var mate = rig.Circuit.Object( "circuit_chip_test_mate", box.WorldPosition + Vector3.Up * 60 );
+			mate.AddComponent<BoxCollider>();
+			mate.AddComponent<Rigidbody>().MassOverride = 30;
+			Ownable.Set( mate, Connection.Local );
+			var weld = box.AddComponent<FixedJoint>();
+			weld.Body = mate;
+			CircuitPhysics.Forget();
+			var lifter = rig.Chip( "@inputs Target:entity Up:vector\nTarget:accelerate(Up)", origin );
+			rig.Circuit.Feed( lifter, "Target", CircuitValue.Of( box ) );
+			var build = CircuitPhysics.Joined( lifter, box.GetComponent<Rigidbody>() );
+			rig.Circuit.Feed( lifter, "Up", new Vector3( 0, 0, 850 ) );
+			check.Near( 850 * build.Mass, CircuitChipTestRig.Runtime( lifter ).LastForce.z, 1f, "accelerate is mass x units/s² over the whole build" );
+			check.True( build.Mass > 0, "of what moves" );
+			rig.Circuit.Feed( lifter, "Up", new Vector3( 0, 0, 1e12f ) );
+			check.Near( policy.MaxAcceleration * build.Mass, CircuitChipTestRig.Runtime( lifter ).LastForce.z, 5f, "accelerate is capped at MaxAcceleration" );
+			var wild = rig.Chip( "@inputs Target:entity\nTarget:accelerate(vec(0 / 0, 0, 0))", origin );
+			rig.Circuit.Feed( wild, "Target", CircuitValue.Of( box ) );
+			check.True( CircuitChipTestRig.Runtime( wild ).LastForce == Vector3.Zero, "a non-finite acceleration pushes nothing" );
+			var outsider = rig.Chip( "@inputs Target:entity Up:vector\nTarget:accelerate(Up)", origin, false );
+			rig.Circuit.Feed( outsider, "Target", CircuitValue.Of( box ) );
+			rig.Circuit.Feed( outsider, "Up", new Vector3( 0, 0, 850 ) );
+			check.True( CircuitChipTestRig.Runtime( outsider ).LastForce == Vector3.Zero, "an unowned chip can't accelerate someone's prop" );
+
 			var broken = rig.Chip( "@inputs Target:entity\nTarget:applyForce(vec(0 / 0, 0, 0))\nTarget:applyOffsetForce(vec(1, 0, 0), vec(0 / 0, 0, 0))", origin );
 			rig.Circuit.Feed( broken, "Target", CircuitValue.Of( box ) );
 			check.True( CircuitChipTestRig.Runtime( broken ).LastForce == Vector3.Zero, "a non-finite force or position pushes nothing" );
