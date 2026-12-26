@@ -40,11 +40,12 @@ public sealed class SafeguardGhosting
 	{
 		CollectPlayers( scene );
 		Cost?.Mark( "players" );
-		Reach( tracked );
-		Cost?.Mark( "reach" );
 		CollectHeld( scene );
 		if ( current.FixturesOn && current.AntiPush ) fixtures.CollectFixtureContacts( scene, fixtureContacts );
 		else fixtureContacts.Clear();
+		Cost?.Mark( "held" );
+		Reach( tracked );
+		Cost?.Mark( "scan" );
 	}
 
 	private void CollectPlayers( Scene scene )
@@ -100,29 +101,90 @@ public sealed class SafeguardGhosting
 		floorWas[player] = new SafeguardFloor { Root = root, Since = 0 };
 	}
 
-	/// <summary>Note the players a fast prop could reach within a moment. Each such prop is looked further out by
-	/// itself, so one of them widens nobody's physics query.</summary>
+	// The props this step has to look at, and whether a scan made the list: a test may judge without one.
+	public readonly List<SafeguardPropSafety> Busy = new();
+	private readonly HashSet<GameObject> touched = new();
+	private bool scanned;
+
+	/// <summary>Read every prop once and list those this step has to look at: anyone's near, under or in hand, one
+	/// not settled, ghosted, newly placed, changed, or fast enough to reach someone. The rest are only noted as
+	/// moving or not, and where they are. Everything read is read now, never kept from before.</summary>
 	public void Reach( List<SafeguardPropSafety> tracked )
 	{
+		Busy.Clear();
+		scanned = true;
+		touched.Clear();
+		touched.UnionWith( near.Keys );
+		touched.UnionWith( standing.Keys );
+		touched.UnionWith( heldRoots );
+		touched.UnionWith( fixtureContacts );
+		var time = RealTime.Now;
 		foreach ( var safety in tracked )
 		{
 			if ( !safety.IsValid() ) continue;
-			safety.Dozing = safety.Dormant();
-			if ( safety.Dozing ) continue;
-			safety.Sample();
-			var speed = safety.Speed;
-			var spin = safety.Spin;
-			if ( spin <= 0.1f && speed * Ahead + 4 <= 32 ) continue;
+			safety.Sampled = false;
+			safety.Quiet = false;
 			var root = safety.GameObject;
-			// Nobody left to add: its size need not be asked.
-			if ( near.TryGetValue( root, out var known ) ? known.Count >= players.Count : players.Count == 0 ) continue;
-			var bounds = root.GetBounds();
-			var grow = MathF.Min( (speed + spin * bounds.Size.Length * 0.5f) * Ahead + 4, 420 );
-			if ( grow <= 32 ) continue;
-			var reached = new BBox( bounds.Mins - new Vector3( grow, grow, grow ), bounds.Maxs + new Vector3( grow, grow, grow ) );
-			foreach ( var player in players )
-				if ( reached.Overlaps( PlayerBox( player, 0 ) ) ) Note( near, root, player );
+			var wanted = !safety.Settled || safety.Holders > 0 || safety.SpawnCheck || safety.Ghosted ||
+				touched.Count > 0 && touched.Contains( root ) || root.Tags.Has( "noclip" ) != safety.WasNoclip;
+			if ( wanted || time >= safety.ReadAt || root.Children.Count != safety.ChildCount ) safety.Bodies();
+			var moves = false;
+			var speed = 0f;
+			var spin = 0f;
+			foreach ( var body in safety.Known )
+			{
+				// Gone, or moved to another root: the list is read again by whoever asks next.
+				if ( !body.IsValid() || !body.Active || body.GameObject != root && body.GameObject.Root != root )
+				{
+					safety.Forget();
+					wanted = true;
+					moves = false;
+					break;
+				}
+				if ( !body.MotionEnabled ) continue;
+				moves = true;
+				// Written so that a number that is none takes the long way too.
+				var velocity = body.Velocity.LengthSquared;
+				var turning = body.AngularVelocity.LengthSquared;
+				if ( !(velocity <= speed) ) speed = velocity;
+				if ( !(turning <= spin) ) spin = turning;
+			}
+			if ( !(speed <= Handled * Handled && spin <= 0.01f) ) safety.SinceMoving = 0;
+			var position = root.WorldPosition;
+			// Set down somewhere by position, as Align does, which may freeze it in the same frame.
+			if ( !moves && safety.LastPosition is { } last && position.Distance( last ) > 1 ) wanted = true;
+			// 280 units a second is what reaches beyond the look around each player.
+			if ( wanted || !(speed <= 78400f && spin <= 0.01f) )
+			{
+				if ( !safety.Sampled ) safety.Sample();
+				ReachOne( safety, root );
+				if ( !wanted && near.ContainsKey( root ) ) wanted = true;
+			}
+			if ( wanted )
+			{
+				Busy.Add( safety );
+				continue;
+			}
+			safety.Quiet = true;
+			safety.LastPosition = position;
 		}
+	}
+
+	// Note the players a fast prop could reach within a moment. Each such prop is looked further out by itself, so
+	// one of them widens nobody's physics query.
+	void ReachOne( SafeguardPropSafety safety, GameObject root )
+	{
+		var speed = safety.Speed;
+		var spin = safety.Spin;
+		if ( spin <= 0.1f && speed * Ahead + 4 <= 32 ) return;
+		// Nobody left to add: its size need not be asked.
+		if ( near.TryGetValue( root, out var known ) && known.Count >= players.Count || players.Count == 0 ) return;
+		var bounds = root.GetBounds();
+		var grow = MathF.Min( (speed + spin * bounds.Size.Length * 0.5f) * Ahead + 4, 420 );
+		if ( grow <= 32 ) return;
+		var reached = new BBox( bounds.Mins - new Vector3( grow, grow, grow ), bounds.Maxs + new Vector3( grow, grow, grow ) );
+		foreach ( var player in players )
+			if ( reached.Overlaps( PlayerBox( player, 0 ) ) ) Note( near, root, player );
 	}
 
 	static List<GameObject> PropsIn( Scene scene, BBox box, Player player )
@@ -251,19 +313,20 @@ public sealed class SafeguardGhosting
 	{
 		reasons.Clear();
 		threatened.Clear();
+		var looked = scanned ? Busy : tracked;
+		scanned = false;
 		// Who is near, stood on or held is judged on what it has now.
-		foreach ( var safety in tracked )
+		foreach ( var safety in looked )
 		{
 			var root = safety.GameObject;
 			if ( near.ContainsKey( root ) || standing.ContainsKey( root ) || heldRoots.Contains( root ) ) safety.Forget();
 		}
-		foreach ( var safety in tracked ) Watch( safety, current );
+		foreach ( var safety in looked ) Watch( safety, current );
 		Cost?.Mark( "watch" );
 
 		var judged = new HashSet<GameObject>();
-		foreach ( var safety in tracked )
+		foreach ( var safety in looked )
 		{
-			if ( safety.Slept ) continue;
 			var root = safety.GameObject;
 			// Judged alone: what was just spawned or set down is not to take a build's deck away with it.
 			if ( current.Ghosting && current.GhostOnSpawn && safety.SpawnCheck && stuck.ContainsKey( root ) )
@@ -280,13 +343,16 @@ public sealed class SafeguardGhosting
 		}
 
 		Cost?.Mark( "judge" );
-		foreach ( var safety in tracked )
+		foreach ( var safety in looked )
 		{
 			// The step is over for what was read of it.
 			safety.Sampled = false;
-			// One passed over can still be given way through its build.
-			if ( !safety.Slept || reasons.ContainsKey( safety.GameObject ) ) Apply( safety );
+			Apply( safety );
 		}
+		// One passed over can still be given way through its build.
+		foreach ( var root in reasons.Keys )
+			if ( root.GetComponent<SafeguardPropSafety>( true ) is { } passed && passed.Quiet ) Apply( passed );
+		Cost?.Count( "busy", looked.Count );
 		Cost?.Mark( "apply" );
 	}
 
@@ -294,10 +360,6 @@ public sealed class SafeguardGhosting
 	void Watch( SafeguardPropSafety safety, SafeguardPhysicsRules current )
 	{
 		var root = safety.GameObject;
-		// Asleep, and nobody has anything to do with it: nothing below would find anything, now or in Judge.
-		safety.Slept = safety.Dozing && !Involved( root );
-		safety.Dozing = false;
-		if ( safety.Slept ) return;
 		safety.ForgetStaleHolders();
 		if ( !safety.Sampled ) safety.Sample();
 		var movable = safety.Moves;
@@ -333,17 +395,7 @@ public sealed class SafeguardGhosting
 			safety.SpawnCheck = true;
 		safety.LastPosition = root.WorldPosition;
 		safety.WasNoclip = noclip;
-		safety.Idle = !safety.Held && !safety.Thrown && safety.SinceReleased > Throwing && safety.SinceAdopted >= 1 && Asleep( safety );
-	}
-
-	bool Involved( GameObject root ) => near.ContainsKey( root ) || stuck.ContainsKey( root ) || standing.ContainsKey( root ) ||
-		heldRoots.Contains( root ) || fixtureContacts.Contains( root );
-
-	static bool Asleep( SafeguardPropSafety safety )
-	{
-		foreach ( var body in safety.Bodies() )
-			if ( body.MotionEnabled && (body.IsProxy || !body.Sleeping) ) return false;
-		return true;
+		safety.Settled = !safety.Ghosted && !safety.Held && !safety.Thrown && safety.SinceReleased > Throwing && safety.SinceAdopted >= 1;
 	}
 
 	// The fastest of its moving bodies, seen from a floor moving like this.
@@ -659,6 +711,7 @@ public sealed class SafeguardGhosting
 	public static void SetGhost( SafeguardPropSafety safety, bool ghost, string reason )
 	{
 		safety.Ghosted = ghost;
+		safety.Settled = false;
 		safety.GhostReason = reason;
 		safety.SinceGhosted = 0;
 		var root = safety.GameObject;

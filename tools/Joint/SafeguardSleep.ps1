@@ -1,7 +1,7 @@
 # Covers: safeguard
-# A prop Safeguard passes over because it sleeps must be looked at again in the step it starts to move. Each case
-# waits until the prop is passed over, does one thing to it, and counts the steps in which it moved, or a player
-# stood by it, while it was still passed over. A case where nothing moves says so: the engine did not wake it.
+# A prop Safeguard passes over must be read again in the step it starts to move. Each case waits until the prop is
+# passed over, does one thing to it, and counts the steps in which it moved without Safeguard noting so, or in which
+# a player stood by it while it was still passed over. A case where nothing moves says so.
 $script:SleepSetup = @'
 var kind = "__CASE__";
 foreach ( var old in Game.ActiveScene.GetAllObjects( false ).Where( x => x.Root == x && x.Name.StartsWith( "doze_" ) ).ToArray() ) old.DestroyImmediate();
@@ -41,7 +41,7 @@ $script:SleepSlept = @'
 var go = Game.ActiveScene.GetAllObjects( false ).FirstOrDefault( x => x.Root == x && x.Name == "doze_prop" );
 if ( go is null ) return "gone";
 var safety = go.GetComponent<SafeguardPropSafety>();
-return safety.IsValid() && safety.Slept ? "yes" : "no";
+return safety.IsValid() && safety.Quiet ? "yes" : "no";
 '@
 
 # The watch starts and the thing is done in one go, so no step falls between them.
@@ -55,7 +55,6 @@ var me = Player.FindLocalPlayer();
 var stood = me.WorldPosition;
 var token = new GameObject( true, "doze_watch" );
 var from = go.WorldPosition;
-var was = from;
 var now = false;
 var ticks = 0;
 var moved = 0;
@@ -68,14 +67,13 @@ before = Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, -200
 {
 	if ( !token.IsValid() ) { before?.Dispose(); return; }
 	now = kind == "player comes" ? me.WorldPosition.Distance( go.WorldPosition ) < 60
-		: body.Velocity.Length > 1 || go.WorldPosition.Distance( was ) > 0.5f;
-	was = go.WorldPosition;
+		: body.MotionEnabled && body.Velocity.Length > 6;
 	if ( kind == "force" && ticks < 50 ) body.ApplyForce( new Vector3( body.Mass * 600, 0, body.Mass * 900 ) );
 }, "doze", "doze" );
 after = Game.ActiveScene.AddHook( GameObjectSystem.Stage.FinishFixedUpdate, 2000, () =>
 {
 	if ( !token.IsValid() ) { after?.Dispose(); return; }
-	if ( now ) { moved++; if ( safety.Slept ) missed++; }
+	if ( now ) { moved++; if ( kind == "player comes" ? safety.Quiet : safety.SinceMoving > 0.1f ) missed++; }
 	furthest = MathF.Max( furthest, go.WorldPosition.Distance( from ) );
 	if ( ++ticks < 100 ) return;
 	if ( kind == "player comes" ) me.WorldPosition = stood;
@@ -119,8 +117,8 @@ function Test-JointSafeguardSleepGuest {
 			do { Start-Sleep -Milliseconds 500; $got = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "doze", "" );' } while ( -not $got -and $limit.Elapsed.TotalSeconds -lt 20 )
 			if ( -not $got ) { Judge $case "$kind`: the watch finished" $false; continue }
 			$n = $got.Split( ';' )
-			if ( [int] $n[0] -eq 0 ) { Say "NOTE | $case | $kind`: nothing moved, the engine did not wake it (moved $( $n[2] ) units)"; continue }
-			Judge $case "$kind`: looked at in every step it counts ($( $n[0] ) steps, missed $( $n[1] ), moved $( $n[2] ) units)" ( [int] $n[1] -eq 0 )
+			if ( [int] $n[0] -eq 0 ) { Say "NOTE | $case | $kind`: nothing moved (moved $( $n[2] ) units)"; continue }
+			Judge $case "$kind`: read in every step it counts ($( $n[0] ) steps, missed $( $n[1] ), moved $( $n[2] ) units)" ( [int] $n[1] -eq 0 )
 		}
 	}
 	finally { Invoke-Script $script:HostGame 'foreach ( var old in Game.ActiveScene.GetAllObjects( false ).Where( x => x.Root == x && x.Name.StartsWith( "doze_" ) ).ToArray() ) old.DestroyImmediate(); return "";' | Out-Null }

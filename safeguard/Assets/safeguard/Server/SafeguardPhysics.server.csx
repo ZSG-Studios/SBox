@@ -159,11 +159,9 @@ public sealed class SafeguardPhysics
 		}
 
 		ghosting.Collect( Scene, tracked, fixtures, current );
-		Cost?.Mark( "held" );
 		ghosting.Evaluate( tracked, current, guards.Bodies );
 		if ( current.ThrowOn )
-			foreach ( var safety in tracked )
-				if ( !safety.Slept ) guards.LimitThrow( safety, current );
+			foreach ( var safety in ghosting.Busy ) guards.LimitThrow( safety, current );
 		Cost?.Mark( "throw" );
 		if ( current.GuardsOn ) guards.Guard( tracked, current );
 		Cost?.Mark( "guard" );

@@ -38,5 +38,5 @@ public sealed class SafeguardCost
 		last = now;
 	}
 
-	public void Count( string what ) => Parts[what] = Parts.GetValueOrDefault( what ) + 1;
+	public void Count( string what, int many = 1 ) => Parts[what] = Parts.GetValueOrDefault( what ) + many;
 }

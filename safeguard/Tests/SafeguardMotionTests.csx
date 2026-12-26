@@ -596,7 +596,7 @@ public static class SafeguardMotionTests
 			Done( beam );
 		}
 
-		// A sleeping prop nobody is near is passed over. Whatever could make it matter ends that in the same step.
+		// A settled prop nobody is near is passed over. Whatever could make it matter ends that in the same step.
 		{
 			var sleeper = props( 1, false, false );
 			var one = sleeper[0];
@@ -609,38 +609,44 @@ public static class SafeguardMotionTests
 				dozing.Reach( sleeper );
 				Judge( dozing, sleeper );
 			}
-			void Sleep()
+			void Settle()
 			{
 				Body( one ).Velocity = Vector3.Zero;
 				Body( one ).AngularVelocity = Vector3.Zero;
-				Body( one ).PhysicsBody.Sleeping = true;
 				Step();
 				Step();
 			}
-			Sleep();
-			check.True( one.Slept, "a sleeping prop far from everyone is passed over" );
-			Body( one ).Velocity = Vector3.Backward * 400;
+			Settle();
+			check.True( one.Quiet, "a settled prop far from everyone is passed over" );
+			one.SinceMoving = 100;
+			Body( one ).Velocity = Vector3.Backward * 100;
 			Step();
-			check.True( !one.Slept, "woken, it is looked at in the same step" );
-			Sleep();
+			check.True( one.Quiet && one.SinceMoving < 1, "a slow one far off is only noted as moving" );
+			Body( one ).Velocity = Vector3.Backward * 4000;
+			Step();
+			check.True( one.Quiet && !dozing.Busy.Contains( one ), "so is a fast one with nobody to reach" );
+			Settle();
 			one.Holders = 1;
 			Step();
-			check.True( !one.Slept, "so is one taken in the hand" );
+			check.True( !one.Quiet, "one taken in the hand is looked at" );
 			one.Holders = 0;
 			one.SinceReleased = 1000;
 			one.WasHeld = false;
-			Sleep();
+			// Moved and frozen in one go, as Align does.
+			Settle();
 			one.GameObject.WorldPosition += Vector3.Up * 50;
+			Body( one ).MotionEnabled = false;
 			Step();
-			check.True( !one.Slept, "and one moved by position" );
+			check.True( !one.Quiet, "so is one moved by position and frozen in the same step" );
+			Body( one ).MotionEnabled = true;
 			one.GameObject.WorldPosition = beside;
-			Sleep();
+			Settle();
 			Body( one ).Velocity = Vector3.Backward * 400;
 			dozing.NewTick();
 			dozing.Meet( one.GameObject, player, false, false );
 			dozing.Reach( sleeper );
 			Judge( dozing, sleeper );
-			check.True( one.Ghosted, "one that wakes and comes at a player gives way in that step" );
+			check.True( one.Ghosted, "one that comes at a player gives way in that step" );
 			Done( sleeper );
 		}
 

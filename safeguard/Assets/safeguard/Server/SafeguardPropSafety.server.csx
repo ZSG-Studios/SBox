@@ -43,9 +43,10 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 
 	// What the tick asks of every prop, looked up once and kept: a walk of the prop's tree each time is what
 	// the tick cost most.
-	readonly List<Rigidbody> bodies = new();
-	int children = -1;
-	double readAt;
+	/// <summary>The list <see cref="Bodies"/> keeps, for the step's scan, which looks them up again by these.</summary>
+	public readonly List<Rigidbody> Known = new();
+	public int ChildCount = -1;
+	public double ReadAt;
 	double readTick = -1;
 	float span = -1;
 	Vector3 spanScale;
@@ -58,18 +59,18 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 	{
 		var count = GameObject.Children.Count;
 		// One just taken up may still be growing its bodies: once a tick then.
-		var fresh = bodies.Count > 0 && count == children && (SinceAdopted >= 1 ? RealTime.Now < readAt : readTick == Time.NowDouble);
+		var fresh = Known.Count > 0 && count == ChildCount && (SinceAdopted >= 1 ? RealTime.Now < ReadAt : readTick == Time.NowDouble);
 		if ( fresh )
-			foreach ( var body in bodies )
+			foreach ( var body in Known )
 				if ( !body.IsValid() || !body.Active || body.GameObject.Root != GameObject ) fresh = false;
-		if ( fresh ) return bodies;
-		children = count;
-		readAt = RealTime.Now + 0.5 + Order % 25 * 0.02;
+		if ( fresh ) return Known;
+		ChildCount = count;
+		ReadAt = RealTime.Now + 0.5 + Order % 25 * 0.02;
 		readTick = Time.NowDouble;
 		span = -1;
-		bodies.Clear();
-		bodies.AddRange( GameObject.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) );
-		return bodies;
+		Known.Clear();
+		Known.AddRange( GameObject.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ) );
+		return Known;
 	}
 
 	/// <summary>It was hardly moving when last asked. It then takes more to say otherwise, so a build at rest on
@@ -111,29 +112,16 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 		Sampled = true;
 	}
 
-	/// <summary>A whole look found nothing going on with it and every body frozen or asleep.</summary>
-	public bool Idle;
-	// Passed over this step: Dozing as first asked, Slept once nobody turned out to be near it.
-	public bool Dozing;
-	public bool Slept;
-
-	/// <summary>Still as it was at that look. Anything that could make it matter ends this in the same step: a
-	/// hand, a release, a spawn, a ghost, waking, or being moved. What says nothing, such as a body added to it,
-	/// waits for its own beat within a second.</summary>
-	public bool Dormant()
-	{
-		if ( !Idle || Holders > 0 || WasHeld || Ghosted || SpawnCheck || Thrown || SinceReleased <= 0.25f ) return false;
-		if ( RealTime.Now >= readAt || GameObject.Children.Count != children ) return false;
-		// Sleeping is the host's own body's word. A prop another machine simulates moves without it.
-		foreach ( var body in bodies )
-			if ( !body.IsValid() || body.MotionEnabled && (body.IsProxy || !body.Sleeping) ) return false;
-		return LastPosition is { } last && GameObject.WorldPosition == last && GameObject.Tags.Has( "noclip" ) == WasNoclip;
-	}
+	/// <summary>Its last whole look found no hand on it, no throw, no ghost and nothing new about it. Such a prop is
+	/// only read, not looked at, until the step's scan finds a reason.</summary>
+	public bool Settled;
+	/// <summary>Passed over in this step.</summary>
+	public bool Quiet;
 
 	/// <summary>Look the bodies up again at the next ask.</summary>
 	public void Forget()
 	{
-		readAt = 0;
+		ReadAt = 0;
 		readTick = -1;
 		Sampled = false;
 	}
@@ -146,7 +134,7 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 		spanScale = GameObject.WorldScale;
 		// What is drawn and what physics has: the bounds of an object need not hold its colliders.
 		var box = GameObject.GetBounds();
-		foreach ( var body in bodies )
+		foreach ( var body in Known )
 			if ( body.IsValid() && body.PhysicsBody is { } physical ) box = box.AddBBox( physical.GetBounds() );
 		return span = box.Size.Length;
 	}
@@ -156,11 +144,17 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 		Flags |= ComponentFlags.NotNetworked | ComponentFlags.NotSaved | ComponentFlags.NotCloned | ComponentFlags.Hidden;
 	}
 
-	public void OnPhysgunPickup() => Holders++;
+	public void OnPhysgunPickup() => Hold();
 
 	public void OnPhysgunDrop() => Release();
 
-	public void OnCarryPickup( Player player ) => Holders++;
+	public void OnCarryPickup( Player player ) => Hold();
+
+	private void Hold()
+	{
+		Holders++;
+		Settled = false;
+	}
 
 	public void OnCarryDrop( Player player, bool thrown ) => Release();
 
@@ -168,6 +162,7 @@ public sealed class SafeguardPropSafety : Component, IPhysgunEvent, ICarryEvent
 	{
 		Holders = Math.Max( 0, Holders - 1 );
 		SinceReleased = 0;
+		Settled = false;
 	}
 
 	/// <summary>Host: forget holders when nobody has handled the root for a while (a missed drop event).</summary>
