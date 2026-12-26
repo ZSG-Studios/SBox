@@ -232,12 +232,11 @@ function Close-Editor {
 	$process = Get-HarnessProcess
 	if ( -not $process ) { return }
 	$window = Get-Process -Id $process.Id
-	# It is on the tests' own desktop, where there is no window to close from here: the editor quits itself.
-	# Play is stopped first: quitting out of Play disposes the script engine before the scene, and each of our scene
-	# systems then logs a disposal exception.
-	try { Invoke-HarnessTool 'play_stop' | Out-Null; Start-Sleep -Seconds 3 } catch { Write-Host "  play_stop: $( $_.Exception.Message )" }
-	try { Invoke-HarnessTool 'console_command' @{ command = 'quit' } | Out-Null } catch { Write-Host "  quit: $( $_.Exception.Message )" }
-	if ( -not $window.WaitForExit( 60000 ) ) { Stop-Process -Id $process.Id; $window.WaitForExit( 30000 ) | Out-Null }
+	# It is on the tests' own desktop. Its window is closed there, which destroys the editor's scene before the script
+	# engine; the quit command left the scene open and each of our scene systems then logged a disposal exception.
+	. "$root\tools\TestWindow.ps1"
+	Close-TestWindow $process.Id 60
+	if ( -not $window.WaitForExit( 1000 ) ) { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue; $window.WaitForExit( 30000 ) | Out-Null }
 }
 # Sources without a compiled file, or newer than it. A turret first compiled by the editor that plays it may not be
 # placeable, so those are compiled by an editor of their own.
