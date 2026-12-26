@@ -115,8 +115,8 @@ public sealed class SafeguardJoins
 	}
 
 	/// <summary>What Sandbox's Duplicator would copy with a root, wires and all, but only what is open and not
-	/// beyond something closed.</summary>
-	public List<GameObject> Copied( GameObject root, System.Func<GameObject, bool> open )
+	/// beyond something closed. What was closed is added to <paramref name="closed"/>.</summary>
+	public List<GameObject> Copied( GameObject root, System.Func<GameObject, bool> open, List<GameObject> closed )
 	{
 		var found = new List<GameObject> { root };
 		var seen = new HashSet<GameObject> { root };
@@ -126,32 +126,12 @@ public sealed class SafeguardJoins
 			foreach ( var join in here )
 			{
 				var next = join.From == found[i] ? join.To : join.From;
-				if ( !join.Look && Follows( next ) && seen.Add( next ) && open( next ) ) found.Add( next );
+				if ( join.Look || seen.Contains( next ) || !Follows( next ) ) continue;
+				seen.Add( next );
+				(open( next ) ? found : closed).Add( next );
 			}
 		}
 		return found;
-	}
-
-	/// <summary>The open roots whose copy would take along a closed one.</summary>
-	public HashSet<Guid> Reaching( System.Func<GameObject, bool> open )
-	{
-		var found = new List<GameObject>();
-		var ids = new HashSet<Guid>();
-		foreach ( var join in All )
-		{
-			if ( join.Look || !Follows( join.From ) || !Follows( join.To ) ) continue;
-			var from = open( join.From );
-			if ( from == open( join.To ) ) continue;
-			var edge = from ? join.From : join.To;
-			if ( ids.Add( edge.Id ) ) found.Add( edge );
-		}
-		for ( var i = 0; i < found.Count; i++ )
-			foreach ( var join in joins[found[i]] )
-			{
-				var next = join.From == found[i] ? join.To : join.From;
-				if ( !join.Look && Follows( next ) && open( next ) && ids.Add( next.Id ) ) found.Add( next );
-			}
-		return ids;
 	}
 
 	/// <summary>Whether this part's own owner joined it to something of the caller's: directly, or with

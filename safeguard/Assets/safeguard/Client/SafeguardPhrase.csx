@@ -22,6 +22,9 @@ public static class SafeguardPhrase
             case "#safeguard.page.clearhint": return "Remove everything you shared, with every player, including those who have left.";
             case "#safeguard.page.confirm": return "Confirm revoke all";
             case "#safeguard.page.confirm_tip": return "Immediately revoke everything you shared on your builds.";
+            case "#safeguard.page.copy_add": return "Not added: parts joined or wired to it are not shared with you. Your copy is unchanged.";
+            case "#safeguard.page.copy_part": return "Copied without the joined or wired parts that are not shared with you.";
+            case "#safeguard.page.copy_whole": return "Not added: your copy has parts left out. Make a new copy without the Run key first.";
             case "#safeguard.page.damage": return "Damage";
             case "#safeguard.page.damage_tip": return "Choose which impacts hurt players and what happens to fast props when released.";
             case "#safeguard.page.danger": return "Confirm removal";

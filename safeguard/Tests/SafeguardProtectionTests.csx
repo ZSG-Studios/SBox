@@ -253,15 +253,16 @@ public static class SafeguardProtectionTests
 			var tie = kind == "latch" ? Weld( shared, closed, null ) : Wire( shared, closed, kind == "Circuit wire" ? actor : null );
 			if ( kind == "latch" ) tie.Flags |= GameObjectFlags.NotNetworked;
 			groups.Read( shared.Scene );
-			var parts = groups.Joins.Copied( shared, x => open.Contains( x ) );
+			var left = new List<GameObject>();
+			var parts = groups.Joins.Copied( shared, x => open.Contains( x ), left );
 			check.True( parts.Count == 2 && parts.Contains( wing ), $"{kind}: a copy takes what is joined and open, not what is closed or beyond it" );
-			check.True( groups.Joins.Reaching( x => open.Contains( x ) ).SetEquals( new[] { shared.Id, wing.Id, beyond.Id } ),
-				"the player's machine is told which builds reach a closed one" );
+			check.True( left.Count == 1 && left[0] == closed, $"{kind}: and names what it left out once" );
 			tie.DestroyImmediate();
 		}
 		groups.Read( shared.Scene );
-		check.True( groups.Joins.Reaching( x => x != roped && x != closed ).SetEquals( new[] { beyond.Id } ),
-			"with nothing tied to it, a build is copied as usual; a rope's look ties nothing" );
+		var none = new List<GameObject>();
+		groups.Joins.Copied( shared, x => x != roped && x != closed, none );
+		check.True( none.Count == 0, "with nothing tied to it, a build is copied as usual; a rope's look ties nothing" );
 	}
 
 	// Picking up a part undoes its weld. Whoever has it by a share of its build may finish the move.
@@ -481,9 +482,17 @@ public static class SafeguardProtectionTests
 				ledger.Physics.Groups.Read( lent.Scene );
 				check.True( None( ledger, guest, kept ) && Every( ledger, guest, lent ) && Every( ledger, actor, kept ),
 					"a wire from the shared build opens nothing and locks nobody out" );
-				var copied = SafeguardProtectionHost.Copied( ledger, guest, lent );
-				check.True( copied.Contains( lent ) && copied.Contains( ofLent ) && !copied.Contains( kept ),
+				var left = new List<GameObject>();
+				var copied = SafeguardProtectionHost.Copied( ledger, guest, lent, left );
+				check.True( copied.Contains( lent ) && copied.Contains( ofLent ) && !copied.Contains( kept ) && left.Contains( kept ),
 					"a copy of the shared build leaves the other build out" );
+				var host = new SafeguardProtectionHost();
+				var without = host.Copy( guest, lent, new Transform( lent.WorldPosition ), false, false );
+				check.True( !string.IsNullOrEmpty( without ), "the guest gets a copy without it" );
+				check.True( host.Copy( guest, lent, new Transform( lent.WorldPosition ), true, false ) is null, "which is not added to another" );
+				lent.Tags.Remove( SafeguardProtection.Tag );
+				check.True( host.Copy( guest, lent, new Transform( lent.WorldPosition ), false, false ) == "", "without protection Sandbox makes its own" );
+				lent.Tags.Add( SafeguardProtection.Tag );
 				wire.DestroyImmediate();
 			}
 			// Taking hold of a part of it undoes the part's weld, as Circuit's own parts do.

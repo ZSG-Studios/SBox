@@ -36,20 +36,33 @@ public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 	}
 
 	/// <summary>Sandbox's own copy asks only about the root it starts from, so this makes one without what is closed.</summary>
-	public override string Copy( Connection caller, GameObject root, Transform at )
+	public override string Copy( Connection caller, GameObject root, Transform at, bool add, bool part )
 	{
+		// Sandbox's tool cannot add to a copy it did not make itself: it would drop what is held without a word.
+		if ( add && part ) return Told( caller, "copy_whole", null );
 		var ledger = SafeguardHost.For( root.Scene );
-		if ( !ledger.IsValid() || !SafeguardProtection.Allows( caller, root, SafeguardTouch.Tool ) ) return null;
-		var parts = Copied( ledger, caller, root );
-		return parts.Count == 0 ? null : Json.Serialize( DuplicationData.CreateFromObjects( parts, at ) );
+		if ( !ledger.IsValid() || !ledger.Protection || !root.Tags.Has( SafeguardProtection.Tag ) || SafeguardProtection.Exempt( caller ) ) return "";
+		if ( !SafeguardProtection.Allows( caller, root, SafeguardTouch.Tool ) ) return null;
+		var closed = new List<GameObject>();
+		var parts = Copied( ledger, caller, root, closed );
+		if ( closed.Count == 0 ) return "";
+		if ( add ) return Told( caller, "copy_add", null );
+		return parts.Count == 0 ? null : Told( caller, "copy_part", Json.Serialize( DuplicationData.CreateFromObjects( parts, at ) ) );
 	}
 
-	/// <summary>What the caller may copy with this root. Never something a player sits in.</summary>
-	public static List<GameObject> Copied( SafeguardHost ledger, Connection caller, GameObject root )
+	static string Told( Connection caller, string phrase, string json )
+	{
+		Notices.SendLocalizedNotice( caller, "block", Color.Red, "#safeguard.page." + phrase, new Dictionary<string, string>(), 6 );
+		return json;
+	}
+
+	/// <summary>What the caller may copy with this root. Never something a player sits in. What is joined to it and
+	/// closed to them is added to <paramref name="closed"/>.</summary>
+	public static List<GameObject> Copied( SafeguardHost ledger, Connection caller, GameObject root, List<GameObject> closed )
 	{
 		var joins = ledger.Physics.Groups.Joins;
 		ledger.Physics.Groups.Read( root.Scene );
-		return joins.Copied( root, x => Owns( ledger, caller, x ) )
+		return joins.Copied( root, x => Owns( ledger, caller, x ), closed )
 			.Where( x => x.GetComponentInChildren<Player>( true ) is null ).ToList();
 	}
 

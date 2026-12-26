@@ -484,11 +484,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 				part => OwnerOf( part ) is { } other ? Account( other ) : null, open );
 			if ( joined.TryGetValue( guest.Id, out var parts ) ) open.UnionWith( parts );
 			loans.Open( guest.Id, physics.Groups, x => Stands( x ), RealTime.Now, open );
-			// What a copy would take along that is closed to them. A paid build is, also with all builds shared.
-			var reaching = physics.Groups.Joins.Reaching( go => OwnerOf( go ) is not { } other || other == guest ||
-				!paid.Contains( go ) && (open.Contains( other.Id ) || open.Contains( go.Id )) );
-			var wire = string.Join( ",", open.OrderBy( x => x ).Select( x => x.ToString() )
-				.Concat( reaching.OrderBy( x => x ).Select( x => "!" + x.ToString() ) ) );
+			var wire = string.Join( ",", open.OrderBy( x => x ) );
 			told.TryGetValue( guest, out var last );
 			if ( wire == (last ?? "") && !(told.ContainsKey( guest ) && last == null) ) continue;
 			told[guest] = wire;
