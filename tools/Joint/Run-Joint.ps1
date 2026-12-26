@@ -189,7 +189,7 @@ function Invoke-Case( $Phase, [string] $Function ) {
 	if ( $addon = Get-Blocker $Phase ) { $summary.Add( "NOTE | $Function | runs although $addon threw in $( $script:Thrown[$addon] ): read its results with that in mind" ) }
 	Write-Host "== $name ($Function)$( if ( $Phase.Files ) { ', covers ' + ( $Phase.Files -join ', ' ) } )"
 	$clock = [Diagnostics.Stopwatch]::StartNew()
-	$since = Get-Date
+	$startedAt = Get-Date
 	$script:PictureFolder = Join-Path $out $name
 	New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
 	$script:Lines.Clear()
@@ -209,7 +209,7 @@ function Invoke-Case( $Phase, [string] $Function ) {
 	if ( $bad -and $broken -notcontains $name ) { $broken.Add( $name ) }
 	# The smoke phase reads from before the editor opened: the engine logs a repeated error five times and then mutes it,
 	# so one that starts as Play starts would be over before the phase begins.
-	Add-ScriptErrors $name $( if ( $name -eq 'smoke' ) { $script:Opened } else { $since } )
+	Add-ScriptErrors $name $( if ( $name -eq 'smoke' ) { $script:Opened } else { $startedAt } )
 	# Said as the phase ends, so it can be read while the run goes on.
 	$ended = @( $summary | Where-Object { $_ -like "* | $Function | *" -or $_ -like "FAIL | $name | *" } )
 	$ended | ForEach-Object { Write-Host "ENDED | $_" }
@@ -319,12 +319,12 @@ try {
 			}
 			if ( $tests ) {
 				$clock = [Diagnostics.Stopwatch]::StartNew()
-				$since = Get-Date
+				$startedAt = Get-Date
 				& powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\Test.ps1" -Changed -Commit $testsSince *>&1 | Tee-Object -FilePath ( Join-Path $out 'addon-tests.log' ) | Out-Host
 				$result = if ( $LASTEXITCODE ) { "FAIL ($LASTEXITCODE)" } elseif ( Select-String -LiteralPath ( Join-Path $out 'addon-tests.log' ) -SimpleMatch 'nothing was run' -Quiet ) { 'NOTHING RUN' } else { 'PASS' }
 				$summary.Add( "$result | unit tests of what differs from $testsSince | $( [int]$clock.Elapsed.TotalSeconds ) s" )
 				if ( $LASTEXITCODE ) { $broken.Add( 'tests' ) }
-				Add-ScriptErrors 'tests' $since
+				Add-ScriptErrors 'tests' $startedAt
 			}
 		}
 		finally { Close-Editor }

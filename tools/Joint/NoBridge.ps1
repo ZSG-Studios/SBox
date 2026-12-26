@@ -17,12 +17,8 @@ $nbOut = @'
 var circuit = CircuitBuildGuard.Rule(); var blueprint = BlueprintBuildGuard.Rule(); var stack = StackBuildGuard.Rule();
 var align = AlignBuildGuard.Rule(); var sign = SignBuildGuard.Rule(); var surface = SurfaceBuildGuard.Rule();
 if ( circuit is null || blueprint is null || stack is null || align is null || sign is null || surface is null ) return "the bridge was not in to begin with";
-Game.Scripting.Globals.Set( "bare.circuit", circuit );
-Game.Scripting.Globals.Set( "bare.blueprint", blueprint );
-Game.Scripting.Globals.Set( "bare.stack", stack );
-Game.Scripting.Globals.Set( "bare.align", align );
-Game.Scripting.Globals.Set( "bare.sign", sign );
-Game.Scripting.Globals.Set( "bare.surface", surface );
+// As objects: the store keeps a value's own class, which is the bridge's, not the rule type asked for here.
+Game.Scripting.Globals.Set( "bare.rules", new object[] { circuit, blueprint, stack, align, sign, surface } );
 CircuitServerAdapter.InstallPassive( x => false );
 CircuitBuildGuard.Use( null );
 BlueprintBuildGuard.Use( null );
@@ -34,12 +30,13 @@ return (CircuitBuildGuard.Rule() is null && BlueprintBuildGuard.Rule() is null &
 '@
 $nbBack = @'
 CircuitServerAdapter.InstallPassive( null );
-CircuitBuildGuard.Use( Game.Scripting.Globals.Get<CircuitBuildRule>( "bare.circuit", null ) );
-BlueprintBuildGuard.Use( Game.Scripting.Globals.Get<BlueprintBuildRule>( "bare.blueprint", null ) );
-StackBuildGuard.Use( Game.Scripting.Globals.Get<StackBuildRule>( "bare.stack", null ) );
-AlignBuildGuard.Use( Game.Scripting.Globals.Get<AlignBuildRule>( "bare.align", null ) );
-SignBuildGuard.Use( Game.Scripting.Globals.Get<SignBuildRule>( "bare.sign", null ) );
-SurfaceBuildGuard.Use( Game.Scripting.Globals.Get<SurfaceBuildRule>( "bare.surface", null ) );
+var rules = Game.Scripting.Globals.Get<object[]>( "bare.rules", null );
+CircuitBuildGuard.Use( (CircuitBuildRule)rules[0] );
+BlueprintBuildGuard.Use( (BlueprintBuildRule)rules[1] );
+StackBuildGuard.Use( (StackBuildRule)rules[2] );
+AlignBuildGuard.Use( (AlignBuildRule)rules[3] );
+SignBuildGuard.Use( (SignBuildRule)rules[4] );
+SurfaceBuildGuard.Use( (SurfaceBuildRule)rules[5] );
 return "";
 '@
 $nbIn = 'return (CircuitBuildGuard.Rule() is not null && BlueprintBuildGuard.Rule() is not null && StackBuildGuard.Rule() is not null && AlignBuildGuard.Rule() is not null && SignBuildGuard.Rule() is not null && SurfaceBuildGuard.Rule() is not null).ToString();'
