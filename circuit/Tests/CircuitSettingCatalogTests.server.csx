@@ -52,5 +52,22 @@ public static class CircuitSettingCatalogTests
 			patch[name] = values[name]?.DeepClone();
 			check.True( CircuitWireSettings.Accepts( part, patch.ToJsonString() ), entry.Id + " accepts " + name );
 		}
+
+		if ( part is CircuitForcePart old ) Rules( check, old, entry.Id );
+	}
+
+	// A part from before the new rules must show the switch to them, off, and pass it on.
+	static void Rules( CircuitCheck check, CircuitForcePart part, string id )
+	{
+		part.NewPush = false;
+		var live = CircuitCatalogSheet.LiveDraft( part );
+		var draft = live is null ? null : CircuitPartSettings.For( live ) as CircuitForceDraft;
+		check.True( draft is not null, id + " offers the switch to the new rules" );
+		if ( draft is null ) return;
+		check.True( !draft.NewPush, id + " shows it off on an old part" );
+		draft.NewPush = true;
+		var patch = new JsonObject();
+		patch["NewPush"] = JsonNode.Parse( live.Settings ).AsObject()["NewPush"]?.DeepClone();
+		check.True( draft.NewPush && CircuitWireSettings.Accepts( part, patch.ToJsonString() ), id + " can be switched over" );
 	}
 }

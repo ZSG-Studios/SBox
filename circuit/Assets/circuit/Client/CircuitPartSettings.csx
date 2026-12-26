@@ -65,6 +65,7 @@ public class CircuitPartSettings
 			case "physics.wheel": result = new CircuitWheelDraft(); break;
 			case "sensor.ranger": result = new CircuitRangerDraft(); break;
 			case "sensor.gps": result = new CircuitGpsDraft(); break;
+			case "sensor.gyroscope": result = new CircuitGyroscopeDraft(); break;
 			case "sensor.speedometer": result = new CircuitSpeedometerDraft(); break;
 			case "sensor.target_finder": result = new CircuitTargetFinderDraft(); break;
 			case "sensor.zone": result = new CircuitZoneDraft(); break;
@@ -742,6 +743,9 @@ public sealed class CircuitGpsDraft : CircuitForceDraft
 		set => Values.Write( "Relative", Json.ToNode( value ) );
 	}
 }
+
+/// <summary>Only the switch to the new rules, for one placed before them.</summary>
+public sealed class CircuitGyroscopeDraft : CircuitForceDraft { }
 
 public sealed class CircuitSpeedometerDraft : CircuitPartSettings
 {
