@@ -15,8 +15,10 @@ worst of both. Test-JointPartsGuest: the second player's part does not weld to t
 Not covered here: a chip, a press and the Wire panel in flight, the duplicator, Blueprint, a guest pilot's view.
 Results go to Exports/Joint/parts.
 #>
-# A frozen aircraft: hull, two wings and a tail, four thrusters, a button, a Sign screen, a seat, ten lamps and 38 ribs.
-# With the button brought on later that is 60 welded roots. A loose box beside it shows what Safeguard does to a prop.
+# A frozen aircraft: hull, two wings, a nose and a tail, a chair, four thrusters, a button, a Sign screen, eleven lamps
+# and 36 ribs. With the button brought on later that is 60 welded roots. The nose outweighs the tail by what the lamps,
+# chair and ribs add, so the whole balances where the thrusters push. The welds are the Weld tool's, rigid. A loose box
+# beside it shows what Safeguard does to a prop.
 $build = @'
 foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
 	if ( old.IsValid() ) old.DestroyImmediate();
@@ -24,7 +26,12 @@ void Weld( GameObject first, GameObject second )
 {
 	var anchor = new GameObject( second, false, "weld" ); anchor.Tags.Add( "constraint" );
 	var holder = new GameObject( first, false, "weld" ); holder.Tags.Add( "constraint" );
-	holder.AddComponent<FixedJoint>().Body = anchor;
+	var joint = holder.AddComponent<FixedJoint>();
+	joint.Attachment = Joint.AttachmentMode.Auto;
+	joint.Body = anchor;
+	joint.EnableCollision = false;
+	joint.AngularFrequency = 0;
+	joint.LinearFrequency = 0;
 	anchor.Enabled = true; holder.Enabled = true;
 }
 GameObject Slab( string name, Vector3 at, Vector3 size, float mass, GameObject on )
@@ -38,7 +45,8 @@ var hull = Slab( "jm_hull", new Vector3( 220, 0, 14 ), new Vector3( 160, 200, 12
 var left = Slab( "jm_s_wing_left", new Vector3( 220, 130, 14 ), new Vector3( 160, 60, 12 ), 20, hull );
 var right = Slab( "jm_s_wing_right", new Vector3( 220, -130, 14 ), new Vector3( 160, 60, 12 ), 20, hull );
 Slab( "jm_s_tail", new Vector3( 320, 0, 14 ), new Vector3( 40, 80, 12 ), 20, hull );
-for ( var i = 0; i < 19; i++ )
+Slab( "jm_s_nose", new Vector3( 120, 0, 14 ), new Vector3( 40, 80, 12 ), 24, hull );
+for ( var i = 0; i < 18; i++ )
 {
 	var x = 160 + i % 5 * 28;
 	var y = 172 + i / 5 * 24;
@@ -53,11 +61,16 @@ CircuitComponent Put( string name, string id, Vector3 at, GameObject on )
 }
 for ( var i = 0; i < 4; i++ )
 	Put( "jm_p_thruster" + i, "physics.vector_thruster", new Vector3( i < 2 ? 155 : 285, i % 2 == 0 ? 85 : -85, 20 ), hull );
-for ( var i = 0; i < 10; i++ )
-	Put( "jm_p_lamp" + i, "display.lamp", new Vector3( 270, -63 + i * 14, 20 ), hull );
+for ( var i = 0; i < 11; i++ )
+	Put( "jm_p_lamp" + i, "display.lamp", new Vector3( 270, -70 + i * 14, 20 ), hull );
 Put( "jm_p_button", "input.button", new Vector3( 161, -51, 20 ), hull );
-var seat = Put( "jm_p_seat", "input.pod", new Vector3( 245, 0, 20 ), hull );
-if ( seat is not null && !seat.GameObject.GetComponentInChildren<BaseChair>( true ).IsValid() ) problems.Add( "the pod has no chair" );
+// A real chair, welded down as a player would; it is part of the structure, not a Circuit part.
+var seat = GameObject.Clone( "entities/sents/chairs/plastic-chair.prefab", new CloneConfig { Transform = new Transform( new Vector3( 245, 0, 20 ) ), StartEnabled = true } );
+if ( !seat.IsValid() || !seat.Components.Get<BaseChair>( FindMode.EverythingInSelfAndDescendants ).IsValid() ) return "FAILED no chair";
+seat.Name = "jm_s_seat";
+Own( seat );
+foreach ( var body in seat.Components.GetAll<Rigidbody>( FindMode.EverythingInSelfAndDescendants ) ) { body.MassOverride = 10; body.MotionEnabled = false; }
+Weld( seat, hull );
 var sign = SignServerHost.Spawn( me, SignDesign.Default(), new Transform( new Vector3( 213, 52, 21 ), Rotation.LookAt( Vector3.Up, Vector3.Forward ) ), hull );
 if ( sign is null ) problems.Add( "no sign" ); else { sign.Name = "jm_p_sign"; sign.Tags.Add( Mark ); }
 Put( "jm_brought", "input.button", new Vector3( 117, -169, 0 ), null );
@@ -89,6 +102,7 @@ foreach ( var (go, pose) in poses )
 {
 	var body = go.GetComponent<Rigidbody>();
 	body.MotionEnabled = false;
+	body.Gravity = true;
 	body.Velocity = Vector3.Zero;
 	body.AngularVelocity = Vector3.Zero;
 	go.WorldTransform = pose;
@@ -121,7 +135,7 @@ var high = hull.WorldPosition.z;
 var began = Time.NowDouble;
 double freed = -1, together = -1;
 Game.Scripting.Globals.Set( "joint.report", "" );
-if ( __PILOT__ ) all.First( x => x.Name == "jm_p_seat" ).GetComponentInChildren<BaseChair>( true ).Sit( player.Controller );
+if ( __PILOT__ ) all.First( x => x.Name == "jm_s_seat" ).GetComponentInChildren<BaseChair>( true ).Sit( player.Controller );
 if ( __FLY__ )
 {
 	foreach ( var go in all.Where( x => x == hull || x.Name.StartsWith( "jm_s_" ) ) ) go.GetComponent<Rigidbody>().MotionEnabled = true;
@@ -147,8 +161,8 @@ Action step = () =>
 		if ( !counts ) continue;
 		off[go] = MathF.Max( off[go], hull.WorldTransform.PointToLocal( go.WorldPosition ).Distance( place[go] ) );
 		if ( !body.MotionEnabled ) stayed[go]++;
-		apart[go] = MathF.Max( apart[go], (body.Velocity - base_.GetVelocityAtPoint( body.MassCenter )).Length );
-		if ( base_.Velocity.Length > 200 && body.Velocity.Length < 0.95f * base_.GetVelocityAtPoint( body.MassCenter ).Length ) slow[go]++;
+		apart[go] = MathF.Max( apart[go], (body.Velocity - base_.GetVelocityAtPoint( body.PhysicsBody.MassCenter )).Length );
+		if ( base_.Velocity.Length > 200 && body.Velocity.Length < 0.95f * base_.GetVelocityAtPoint( body.PhysicsBody.MassCenter ).Length ) slow[go]++;
 	}
 	if ( now - began < __SECONDS__ && Game.Scripting.Globals.Get( "joint.stop", "" ) != "1" ) return;
 	var rows = all.Select( x =>
@@ -214,7 +228,7 @@ var scene = Game.ActiveScene;
 var player = Player.FindLocalPlayer();
 var all = scene.GetAllObjects( false ).Where( x => x.Name.StartsWith( "jm_" ) && x.Root == x && x.Name != "jm_loose" ).ToList();
 var hull = all.First( x => x.Name == "jm_hull" ).GetComponent<Rigidbody>();
-var chair = all.First( x => x.Name == "jm_p_seat" ).GetComponentInChildren<BaseChair>( true );
+var chair = all.First( x => x.Name == "jm_s_seat" ).GetComponentInChildren<BaseChair>( true );
 var what = "__DO__";
 if ( what == "stand" ) { chair.Eject( player.Controller ); return ""; }
 if ( what == "go" ) chair.Sit( player.Controller );
@@ -335,15 +349,14 @@ foreach ( var door in new[] { mounted, alone, first, second } )
 return Done();
 '@
 
-# Cruises the craft level, opens every door, and keeps the craft's level speed and how far the loose doors get.
+# Lets the craft coast, weightless and unpowered, so only the doors can change its speed; then opens every door and
+# keeps the craft's level speed and how far the loose doors get. The speed is given over the first half second: a body
+# just unfrozen drops one given in the same tick.
 $through = @'
 var scene = Game.ActiveScene;
 var all = scene.GetAllObjects( false ).Where( x => x.Root == x && (x.Name.StartsWith( "jm_" ) && x.Name != "jm_loose" || x.Name == "jx_door_craft") ).ToList();
 var hull = all.First( x => x.Name == "jm_hull" ).GetComponent<Rigidbody>();
-var mass = all.Sum( x => x.GetComponent<Rigidbody>().Mass );
-foreach ( var thruster in scene.GetAllComponents<CircuitVectorThruster>() )
-	thruster.Thrust = mass * scene.PhysicsWorld.Gravity.Length / (4 * hull.Mass);
-foreach ( var go in all ) { var body = go.GetComponent<Rigidbody>(); body.MotionEnabled = true; body.Velocity = new Vector3( 300, 0, 0 ); }
+foreach ( var go in all ) { var body = go.GetComponent<Rigidbody>(); body.Gravity = false; body.MotionEnabled = true; }
 var loose = scene.GetAllObjects( false ).Where( x => x.Root == x && x.Name is "jx_door_alone" or "jx_door_a" or "jx_door_b" ).ToList();
 var panel = scene.GetAllObjects( false ).First( x => x.Name == "jx_door_craft" );
 var opens = scene.GetAllComponents<CircuitConstant>().Where( x => x.GameObject.Name == "jx_open" ).ToList();
@@ -362,6 +375,7 @@ Action step = () =>
 	if ( !token.IsValid() ) return;
 	var time = Time.NowDouble - began;
 	var speed = hull.Velocity.WithZ( 0 ).Length;
+	if ( time < 0.5 ) { foreach ( var go in all ) go.GetComponent<Rigidbody>().Velocity = new Vector3( 300, 0, 0 ); return; }
 	if ( time < 1 ) { before = speed; foreach ( var go in loose ) was[go] = go.WorldPosition; return; }
 	if ( !opened ) { opened = true; foreach ( var open in opens ) open.Value = 1; }
 	low = MathF.Min( low, speed );
@@ -602,9 +616,11 @@ function Test-JointParts {
 			Reset-Build
 			Invoke-HostStage $doors | Out-Null
 			Invoke-Game $through | Out-Null
+			# A coasting craft that never got moving would pass the 5% on nothing, so its speed is judged too.
 			Wait-State -What 'the doors read' -Seconds 30 { $box.doors = Invoke-Game 'return Game.Scripting.Globals.Get( "joint.doors", "" );'; $box.doors }
 			$before, $low, $high, $moved, $shown, $still = $box.doors.Split( ';' )
 			Judge 'Fading Door' "the flying craft's door opened and closed (open for $shown ticks, still open $still)" ( [int]$shown -gt 100 -and $still -eq '0' )
+			Judge 'Fading Door' "the craft coasts ($before u/s before the doors open)" ( [double]$before -gt 200 )
 			Judge 'Fading Door' "the craft's speed changes by under 5% ($before u/s, then $low to $high)" ( [double]$low -gt 0.95 * [double]$before -and [double]$high -lt 1.05 * [double]$before )
 			Judge 'Fading Door' "the free panel and the pair move under 2 units while open ($moved)" ( [double]$moved -lt 2 )
 			Invoke-Game $extras | Out-Null
