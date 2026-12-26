@@ -85,10 +85,12 @@ static class Check
 		Console.WriteLine( $"{(scripts ? "PASS" : "FAIL")} {files.Count} scripts, {result.Diagnostics.Count} diagnostics" );
 
 		var types = TypeNames( names );
+		// Before anything is awaited: scripts belong to the thread that loaded them. Its controls take their place.
+		var bodies = ScriptBodies.Check();
 		await Members( group, compiler, gameCode, files, Path.Combine( code, "..", "..", "typed" ) );
 		// A client's scripts name host types that are not there.
 		var members = !server || ScriptMembers.Check( files, compiler.Output.AssemblyData, managed, Usings( gameCode ) );
-		return types && scripts && members ? 0 : 1;
+		return types && scripts && bodies && members ? 0 : 1;
 	}
 
 

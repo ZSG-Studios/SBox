@@ -1,6 +1,7 @@
 # Compiles the addons as players will, with Steam's s&box: plain Sandbox (code whitelist on), then every addon script
 # on it, then asks Steam's script resolver for the engine type names they use. The Server pass also asks it for every
 # engine and .NET member they use, as the script engine refuses one only when its line first runs (SteamCheck/ScriptMembers.cs).
+# Each pass has the engine compile every method body too, which the game leaves until the first call (SteamCheck/ScriptBodies.cs).
 # Compile only: Steam's folder is only read and copied from, nothing there is started.
 #   .\tools\Check-Steam.ps1                     Steam's engine with Steam's own Sandbox, what players have
 #   .\tools\Check-Steam.ps1 -Sandbox <folder>   another addons/sandbox folder
@@ -56,10 +57,12 @@ if ( -not ( Test-Path -LiteralPath $cache ) ) {
 $work = Join-Path ([IO.Path]::GetTempPath()) "buildkit-steam-run-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Force $work | Out-Null
 try {
-	$build = Join-Path $work 'sandbox'
+	$passes = @( if ( $Realm -eq 'Both' ) { 'Server', 'Client' } else { $Realm } )
 	# Copied, as the check writes beside the code it compiles.
-	robocopy (Resolve-Path -LiteralPath $Code).Path (Join-Path $build 'Code') /E /XJ /XD obj bin .vs .vscode /XF *.csproj /NFL /NDL /NJH /NJS /NP | Out-Null
-	if ( $LASTEXITCODE -ge 8 ) { throw "Copying $Code failed (robocopy $LASTEXITCODE)." }
+	foreach ( $pass in $passes ) {
+		robocopy (Resolve-Path -LiteralPath $Code).Path ( Join-Path $work "$pass/sandbox/Code" ) /E /XJ /XD obj bin .vs .vscode /XF *.csproj /NFL /NDL /NJH /NJS /NP | Out-Null
+		if ( $LASTEXITCODE -ge 8 ) { throw "Copying $Code failed (robocopy $LASTEXITCODE)." }
+	}
 
 	$addons = @( 'circuit', 'blueprint', 'stack', 'align', 'access', 'safeguard', 'sign', 'surface' | ForEach-Object { Join-Path $root "$_/Assets" } )
 	$turret = Join-Path ( Split-Path -Parent $root ) 'circuit_turret/Assets'
@@ -96,11 +99,21 @@ try {
 	if ( $LASTEXITCODE -ne 0 ) { throw 'The Steam check tool did not build.' }
 	$exit = 0
 	$expected = @( Get-Content -LiteralPath ( Join-Path $PSScriptRoot 'SteamCheck/csharp-expected.txt' ) | Where-Object { $_ -and -not $_.StartsWith( '#' ) } )
-	foreach ( $pass in $( if ( $Realm -eq 'Both' ) { 'Server', 'Client' } else { $Realm } ) ) {
-		Write-Host "-- $pass"
+	# The passes share nothing, so they run at the same time.
+	$runs = [ordered]@{}
+	foreach ( $pass in $passes ) {
 		$folders = @( $addons; if ( $pass -eq 'Server' ) { $testFolders } )
-		$said = @( & ( Join-Path $tool 'bin/Sandbox.Test.Engine/debug/Sandbox.Test.Engine.exe' ) $cache ( Join-Path $build 'Code' ) $names $pass.ToLowerInvariant() @folders )
-		if ( $LASTEXITCODE -ne 0 ) { $exit = 1 }
+		$given = @( $cache, ( Join-Path $work "$pass/sandbox/Code" ), $names, $pass.ToLowerInvariant() ) + $folders | ForEach-Object { "`"$_`"" }
+		$run = Start-Process -FilePath ( Join-Path $tool 'bin/Sandbox.Test.Engine/debug/Sandbox.Test.Engine.exe' ) -ArgumentList $given -PassThru -NoNewWindow -RedirectStandardOutput ( Join-Path $work "$pass.txt" ) -RedirectStandardError ( Join-Path $work "$pass-errors.txt" )
+		# Without its handle taken now, a finished process gives no exit code.
+		[void]$run.Handle
+		$runs[$pass] = $run
+	}
+	foreach ( $pass in $passes ) {
+		$runs[$pass].WaitForExit()
+		Write-Host "-- $pass"
+		$said = @( Get-Content -LiteralPath ( Join-Path $work "$pass.txt" ), ( Join-Path $work "$pass-errors.txt" ) )
+		if ( $runs[$pass].ExitCode -ne 0 ) { $exit = 1 }
 		$said | Where-Object { $_ -notmatch '^C#: |^\s+at |\sGeneric\s|\sRuntime\s' } | ForEach-Object { Write-Host $_ }
 
 		# Only with every script there: a client's files name host types in places they never reach.
@@ -117,6 +130,8 @@ try {
 	}
 }
 finally {
+	# Stopped halfway, a pass would still hold its files.
+	if ( $runs ) { foreach ( $run in $runs.Values ) { if ( -not $run.HasExited ) { $run.Kill(); $run.WaitForExit() } } }
 	Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
 if ( $exit -ne 0 ) { Write-Host "FAIL Steam compile"; exit 1 }

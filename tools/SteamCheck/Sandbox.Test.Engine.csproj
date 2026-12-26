@@ -9,7 +9,9 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="ScriptMembers.cs" />
+    <Compile Include="ScriptBodies.cs" />
     <Reference Include="$(Managed)\Sandbox.*.dll" Exclude="$(Managed)\Sandbox.Test*.dll" />
     <Reference Include="$(Managed)\Microsoft.CodeAnalysis*.dll" />
+    <Reference Include="$(Managed)\Breen.dll" />
   </ItemGroup>
 </Project>
