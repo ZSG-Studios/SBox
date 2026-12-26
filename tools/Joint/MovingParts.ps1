@@ -1,25 +1,28 @@
 <#
 .SYNOPSIS
-General 9's parts on moving builds: parts moved with the real Physgun on a frozen aircraft stay where put and welded,
-and every part comes along when the hull goes free (grabbed, reloaded, flown, pasted).
+Parts on moving builds: one aircraft of 60 welded roots, used by every case, with Safeguard's rules on and off.
 
 .DESCRIPTION
-Needs the Buildkit Play editor open on Steam's s&box, stopped and saved. One player: real Physgun input.
-Not covered here: a chip, a press and the Wire panel in flight, the duplicator, Blueprint save and load.
-Results and pictures go to Exports/Joint/parts.
+Needs the Buildkit Play editor open on Steam's s&box, stopped and saved. Starts no editor and no guest.
+Cases: a button brought onto the plane with the real Physgun; unfrozen and flown by its thrusters, without and with a
+pilot; launched by hand; a forced lag spike in flight; a stranger's part (only when a guest is already connected, else
+it says NOT RUN). Safeguard's rules are switched in the same session and put back after.
+Every case prints every body: MotionEnabled, speed, offset from its place on the hull, and the worst of both.
+Not covered here: a chip, a press and the Wire panel in flight, the duplicator, Blueprint.
+Results go to Exports/Joint/parts.
 #>
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent ( Split-Path -Parent $PSScriptRoot )
 . "$root\tools\Workshop\Pictures.ps1"
 . "$PSScriptRoot\Guest.ps1"
-. "$PSScriptRoot\Hands.ps1"
 $script:PictureFolder = Join-Path $root 'Exports\Joint\parts'
 $script:Lines = [Collections.Generic.List[string]]::new()
 function Judge( [string] $Phase, [string] $What, [bool] $Ok ) {
 	if ( $Ok ) { Say "PASS | $Phase | $What" } else { Say "FAIL | $Phase | $What"; $script:Failed.Add( "$Phase`: $What" ) }
 }
 
-# A frozen aircraft of three planks. Slots are places on an arc round the eye, so a yaw moves a part along the deck.
+# A frozen aircraft: hull, two wings and a tail, four thrusters, a button, a Sign screen, a seat, ten lamps and 38 ribs.
+# With the button brought on later that is 60 welded roots. A loose box beside it shows what Safeguard does to a prop.
 $build = @'
 foreach ( var old in scene.GetAllObjects( false ).Where( x => x.IsValid() && x.Tags.Has( Mark ) && x.Root == x ).ToArray() )
 	if ( old.IsValid() ) old.DestroyImmediate();
@@ -30,235 +33,355 @@ void Weld( GameObject first, GameObject second )
 	holder.AddComponent<FixedJoint>().Body = anchor;
 	anchor.Enabled = true; holder.Enabled = true;
 }
-var hull = Box( "jm_hull", new Vector3( 220, 0, 14 ), new Vector3( 160, 200, 12 ), Color.White );
-var left = Box( "jm_wing_left", new Vector3( 220, 130, 14 ), new Vector3( 160, 60, 12 ), Color.Green );
-var right = Box( "jm_wing_right", new Vector3( 220, -130, 14 ), new Vector3( 160, 60, 12 ), Color.Green );
-Weld( left, hull );
-Weld( right, hull );
-Vector3 At( float yaw, float reach, float z = 20 ) => new Vector3( 20, 0, z ) + Rotation.FromYaw( yaw ) * new Vector3( reach, 0, 0 );
+GameObject Slab( string name, Vector3 at, Vector3 size, float mass, GameObject on )
+{
+	var go = Box( name, at, size, on is null ? Color.White : Color.Green );
+	go.GetComponent<Rigidbody>().MassOverride = mass;
+	if ( on is not null ) Weld( go, on );
+	return go;
+}
+var hull = Slab( "jm_hull", new Vector3( 220, 0, 14 ), new Vector3( 160, 200, 12 ), 400, null );
+var left = Slab( "jm_s_wing_left", new Vector3( 220, 130, 14 ), new Vector3( 160, 60, 12 ), 20, hull );
+var right = Slab( "jm_s_wing_right", new Vector3( 220, -130, 14 ), new Vector3( 160, 60, 12 ), 20, hull );
+Slab( "jm_s_tail", new Vector3( 320, 0, 14 ), new Vector3( 40, 80, 12 ), 20, hull );
+for ( var i = 0; i < 19; i++ )
+{
+	var x = 160 + i % 5 * 28;
+	var y = 172 + i / 5 * 24;
+	Slab( "jm_s_rib_l" + i, new Vector3( x, y, 14 ), new Vector3( 22, 20, 12 ), 1, left );
+	Slab( "jm_s_rib_r" + i, new Vector3( x, -y, 14 ), new Vector3( 22, 20, 12 ), 1, right );
+}
 CircuitComponent Put( string name, string id, Vector3 at, GameObject on )
 {
 	var part = Part( id, name, at, Vector3.Up, on );
 	if ( part is not null ) part.GameObject.Name = name;
 	return part;
 }
-var button = Put( "jm_button", "input.button", At( -40, 200 ), hull );
-Put( "jm_keypad", "input.keypad", At( -20, 200 ), hull );
-var lamp = Put( "jm_lamp", "display.lamp", At( 0, 200 ), hull );
-Put( "jm_wheel", "physics.wheel", At( 40, 200 ), hull );
-var sign = SignServerHost.Spawn( me, SignDesign.Default(), new Transform( At( 20, 200, 21 ), Rotation.LookAt( Vector3.Up, Vector3.Forward ) ), hull );
-if ( sign is null ) problems.Add( "no sign" ); else { sign.Name = "jm_sign"; sign.Tags.Add( Mark ); }
-Put( "jm_screen", "display.text_screen", At( -30, 250 ), hull );
-Put( "jm_camera", "display.camera", At( -18, 250 ), hull );
-Put( "jm_speaker", "display.sound_emitter", At( -6, 250 ), hull );
-Put( "jm_gate", "gate.string_concat", At( 6, 250 ), hull );
-var thruster = Put( "jm_thruster", "physics.vector_thruster", At( 18, 250 ), hull );
-Put( "jm_hoverball", "physics.hoverball", At( 30, 250 ), hull );
-var seat = Put( "jm_seat", "input.pod", new Vector3( 160, 0, 20 ), hull );
-Put( "jm_stacked", "input.button", At( 18, 250, 30 ), thruster?.GameObject );
-Wire( button, "Out", thruster, "On" );
-// Two buttons on the floor, frozen by placing: one is moved onto the plane later, one stays.
-Put( "jm_brought", "input.button", At( 60, 195, 0 ), null );
-Put( "jm_floor", "input.button", At( -60, 195, 0 ), null );
-Look( new Vector3( 20, 0, 0 ), At( 0, 200 ) );
+for ( var i = 0; i < 4; i++ )
+	Put( "jm_p_thruster" + i, "physics.vector_thruster", new Vector3( i < 2 ? 155 : 285, i % 2 == 0 ? 85 : -85, 20 ), hull );
+for ( var i = 0; i < 10; i++ )
+	Put( "jm_p_lamp" + i, "display.lamp", new Vector3( 270, -63 + i * 14, 20 ), hull );
+Put( "jm_p_button", "input.button", new Vector3( 161, -51, 20 ), hull );
+var seat = Put( "jm_p_seat", "input.pod", new Vector3( 245, 0, 20 ), hull );
+if ( seat is not null && !seat.GameObject.GetComponentInChildren<BaseChair>( true ).IsValid() ) problems.Add( "the pod has no chair" );
+var sign = SignServerHost.Spawn( me, SignDesign.Default(), new Transform( new Vector3( 213, 52, 21 ), Rotation.LookAt( Vector3.Up, Vector3.Forward ) ), hull );
+if ( sign is null ) problems.Add( "no sign" ); else { sign.Name = "jm_p_sign"; sign.Tags.Add( Mark ); }
+Put( "jm_brought", "input.button", new Vector3( 117, -169, 0 ), null );
+var loose = Box( "jm_loose", new Vector3( 220, 420, 14 ), new Vector3( 24, 24, 24 ), Color.Red );
+loose.GetComponent<Rigidbody>().MotionEnabled = true;
+Look( new Vector3( 20, 0, 0 ), new Vector3( 200, 0, 20 ) );
 return Done();
 '@
 
-# Everything about the build whose hull is nearest __Y__: where each part is on the hull, what holds it, whether it is free.
-$state = @'
+# The places every case starts from, taken once, with the button already on the plane.
+$keep = @'
 var scene = Game.ActiveScene;
-var hull = scene.GetAllObjects( false ).Where( x => x.Name == "jm_hull" ).OrderBy( x => MathF.Abs( x.WorldPosition.y - __Y__ ) ).First();
-var rows = new List<string>();
-foreach ( var go in scene.GetAllObjects( false ).Where( x => x.Name.StartsWith( "jm_" ) && x.WorldPosition.Distance( hull.WorldPosition ) < 420 ) )
-{
-	var joint = CircuitPartMount.Mounted( go ) ?? SignPartMount.Mounted( go );
-	var body = go.GetComponent<Rigidbody>();
-	var local = hull.WorldTransform.PointToLocal( go.WorldPosition );
-	rows.Add( $"{go.Name};{local.x:0.0};{local.y:0.0};{local.z:0.0};{(joint?.Body is { } on ? on.Root.Name : "")};{(body is { MotionEnabled: true } ? 1 : 0)};{go.WorldPosition.x:0.0};{go.WorldPosition.y:0.0};{go.WorldPosition.z:0.0}" );
-}
-return string.Join( "|", rows );
+var all = scene.GetAllObjects( false ).Where( x => x.Name.StartsWith( "jm_" ) && x.Root == x ).ToList();
+Game.Scripting.Globals.Set( "joint.pose", all.ToDictionary( x => x, x => x.WorldTransform ) );
+return all.Count( x => x.Name != "jm_loose" ).ToString();
 '@
 
-# The hull is flown up and along for two seconds; how far any welded part strays from its place on it, tick by tick.
-$fly = @'
-var scene = Game.ActiveScene;
-var hull = scene.GetAllObjects( false ).First( x => x.Name == "jm_hull" );
-var parts = scene.GetAllObjects( false ).Where( x => x.Name.StartsWith( "jm_" ) && x != hull && x.Name is not ("jm_floor" or "jm_wing_left" or "jm_wing_right")
-	&& (CircuitPartMount.Mounted( x ) ?? SignPartMount.Mounted( x )) is not null ).ToList();
-var at = parts.ToDictionary( x => x, x => hull.WorldTransform.PointToLocal( x.WorldPosition ) );
-foreach ( var name in new[] { "jm_hull", "jm_wing_left", "jm_wing_right" } )
-	scene.GetAllObjects( false ).First( x => x.Name == name ).GetComponent<Rigidbody>().MotionEnabled = true;
-var token = new GameObject( true, "joint_fly" );
-var began = Time.NowDouble;
-var worst = 0f;
-Action step = () =>
+$reset = @'
+var player = Player.FindLocalPlayer();
+var poses = Game.Scripting.Globals.Get( "joint.pose", new Dictionary<GameObject, Transform>() );
+foreach ( var go in poses.Keys )
 {
-	if ( !token.IsValid() ) return;
-	var body = hull.GetComponent<Rigidbody>();
-	body.Velocity = new Vector3( 60, 0, 120 );
-	body.AngularVelocity = new Vector3( 0, 0, 0.3f );
-	foreach ( var (part, was) in at ) worst = MathF.Max( worst, hull.WorldTransform.PointToLocal( part.WorldPosition ).Distance( was ) );
-	if ( Time.NowDouble - began < 2 ) return;
-	Game.Scripting.Globals.Set<string>( "joint.fly", $"{parts.Count};{worst:0.0};{hull.WorldRotation.Up.z:0.00}" );
-	token.Destroy();
-};
-scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "fly" );
+	var chair = go.GetComponentInChildren<BaseChair>( true );
+	if ( chair.IsValid() && chair.IsOccupied ) chair.Eject( player.Controller );
+}
+foreach ( var thruster in Game.ActiveScene.GetAllComponents<CircuitVectorThruster>() ) thruster.Thrust = 0;
+foreach ( var (go, pose) in poses )
+{
+	var body = go.GetComponent<Rigidbody>();
+	body.MotionEnabled = false;
+	body.Velocity = Vector3.Zero;
+	body.AngularVelocity = Vector3.Zero;
+	go.WorldTransform = pose;
+	go.Network.ClearInterpolation();
+}
+player.WorldPosition = new Vector3( 20, 0, 0 );
+var loose = poses.Keys.First( x => x.Name == "jm_loose" );
+loose.GetComponent<Rigidbody>().MotionEnabled = true;
 return "";
 '@
 
-# The real Blueprint tool: copy the build by aiming at its hull, then paste it frozen or loose to the side.
-$blueprint = @'
-var body = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer().GameObject;" );
-var controller = body.GetComponent<PlayerController>();
-void Aim( Vector3 at ) => controller.EyeAngles = Rotation.LookAt( at - Game.ActiveScene.Camera.WorldPosition ).Angles();
-async Task Tap( string action )
+# Watches every body each tick from the hull's point of view. With __FLY__ it also unfreezes the structure (the parts
+# must come by themselves) and runs the thrusters. It ends after __SECONDS__ and leaves a report.
+$record = @'
+var scene = Game.ActiveScene;
+var player = Player.FindLocalPlayer();
+var all = scene.GetAllObjects( false ).Where( x => x.Name.StartsWith( "jm_" ) && x.Root == x && x.Name != "jm_loose" ).OrderBy( x => x.Name ).ToList();
+var hull = all.First( x => x.Name == "jm_hull" );
+var base_ = hull.GetComponent<Rigidbody>();
+var place = all.ToDictionary( x => x, x => hull.WorldTransform.PointToLocal( x.WorldPosition ) );
+var off = all.ToDictionary( x => x, x => 0f );
+var apart = all.ToDictionary( x => x, x => 0f );
+var stayed = all.ToDictionary( x => x, x => 0 );
+var high = hull.WorldPosition.z;
+var began = Time.NowDouble;
+double freed = -1, together = -1;
+Game.Scripting.Globals.Set( "joint.report", "" );
+if ( __PILOT__ ) all.First( x => x.Name == "jm_p_seat" ).GetComponentInChildren<BaseChair>( true ).Sit( player.Controller );
+if ( __FLY__ )
 {
-	var token = new GameObject( true, "joint_tap" );
-	var began = Time.NowDouble;
-	Action step = () =>
+	foreach ( var go in all.Where( x => x == hull || x.Name.StartsWith( "jm_s_" ) ) ) go.GetComponent<Rigidbody>().MotionEnabled = true;
+	var mass = all.Sum( x => x.GetComponent<Rigidbody>().Mass );
+	foreach ( var thruster in scene.GetAllComponents<CircuitVectorThruster>() )
+		thruster.Thrust = mass * scene.PhysicsWorld.Gravity.Length * 1.25f / (4 * base_.Mass);
+}
+var token = new GameObject( true, "joint_record" );
+Action step = () =>
+{
+	if ( !token.IsValid() ) return;
+	var now = Time.NowDouble;
+	if ( freed < 0 && base_.MotionEnabled ) freed = now;
+	if ( freed >= 0 && together < 0 && all.All( x => x.GetComponent<Rigidbody>().MotionEnabled ) ) together = now - freed;
+	high = MathF.Max( high, hull.WorldPosition.z );
+	// Half a second for the parts to come along, then everything counts.
+	var counts = freed >= 0 && now - freed > 0.5;
+	foreach ( var go in all )
 	{
-		if ( !token.IsValid() ) return;
-		var time = Time.NowDouble - began;
-		Sandbox.Input.SetAction( action, time > 0.1 && time < 0.3 );
-		if ( time > 0.5 ) token.Destroy();
-	};
-	Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "tap" );
-	Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", "tap" );
-	await Task.Delay( 900, cancellationToken );
-}
-Game.Scripting.Run<string>( "Player.FindLocalPlayer().GetComponent<PlayerInventory>().SetToolMode( \"blueprint\" ); return \"\";" );
-body.WorldPosition = new Vector3( 20, 0, 0 );
-await Task.Delay( 900, cancellationToken );
-if ( __COPY__ )
-{
-	Game.Scripting.Run<string>( "var t = (BlueprintTool)Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>().GetCurrentMode(); t.Clipboard.Clear(); t.AreaSelect = false; return \"\";" );
-	for ( var i = 0; i < 20; i++ ) { Aim( new Vector3( 150, 60, 20 ) ); await Task.Delay( 30, cancellationToken ); }
-	await Tap( "attack2" );
-	await Task.Delay( 2500, cancellationToken );
-}
-Game.Scripting.Run<string>( "var t = (BlueprintTool)Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>().GetCurrentMode(); t.PasteFrozen = __FROZEN__; t.PasteAtOriginal = false; t.KeepConstraints = true; return \"\";" );
-body.WorldPosition = new Vector3( 20, __SIDE__, 0 );
-await Task.Delay( 600, cancellationToken );
-for ( var i = 0; i < 20; i++ ) { Aim( new Vector3( 220, __SIDE__, 0 ) ); await Task.Delay( 30, cancellationToken ); }
-await Tap( "attack1" );
-await Task.Delay( 5000, cancellationToken );
-return new { text = Game.Scripting.Run<string>( "var t = (BlueprintTool)Player.FindLocalPlayer().GetComponent<PlayerInventory>().GetWeapon<Toolgun>().GetCurrentMode(); return t.CopyCount.ToString();" ) };
+		var body = go.GetComponent<Rigidbody>();
+		if ( !counts ) continue;
+		off[go] = MathF.Max( off[go], hull.WorldTransform.PointToLocal( go.WorldPosition ).Distance( place[go] ) );
+		if ( !body.MotionEnabled ) stayed[go]++;
+		apart[go] = MathF.Max( apart[go], (body.Velocity - base_.GetVelocityAtPoint( body.MassCenter )).Length );
+	}
+	if ( now - began < __SECONDS__ ) return;
+	var rows = all.Select( x =>
+	{
+		var body = x.GetComponent<Rigidbody>();
+		return $"{x.Name};{(body.MotionEnabled ? 1 : 0)};{body.Velocity.Length:0};{hull.WorldTransform.PointToLocal( x.WorldPosition ).Distance( place[x] ):0.0};{off[x]:0.0};{apart[x]:0};{stayed[x]}";
+	} );
+	Game.Scripting.Globals.Set( "joint.report", $"{together:0.00};{high - place[hull].z:0};{hull.WorldRotation.Up.z:0.00}|" + string.Join( "|", rows ) );
+	token.Destroy();
+};
+scene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "record" );
+return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).WorldPosition.z.ToString( "0" );
 '@
 
-function Get-Parts( [float] $Side = 0 ) {
-	$map = @{}
-	foreach ( $row in ( Invoke-Script $script:HostGame $state.Replace( '__Y__', "$Side" ) ).Split( '|' ) ) {
-		$f = $row.Split( ';' )
-		$map[$f[0]] = [pscustomobject]@{ Local = [double[]]( $f[1], $f[2], $f[3] ); On = $f[4]; Free = $f[5] -eq '1'; World = [double[]]( $f[6], $f[7], $f[8] ) }
+# One Physgun action on a world point, over as soon as it is done. "drag" carries it to another point, "throw" flicks it
+# there and lets go, "reload" unfreezes the whole build.
+$hands = @'
+var body = Game.Scripting.Run<GameObject>( "return Player.FindLocalPlayer().GameObject;" );
+var controller = body.GetComponent<PlayerController>();
+Game.Scripting.Run<string>( "var i = Player.FindLocalPlayer().GetComponent<PlayerInventory>(); i.SwitchWeapon( i.GetWeapon<Physgun>() ); return \"\";" );
+body.WorldPosition = new Vector3( 20, 0, 0 );
+await Task.Delay( 300, cancellationToken );
+var from = new Vector3( __FX__f, __FY__f, __FZ__f );
+var to = new Vector3( __TX__f, __TY__f, __TZ__f );
+var mode = "__MODE__";
+Angles Toward( Vector3 at ) => Rotation.LookAt( at - Game.ActiveScene.Camera.WorldPosition ).Angles();
+for ( var i = 0; i < 10; i++ ) { controller.EyeAngles = Toward( from ); await Task.Delay( 30, cancellationToken ); }
+var start = Rotation.From( Toward( from ) );
+var end = Rotation.From( Toward( to ) );
+var turn = mode == "throw" ? 0.2f : 0.8f;
+var until = mode == "reload" ? 0.4f : mode == "throw" ? 0.8f : 1.6f;
+var token = new GameObject( true, "joint_hands" );
+var began = Time.NowDouble;
+Action step = () =>
+{
+	if ( !token.IsValid() ) return;
+	var time = (float)(Time.NowDouble - began);
+	if ( mode == "reload" ) Sandbox.Input.SetAction( "reload", time > 0.1f && time < 0.3f );
+	else
+	{
+		Sandbox.Input.SetAction( "attack1", time > 0.1f && time < until );
+		controller.EyeAngles = Rotation.Slerp( start, end, Math.Clamp( (time - 0.6f) / turn, 0f, 1f ) ).Angles();
 	}
-	return $map
+	if ( time > until + 0.2f ) token.Destroy();
+};
+Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartFixedUpdate, 5, step, "joint", "hands" );
+Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", "hands" );
+while ( token.IsValid() ) await Task.Delay( 100, cancellationToken );
+return new { text = "done" };
+'@
+
+# Eight real frames of a fifth of a second each, with the loose box thrown up so that it is awake for them.
+$spike = @'
+Game.Scripting.Run<string>( "var go = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == \"jm_loose\" ); go.GetComponent<Rigidbody>().Velocity = new Vector3( 0, 0, 250 ); return \"\";" );
+var frames = 0;
+var token = new GameObject( true, "joint_spike" );
+Action step = () =>
+{
+	if ( !token.IsValid() ) return;
+	System.Threading.Thread.Sleep( 200 );
+	if ( ++frames >= 8 ) token.Destroy();
+};
+Game.ActiveScene.AddHook( GameObjectSystem.Stage.StartUpdate, 5, step, "joint", "spike" );
+while ( token.IsValid() ) await Task.Delay( 100, cancellationToken );
+return new { text = "done" };
+'@
+
+# Safeguard's rules and build protection, on or off, in the running host.
+$rules = @'
+var host = SafeguardHost.For( Game.ActiveScene );
+var was = $"{host.Protection};{host.Physics.Rules.Enabled}";
+host.Protection = __PROTECT__;
+host.Physics.Rules.Enabled = __GUARD__;
+SafeguardProtectionHost.Mark( Game.ActiveScene, host.Protection );
+return was;
+'@
+
+# The guest's own button, dropped onto the hull with what the Physgun sends, raised on the host.
+$stranger = @'
+var guest = Connection.All.First( x => !x.IsHost );
+var hull = scene.GetAllObjects( false ).First( x => x.Name == "jm_hull" );
+var own = Part( "input.button", "Stranger button", new Vector3( 220, -320, 20 ), Vector3.Up );
+if ( own is null ) return Done();
+var go = own.GameObject;
+Ownable.Set( go, guest );
+go.RunEvent<IPhysgunEvent>( x => x.OnPhysgunPickup() );
+go.WorldPosition = new Vector3( 189, -15, 20.5f );
+go.RunEvent<IPhysgunEvent>( x => x.OnPhysgunDrop() );
+var on = CircuitPartMount.Mounted( go )?.Body;
+var welded = on.IsValid() && on.Root == hull;
+go.Destroy();
+return welded ? "welded" : "refused";
+'@
+
+function Wait-State( [string] $What, [scriptblock] $Test, [int] $Seconds = 30 ) {
+	$clock = [Diagnostics.Stopwatch]::StartNew()
+	while ( $true ) {
+		$value = & $Test
+		if ( $value ) { return $value }
+		if ( $clock.Elapsed.TotalSeconds -gt $Seconds ) { throw "No $What after $Seconds s." }
+		Start-Sleep -Milliseconds 200
+	}
 }
-function Get-Gap( $a, $b ) { [math]::Sqrt( [math]::Pow( $a[0] - $b[0], 2 ) + [math]::Pow( $a[1] - $b[1], 2 ) + [math]::Pow( $a[2] - $b[2], 2 ) ) }
-# A place on the arc round the eye: the same as At() in the build.
-function Get-Slot( [float] $Yaw, [float] $Reach = 200, [float] $Height = 22 ) {
-	$r = $Yaw * [math]::PI / 180
-	return [double[]]( ( 20 + $Reach * [math]::Cos( $r ) ), ( $Reach * [math]::Sin( $r ) ), $Height )
+function Invoke-Game( [string] $Code, [hashtable] $With = @{} ) {
+	foreach ( $key in $With.Keys ) { $Code = $Code.Replace( "__${key}__", "$( $With[$key] )" ) }
+	return Invoke-Script $script:HostGame $Code
 }
-# Welded parts of the build that moved from their place on the hull, or aren't free although the hull is.
-function Test-Follows( [string] $Phase, $Before, $After ) {
-	$behind = @( foreach ( $name in $Before.Keys | Where-Object { $_ -ne 'jm_hull' -and $Before[$_].On } ) {
-		if ( -not $After.ContainsKey( $name ) ) { "$name missing" }
-		elseif ( ( Get-Gap $Before[$name].Local $After[$name].Local ) -gt 3 -or -not $After[$name].Free ) { $name }
-	} )
-	Judge $Phase "every welded part comes with the hull (left behind: $( $behind -join ', ' ))" ( $After['jm_hull'].Free -and $behind.Count -eq 0 )
+function Use-Hands( [string] $Mode, $From, $To = $From ) {
+	$with = @{ MODE = $Mode; FX = "$($From[0])"; FY = "$($From[1])"; FZ = "$($From[2])"; TX = "$($To[0])"; TY = "$($To[1])"; TZ = "$($To[2])" }
+	Invoke-Code $script:HostGame $hands $with | Out-Null
+}
+# Back to where every case starts. The wait lets each part see itself frozen before the next case moves the build.
+function Reset-Build {
+	Invoke-Game $reset | Out-Null
+	Start-Sleep -Milliseconds 500
+}
+function Start-Record( [bool] $Fly, [bool] $Pilot, [double] $Seconds ) {
+	return Invoke-Game $record @{ FLY = "$Fly".ToLower(); PILOT = "$Pilot".ToLower(); SECONDS = "$Seconds" }
+}
+# Prints every body and judges them together. $Off is how far a part may be from its place.
+function Read-Record( [string] $Case, [double] $Off = 3 ) {
+	$report = Wait-State 'report' { Invoke-Game 'return Game.Scripting.Globals.Get( "joint.report", "" );' }
+	$head, $rows = $report.Split( '|' )
+	$together, $climbed, $upright = $head.Split( ';' )
+	Say "NOTE | $Case | all free after $together s, hull climbed $climbed, upright $upright"
+	Say "BODY | $Case | name | MotionEnabled | speed | offset | worst offset | worst speed apart from the hull | ticks frozen"
+	$frozen = @(); $drifted = @(); $alone = @()
+	foreach ( $row in $rows ) {
+		$name, $free, $speed, $offset, $worst, $apart, $ticks = $row.Split( ';' )
+		Say "BODY | $Case | $name | $free | $speed | $offset | $worst | $apart | $ticks"
+		if ( $free -ne '1' -or [int]$ticks -gt 0 ) { $frozen += $name }
+		if ( [double]$worst -gt $Off ) { $drifted += $name }
+		if ( [double]$apart -gt 40 ) { $alone += $name }
+	}
+	Judge $Case "all $( $rows.Count ) bodies are there" ( $rows.Count -eq 60 )
+	Judge $Case "none stays frozen ($( $frozen -join ', ' ))" ( $frozen.Count -eq 0 -and [double]$together -ge 0 -and [double]$together -lt 0.5 )
+	Judge $Case "none is slowed alone ($( $alone -join ', ' ))" ( $alone.Count -eq 0 )
+	Judge $Case "none drifts more than $Off from its place ($( $drifted -join ', ' ))" ( $drifted.Count -eq 0 )
+	return [double]$climbed
+}
+function Invoke-Case( [string] $Name, [scriptblock] $Steps ) {
+	$clock = [Diagnostics.Stopwatch]::StartNew()
+	try { & $Steps }
+	catch { $script:Failed.Add( "$Name`: $_" ); Say "FAIL | $Name | $_" }
+	Say "TIME | $Name | $( '{0:0.0}' -f $clock.Elapsed.TotalSeconds ) s"
 }
 
 $failure = $null
+$total = [Diagnostics.Stopwatch]::StartNew()
 try {
 	Invoke-PictureSession 'joint-parts' {
 		$script:Lines.Clear()
 		$script:HostGame = $script:HarnessEditorId
+		$was = $null
 		try {
-			Invoke-HostStage $build | Out-Null
-			Start-Sleep -Seconds 2
-			Save-Picture 'parts-built'
-
-			# 1: moved along the plane, each stays where put, welded. The keypad is frozen with a right click.
-			foreach ( $move in @( @( 'jm_button', -40, -30, 'drag' ), @( 'jm_keypad', -20, -10, 'freeze' ), @( 'jm_lamp', 0, 10, 'drag' ), @( 'jm_sign', 20, 30, 'drag' ), @( 'jm_wheel', 40, 48, 'drag' ) ) ) {
-				$name, $a, $b, $mode = $move
-				$was = ( Get-Parts )[$name]
-				Use-Hands $mode $was.World ( Get-Slot $b 200 $was.World[2] )
-				$now = ( Get-Parts )[$name]
-				Start-Sleep -Seconds 1
-				$later = ( Get-Parts )[$name]
-				Judge 'Move' "$name is moved, stays and is welded (moved $( '{0:0}' -f ( Get-Gap $was.Local $now.Local ) ), then $( '{0:0.0}' -f ( Get-Gap $now.Local $later.Local ) ), on '$( $later.On )')" (
-					( Get-Gap $was.Local $now.Local ) -gt 10 -and ( Get-Gap $now.Local $later.Local ) -lt 1 -and $later.On -like 'jm_*' )
-			}
-			Save-Picture 'parts-moved'
-
-			# 2: a click that moves nothing.
-			$was = ( Get-Parts )['jm_gate']
-			Use-Hands 'click' $was.World
-			$now = ( Get-Parts )['jm_gate']
-			Judge 'Click' "a click leaves the gate as it was (on '$( $now.On )')" ( ( Get-Gap $was.Local $now.Local ) -lt 1 -and $now.On -eq $was.On )
-
-			# The floor button is brought onto the plane; the sound emitter is moved off into the air.
-			$was = ( Get-Parts )['jm_brought']
-			Use-Hands 'drag' $was.World ( Get-Slot -30 170 22 )
-			$now = ( Get-Parts )['jm_brought']
-			Judge 'Brought' "a button frozen on the floor, moved onto the plane, is welded to it (on '$( $now.On )')" ( $now.On -like 'jm_*' )
-			$was = ( Get-Parts )['jm_speaker']
-			Use-Hands 'drag' $was.World ( Get-Slot 0 250 220 )
-			$now = ( Get-Parts )['jm_speaker']
-			Judge 'Off' "a part moved into the air comes free (on '$( $now.On )')" ( -not $now.On )
-
-			# 4 and 5: flown.
-			$stay = ( Get-Parts )['jm_floor']
-			Invoke-Script $script:HostGame $fly | Out-Null
-			Start-Sleep -Seconds 4
-			$flown = Invoke-Script $script:HostGame 'return Game.Scripting.Globals.Get<string>( "joint.fly", "0;999;0" );'
-			$count, $worst, $up = $flown.Split( ';' )
-			Judge 'Fly' "$count welded parts stay on the flying hull (furthest off $worst, hull upright $up)" ( [int]$count -ge 12 -and [double]$worst -lt 3 -and [double]$up -gt 0.9 )
-			Save-Picture 'parts-flown'
-			Judge 'Floor' 'the button left on the floor stays there' ( ( Get-Gap $stay.World ( Get-Parts )['jm_floor'].World ) -lt 1 )
-
-			# 3: one part frozen, then only the hull is grabbed; and again with reload.
-			foreach ( $way in 'grab', 'reload' ) {
+			$script:was = $null
+			Invoke-Case 'Build' {
 				Invoke-HostStage $build | Out-Null
-				Start-Sleep -Seconds 2
-				Invoke-Script $script:HostGame 'Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_lamp" ).GetComponent<Rigidbody>().MotionEnabled = false; return "";' | Out-Null
-				$was = Get-Parts
-				$spot = Get-Slot 30 160 20
-				if ( $way -eq 'grab' ) { Use-Hands 'drag' $spot ( [double[]]( $spot[0], $spot[1], 45 ) ) } else { Use-Hands 'reload' $spot }
-				Start-Sleep -Seconds 2
-				Test-Follows "Hull $way" $was ( Get-Parts )
-				Save-Picture "parts-$way"
+				$script:was = Invoke-Game $rules @{ PROTECT = 'true'; GUARD = 'true' }
+				Wait-State 'weld on every part' { ( Invoke-Game 'return Game.ActiveScene.GetAllObjects( false ).Count( x => x.Name.StartsWith( "jm_p_" ) && (CircuitPartMount.Mounted( x ) ?? SignPartMount.Mounted( x )) is not null ).ToString();' ) -eq '17' } | Out-Null
 			}
+			$was = $script:was
 
-			# 6: pasted with Blueprint, frozen and loose, then grabbed by the hull.
-			foreach ( $frozen in $true, $false ) {
-				$side = if ( $frozen ) { 900 } else { -900 }
-				$phase = if ( $frozen ) { 'Pasted frozen' } else { 'Pasted loose' }
-				Invoke-HostStage $build | Out-Null
-				Start-Sleep -Seconds 2
-				$source = Get-Parts
-				Invoke-Code $script:HostGame $blueprint @{ COPY = 'true'; FROZEN = "$frozen".ToLower(); SIDE = "$side" } | Out-Null
-				$pasted = Get-Parts $side
-				Judge $phase 'the paste is where it was aimed' ( [math]::Abs( $pasted['jm_hull'].World[1] - $side ) -lt 300 )
-				if ( [math]::Abs( $pasted['jm_hull'].World[1] - $side ) -ge 300 ) { continue }
-				$lost = @( $source.Keys | Where-Object { $source[$_].On -and -not $pasted.ContainsKey( $_ ) } )
-				Judge $phase "every welded part arrives (missing: $( $lost -join ', ' ))" ( $lost.Count -eq 0 )
-				if ( $frozen ) {
-					$y = $pasted['jm_hull'].World[1]
-					Invoke-Script $script:HostGame "var p = Player.FindLocalPlayer(); p.WorldPosition = new Vector3( 20, $y, 0 ); return `"`";" | Out-Null
-					$key = @( 'jm_hull', 'jm_wing_left', 'jm_wing_right' )
-					Invoke-Script $script:HostGame "foreach ( var n in new[] { `"$( $key -join '", "' )`" } ) Game.ActiveScene.GetAllObjects( false ).Where( x => x.Name == n && MathF.Abs( x.WorldPosition.y - $y ) < 300 ).First().GetComponent<Rigidbody>().MotionEnabled = true; return `"`";" | Out-Null
-					Start-Sleep -Seconds 2
+			Invoke-Case 'Physgun onto it' {
+				# The target is as far from the eye as the button is, which is how the Physgun carries it.
+				Use-Hands 'drag' @( 117, -169, 2 ) @( 215, -30, 22 )
+				$on = Wait-State 'weld' { Invoke-Game 'var on = CircuitPartMount.Mounted( Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_brought" ) )?.Body; return on.IsValid() ? on.Root.Name : "";' } 5
+				Judge 'Physgun onto it' "the button brought from the floor is welded to the plane (on '$on')" ( $on -like 'jm_*' )
+			}
+			Invoke-Case 'Keep' { Judge 'Keep' "60 welded roots ($( $script:count = Invoke-Game $keep; $script:count ))" ( $script:count -eq '60' ) }
+
+			foreach ( $on in $true, $false ) {
+				$state = if ( $on ) { 'rules on' } else { 'rules off' }
+				$flag = "$on".ToLower()
+				Invoke-Game $rules @{ PROTECT = $flag; GUARD = $flag } | Out-Null
+
+				foreach ( $pilot in $false, $true ) {
+					$case = "Flight$( if ( $pilot ) { ' with pilot' } ), $state"
+					Invoke-Case $case {
+						Reset-Build
+						Start-Record $true $pilot 2 | Out-Null
+						$climbed = Read-Record $case
+						Judge $case "it flies (climbed $climbed)" ( $climbed -gt 100 )
+					}
 				}
-				Test-Follows $phase $pasted ( Get-Parts $side )
-				Save-Picture "parts-pasted-$( if ( $frozen ) { 'frozen' } else { 'loose' } )"
+
+				Invoke-Case "Launch by hand, $state" {
+					Reset-Build
+					Start-Record $false $false 7 | Out-Null
+					Use-Hands 'reload' @( 168, 26, 20 )
+					Use-Hands 'throw' @( 168, 26, 20 ) @( 168, 26, 110 )
+					$climbed = Read-Record "Launch by hand, $state" 6
+					Judge "Launch by hand, $state" "it left its place (climbed $climbed)" ( $climbed -gt 10 )
+				}
+
+				Invoke-Case "Lag spike, $state" {
+					Reset-Build
+					$start = [double]( Start-Record $true $false 4.5 )
+					Wait-State 'take off' { [double]( Invoke-Game 'return Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_hull" ).WorldPosition.z.ToString( "0" );' ) -gt $start + 30 } | Out-Null
+					Invoke-Code $script:HostGame $spike | Out-Null
+					Read-Record "Lag spike, $state" | Out-Null
+					$loose = Invoke-Game 'var b = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jm_loose" ).GetComponent<Rigidbody>(); return $"{(b.MotionEnabled ? 1 : 0)};{b.Velocity.Length:0}";'
+					Say "NOTE | Lag spike, $state | the loose box afterwards (MotionEnabled;speed): $loose"
+					Judge "Lag spike, $state" "the loose box is $( if ( $on ) { 'frozen, which shows the spike was seen' } else { 'left alone' } )" ( $loose.StartsWith( '0' ) -eq $on )
+				}
+
+				Invoke-Case "Stranger, $state" {
+					Reset-Build
+					if ( ( Invoke-Game 'return Connection.All.Any( x => !x.IsHost ).ToString();' ) -ne 'True' ) {
+						Say "NOT RUN | Stranger, $state | no guest is connected; Extras.ps1 tries this with one"
+						return
+					}
+					$kept = Save-Shares
+					try {
+						Invoke-Game 'SafeguardMenu.Request( "clear", Guid.Empty, Guid.Empty, "", 0 ); return "";' | Out-Null
+						$got = Invoke-HostStage $stranger
+						if ( $on ) { Judge "Stranger, $state" "a stranger's part does not weld to the protected build ($got)" ( $got -eq 'refused' ) }
+						else { Judge "Stranger, $state" "without protection the same drop welds, so the try was real ($got)" ( $got -eq 'welded' ) }
+					}
+					finally { Restore-Shares $kept }
+				}
 			}
 		}
 		catch { $script:Failed.Add( "$_" ); Say "FAIL | run | $_" }
-		finally { Invoke-PictureScene 'clear' | Out-Null }
+		finally {
+			if ( $was ) {
+				$protect, $guard = $was.Split( ';' )
+				try { Invoke-Game $rules @{ PROTECT = $protect.ToLower(); GUARD = $guard.ToLower() } | Out-Null }
+				catch { $script:Failed.Add( "Putting back Safeguard's rules: $_" ) }
+			}
+			Invoke-PictureScene 'clear' | Out-Null
+		}
 	}
 }
 catch { $failure = "$_" }
+Say "TIME | whole run | $( '{0:0}' -f $total.Elapsed.TotalSeconds ) s"
 if ( $failure ) { Say "RESULT: FAIL`n$failure" } else { Say 'RESULT: PASS' }
 New-Item -ItemType Directory -Force $script:PictureFolder | Out-Null
 [IO.File]::WriteAllLines( ( Join-Path $script:PictureFolder 'results.txt' ), $script:Lines )
