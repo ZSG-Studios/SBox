@@ -15,6 +15,16 @@ Limits are read from the running rules, not written here.
 #>
 . "$PSScriptRoot\Ghosting.ps1"
 
+# Where the punt's crate is, what may move it and what this player's view hits.
+$script:PuntSeen = @'
+var go = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jd_punt" );
+var body = go.GetComponent<Rigidbody>();
+var me = Player.FindLocalPlayer();
+var camera = Game.ActiveScene.Camera;
+var hit = Game.ActiveScene.Trace.Ray( camera.WorldPosition, camera.WorldPosition + camera.WorldRotation.Forward * 600 ).IgnoreGameObjectHierarchy( me.GameObject ).Run();
+return $"crate at {go.WorldPosition}, {go.WorldPosition.Distance( camera.WorldPosition ):0} from the eye, motion {body.MotionEnabled}, mass {body.Mass:0}, proxy {go.IsProxy}, tags {string.Join( " ", go.Tags.TryGetAll() )}; the view hits {(hit.Hit ? hit.GameObject.Root.Name : "nothing")} at {hit.Distance:0}; own health {me.Health:0}";
+'@
+
 # The guest's props, more than 250 units from what is not meant to meet them.
 $script:GuardStage = @'
 var tall = new Vector3( -700, 0, 1525 );
@@ -289,7 +299,12 @@ function Test-JointGuardsGuest {
 			Invoke-Rig $script:GuestGame 'place -700 -220 1;physgun;look jd_punt' | Out-Null
 			Wait-Rig $script:GhostBy 'has the Physgun out' { param( $r ) $r.Physgun -and $r.OnGround -and $r.Aimed }
 			Invoke-Rig $script:GuestGame 'press attack2' | Out-Null
-			Wait-Rig $script:GhostBy 'holds the crate' { param( $r ) $r.Holds -eq 'jd_punt' }
+			try { Wait-Rig $script:GhostBy 'holds the crate' { param( $r ) $r.Holds -eq 'jd_punt' } }
+			catch {
+				# What the pull had to work with, on each game.
+				foreach ( $on in $script:HostGame, $script:GuestGame ) { Say "NOTE | Punt | $( Invoke-Script $on $script:PuntSeen )" }
+				throw
+			}
 			Invoke-Rig $script:GuestGame 'release attack2;aim -700 0 50' | Out-Null
 			Wait-State -What 'the crate hangs in front of the guest' -Seconds 5 {
 				( Invoke-Script $script:HostGame 'var go = Game.ActiveScene.GetAllObjects( false ).First( x => x.Name == "jd_punt" ); return MathF.Abs( go.WorldPosition.x + 700 ) < 15 && go.GetComponent<Rigidbody>().Velocity.Length < 15 ? "yes" : "no";' ) -eq 'yes'
