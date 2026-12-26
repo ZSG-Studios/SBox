@@ -155,7 +155,7 @@ $pasteMeasure = @'
 var thruster = scene.GetAllComponents<CircuitVectorThruster>().FirstOrDefault( x => x.GameObject.Id.ToString() == "__ID__" );
 if ( thruster is null ) return "FAILED no thruster";
 var hull = CircuitPartMount.Mounted( thruster.GameObject )?.Body;
-if ( !hull.IsValid() ) return "FAILED the thruster is welded to nothing";
+if ( hull is null || !hull.IsValid() ) return "FAILED the thruster is welded to nothing";
 var parts = scene.GetAllComponents<CircuitComponent>().Where( x => CircuitPartMount.Mounted( x.GameObject )?.Body == hull ).Select( x => x.GameObject ).ToList();
 var all = parts.Append( hull ).ToArray();
 var wired = thruster.Wires.Any( x => x.Input == "On" && x.Source is not null && parts.Contains( x.Source.GameObject ) );

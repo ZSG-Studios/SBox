@@ -95,8 +95,8 @@ var listeners = own.Components.GetAll<IPhysgunEvent>( FindMode.EnabledInSelfAndD
 foreach ( var x in listeners ) x.OnPhysgunPickup();
 own.WorldPosition = new Vector3( 190, -30, 20.5f );
 foreach ( var x in listeners ) x.OnPhysgunDrop();
-var on = CircuitPartMount.Mounted( own )?.Body;
-return placed + "|" + (on.IsValid() ? on.Root.Name : "");
+var mount = CircuitPartMount.Mounted( own );
+return placed + "|" + (mount is null ? "" : mount.Body.Root.Name);
 '@
 
 $ask = 'SafeguardMenu.Request( "__OP__", Guid.Empty, __WHO__, "__KEY__", __VALUE__ ); return "";'
