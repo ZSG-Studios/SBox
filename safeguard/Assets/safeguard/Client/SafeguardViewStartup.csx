@@ -15,8 +15,11 @@ public sealed class SafeguardViewStartup : GameObjectSystem
 	// What it creates rests it from its own update and arms it again when destroyed.
 	public void Arm()
 	{
-		if ( startup == null && !Scene.IsEditor && !Scene.IsDestroyed )
-			startup = Scene.AddHook( GameObjectSystem.Stage.StartUpdate, -100, () => Ensure(), "Safeguard", "Local view" );
+		if ( Scene.IsEditor || Scene.IsDestroyed ) return;
+		// Always anew: a hook the engine has refused looks no different from a live one. The method is passed
+		// itself, never a lambda, which is refused once code, bindings or input layout change.
+		startup?.Dispose();
+		startup = Scene.AddHook( GameObjectSystem.Stage.StartUpdate, -100, Ensure, "Safeguard", "Local view" );
 	}
 
 	public void Rest()

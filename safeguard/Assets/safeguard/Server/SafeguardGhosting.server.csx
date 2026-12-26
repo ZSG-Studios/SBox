@@ -384,7 +384,8 @@ public sealed class SafeguardGhosting
 	void Apply( SafeguardPropSafety safety )
 	{
 		var root = safety.GameObject;
-		var inside = stuck.TryGetValue( root, out var found ) ? found : null;
+		// Typed: the script engine gives a conditional no type, and then cannot match what is done with it.
+		List<Player> inside = stuck.TryGetValue( root, out var found ) ? found : null;
 		if ( reasons.TryGetValue( root, out var reason ) )
 		{
 			if ( !safety.Ghosted )

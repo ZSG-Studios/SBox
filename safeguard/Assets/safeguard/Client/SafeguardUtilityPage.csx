@@ -34,6 +34,8 @@ public sealed class SafeguardUtilityPage : UtilityPage
 	{
 		base.Tick();
 		if ( !IsVisible || Parent == null ) return;
+		// A guest runs nothing else of ours that could make a missing view.
+		SafeguardGhostView.For( Game.ActiveScene );
 		if ( !IsPageVisible() )
 		{
 			if ( started )

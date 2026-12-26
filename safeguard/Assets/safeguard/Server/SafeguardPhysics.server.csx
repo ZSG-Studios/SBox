@@ -8,6 +8,7 @@ public sealed class SafeguardPhysics
 	public SafeguardGroups Groups { get; set; } = new();
 	private readonly List<SafeguardPropSafety> tracked = new();
 	RealTimeSince sinceAdopt = 10;
+	RealTimeSince sinceView;
 	long order;
 	Scene Scene;
 	readonly SafeguardPhysicsRules rules = new();
@@ -37,6 +38,12 @@ public sealed class SafeguardPhysics
 
 	public void Frame()
 	{
+		// The host's own view, should the hook that makes it have been refused.
+		if ( sinceView >= 1 )
+		{
+			sinceView = 0;
+			SafeguardGhostView.For( Scene );
+		}
 		if ( Networking.IsHost && Scene.IsValid() && Scene == Game.ActiveScene && rules.GuardsOn ) guards.LagGuard( tracked, rules );
 	}
 
