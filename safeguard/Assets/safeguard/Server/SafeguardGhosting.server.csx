@@ -407,7 +407,7 @@ public sealed class SafeguardGhosting
 		// only for a few seconds after it has come to rest.
 		if ( inside is not null )
 		{
-			if ( inside.Any( safety.Caught.Contains ) ) return;
+			if ( inside.Any( x => safety.Caught.Contains( x ) ) ) return;
 			if ( safety.SinceMoving < WalkedIn || safety.SinceGhosted < WalkedIn ) return;
 		}
 		if ( fixtureContacts.Contains( root ) ) return;

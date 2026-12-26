@@ -150,8 +150,8 @@ public static class SafeguardMotionTests
 			check.Equal( 1, guards.LagSpike( used, rules ), "lag that goes on does not" );
 			Clear();
 
-			Ghosts( check, player, new SafeguardPhysicsRules { GhostHeldRadius = 0 }, Props, Clear );
-			Riders( check, player, Props, Clear );
+			Ghosts( check, player, new SafeguardPhysicsRules { GhostHeldRadius = 0 }, ( count, welded, owned ) => Props( count, welded, owned ), () => Clear() );
+			Riders( check, player, ( count, welded, owned ) => Props( count, welded, owned ), () => Clear() );
 		}
 		finally { Clear(); }
 		return check.Result();

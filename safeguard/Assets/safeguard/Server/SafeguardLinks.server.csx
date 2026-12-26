@@ -125,7 +125,7 @@ public sealed class SafeguardBodyGroups
 	{
 		if ( held.TryGetValue( root, out var known ) ) return known;
 		var parts = Walk( welded, root );
-		var pinned = parts.Any( anchored.Contains ) || parts.Count > 1 && parts.Any( x =>
+		var pinned = parts.Any( x => anchored.Contains( x ) ) || parts.Count > 1 && parts.Any( x =>
 			x.Components.GetAll<Rigidbody>( FindMode.EnabledInSelfAndDescendants ).Any( b => !b.MotionEnabled ) );
 		foreach ( var part in parts ) held[part] = pinned;
 		return pinned;

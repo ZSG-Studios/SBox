@@ -16,7 +16,7 @@ public sealed class SafeguardViewStartup : GameObjectSystem
 	public void Arm()
 	{
 		if ( startup == null && !Scene.IsEditor && !Scene.IsDestroyed )
-			startup = Scene.AddHook( GameObjectSystem.Stage.StartUpdate, -100, Ensure, "Safeguard", "Local view" );
+			startup = Scene.AddHook( GameObjectSystem.Stage.StartUpdate, -100, () => Ensure(), "Safeguard", "Local view" );
 	}
 
 	public void Rest()

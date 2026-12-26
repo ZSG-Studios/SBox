@@ -17,7 +17,7 @@ public sealed class SafeguardStartup : GameObjectSystem
 	public void Arm()
 	{
 		if ( startup == null && !Scene.IsEditor && !Scene.IsDestroyed )
-			startup = Scene.AddHook( GameObjectSystem.Stage.StartUpdate, -100, Ensure, "Safeguard", "Host ledger" );
+			startup = Scene.AddHook( GameObjectSystem.Stage.StartUpdate, -100, () => Ensure(), "Safeguard", "Host ledger" );
 	}
 
 	public void Rest()
