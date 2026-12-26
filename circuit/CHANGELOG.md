@@ -1,5 +1,9 @@
 # Circuit changelog
 
+## Direction and power
+
+- **Seat Controller:** new outputs **Drive**, **Turn** and **Climb** give -1, 0 or 1 from two opposite keys, ready for Throttle, Steer and Power. Your old wires stay as they are. (not yet checked in game)
+
 ## Parts on moving builds
 
 - A part, Sign screen or turret you let go on a protected build is welded there only if your tool gun may select that build. Weld Latch and Data Socket welds ask the same for their owner. (not yet checked in game)

@@ -613,9 +613,9 @@ Reads the controls of the player in the seat of the contraption it is built on. 
 > Reload,Use|B|on/off|off|On while the driver holds that key.
 > Aim|A|degrees|0, 0, 0|Where the driver is looking.
 > Driver|E|a player|none|The player in control.
-> Drive|N|-1, 0 or 1|0|Forward minus Backward. Wire it into a wheel's Throttle. Not yet checked in game.
-> Turn|N|-1, 0 or 1|0|Right minus Left. Wire it into a wheel's Steer. Not yet checked in game.
-> Climb|N|-1, 0 or 1|0|Jump minus Duck. Not yet checked in game.
+> Drive|N|-1, 0 or 1|0|1 while the driver holds forward, -1 for backward, 0 for both or neither. Wire it to Throttle or Power. Not yet checked in game.
+> Turn|N|-1, 0 or 1|0|1 while the driver holds right, -1 for left, 0 for both or neither. Wire it to Steer. Not yet checked in game.
+> Climb|N|-1, 0 or 1|0|1 while the driver holds jump, -1 for duck, 0 for both or neither. Not yet checked in game.
 E Drive a wheel forwards and back, and steer it.
 W input.pod.Drive>physics.wheel.Throttle; input.pod.Turn>physics.wheel.Steer
 @control.fading_door
