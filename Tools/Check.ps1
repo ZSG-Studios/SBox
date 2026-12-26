@@ -148,6 +148,31 @@ if ([IO.File]::ReadAllText("$root/Assets/turret/TurretGun.csx") -notmatch '(?s)v
 if ($turretText -notmatch 'MathF\.Max\( Gun\.UsesPrimaryClip \? Gun\.Clip1 : Gun\.Ammo1, 1f \)') { throw 'A mounted gun must not report empty' }
 $coast = [regex]::Match($turretText, '(?s)if \( seen \).*?\r?\n        else\r?\n(.*?)var point = desiredPoint;').Groups[1].Value
 if ($coast -notmatch 'desiredPoint \+= targetPace \* Time\.Delta' -or $coast -match 'AimPoint|WorldPosition|EyePosition') { throw 'A hidden target must be followed by its last seen pace only' }
+# Head first, else the middle of the body, and never more than the two looks.
+$sighted = (($trees | Where-Object FilePath -eq KestrelTurret.csx).GetRoot().DescendantNodes() | Where-Object { $_ -is [Microsoft.CodeAnalysis.CSharp.Syntax.MethodDeclarationSyntax] -and $_.Identifier.Text -eq 'Sighted' }).ToString()
+Add-Type -TypeDefinition @"
+using System;
+public static class KestrelSight {
+    public record struct Vector3(int At);
+    public class Box { public Vector3 Center = new(2); }
+    public class GameObject { public Box GetBounds() => new(); }
+    public class Turret {
+        public int Open, Looks;
+        Vector3 AimPoint( GameObject subject ) => new(1);
+        bool Clear( GameObject subject, Vector3 point ) { Looks++; return (Open & point.At) != 0; }
+        public $sighted
+    }
+    public static void Run() {
+        for ( var open = 0; open < 4; open++ ) {
+            var turret = new Turret { Open = open };
+            var seen = turret.Sighted( new GameObject(), out var point );
+            if ( seen != (open != 0) || turret.Looks != ((open & 1) != 0 ? 1 : 2) || (seen && point.At != ((open & 1) != 0 ? 1 : 2)) ) throw new Exception( "Sight " + open );
+        }
+    }
+}
+"@
+[KestrelSight]::Run()
+"Head or body sight passed"
 "Turning, patience and sight rules passed"
 "Control checks passed, 32 firing states and 4 aim steps"
 # Who counts as a player target, and what a wired input asks for under easy wiring.

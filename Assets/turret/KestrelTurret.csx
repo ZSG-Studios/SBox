@@ -79,6 +79,7 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
     float range = 1800f;
     Vector3 desiredPoint;
     Vector3 targetPace;
+    Vector3 stoodAt;
     double paceAt;
 
     public bool IsMounted => Gun.IsValid();
@@ -478,12 +479,24 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
     // Easy wiring: what a wired input asks for when no Mode is wired.
     public static int EasyMode( bool target, bool aim, bool angles ) => target ? 1 : aim ? 2 : angles ? 3 : 0;
 
-    bool Visible( GameObject subject ) => Eligible( subject ) && Sighted( subject );
+    bool Visible( GameObject subject ) => Eligible( subject ) && Sighted( subject, out _ );
 
     // Its own rocket, or any other shot in flight, is not cover.
-    bool Sighted( GameObject subject )
+    // The head if the mount can see it, else the middle of the body, which a target that is tipped over,
+    // ducked or half behind something still shows. That point is where it aims.
+    bool Sighted( GameObject subject, out Vector3 point )
     {
-        var trace = Scene.Trace.Ray( mount.WorldPosition, AimPoint( subject ) ).WithoutTags( "projectile" )
+        point = AimPoint( subject );
+        if ( Clear( subject, point ) ) return true;
+        var middle = subject.GetBounds().Center;
+        if ( !Clear( subject, middle ) ) return false;
+        point = middle;
+        return true;
+    }
+
+    bool Clear( GameObject subject, Vector3 point )
+    {
+        var trace = Scene.Trace.Ray( mount.WorldPosition, point ).WithoutTags( "projectile" )
             .IgnoreGameObjectHierarchy( GameObject ).IgnoreGameObjectHierarchy( Gun.GameObject ).Run();
         return !trace.StartedSolid && trace.Hit && trace.GameObject?.Root == subject.Root;
     }
@@ -665,7 +678,7 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
             if ( !Eligible( specified ) ) { Forget(); return; }
             if ( !target.IsValid() )
             {
-                if ( !Sighted( specified ) ) return;
+                if ( !Sighted( specified, out _ ) ) return;
                 target = specified;
             }
         }
@@ -680,12 +693,14 @@ public sealed class KestrelTurret : Component, Component.IPressable, IPhysgunEve
             Seek();
             if ( !target.IsValid() ) return;
         }
-        var seen = Sighted( target );
+        var seen = Sighted( target, out var at );
         if ( seen )
         {
-            var at = AimPoint( target );
-            // The target's pace, from two sightings a tick apart. A jump no target makes is not a pace.
-            var moved = hiddenSince == 0 && Time.NowDouble - paceAt < Time.Delta * 1.5 ? (at - desiredPoint) / Time.Delta : Vector3.Zero;
+            // The target's pace, from where it stood a tick apart, so a change between head and body is not movement.
+            // A jump no target makes is not a pace.
+            var stands = target.WorldPosition;
+            var moved = hiddenSince == 0 && Time.NowDouble - paceAt < Time.Delta * 1.5 ? (stands - stoodAt) / Time.Delta : Vector3.Zero;
+            stoodAt = stands;
             targetPace = moved.Length < 2000f ? moved : Vector3.Zero;
             paceAt = Time.NowDouble;
             desiredPoint = at;
