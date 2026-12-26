@@ -106,7 +106,7 @@ public static class AlignMover
 	static Dictionary<GameObject, Transform> Moves( GameObject target, Transform world, AlignLinks links )
 	{
 		var moves = new Dictionary<GameObject, Transform> { { target, world.WithScale( target.WorldScale ) } };
-		foreach ( var rider in links.Riders( target ) ) moves.Add( rider, Carried( target, world, rider ) );
+		foreach ( var rider in links.Riders( target ) ) moves.Add( rider, Carried( target.WorldTransform, world, rider.WorldTransform ) );
 		return moves;
 	}
 
@@ -134,11 +134,14 @@ public static class AlignMover
 			(!moving.Contains( AlignLinks.Root( AlignLinks.Near( joint ) ) ) || !moving.Contains( AlignLinks.Root( joint.Body ) )) ) );
 	}
 
-	// Where a part lands when what it is on goes to world.
-	static Transform Carried( GameObject target, Transform world, GameObject rider )
+	/// <summary>
+	/// Where what is at <paramref name="at"/> on something goes when that goes from <paramref name="from"/>
+	/// to <paramref name="to"/>.
+	/// </summary>
+	public static Transform Carried( Transform from, Transform to, Transform at )
 	{
-		var turn = world.Rotation * target.WorldRotation.Inverse;
-		return new Transform( world.Position + turn * (rider.WorldPosition - target.WorldPosition), turn * rider.WorldRotation, rider.WorldScale );
+		var turn = to.Rotation * from.Rotation.Inverse;
+		return new Transform( to.Position + turn * (at.Position - from.Position), turn * at.Rotation, at.Scale );
 	}
 
 	/// <summary>
@@ -228,7 +231,7 @@ public static class AlignMover
 
 		var marker = go.AddComponent<AlignUndoMarker>();
 		marker.Age = 0;
-		marker.Record( target, target.WorldTransform );
+		marker.Record( target, target.WorldTransform, links.Mount( target )?.Body );
 		index.Add( marker, ownerId );
 
 		Place( target, world, links );

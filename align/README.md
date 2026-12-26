@@ -33,7 +33,7 @@ Open **Q → Tools → Building → Align**. You build *constructs* (points, lin
 
 **Construct list.** The settings sheet lists your constructs above the settings. **From** or **To** on a row makes the action use that one; the constructs in use are outlined in the list and drawn in the accent colour in the world. The header has **Average points** (adds a point at the average of all points) and **Clear**, and each row has a remove button.
 
-Every action is one undo entry: undo puts the prop back exactly where it was.
+Every action is one undo entry: undo puts the prop back exactly where it was (a welded Circuit part or sign: back to its place on what it is welded to, wherever that has gone).
 
 A Circuit part or sign that is welded to a build stays welded, in its new place. Aligning a prop takes the parts, signs and turret mounts welded on it along, undo too. A prop tied by a weld or other joint to something that stays is not moved ("It's joined to something else"): remove that joint first. A move that would put it, or a part on it, inside a player is refused ("A player is in the way"), and so is the undo of one: the prop stays where it is. Seated and noclipping players don't count.
 

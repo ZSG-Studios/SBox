@@ -8,6 +8,9 @@ public sealed class AlignUndoMarker : Component
 {
 	readonly List<GameObject> targets = new();
 	readonly List<Transform> before = new();
+	// What each target was welded to, or null, and where that stood.
+	readonly List<GameObject> supports = new();
+	readonly List<Transform> supportsAt = new();
 
 	/// <summary>
 	/// The connection id of the player whose action this is. Set by <see cref="AlignUndoIndex.Add"/>.
@@ -42,16 +45,25 @@ public sealed class AlignUndoMarker : Component
 	/// <summary>
 	/// Remembers where <paramref name="target"/> is now, to put it back on undo.
 	/// </summary>
-	public void Record( GameObject target, Transform worldTransform )
+	public void Record( GameObject target, Transform worldTransform ) => Record( target, worldTransform, null );
+
+	/// <summary>
+	/// As <see cref="Record(GameObject, Transform)"/>, for a part welded to <paramref name="support"/>: undo
+	/// puts it back where it was on that, wherever that has gone since.
+	/// </summary>
+	public void Record( GameObject target, Transform worldTransform, GameObject support )
 	{
 		if ( !target.IsValid() ) return;
 
 		targets.Add( target );
 		before.Add( worldTransform );
+		supports.Add( support );
+		supportsAt.Add( support.IsValid() ? support.WorldTransform : new Transform() );
 	}
 
 	/// <summary>
-	/// Puts every recorded object that still exists back where it was, with the parts on it. Runs once. One
+	/// Puts every recorded object that still exists back where it was, with the parts on it: a welded part
+	/// back to its place on what it is welded to, anything else to its place in the world. Runs once. One
 	/// welded to something else since, or whose old place a player now stands in, stays where it is, and the
 	/// marker's owner is told.
 	/// </summary>
@@ -62,13 +74,19 @@ public sealed class AlignUndoMarker : Component
 
 		for ( int i = targets.Count - 1; i >= 0; i-- )
 		{
+			var target = targets[i];
+			if ( !target.IsValid() ) continue;
+
 			// Read anew for each: putting one back replaces joints.
-			var links = targets[i].IsValid() ? new AlignLinks( targets[i].Scene ) : null;
-			if ( links is not null && AlignMover.Held( targets[i], links ) )
+			var links = new AlignLinks( target.Scene );
+			var holder = links.Mount( target )?.Body;
+			var elsewhere = holder.IsValid() && holder != supports[i];
+			var at = holder.IsValid() && !elsewhere ? AlignMover.Carried( supportsAt[i], holder.WorldTransform, before[i] ) : before[i];
+			if ( elsewhere || AlignMover.Held( target, links ) )
 				AlignRefuse.Send( Connection.All.FirstOrDefault( x => x.Id == OwnerId ), "align.refuse.joined" );
-			else if ( links is not null && AlignMover.BlocksPlayer( targets[i], before[i], links ) )
+			else if ( AlignMover.BlocksPlayer( target, at, links ) )
 				AlignRefuse.Send( Connection.All.FirstOrDefault( x => x.Id == OwnerId ), "align.refuse.player_in_way" );
-			else if ( links is not null ) AlignMover.Place( targets[i], before[i], links );
+			else AlignMover.Place( target, at, links );
 		}
 	}
 
