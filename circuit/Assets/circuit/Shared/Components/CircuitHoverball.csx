@@ -58,7 +58,7 @@ public sealed class CircuitHoverball : CircuitForcePart
 	/// <summary>
 	/// How stiffly it holds the height (1–20).
 	/// </summary>
-	[Property, ClientEditable, Title( "#circuit.setting.strength" ), Range( 1, 20 )]
+	[Property, ClientEditable, Title( "#circuit.setting.hold_stiffness" ), Range( 1, 20 )]
 	public float Strength
 	{
 		get => strength;
