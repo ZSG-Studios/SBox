@@ -29,8 +29,30 @@ static class ScriptMembers
 		if ( !sandbox ) Console.WriteLine( "note: this game code has no hidden Player.ToggleNoclip, so the controls are the engine's own members only" );
 		return """
 			using System; using Sandbox;
+			public class PlantedOther : Component
+			{
+				public int Open; internal int Inner; int shut; protected int Guarded;
+				public int Half { get; private set; }
+				public void Take( int one, int two = 0 ) { shut = one; Half = two; }
+			}
+			public class PlantedMore : PlantedOther { public int Extra; }
 			public class PlantedMembers : Component
 			{
+				void Scripts( PlantedOther one, GameObject go )
+				{
+					one.Open = one.Inner + one.Half;
+					one.Extra = 1;
+					one.Enabled = true;
+					one.Take( 1 );
+					one.Missing = 1; // BAD
+					one?.Missing(); // BAD
+					one.shut = 1; // BAD
+					one.Guarded = 1; // BAD
+					one.Half = 1; // BAD
+					one.Take(); // BAD
+					one.Take( 1, 2, 3 ); // BAD
+					(go.GetComponent<Component>() as PlantedOther).Missing = 1; // BAD
+				}
 				protected override void OnUpdate() { base.OnUpdate(); var a = GameObject.WorldPosition; }
 				void Engine( Achievement one, AnimationGraph graph, GameObject go )
 				{
@@ -180,6 +202,16 @@ static class ScriptMembers
 
 		static bool Ours( ISymbol symbol ) => symbol.Locations.Any( x => x.IsInSource );
 
+		// Every class the scripts make, to ask what an object of a class below the declared one offers.
+		static IEnumerable<INamedTypeSymbol> All( INamespaceOrTypeSymbol from ) => from.GetMembers().OfType<INamespaceOrTypeSymbol>().SelectMany( x => x is INamedTypeSymbol type ? All( type ).Prepend( type ) : All( x ) );
+		var kinds = All( models.Compilation.Assembly.GlobalNamespace ).ToArray();
+		var below = new Dictionary<(ITypeSymbol, string), bool>();
+		bool Below( ITypeSymbol type, string member )
+		{
+			if ( below.TryGetValue( (type, member), out var found ) ) return found;
+			return below[(type, member)] = kinds.Any( x => x.GetMembers( member ).Any( m => m.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal ) && models.Compilation.ClassifyConversion( x, type ) is { IsImplicit: true, IsReference: true } );
+		}
+
 		var asked = 0;
 		var unread = 0;
 		var refused = new SortedSet<string>( StringComparer.Ordinal );
@@ -217,12 +249,20 @@ static class ScriptMembers
 				if ( name.Ancestors().OfType<InvocationExpressionSyntax>().Any( x => x.Expression is IdentifierNameSyntax { Identifier.Text: "nameof" } ) ) continue;
 				var info = model.GetSymbolInfo( name );
 				var symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
+				var declared = On( model, name );
+				if ( symbol is null && declared is not null && Ours( declared ) )
+				{
+					// A class of ours, or an object of one below it. Nothing of it is called this.
+					if ( model.GetMemberGroup( name ).IsEmpty && !Below( declared, name.Identifier.Text ) && !Allows( Real( declared ), name.Identifier.Text ) && !Extends( name.Identifier.Text ) )
+						Refuse( name, $"{declared.ToDisplayString()}.{name.Identifier.Text}" );
+					asked++;
+					continue;
+				}
 				if ( symbol is null )
 				{
 					// Not even hidden. The object may still offer what its declared type does not. A plain number stands
 					// in a joint script for what is known only when it runs.
-					if ( Receiver( name ) is { } from and not LiteralExpressionSyntax && model.GetTypeInfo( from ).Type is { TypeKind: not (TypeKind.Error or TypeKind.Dynamic or TypeKind.TypeParameter) } declared && !Ours( declared )
-						&& model.GetMemberGroup( name ).IsEmpty && Real( declared ) is { } given && given != typeof( object ) )
+					if ( Receiver( name ) is not LiteralExpressionSyntax && declared is not null && model.GetMemberGroup( name ).IsEmpty && Real( declared ) is { } given && given != typeof( object ) )
 					{
 						asked++;
 						var called = name.Identifier.Text;
@@ -230,7 +270,22 @@ static class ScriptMembers
 					}
 					continue;
 				}
-				if ( Ours( symbol ) ) continue;
+				if ( symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary, IsExtensionMethod: false } && info.CandidateReason == CandidateReason.OverloadResolutionFailure && Counted( name ) is { } count
+					&& info.CandidateSymbols.OfType<IMethodSymbol>().All( x => count < x.Parameters.Count( p => !p.IsOptional && !p.IsParams ) || count > x.Parameters.Length && !x.Parameters.Any( p => p.IsParams ) ) )
+				{
+					Refuse( name, $"{symbol.ContainingType.ToDisplayString()}.{symbol.Name} with {count} arguments" );
+					continue;
+				}
+				if ( Ours( symbol ) )
+				{
+					// A script's own classes are open to each other as C# says: what is private or protected is not offered.
+					if ( symbol is not (IMethodSymbol or IPropertySymbol or IFieldSymbol) || declared is null ) continue;
+					asked++;
+					var set = (symbol as IPropertySymbol)?.SetMethod;
+					if ( info.CandidateReason == CandidateReason.Inaccessible ) Refuse( name, $"{symbol.ToDisplayString()}, which is not public," );
+					else if ( symbol is IPropertySymbol && Uses( name ).Writes && !(set is null ? Within( model, name, symbol ) : model.IsAccessible( name.SpanStart, set )) ) Refuse( name, $"setting {symbol.ToDisplayString()}" );
+					continue;
+				}
 
 				if ( symbol is INamedTypeSymbol { TypeKind: not (TypeKind.Error or TypeKind.Dynamic) } type )
 				{
@@ -296,6 +351,27 @@ static class ScriptMembers
 		MemberBindingExpressionSyntax binding => binding.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>()?.Expression,
 		_ => null
 	};
+
+	// The type the member is asked of: what stands before the dot, or the object made when it stands in an initializer.
+	static ITypeSymbol On( SemanticModel model, SimpleNameSyntax name )
+	{
+		var type = Receiver( name ) is { } from ? model.GetTypeInfo( from ).Type
+			: name.Parent is AssignmentExpressionSyntax { Parent: InitializerExpressionSyntax { RawKind: (int)SyntaxKind.ObjectInitializerExpression, Parent: BaseObjectCreationExpressionSyntax made } } put && put.Left == name ? model.GetTypeInfo( made ).Type
+			: null;
+		if ( Receiver( name ) is ThisExpressionSyntax or BaseExpressionSyntax ) return null;
+		// A type itself stands before a static member.
+		if ( type is null && Receiver( name ) is { } named ) type = model.GetSymbolInfo( named ).Symbol as ITypeSymbol;
+		return type is { TypeKind: not (TypeKind.Error or TypeKind.Dynamic or TypeKind.TypeParameter) } ? type : null;
+	}
+
+	static bool Within( SemanticModel model, SyntaxNode at, ISymbol member ) => at.Ancestors().OfType<TypeDeclarationSyntax>().Any( x => SymbolEqualityComparer.Default.Equals( model.GetDeclaredSymbol( x ), member.ContainingType ) );
+
+	// How many arguments the call of this name gives.
+	static int? Counted( SimpleNameSyntax name )
+	{
+		SyntaxNode whole = Receiver( name ) is null ? name : name.Parent;
+		return whole.Parent is InvocationExpressionSyntax call && call.Expression == whole ? call.ArgumentList.Arguments.Count : null;
+	}
 
 	static (bool Reads, bool Writes) Uses( SimpleNameSyntax name )
 	{
