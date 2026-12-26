@@ -111,11 +111,11 @@ A tool event does not carry every affected object. Use the event for tool admiss
 
 ### Changing a tracked hierarchy
 
-`TrackSpawn` records the members of a build. Keep the same root and owner for later calls. When the hierarchy changes, the record is built again at the next check: added parts that nobody else owns join, removed parts are forgotten, and a part moved under an object that is not the owner's stays refused. An added object that belongs to someone else, or an added body with no owner, makes the build refuse until it is gone.
+`TrackSpawn` records the members of a build. Keep the same root and owner for later calls. When the hierarchy changes, the record is built again at the next check: added parts that nobody else owns join, removed parts are forgotten, and a part moved under an object that is not the owner's stays refused. Someone else's weld, rope or trail has no body and is passed over: it is never a member and nobody's grant covers it. Someone else's body, or an added body with no owner, makes the build refuse until it is gone.
 
 A narrow exception covers transient [ManualLink metadata](Assets/safeguard/Server/SafeguardBuild.server.csx). The leaf must be a non-root descendant with no children, `NetworkMode.Never` and `GameObjectFlags.NotNetworked`. It may contain only one `ManualLink` and optionally one `Ownable` for the same owner. It receives no membership or grants. A child waiting to be destroyed is passed over.
 
-A leaf with more on it is an ordinary part of the build. Test a legitimate link, then one owned by someone else: the latter must block the edit, and no action is granted on the link itself.
+A leaf with more on it is an ordinary part of the build. Test a legitimate link, then one owned by someone else: neither blocks the edit, and no action is granted on the link itself.
 
 ## Optional Buildkit adapter
 

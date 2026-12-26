@@ -25,7 +25,9 @@ public static class BuildkitSafeguardBridgeTests
 			Standalone( check, caller, root );
 			Expect( check, caller, root, true, false, "consumer restored" );
 			root.Parent = other;
-			Expect( check, caller, root, false, false, "detached ledger identity cannot become untracked" );
+			check.True( !host.AllowsExisting( caller, root, SafeguardAction.Edit ), "detached ledger identity cannot become untracked" );
+			Expect( check, caller, root, false, true, "the server is exempt, as from the protection" );
+			Expect( check, caller, root, true, false, "a detached paid part is still not copied" );
 			return check.Result();
 		}
 		finally

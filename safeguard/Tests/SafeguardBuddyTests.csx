@@ -70,8 +70,8 @@ public static class SafeguardBuddyTests
 				buddies.Set( "p0", "p1", one, true, 8 );
 				var opened = new HashSet<Guid>();
 				for ( var i = 0; i < 64; i++ )
-					buddies.Open( "p" + i, builds, online, new(), groups, go => owners[go], opened );
-				check.Equal( builds["p0"].Count, groups.Walks, "only the sharing owner's builds are walked" );
+					buddies.Open( "p" + i, online, new(), groups, go => owners[go], opened );
+				check.Equal( one is null ? 0 : 1, groups.Walks, "only a build shared on its own is walked" );
 				check.True( opened.SetEquals( new[] { one is null ? online["p0"] : one.Id } ), "and only the buddy is told" );
 			}
 		}

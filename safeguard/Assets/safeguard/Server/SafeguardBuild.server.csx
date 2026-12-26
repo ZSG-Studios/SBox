@@ -31,6 +31,18 @@ public sealed class SafeguardBuild
 		return link;
 	}
 
+	/// <summary>Someone else's weld, rope or trail on this build, or a part of one. It has no body of its own, so
+	/// it is passed over: never a member, and no reason to refuse. Someone else's body still refuses.</summary>
+	public bool Fixture( GameObject go )
+	{
+		for ( var part = go; part.IsValid() && part != Root; part = part.Parent )
+		{
+			var item = part.GetComponent<Ownable>( true );
+			if ( item.IsValid() ) return item.Owner != Owner && !SafeguardProtection.Bodied( part );
+		}
+		return false;
+	}
+
 	/// <summary>Whether the record matches the build, building it again from what is there if it does not. A build
 	/// that has not changed is only checked: lookups run every physics step while one is held.</summary>
 	public bool Keep( Scene scene, Dictionary<GameObject, SafeguardBuild> ledger )
@@ -93,6 +105,11 @@ public sealed class SafeguardBuild
 
 		foreach ( var go in Root.GetAllObjects( false ).ToList() )
 		{
+			if ( (!ledger.TryGetValue( go, out var kept ) || kept == this) && Fixture( go ) )
+			{
+				if ( Members.Remove( go ) ) ledger.Remove( go );
+				continue;
+			}
 			if ( Members.Contains( go ) || Passing( go ) || !Safe( go, scene ) || LinkLeaf( go ) ) continue;
 			var theirs = go.GetComponent<Ownable>( true );
 			if ( theirs.IsValid() && theirs.Owner != Owner ) continue;
@@ -138,7 +155,7 @@ public sealed class SafeguardBuild
 			}
 			if ( !Members.Contains( go ) )
 			{
-				if ( ledger == null || ledger.ContainsKey( go ) || !LinkLeaf( go ) ) return false;
+				if ( ledger == null || ledger.ContainsKey( go ) || !LinkLeaf( go ) && !Fixture( go ) ) return false;
 				continue;
 			}
 			var item = go.GetComponent<Ownable>( true );

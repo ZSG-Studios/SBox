@@ -39,8 +39,10 @@ public static class SafeguardHostTests
 			var stranger = scene.CreateObject( true );
 			Ownable.Set( stranger, null );
 			stranger.Parent = root;
-			check.True( !host.Can( actor, root, edit ) && !host.Can( actor, stranger, edit ) &&
-				!host.AllowsExisting( actor, stranger, edit ), "An object that is not yours makes the build refuse" );
+			check.True( host.Can( actor, root, edit ) && !host.Can( actor, stranger, edit ) &&
+				!host.AllowsExisting( actor, stranger, edit ), "Someone else's bodyless part is passed over, not taken in" );
+			stranger.AddComponent<Rigidbody>().MotionEnabled = false;
+			check.True( !host.Can( actor, root, edit ) && !host.AllowsExisting( actor, stranger, edit ), "Someone else's body makes the build refuse" );
 			stranger.DestroyImmediate();
 			other.Parent = root;
 			check.True( host.Can( actor, root, edit ) && host.Can( actor, other, edit ), "A part added to your build joins it" );

@@ -2,19 +2,24 @@
 /// root the host tagged. The host's answer is the one that counts; a player's own machine refuses early.</summary>
 public sealed class SafeguardGuard : Component, IPhysgunEvent, IToolgunEvent, ICarryEvent
 {
+	// Sandbox asks everything under a root. A weapon dropped once keeps its guard in a passenger's hands, and
+	// must not answer for the vehicle they sit in: the vehicle's own guard does.
+	bool Speaks => GameObject == GameObject.Root;
+
 	public void OnPhysgunGrab( IPhysgunEvent.GrabEvent e )
 	{
-		if ( !SafeguardProtection.Allows( e.Grabber, GameObject ) ) e.Cancelled = true;
+		if ( Speaks && !SafeguardProtection.Allows( e.Grabber, GameObject, SafeguardTouch.Grab ) ) e.Cancelled = true;
 	}
 
 	public void OnToolgunSelect( IToolgunEvent.SelectEvent e )
 	{
-		if ( !SafeguardProtection.Allows( e.User, GameObject ) ) e.Cancelled = true;
+		if ( Speaks && !SafeguardProtection.Allows( e.User, GameObject, SafeguardTouch.Tool ) ) e.Cancelled = true;
 	}
 
 	public void OnCarryGrab( PlayerCarryEvent e )
 	{
-		if ( e.Player.IsValid() && !SafeguardProtection.Allows( e.Player.Network.Owner, GameObject, use: true ) ) e.Cancelled = true;
+		if ( Speaks && e.Player.IsValid() &&
+			!SafeguardProtection.Allows( e.Player.Network.Owner, GameObject, SafeguardTouch.Grab, use: true ) ) e.Cancelled = true;
 	}
 
 	/// <summary>Give every tagged root in the scene its guard. Cheap enough to call once a second.</summary>
@@ -26,13 +31,14 @@ public sealed class SafeguardGuard : Component, IPhysgunEvent, IToolgunEvent, IC
 			go.AddComponent<SafeguardGuard>().Flags |= ComponentFlags.NotNetworked | ComponentFlags.NotSaved |
 				ComponentFlags.NotCloned | ComponentFlags.Hidden;
 		}
+		if ( !Networking.IsHost ) SafeguardGhostView.For( scene )?.GameObject.GetOrAddComponent<SafeguardCursor>();
 	}
 }
 
 /// <summary>The host side of the protection. Clients have none.</summary>
 public class SafeguardProtectionApi
 {
-	public virtual bool Allows( Connection caller, GameObject root ) => true;
+	public virtual bool Allows( Connection caller, GameObject root, SafeguardTouch touch = SafeguardTouch.Join ) => true;
 }
 
 public sealed class SafeguardProtection
@@ -51,21 +57,31 @@ public sealed class SafeguardProtection
 	public static bool Exempt( Connection caller ) =>
 		caller is null || caller.IsHost || Permissions.Has( caller, Permissions.Admin );
 
-	public static bool Allows( Connection caller, GameObject root, bool use = false )
+	/// <summary>Whether something is a prop of its own, or holds one, and not just a weld, rope or trail.</summary>
+	public static bool Bodied( GameObject go ) =>
+		go.Components.Get<Rigidbody>( FindMode.EverythingInSelfAndDescendants ).IsValid() ||
+		go.Components.Get<ModelPhysics>( FindMode.EverythingInSelfAndDescendants ).IsValid();
+
+	public static bool Allows( Connection caller, GameObject root, SafeguardTouch touch, bool use = false )
 	{
 		if ( !root.IsValid() || !root.Tags.Has( Tag ) || Exempt( caller ) ) return true;
 		if ( Networking.IsHost )
 		{
-			var allowed = State().Host is not { } host || host.Allows( caller, root );
+			var allowed = State().Host is not { } host || host.Allows( caller, root, touch );
 			if ( !allowed ) Tell( caller );
 			return allowed;
 		}
 		// A guest's machine sees only who owns what. The host also checks welded and roped builds.
+		var holder = root.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner;
+		var open = holder is not null && (holder == caller ||
+			caller == Connection.Local && (SafeguardOpen.Has( holder.Id ) || SafeguardOpen.Has( root.Id )));
 		foreach ( var item in root.Components.GetAll<Ownable>( FindMode.EverythingInSelfAndDescendants ) )
 		{
 			// What a seated player carries is theirs, not part of the build.
 			if ( item.Owner is not { } owner || owner == caller ||
 				item.GameObject.Components.Get<Player>( FindMode.EverythingInSelfAndAncestors ) is not null ) continue;
+			// Someone else's weld, rope or trail on a build that is open to the caller.
+			if ( open && item.GameObject != root && !Bodied( item.GameObject ) ) continue;
 			if ( caller == Connection.Local && (SafeguardOpen.Has( owner.Id ) || SafeguardOpen.Has( item.GameObject.Root.Id )) ) continue;
 			// The tool gun asks while merely aiming, so say it only on a click, or when this is the pick-up itself.
 			// Use alone also presses buttons and keypads, which anyone may.

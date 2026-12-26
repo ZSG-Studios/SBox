@@ -84,12 +84,13 @@ Rules the server owner changes in Utilities are saved on the host, in `safeguard
 | Pick your prop up with Use | Blocked by Safeguard |
 | Point the tool gun at your build (remover, colour, material, attachments and so on) | Blocked by Safeguard. A modified game could pass a different target to the host; only Sandbox's Prop Protection stops that |
 | Weld, rope or attach something to your build | Blocked by Safeguard: the host also removes a joint that reaches into it |
+| Lock you out by joining something to your build, after you shared it or as host or admin | Not possible: what others joined never counts against you. You can grab, freeze and unfreeze parts their owner joined, and use tools on those joined directly to yours. Nobody gets rights to a build by joining something to it, or through what a latch or data socket caught by itself |
 | Copy your build with the duplicator | Refused by their own game only; a modified game can copy it |
 | Use the context menu, the Inspector (delete, break, ignite) or Sandbox's own wires on your build | Only Sandbox's Prop Protection |
 | Shoot, burn or break your prop | Not blocked. Sandbox gives addons no way to stop damage to props |
 | Sit in your seat | Not blocked |
 
-Sandbox's Prop Protection (`sandbox.ownership.checks`, off by default) covers the context menu and anything else Safeguard cannot hear; the Access page shows whether it is on. Tool actions are judged by the first thing under the crosshair, so placing or pasting your own part while aiming at another player's build is refused. Sharing covers keypad use only, so it opens none of these. Props of a player who left are free for everyone, like unowned map and server props.
+Sandbox's Prop Protection (`sandbox.ownership.checks`, off by default) covers the context menu and anything else Safeguard cannot hear; the Access page shows whether it is on. Tools that change, weld or remove something are judged by the first thing under the crosshair, or under the mouse while the context menu is open, up to 4096 units away. Sandbox's tools that only place something of your own work anywhere; what they attach to another player's build is removed again, together with the new part. If something you welded reaches a build that is no longer shared with you, you cannot grab yours until you remove that weld. **Build and wire** opens all of this, **Keypad** none of it. Props of a player who left are free for everyone, like unowned map and server props.
 Lockpicks and hacking pads from Access open another player's door lock. Turn off **Others can pick locks** under **Utilities → Safeguard → Server → Access** to leave that to the host, admins and players with edit rights. (not yet checked in game)
 ### Buildkit Play
 

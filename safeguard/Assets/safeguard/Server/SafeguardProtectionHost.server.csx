@@ -5,28 +5,32 @@ public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 {
 	public void Bind() => SafeguardProtection.State().Host = this;
 
-	/// <summary>Everything joined to the root must be the caller's, or open to them.</summary>
-	public override bool Allows( Connection caller, GameObject root )
+	/// <summary>The root must be the caller's or open to them, and so must what they or its owner joined to it.
+	/// What others joined to a build never locks its owner out, and the owner may handle it.</summary>
+	public override bool Allows( Connection caller, GameObject root, SafeguardTouch touch = SafeguardTouch.Join )
 	{
 		var ledger = SafeguardHost.For( root.Scene );
 		if ( !ledger.IsValid() || !ledger.Protection ) return true;
-		var mine = root.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner == caller;
-		foreach ( var part in ledger.Assembly( root ) )
-		{
-			if ( Owns( ledger, caller, part ) ) continue;
-			// What the caller's buddy joined to the caller's build must not lock the caller out of it.
-			if ( mine && part != root && part.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner is { } other &&
-				ledger.Shared( caller, other, root ) ) continue;
-			return false;
-		}
+		// By hand, anything its own owner joined to the caller's build, since it moves and holds that build. With a
+		// tool, only what is joined to it directly. To join more to it, its owner has to share.
+		if ( !Owns( ledger, caller, root ) )
+			return touch != SafeguardTouch.Join && ledger.Attached( caller, root, far: touch == SafeguardTouch.Grab );
+		// The way out when a weld of the caller's own reaches a build that is no longer shared with them.
+		if ( touch == SafeguardTouch.Undo && root.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner == caller ) return true;
+		foreach ( var part in ledger.Counted( caller, root ) )
+			if ( part != root && !Owns( ledger, caller, part ) && !ledger.Attached( caller, part, far: true ) ) return false;
 		return true;
 	}
 
-	/// <summary>One root without its joints: the caller's, ownerless, or vouched for by the ledger.</summary>
+	/// <summary>One root without its joints: the caller's, ownerless, or vouched for by the ledger. Others' welds,
+	/// ropes and trails on a build that is the caller's or shared with them do not count, others' bodies do.</summary>
 	public static bool Owns( SafeguardHost ledger, Connection caller, GameObject root )
 	{
+		var owner = root.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner;
+		var open = owner is not null && (owner == caller || ledger.Shared( owner, caller, root ));
 		foreach ( var item in root.Components.GetAll<Ownable>( FindMode.EverythingInSelfAndDescendants ) )
 			if ( item.Owner is { } other && other != caller && item.GameObject.Components.Get<Player>( FindMode.EverythingInSelfAndAncestors ) is null &&
+				!(open && item.GameObject != root && !SafeguardProtection.Bodied( item.GameObject )) &&
 				!ledger.Shared( other, caller, item.GameObject.Root ) )
 				return false;
 		if ( ledger.AllowsExisting( caller, root, SafeguardAction.Edit ) ) return true;
@@ -55,15 +59,35 @@ public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 		SafeguardGuard.Ensure( scene );
 	}
 
+	/// <summary>How far Sandbox's tool gun selects.</summary>
+	const float Reach = 4096;
+
+	/// <summary>Sandbox's tools that only make something of the caller's own. Unjoin undoes whatever reaches into
+	/// another's build, so where they aim does not matter. Not the weld tool, whose easy weld moves a prop first,
+	/// nor the trail tool, which first takes away the trail that is there.</summary>
+	public static bool Creates( ToolMode tool, ToolInput input, bool updating ) =>
+		!updating && input != ToolInput.Reload && (tool is BuilderTool || tool is CameraTool || tool is HoverballTool ||
+			tool is BalloonTool || tool is ButtonTool || tool is EmitterTool || tool is LightTool || tool is ThrusterTool || tool is WheelTool ||
+			tool is BallSocketTool || tool is ElasticTool || tool is HydraulicTool || tool is MotorTool || tool is MuscleTool ||
+			tool is NoCollideTool || tool is RopeTool || tool is SliderTool || tool is WinchTool);
+
 	/// <summary>A tool action on what the player aims at. Sandbox names no target, so the host looks for itself.</summary>
-	public static bool Aimed( Connection caller, ToolMode tool )
+	public static bool Aimed( Connection caller, ToolMode tool, ToolInput input, bool updating )
 	{
 		var player = tool.Player;
-		if ( SafeguardProtection.Exempt( caller ) || !player.IsValid() ) return true;
-		var ray = player.EyeTransform.ForwardRay;
-		var hit = tool.Scene.Trace.Ray( ray.Position, ray.Project( 8192f ) ).IgnoreGameObjectHierarchy( player.GameObject )
+		if ( SafeguardProtection.Exempt( caller ) || !player.IsValid() || Creates( tool, input, updating ) ) return true;
+		var from = player.EyeTransform.Position;
+		var forward = player.EyeTransform.Forward;
+		if ( SafeguardPointer.Of( caller, from ) is { } aim )
+		{
+			from = aim.From;
+			forward = aim.Forward;
+		}
+		var hit = tool.Scene.Trace.Ray( from, from + forward * Reach ).IgnoreGameObjectHierarchy( player.GameObject )
 			.WithoutTags( "trigger" ).Run();
-		return !hit.Hit || !hit.GameObject.IsValid() || SafeguardProtection.Allows( caller, hit.GameObject.Root );
+		if ( !hit.Hit || !hit.GameObject.IsValid() ) return true;
+		var undo = tool is RemoverTool || input == ToolInput.Reload && tool is BaseConstraintToolMode;
+		return SafeguardProtection.Allows( caller, hit.GameObject.Root, undo ? SafeguardTouch.Undo : SafeguardTouch.Tool );
 	}
 
 	/// <summary>Undo a weld, rope or attachment that reaches into another player's build.</summary>
@@ -79,6 +103,7 @@ public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 			{
 				if ( part is ManualLink link ) reached.Add( link.Body?.Root );
 				if ( part is VerletRope rope ) reached.Add( rope.Attachment?.Root );
+				if ( part is PhysicsFilter filter ) reached.Add( filter.Body?.Root );
 				if ( part is Joint joint )
 				{
 					reached.Add( joint.Body?.Root );
@@ -88,7 +113,7 @@ public sealed class SafeguardProtectionHost : SafeguardProtectionApi
 		}
 		foreach ( var root in reached )
 		{
-			if ( !root.IsValid() || SafeguardProtection.Allows( caller, root ) ) continue;
+			if ( !root.IsValid() || SafeguardProtection.Allows( caller, root, SafeguardTouch.Join ) ) continue;
 			foreach ( var go in created )
 				if ( go.IsValid() ) go.Destroy();
 			return;

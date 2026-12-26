@@ -25,12 +25,16 @@ public static class BuildkitSafeguardBridge
 	public static bool Passive( Component item ) =>
 		item is SafeguardPropSafety && item.IsValid() && Host( item.GameObject ).IsValid();
 
+	/// <summary>The same answer as Safeguard's own protection: also yes for the server, admins, and an owner whose
+	/// build the ledger cannot vouch for. A paid build is never copied.</summary>
 	public static bool Allows( Connection caller, GameObject target, bool duplicate )
 	{
 		var host = Host( target );
-		return host.IsValid() &&
-			host.AllowsExisting( caller, target, duplicate ? SafeguardAction.Duplicate : SafeguardAction.Edit ) &&
-			Host( target ) == host;
+		if ( !host.IsValid() ) return false;
+		var allowed = host.AllowsExisting( caller, target, duplicate ? SafeguardAction.Duplicate : SafeguardAction.Edit ) ||
+			caller is not null && !(duplicate && host.Sold( target )) &&
+			(SafeguardProtection.Exempt( caller ) || SafeguardProtectionHost.Owns( host, caller, target.Root ));
+		return allowed && Host( target ) == host;
 	}
 }
 

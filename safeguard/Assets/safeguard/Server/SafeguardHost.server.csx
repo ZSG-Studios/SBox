@@ -146,6 +146,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 			// A part of the same owner's smaller build moves into this one.
 			var held = members.TryGetValue( go, out var other );
 			if ( held && other.Owner != actor ) return false;
+			if ( !held && build.Fixture( go ) ) continue;
 			var item = go.GetComponent<Ownable>( true );
 			if ( item.IsValid() && item.Owner != actor ) return false;
 			if ( !build.LinkLeaf( go ) ) build.Members.Add( go );
@@ -353,19 +354,49 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		return buddies.Covers( from, to, root, physics.Groups );
 	}
 
-	/// <summary>A root and what is joined to it, as of the last half second.</summary>
-	public List<GameObject> Assembly( GameObject root )
+	/// <summary>Whether <paramref name="player"/> has themself shared all their builds with <paramref name="mover"/>.
+	/// For trusting what the mover does to them: nobody can switch that on for someone else.</summary>
+	public bool SharesAll( Connection player, Connection mover ) =>
+		player is not null && mover is not null && player != mover && buddies.All( Account( player ), Account( mover ) );
+
+	/// <summary>Whether this is part of a paid build.</summary>
+	public bool Sold( GameObject go ) => go.IsValid() &&
+		(members.TryGetValue( go, out var build ) || members.TryGetValue( go.Root, out build )) && build.Paid;
+
+	/// <summary>A root and what is joined to it that counts for the caller, as of the last half second.</summary>
+	public List<GameObject> Counted( Connection caller, GameObject root )
 	{
 		physics.Groups.Refresh( Scene );
-		return physics.Groups.Of( root );
+		return physics.Groups.Joins.Counted( root, IdOf( root ), caller?.Id ?? Guid.Empty );
+	}
+
+	/// <summary>Whether another player joined this part of theirs to the caller's build, as of the last half second.</summary>
+	public bool Attached( Connection caller, GameObject part, bool far )
+	{
+		if ( caller is null || !part.IsValid() || Sold( part ) ) return false;
+		physics.Groups.Refresh( Scene );
+		return physics.Groups.Joins.Attached( part, caller.Id, far, go => IdOf( go ) );
 	}
 
 	static Connection OwnerOf( GameObject go ) => go.Components.Get<Ownable>( FindMode.EverythingInSelf )?.Owner;
 
+	static Guid IdOf( GameObject go ) => OwnerOf( go ) is { } owner ? owner.Id : Guid.Empty;
+
+	// Whether two players' builds are joined anywhere. Reading every link each second only for this is too dear.
+	bool Mixed()
+	{
+		if ( !Protection ) return false;
+		foreach ( var joint in Scene.GetAllComponents<Joint>() )
+			if ( joint.IsValid() && joint.Body.IsValid() && joint.Body.Root != joint.GameObject.Root &&
+				OwnerOf( joint.GameObject.Root ) is { } one && OwnerOf( joint.Body.Root ) is { } other && one != other ) return true;
+		return false;
+	}
+
 	// Tell each guest whose things their machine should not refuse: owners, and single roots.
 	void Tell()
 	{
-		if ( !buddies.Any && told.Count == 0 ) return;
+		var mixed = Mixed();
+		if ( !buddies.Any && !mixed && told.Count == 0 ) return;
 		if ( RealTime.Now >= retell )
 		{
 			// Said again now and then, for a machine whose scripts reloaded.
@@ -376,23 +407,19 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 		}
 		var online = new Dictionary<string, Guid>();
 		foreach ( var owner in Connection.All ) online[Account( owner )] = owner.Id;
-		var builds = new Dictionary<string, List<GameObject>>();
 		var paid = new HashSet<GameObject>();
 		foreach ( var build in roots.Values )
-		{
-			if ( !build.Root.IsValid() || !Live( build.Owner ) ) continue;
-			if ( build.Paid ) paid.Add( build.Root );
-			var key = Account( build.Owner );
-			if ( !builds.TryGetValue( key, out var list ) ) builds[key] = list = new();
-			list.Add( build.Root );
-		}
+			if ( build.Paid && build.Root.IsValid() ) paid.Add( build.Root );
+		var joined = new Dictionary<Guid, HashSet<Guid>>();
 		physics.Groups.Refresh( Scene );
+		if ( mixed ) physics.Groups.Joins.Open( go => paid.Contains( go ) ? Guid.Empty : IdOf( go ), joined );
 		foreach ( var guest in Connection.All )
 		{
 			if ( guest.IsHost || !Live( guest ) ) continue;
 			var open = new HashSet<Guid>();
-			buddies.Open( Account( guest ), builds, online, paid, physics.Groups,
+			buddies.Open( Account( guest ), online, paid, physics.Groups,
 				part => OwnerOf( part ) is { } other ? Account( other ) : null, open );
+			if ( joined.TryGetValue( guest.Id, out var parts ) ) open.UnionWith( parts );
 			var wire = string.Join( ",", open.OrderBy( x => x ) );
 			told.TryGetValue( guest, out var last );
 			if ( wire == (last ?? "") && !(told.ContainsKey( guest ) && last == null) ) continue;
@@ -500,7 +527,7 @@ public sealed class SafeguardHost : Component, IToolActionEvents, Global.ISpawnE
 				!e.Tool.Player.IsValid() || e.Tool.Player.Network.Owner != e.Player ||
 				(admitSet && admit == null) || (admit != null && !admit( e.Player, e.Tool )) ||
 				(policy != null && !policy.Admit( e.Player, e.Tool )) || revision != before ) e.Cancelled = true;
-			else if ( Protection && !SafeguardProtectionHost.Aimed( e.Player, e.Tool ) ) e.Cancelled = true;		}
+			else if ( Protection && !SafeguardProtectionHost.Aimed( e.Player, e.Tool, e.Input, e.UpdatingExisting ) ) e.Cancelled = true;		}
 		catch ( Exception ) { e.Cancelled = true; }
 	}
 

@@ -60,13 +60,11 @@ public sealed class SafeguardBuddies
 
 	/// <summary>What this guest's own machine should not refuse early: owners' connection ids and single object
 	/// ids. Only owners and builds with a buddy entry are looked at.</summary>
-	public void Open( string guest, Dictionary<string, List<GameObject>> builds, Dictionary<string, Guid> online,
+	public void Open( string guest, Dictionary<string, Guid> online,
 		HashSet<GameObject> paid, SafeguardGroups groups, System.Func<GameObject, string> ownerOf, HashSet<Guid> open )
 	{
-		var gives = false;
 		foreach ( var entry in buddies )
 		{
-			gives |= entry.Owner == guest;
 			if ( entry.Guest != guest || !online.TryGetValue( entry.Owner, out var id ) ) continue;
 			if ( entry.All )
 			{
@@ -80,12 +78,6 @@ public sealed class SafeguardBuddies
 					if ( !paid.Contains( part ) && ownerOf( part ) == entry.Owner ) open.Add( part.Id );
 			}
 		}
-
-		// What the guest's buddies joined to the guest's own builds.
-		if ( !gives || !builds.TryGetValue( guest, out var mine ) ) return;
-		foreach ( var root in mine )
-			foreach ( var part in groups.Of( root ) )
-				if ( ownerOf( part ) is { } other && other != guest && Covers( guest, other, root, groups ) ) open.Add( part.Id );
 	}
 
 	public void Clear( string owner ) => buddies.RemoveAll( x => x.Owner == owner );
@@ -117,6 +109,9 @@ public sealed class SafeguardGroups
 	readonly Dictionary<GameObject, List<GameObject>> groups = new();
 	double until;
 
+	/// <summary>The same links with who made them.</summary>
+	public readonly SafeguardJoins Joins = new();
+
 	/// <summary>How many groups have been walked.</summary>
 	public int Walks { get; private set; }
 
@@ -127,7 +122,12 @@ public sealed class SafeguardGroups
 		from.Clear();
 		to.Clear();
 		groups.Clear();
-		SafeguardLinks.Collect( scene, from, to );
+		Joins.Read( scene );
+		foreach ( var join in Joins.All )
+		{
+			from.Add( join.From );
+			to.Add( join.To );
+		}
 	}
 
 	/// <summary>Read the links anew, for a decision that must not rest on half a second ago.</summary>
