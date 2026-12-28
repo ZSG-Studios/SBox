@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- H1-11: a store shipment pending across a server restart. Shipments.Server.cs as it is, with doubles for the host. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="$(Rp)/Modules/Services/Server/Shipments.Server.cs;$(Rp)/Modules/Services/Shared/DrnServices.cs;$(Rp)/Modules/Services/Server/ServicePosts.Server.cs;$(Rp)/Configuration/ServicesPolicy.Server.cs;$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+    <Compile Include="../Services/Stubs.cs" />
+  </ItemGroup>
+</Project>

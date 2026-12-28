@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Stores (bda16eb, a4d5f83, b53d414): the stock journal of a staffed store, price rules and the host's sale order.
+       Pure files are compiled as they are; host paths are read as source and checked for their order. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="$(Rp)/Modules/Stores/Shared/DrnStores.cs;$(Rp)/Modules/Stores/Shared/DrnStoreBuiltIns.cs;$(Rp)/Modules/Equipment/Shared/DrnItemDefinition.cs;$(Rp)/Modules/Equipment/Shared/DrnInventoryWire.cs;$(Rp)/Modules/Stores/Server/StoreStock.Server.cs;$(Rp)/Modules/Stores/Shared/DrnStoreLot.cs;$(Rp)/Extensions/AddonMetadata.cs;$(Rp)/Modules/Stores/Server/StoreSites.Server.cs;$(Rp)/Modules/Stores/Server/DrnStoresApi.Server.cs;$(Rp)/Api/Stores.Server.cs" />
+    <None Include="$(Rp)/Modules/Stores/Shared/DrnStoreShelf.cs;$(Rp)/Modules/Stores/Shared/DrnStoreSite.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Localization/en/drn_stores.json" Link="lang/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Modules/Stores/Server/GameManager.Stores.Server.cs;$(Rp)/Modules/Stores/Server/StoreBusiness.Server.cs;$(Rp)/Modules/Stores/Server/GameManager.StoreStaff.Server.cs;$(Rp)/Modules/Stores/Server/GameManager.StoreTrade.Server.cs;$(Rp)/Modules/Stores/Server/GameManager.StoreShipments.Server.cs;$(Rp)/Modules/Stores/Server/GameManager.StoreLot.Server.cs;$(Rp)/Modules/Stores/Shared/GameManager.StoreLot.cs;$(Rp)/Modules/Stores/Shared/GameManager.Stores.Dev.cs;$(Rp)/Modules/Stores/Server/GameManager.StoreCars.Server.cs;$(Rp)/Modules/Stores/Server/GameManager.StoreClerkExit.Server.cs;$(Rp)/Modules/Stores/Shared/DrnStoreSite.cs;$(Rp)/Modules/Stores/Shared/GameManager.Stores.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- NamespacedId (property group ids in the store file) is copied unchanged from ShopPrices.Server.cs, which needs the engine. -->
+  <Target Name="NamespacedIdCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <IdFile>$(IntermediateOutputPath)NamespacedId.g.cs</IdFile>
+      <IdSource>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(Rp)/Configuration/ShopPrices.Server.cs')), '(?s)internal static class NamespacedId\r?\n\{.*?\r?\n\}').Value)</IdSource>
+    </PropertyGroup>
+    <Error Condition="'$(IdSource)' == ''" Text="NamespacedId not found in ShopPrices.Server.cs" />
+    <WriteLinesToFile File="$(IdFile)" Lines="namespace DarkRPNext%3B;$([MSBuild]::Escape($(IdSource)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(IdFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

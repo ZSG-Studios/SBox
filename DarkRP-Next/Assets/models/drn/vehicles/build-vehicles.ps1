@@ -1,0 +1,251 @@
+# Builds DarkRP Next static vehicle props (Assets, 2026-12-18): an ambulance for EMS and a service van (mechanic,
+# courier, city services). Static props (ambulance, service_van) for bays and lots, and driveable variants (*_drive) rigged for Sandbox's FourWheelVehicle.
+# Original geometry (boxes plus 8-sided wheel prisms), no third-party art; one palette material (vehicles.vmat).
+# Model space (s&box units, ~1 in): +X is the front, Y width, Z up, origin on the ground at the centre.
+# OBJ space is Y-up: obj x = model Y, obj y = model Z, obj z = model X (as ../atm and ../store).
+# Windows PowerShell 5.1 compatible.
+$ErrorActionPreference = 'Stop'
+$dir = $PSScriptRoot
+Add-Type -AssemblyName System.Drawing
+$inv = [Globalization.CultureInfo]::InvariantCulture
+
+# Palette: 8x8 swatches of 8 px in a 64x64 texture. Index -> (colour, roughness, metalness).
+$swatches = @(
+    @{ c = '#EEF0F2'; r = 0.35; m = 0.1 },   # 0 white paint
+    @{ c = '#1A1B1D'; r = 0.80; m = 0.0 },   # 1 tyres, bumpers, trim
+    @{ c = '#B9BEC4'; r = 0.30; m = 0.9 },   # 2 rims: light steel
+    @{ c = '#C8202A'; r = 0.40; m = 0.0 },   # 3 ambulance red
+    @{ c = '#16212B'; r = 0.05; m = 0.5 },   # 4 window glass: dark, glossy
+    @{ c = '#FF2A2A'; r = 0.30; m = 0.0 },   # 5 light red
+    @{ c = '#2A6BFF'; r = 0.30; m = 0.0 },   # 6 light blue
+    @{ c = '#FF972E'; r = 0.40; m = 0.0 },   # 7 DarkRP Next accent orange / amber
+    @{ c = '#FFF6E8'; r = 0.20; m = 0.0 },   # 8 headlight warm white
+    @{ c = '#5E636B'; r = 0.45; m = 0.3 }    # 9 graphite paint (service van)
+)
+$tex = 64; $cell = 8
+function New-Palette([string]$path, [scriptblock]$value) {
+    $bmp = New-Object System.Drawing.Bitmap $tex, $tex
+    $g = [System.Drawing.Graphics]::FromImage($bmp); $g.Clear([System.Drawing.Color]::Black)
+    for ($i = 0; $i -lt $swatches.Count; $i++) {
+        $x = ($i % 8) * $cell; $y = [Math]::Floor($i / 8) * $cell
+        $brush = New-Object System.Drawing.SolidBrush (& $value $swatches[$i])
+        $g.FillRectangle($brush, $x, $y, $cell, $cell); $brush.Dispose()
+    }
+    $g.Dispose(); $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+}
+New-Palette (Join-Path $dir 'vehicles_color.png') { param($s) [System.Drawing.ColorTranslator]::FromHtml($s.c) }
+New-Palette (Join-Path $dir 'vehicles_roughness.png') { param($s) $v = [int](255 * $s.r); [System.Drawing.Color]::FromArgb($v, $v, $v) }
+New-Palette (Join-Path $dir 'vehicles_metalness.png') { param($s) $v = [int](255 * $s.m); [System.Drawing.Color]::FromArgb($v, $v, $v) }
+[IO.File]::WriteAllText((Join-Path $dir 'vehicles.mtl'), "newmtl vehicles`nKd 1 1 1`nmap_Kd vehicles_color.png`n")
+
+function F([double]$d) { return $d.ToString($inv) }
+function O([double]$mx, [double]$my, [double]$mz) { return "{0} {1} {2}" -f (F $my), (F $mz), (F $mx) }
+function UV([int]$s) { $u = ((($s % 8) * $cell) + $cell / 2) / $tex; $v = 1 - (([Math]::Floor($s / 8) * $cell) + $cell / 2) / $tex; return "{0} {1}" -f (F $u), (F $v) }
+
+# Each part is a list of quads (4 model-space corners, counter-clockwise seen from outside) with a swatch.
+function Box([double]$x0, [double]$x1, [double]$y0, [double]$y1, [double]$z0, [double]$z1, [int]$s) {
+    return @{ s = $s; q = @(
+        @(@($x1, $y0, $z0), @($x1, $y1, $z0), @($x1, $y1, $z1), @($x1, $y0, $z1)),
+        @(@($x0, $y1, $z0), @($x0, $y0, $z0), @($x0, $y0, $z1), @($x0, $y1, $z1)),
+        @(@($x1, $y1, $z0), @($x0, $y1, $z0), @($x0, $y1, $z1), @($x1, $y1, $z1)),
+        @(@($x0, $y0, $z0), @($x1, $y0, $z0), @($x1, $y0, $z1), @($x0, $y0, $z1)),
+        @(@($x0, $y0, $z1), @($x1, $y0, $z1), @($x1, $y1, $z1), @($x0, $y1, $z1)),
+        @(@($x0, $y1, $z0), @($x1, $y1, $z0), @($x1, $y0, $z0), @($x0, $y0, $z0))) }
+}
+# Wheel: 8-sided prism along Y, centre (cx, cz), radius r, from y0 to y1; tread in $s, hub caps in $hub.
+function Wheel([double]$cx, [double]$cz, [double]$r, [double]$y0, [double]$y1, [int]$s, [int]$hub) {
+    $tread = @(); $n = 8; $pts = @()
+    for ($k = 0; $k -lt $n; $k++) { $a = [Math]::PI * 2 * ($k + 0.5) / $n; $pts += , @(($cx + $r * [Math]::Cos($a)), ($cz + $r * [Math]::Sin($a))) }
+    for ($k = 0; $k -lt $n; $k++) {
+        $p = $pts[$k]; $q = $pts[($k + 1) % $n]
+        $tread += , @(@($p[0], $y1, $p[1]), @($q[0], $y1, $q[1]), @($q[0], $y0, $q[1]), @($p[0], $y0, $p[1]))
+    }
+    $caps = @()
+    # outer caps as fans of quads (centre, k, k+1, centre): degenerate quad = triangle pair, fine for a prop
+    for ($k = 0; $k -lt $n; $k++) {
+        $p = $pts[$k]; $q = $pts[($k + 1) % $n]
+        $caps += , @(@($cx, $y1, $cz), @($cx, $y1, $cz), @($q[0], $y1, $q[1]), @($p[0], $y1, $p[1]))
+        $caps += , @(@($cx, $y0, $cz), @($cx, $y0, $cz), @($p[0], $y0, $p[1]), @($q[0], $y0, $q[1]))
+    }
+    return @(@{ s = $s; q = $tread }, @{ s = $hub; q = $caps })
+}
+
+function Write-Obj([string]$file, [string]$title, $parts) {
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine("# DarkRP Next vehicle mesh '$title', generated by build-vehicles.ps1 (original geometry)")
+    [void]$sb.AppendLine('mtllib vehicles.mtl'); [void]$sb.AppendLine("o $title"); [void]$sb.AppendLine('usemtl vehicles')
+    $vi = 0
+    foreach ($p in $parts) {
+        $uv = UV $p.s
+        foreach ($quad in $p.q) {
+            $nx = 0.0; $ny = 0.0; $nz = 0.0
+            for ($k = 0; $k -lt 4; $k++) { $a = $quad[$k]; $b = $quad[($k + 1) % 4]
+                $nx += ($a[1] - $b[1]) * ($a[2] + $b[2]); $ny += ($a[2] - $b[2]) * ($a[0] + $b[0]); $nz += ($a[0] - $b[0]) * ($a[1] + $b[1]) }
+            $l = [Math]::Sqrt($nx * $nx + $ny * $ny + $nz * $nz); if ($l -lt 1e-9) { continue }
+            $nrm = O ($nx / $l) ($ny / $l) ($nz / $l)
+            foreach ($tri in @(@(0, 1, 2), @(0, 2, 3))) {
+                $c0 = $quad[$tri[0]]; $c1 = $quad[$tri[1]]; $c2 = $quad[$tri[2]]
+                if (($c0[0] -eq $c1[0] -and $c0[1] -eq $c1[1] -and $c0[2] -eq $c1[2])) { continue }
+                foreach ($c in @($c0, $c1, $c2)) { [void]$sb.AppendLine("v $(O $c[0] $c[1] $c[2])"); [void]$sb.AppendLine("vt $uv"); [void]$sb.AppendLine("vn $nrm") }
+                [void]$sb.AppendLine("f $($vi+1)/$($vi+1)/$($vi+1) $($vi+2)/$($vi+2)/$($vi+2) $($vi+3)/$($vi+3)/$($vi+3)"); $vi += 3
+            }
+        }
+    }
+    [IO.File]::WriteAllText((Join-Path $dir $file), $sb.ToString())
+    return $vi / 3
+}
+
+# Driveable variant (<name>_drive.vmdl) for Sandbox's FourWheelVehicle rig (Settings, R-04): the body mesh without wheels,
+# one mesh per wheel rigidly parented to its spin bone (the shared wheel.obj is written in bone space, centred on the bone:
+# a ModelDoc mesh with parent_bone sits in that bone's space, as Assets/entities/hoverball shows), and a skeleton: root > wheel_{c} (knuckle, top of travel) > [wheel_{f}_steer] > wheel_{c}_spin (tyre centre), plus
+# steering_wheel and pedal bones in the cab. Bone origins are relative to the parent bone. Body hull only (no floor hull),
+# so the wheels carry the vehicle.
+$wheelR = 16; $wheelZ = 16; $travel = 8; $axleX = 70; $wheelY = 41
+$corners = @(
+    @{ c = 'fl'; x = $axleX; y = $wheelY; steer = $true },  @{ c = 'fr'; x = $axleX; y = -$wheelY; steer = $true },
+    @{ c = 'rl'; x = -$axleX; y = $wheelY; steer = $false }, @{ c = 'rr'; x = -$axleX; y = -$wheelY; steer = $false })
+# One tyre centred on the origin (its spin bone), 10 wide along Y.
+[void](Write-Obj "wheel.obj" "wheel" (Wheel 0 0 $wheelR -5 5 1 2))
+function Bone([string]$n, [double]$x, [double]$y, [double]$z, [string]$kids) {
+    return "{ _class = `"Bone`" name = `"$n`" origin = [ $(F $x), $(F $y), $(F $z) ] angles = [ 0, 0, 0 ] do_not_discard = true children = [ $kids ] },"
+}
+function Write-DriveModel([string]$name, $bodyParts, $hull) {
+    $tris = Write-Obj "${name}_drive_body.obj" "${name}_drive_body" $bodyParts
+    $wheelBones = ($corners | ForEach-Object {
+        $spin = Bone "wheel_$($_.c)_spin" 0 0 (-$travel) ''
+        $inner = if ($_.steer) { Bone "wheel_$($_.c)_steer" 0 0 0 $spin } else { $spin }
+        Bone "wheel_$($_.c)" $_.x $_.y ($wheelZ + $travel) $inner
+    }) -join "`n                    "
+    $cab = (Bone 'steering_wheel' 78 20 58 '') + "`n                    " + (Bone 'pedal_gas' 86 14 28 '') + "`n                    " +
+        (Bone 'pedal_brake' 86 20 28 '') + "`n                    " + (Bone 'pedal_clutch' 86 26 28 '')
+    $wheelMeshes = ($corners | ForEach-Object {
+        "{ _class = `"RenderMeshFile`" name = `"wheel_$($_.c)`" filename = `"models/drn/vehicles/wheel.obj`" import_translation = [ 0, 0, 0 ] import_rotation = [ 0, 0, 0 ] import_scale = 1.0 align_origin_x_type = `"None`" align_origin_y_type = `"None`" align_origin_z_type = `"None`" parent_bone = `"wheel_$($_.c)_spin`" import_filter = { exclude_by_default = false exception_list = [] } },"
+    }) -join "`n                "
+    $vmdl = @"
+<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:modeldoc30:version{8c2d7a91-9c42-4bf0-883a-5a3b1762d4f1} -->
+{
+    rootNode = {
+        _class = "RootNode"
+        children = [
+            { _class = "MaterialGroupList" children = [
+                { _class = "DefaultMaterialGroup" remaps = [] use_global_default = true global_default_material = "models/drn/vehicles/vehicles.vmat" },
+            ] },
+            { _class = "Skeleton" children = [
+                { _class = "Bone" name = "root" origin = [ 0, 0, 0 ] angles = [ 0, 0, 0 ] do_not_discard = true children = [
+                    $wheelBones
+                    $cab
+                ] },
+            ] },
+            { _class = "RenderMeshList" children = [
+                { _class = "RenderMeshFile" name = "body" filename = "models/drn/vehicles/${name}_drive_body.obj" import_translation = [ 0, 0, 0 ] import_rotation = [ 0, 0, 0 ] import_scale = 1.0 align_origin_x_type = "None" align_origin_y_type = "None" align_origin_z_type = "None" parent_bone = "root" import_filter = { exclude_by_default = false exception_list = [] } },
+                $wheelMeshes
+            ] },
+            { _class = "PhysicsShapeList" children = [
+                { _class = "PhysicsShapeBox" parent_bone = "" surface_prop = "metal" collision_tags = "solid" origin = [ $(F $hull[0]), $(F $hull[1]), $(F $hull[2]) ] angles = [ 0, 0, 0 ] dimensions = [ $(F $hull[3]), $(F $hull[4]), $(F $hull[5]) ] },
+            ] },
+        ]
+        model_archetype = "" primary_associated_entity = "" anim_graph_name = "" base_model_name = ""
+    }
+}
+"@
+    [IO.File]::WriteAllText((Join-Path $dir "${name}_drive.vmdl"), $vmdl.Replace("`r`n", "`n"))
+    Write-Output "${name}_drive: body $tris triangles, 4 wheel meshes, 14 bones"
+}
+
+function Write-Model([string]$name, $parts, $hulls) {
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine("# DarkRP Next vehicle prop '$name', generated by build-vehicles.ps1 (original geometry)")
+    [void]$sb.AppendLine('mtllib vehicles.mtl'); [void]$sb.AppendLine("o $name"); [void]$sb.AppendLine('usemtl vehicles')
+    $vi = 0; $tris = 0
+    foreach ($p in $parts) {
+        $uv = UV $p.s
+        foreach ($quad in $p.q) {
+            # flat normal from the quad (Newell), model space
+            $nx = 0.0; $ny = 0.0; $nz = 0.0
+            for ($k = 0; $k -lt 4; $k++) { $a = $quad[$k]; $b = $quad[($k + 1) % 4]
+                $nx += ($a[1] - $b[1]) * ($a[2] + $b[2]); $ny += ($a[2] - $b[2]) * ($a[0] + $b[0]); $nz += ($a[0] - $b[0]) * ($a[1] + $b[1]) }
+            $l = [Math]::Sqrt($nx * $nx + $ny * $ny + $nz * $nz); if ($l -lt 1e-9) { continue }
+            $nrm = O ($nx / $l) ($ny / $l) ($nz / $l)
+            foreach ($tri in @(@(0, 1, 2), @(0, 2, 3))) {
+                $c0 = $quad[$tri[0]]; $c1 = $quad[$tri[1]]; $c2 = $quad[$tri[2]]
+                if (($c0[0] -eq $c1[0] -and $c0[1] -eq $c1[1] -and $c0[2] -eq $c1[2])) { continue }   # degenerate half of a fan quad
+                foreach ($c in @($c0, $c1, $c2)) { [void]$sb.AppendLine("v $(O $c[0] $c[1] $c[2])"); [void]$sb.AppendLine("vt $uv"); [void]$sb.AppendLine("vn $nrm") }
+                [void]$sb.AppendLine("f $($vi+1)/$($vi+1)/$($vi+1) $($vi+2)/$($vi+2)/$($vi+2) $($vi+3)/$($vi+3)/$($vi+3)"); $vi += 3; $tris++
+            }
+        }
+    }
+    [IO.File]::WriteAllText((Join-Path $dir "$name.obj"), $sb.ToString())
+    $shapes = ($hulls | ForEach-Object {
+        "                { _class = `"PhysicsShapeBox`" parent_bone = `"`" surface_prop = `"metal`" collision_tags = `"solid`" origin = [ $(F $_[0]), $(F $_[1]), $(F $_[2]) ] angles = [ 0, 0, 0 ] dimensions = [ $(F $_[3]), $(F $_[4]), $(F $_[5]) ] },"
+    }) -join "`n"
+    $vmdl = @"
+<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:modeldoc30:version{8c2d7a91-9c42-4bf0-883a-5a3b1762d4f1} -->
+{
+    rootNode = {
+        _class = "RootNode"
+        children = [
+            { _class = "MaterialGroupList" children = [
+                { _class = "DefaultMaterialGroup" remaps = [] use_global_default = true global_default_material = "models/drn/vehicles/vehicles.vmat" },
+            ] },
+            { _class = "RenderMeshList" children = [
+                { _class = "RenderMeshFile" name = "$name" filename = "models/drn/vehicles/$name.obj"
+                  import_translation = [ 0, 0, 0 ] import_rotation = [ 0, 0, 0 ] import_scale = 1.0
+                  align_origin_x_type = "None" align_origin_y_type = "None" align_origin_z_type = "None"
+                  parent_bone = "" import_filter = { exclude_by_default = false exception_list = [] } },
+            ] },
+            { _class = "PhysicsShapeList" children = [
+$shapes
+            ] },
+        ]
+        model_archetype = "" primary_associated_entity = "" anim_graph_name = "" base_model_name = ""
+    }
+}
+"@
+    [IO.File]::WriteAllText((Join-Path $dir "$name.vmdl"), $vmdl.Replace("`r`n", "`n"))
+    Write-Output "${name}: $tris triangles"
+}
+
+# Van body shared by both: box body at the back, cab and hood at the front. $body, $stripe, $lightL, $lightR swatches.
+function Van($body, $stripe, $lightL, $lightR, [bool]$cross) {
+    $p = @()
+    foreach ($wx in @(-70, 70)) { foreach ($side in @(-1, 1)) {
+        $y0 = if ($side -lt 0) { -46 } else { 36 }; $y1 = $y0 + 10
+        $p += Wheel $wx 16 16 $y0 $y1 1 2
+    } }
+    $p += Box -112 112 -42 42 14 22 1                 # underbody
+    $p += Box -115 55 -46 46 22 108 $body             # box body
+    $p += Box 55 88 -44 44 22 86 $body                # cab
+    $p += Box 88 112 -44 44 22 56 $body               # hood
+    $p += Box 84 88.6 -40 40 60 84 4                  # windscreen
+    foreach ($s in @(-1, 1)) {
+        $yo = 44 * $s; $yi = 44.6 * $s; $ya = [Math]::Min($yo, $yi); $yb = [Math]::Max($yo, $yi)
+        $p += Box 60 82 $ya $yb 62 82 4               # cab side window
+        $p += Box 56 110 $ya $yb 44 50 $stripe        # cab stripe
+        $yo = 46 * $s; $yi = 46.6 * $s; $ya = [Math]::Min($yo, $yi); $yb = [Math]::Max($yo, $yi)
+        $p += Box -112 52 $ya $yb 52 60 $stripe       # body stripe
+        if ($cross) { $p += Box -34 -26 $ya $yb 68 96 3; $p += Box -44 -16 $ya $yb 78 86 3 }
+        $ym0 = 44 * $s; $ym1 = 50 * $s; $p += Box 80 84 ([Math]::Min($ym0, $ym1)) ([Math]::Max($ym0, $ym1)) 66 74 1   # mirror
+        $yh0 = 28 * $s; $yh1 = 40 * $s; $p += Box 112 112.5 ([Math]::Min($yh0, $yh1)) ([Math]::Max($yh0, $yh1)) 40 48 8   # headlight
+        $yt0 = 38 * $s; $yt1 = 44 * $s; $p += Box -115.6 -115 ([Math]::Min($yt0, $yt1)) ([Math]::Max($yt0, $yt1)) 50 66 5   # tail light
+        $yr0 = 36 * $s; $yr1 = 44 * $s
+        $p += Box 50 55 ([Math]::Min($yr0, $yr1)) ([Math]::Max($yr0, $yr1)) 108 112 $(if ($s -lt 0) { $lightL } else { $lightR })    # box roof light, front
+        $p += Box -115 -110 ([Math]::Min($yr0, $yr1)) ([Math]::Max($yr0, $yr1)) 108 112 $(if ($s -lt 0) { $lightL } else { $lightR }) # box roof light, rear
+    }
+    $p += Box 112 112.4 -20 20 30 46 1                # grille
+    $p += Box 110 116 -44 44 20 28 1                  # front bumper
+    $p += Box -118 -115 -44 44 20 28 1                # rear bumper
+    $p += Box -115.6 -115 -30 -6 78 96 4              # rear door windows
+    $p += Box -115.6 -115 6 30 78 96 4
+    $p += Box -115.6 -115 -0.6 0.6 24 104 1           # rear door split
+    $p += Box 60 78 -30 30 86 90 1                    # lightbar base
+    $p += Box 60 78 -30 -2 90 94 $lightL
+    $p += Box 60 78 2 30 90 94 $lightR
+    return $p
+}
+$hulls = @(@(-1, 0, 61, 234, 92, 94), @(0, 0, 7, 172, 90, 14))
+Write-Model 'ambulance' (Van 0 3 5 6 $true) $hulls
+Write-Model 'service_van' (Van 9 7 7 7 $false) $hulls
+# Driveable variants: same body minus the four wheel parts (the first 8 parts: tread and caps per wheel).
+$amb = Van 0 3 5 6 $true; $svc = Van 9 7 7 7 $false
+Write-DriveModel 'ambulance' $amb[8..($amb.Count - 1)] $hulls[0]
+Write-DriveModel 'service_van' $svc[8..($svc.Count - 1)] $hulls[0]

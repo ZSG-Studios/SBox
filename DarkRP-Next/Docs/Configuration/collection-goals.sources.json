@@ -1,0 +1,20 @@
+{
+  "Enabled": true,
+  "Goals": {
+    "market.stationery": {
+      "Title": "Canal stationery",
+      "FrenchTitle": "Papeterie du canal",
+      "Targets": {
+        "papermill.notebook": 1,
+        "papermill.postcard": 1
+      },
+      "Sources": {
+        "papermill.notebook": "Ask at the Canal Stationery Stall.",
+        "papermill.postcard": "Canal Stationery Stall"
+      },
+      "FrenchSources": {
+        "papermill.notebook": "Renseignez-vous à la papeterie du canal."
+      }
+    }
+  }
+}

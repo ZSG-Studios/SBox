@@ -1,0 +1,4 @@
+{
+  "JobId": "harbor.dock_clerk",
+  "Instructions": "Start at the quay desk. Ask each arriving crew for its berth and cargo, then pass the tally to the next clerk at shift change."
+}

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-08 (duty needs the premises or the type's own check) and R-01 (police wages, no job salary): the real book and
+       policy are compiled; SetBusinessDuty, EndBusinessDuty, the pay tick and PublicWage are copied unchanged. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../Business/Stubs.cs" />
+    <Compile Include="$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Modules/Business/Server/BusinessBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessContractBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessApplicationBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessLogMerge.Server.cs;$(Rp)/Modules/Business/Server/BusinessAbsence.Server.cs;$(Rp)/Modules/Business/Server/BusinessPayouts.Server.cs;$(Rp)/Modules/Business/Server/BusinessLedger.Server.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/CityBudgetPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Configuration/SalaryPolicy.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Host>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Business/Server/GameManager.Business.Server.cs'))</Host>
+      <City>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Business/Server/CityAppointments.Server.cs'))</City>
+      <Duty>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate DrnBusinessRefusal SetBusinessDuty\(.*?\r?\n\t\}').Value)</Duty>
+      <End>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void EndBusinessDuty\(.*?\r?\n\t\}').Value)</End>
+      <Tick>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void AdvanceBusinessPay\(.*?\r?\n\t\}').Value)</Tick>
+      <Unsettled>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate sealed record UnsettledPay\(.*?(;|\r?\n\t\})\r?\n').Value)</Unsettled>
+      <Wage>$([System.Text.RegularExpressions.Regex]::Match($(City), '(?s)\tinternal int PublicWage\(.*?\r?\n\t\}').Value)</Wage>
+    </PropertyGroup>
+    <Error Condition="'$(Duty)' == '' or '$(End)' == '' or '$(Tick)' == '' or '$(Unsettled)' == '' or '$(Wage)' == ''" Text="A duty or pay member was not found; update the copy" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" Lines="using DarkRPNext%3B%0Apublic sealed partial class GameManager%0A{%0A$([MSBuild]::Escape($(Duty)))%0A$([MSBuild]::Escape($(End)))%0A$([MSBuild]::Escape($(Tick)))%0A$([MSBuild]::Escape($(Unsettled)))%0A$([MSBuild]::Escape($(Wage)))%0A}" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Members.g.cs" /></ItemGroup>
+  </Target>
+</Project>

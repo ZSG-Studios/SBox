@@ -1,0 +1,372 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+<root class="@(RootClass)">
+	@if ( visible )
+	{
+		<div class="prompt" style="background-color: @DrnTheme.Current.Panel; border-color: @(enabled ? DrnTheme.Current.Raised : DrnTheme.Current.Warning);">
+			@if ( enabled && shownTarget != null )
+			{
+				<DrnBinding class="binding" Binding=@action style=@($"background-color: {DrnTheme.Current.Raised};") />
+			}
+			else if ( !enabled )
+			{
+				<label class="binding status" style="background-color: @DrnTheme.Current.Raised; color: @DrnTheme.Current.Text;">@(French ? "Indisponible" : "Unavailable")</label>
+			}
+			<div class="copy">
+				<Label class="title" Tokenize=@false Text=@title style=@($"color: {DrnTheme.Current.Text};") />
+				@if ( !string.IsNullOrWhiteSpace( description ) )
+				{
+					<Label class="description" Tokenize=@false Text=@description style=@($"color: {DrnTheme.Current.Text};") />
+				}
+				@if ( !string.IsNullOrEmpty( greeting ) )
+				{
+					@* A business NPC's greeting to this player (Places & NPCs DrnBusinessNpc.Greeted), our style, never engine subtitles. *@
+					<Label class="greeting" Tokenize=@false Text=@($"\u201C{greeting}\u201D") style=@($"color: {DrnTheme.Current.Text};") />
+				}
+				@foreach ( var line in preview )
+				{
+					@* A bulletin board's newest notice titles (Communication 53e50a7): the real board, never a world marker. *@
+					<Label class="preview" Tokenize=@false Text=@($"· {line}") style=@($"color: {DrnTheme.Current.Muted};") />
+				}
+			</div>
+		</div>
+	}
+</root>
+
+@code {
+	private Scene shownScene;
+	private Connection shownAudience;
+	private Player shownPlayer;
+	private Component shownTarget;
+	private string action;
+	private string title;
+	private string description;
+	private string[] preview = System.Array.Empty<string>();
+	private string greeting;
+
+	// The last greeting a business NPC said to this player: shown under that NPC's name while it is looked at, for
+	// GreetingSeconds. The host sends it to the greeted player only (at most once per 90 s per NPC).
+	internal const double GreetingSeconds = 6;
+	private static GameObject greetedRoot;
+	private static string greetedText;
+	private static double greetedAt = double.NegativeInfinity;
+	private static bool greetingsHeard;
+
+	// The greeted NPC is a scene object; a static must not outlive its scene.
+	public override void OnDeleted()
+	{
+		greetedRoot = null;
+		base.OnDeleted();
+	}
+
+	private static void HearGreeting( DrnBusinessNpc npc, string text )
+	{
+		if ( !npc.IsValid() || string.IsNullOrWhiteSpace( text ) ) return;
+		greetedRoot = npc.GameObject.Root;
+		greetedText = text.Trim().ReplaceLineEndings( " " );
+		if ( greetedText.Length > 96 ) greetedText = greetedText[..96];
+		greetedAt = RealTime.NowDouble;
+	}
+
+	private static string GreetingFor( Component target ) =>
+		greetedRoot.IsValid() && target.IsValid() && ReferenceEquals( target.GameObject.Root, greetedRoot ) &&
+		RealTime.NowDouble - greetedAt < GreetingSeconds ? greetedText : null;
+	private bool enabled;
+	private bool visible;
+	private bool French => Game.Language?.SelectedCode?.StartsWith( "fr", StringComparison.OrdinalIgnoreCase ) == true;
+
+	private string RootClass => visible ? (enabled ? "shown" : "shown unavailable") : "hidden";
+
+	/// <summary>
+	/// Passive presentation of the current supported pressable tooltip. The host must mount this directly
+	/// on the active <see cref="HudLayer"/> canvas and retire the inherited PressableHud presenter first.
+	/// This panel only queries presentation and availability. It never sends input.
+	/// </summary>
+	public DrnUsePrompt()
+	{
+		StyleSheet.Load( "/Roleplay/Client/Interface/World/DrnUsePrompt.razor.scss" );
+		Style.PointerEvents = PointerEvents.None;
+		// Once per load; removing first keeps a hotload from adding the handler twice.
+		if ( !greetingsHeard )
+		{
+			greetingsHeard = true;
+			DrnBusinessNpc.Greeted -= HearGreeting;
+			DrnBusinessNpc.Greeted += HearGreeting;
+		}
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( !TryReadCurrent( out var nextScene, out var nextAudience, out var nextPlayer,
+			out var nextTarget, out var nextHint, out var nextAction, out var nextEnabled ) )
+		{
+#if SANDBOX && !SERVER
+			// A locked garage panel is never hovered (the leaf is not usable), so say why nothing happens.
+			if ( nextTarget is null && ViewerReady( nextScene, nextAudience, nextPlayer ) &&
+				nextPlayer.Controller.Hovered is null && !CompetingServicePrompt() && AimsAtLockedGarage( nextPlayer ) )
+			{
+				Present( nextScene, nextAudience, nextPlayer, null, null, false, French ? "Verrouillée" : "Locked",
+					French ? "La porte du garage est verrouillée" : "The garage door is locked", System.Array.Empty<string>(), null );
+				return;
+			}
+			// Glass is not a pressable. Its hint already describes the input, so it gets no Use binding.
+			if ( nextTarget is null && ViewerReady( nextScene, nextAudience, nextPlayer ) &&
+				nextPlayer.Controller.Hovered is null && !CompetingServicePrompt() )
+			{
+				var text = DowntownGlass.UpgradeHint( nextScene );
+				if ( !string.IsNullOrWhiteSpace( text ) && ViewerReady( nextScene, nextAudience, nextPlayer ) &&
+					nextPlayer.Controller.Hovered is null && !CompetingServicePrompt() )
+				{
+					Present( nextScene, nextAudience, nextPlayer, null, null, true, text, null, System.Array.Empty<string>(), null );
+					return;
+				}
+			}
+#endif
+			Hide();
+			return;
+		}
+
+		var nextTitle = Localize( nextHint.Title );
+		if ( string.IsNullOrWhiteSpace( nextTitle ) )
+			nextTitle = nextEnabled ? "Interaction" : French ? "Interaction indisponible" : "Interaction unavailable";
+		var property = nextTarget as PropertyDoorInteraction;
+		if ( nextTarget is DowntownDoor )
+		{
+			property = nextTarget.GameObject.Components.Get<PropertyDoorInteraction>();
+			if ( French )
+				nextTitle = nextTitle switch
+				{
+					"Open" => "Ouvrir",
+					"Close" => "Fermer",
+					"Locked" => "Verrouillée",
+					_ => nextTitle
+				};
+		}
+		// A published name can start with '#' or match a stock door description.
+		var literalTitle = property.IsValid() && property.Active && property.GameObject == nextTarget.GameObject &&
+			!string.IsNullOrWhiteSpace( property.PropertyTitle ) && nextHint.Description == property.PropertyTitle.Trim();
+		var nextDescription = literalTitle ? nextHint.Description : Localize( nextHint.Description );
+		if ( French && nextTarget is DowntownDoor && !literalTitle )
+		{
+			nextDescription = nextDescription switch
+			{
+				"Door is open" => "Porte ouverte",
+				"Door is locked" => "Porte verrouillée",
+				"Door is closed" => "Porte fermée",
+				_ => nextDescription
+			};
+		}
+		if ( string.IsNullOrWhiteSpace( nextDescription ) && nextTarget.GameObject.GetComponentInParent<Ownable>( true ) is { Owner: not null } )
+			nextDescription = French ? "Description indisponible." : "Description unavailable.";
+
+		Present( nextScene, nextAudience, nextPlayer, nextTarget, nextAction, nextEnabled, nextTitle, nextDescription,
+			BoardPreview( nextTarget ), GreetingFor( nextTarget ) );
+	}
+
+	private void Present( Scene nextScene, Connection nextAudience, Player nextPlayer, Component nextTarget,
+		string nextAction, bool nextEnabled, string nextTitle, string nextDescription, string[] nextPreview, string nextGreeting )
+	{
+		var changed = !visible || greeting != nextGreeting || !preview.SequenceEqual( nextPreview ) || !ReferenceEquals( shownScene, nextScene ) ||
+			!ReferenceEquals( shownAudience, nextAudience ) || !ReferenceEquals( shownPlayer, nextPlayer ) ||
+			!ReferenceEquals( shownTarget, nextTarget ) || action != nextAction || title != nextTitle ||
+			description != nextDescription || enabled != nextEnabled;
+		shownScene = nextScene;
+		shownAudience = nextAudience;
+		shownPlayer = nextPlayer;
+		shownTarget = nextTarget;
+		action = nextAction;
+		title = nextTitle;
+		description = nextDescription;
+		preview = nextPreview;
+		greeting = nextGreeting;
+		enabled = nextEnabled;
+		visible = true;
+		if ( changed ) StateHasChanged();
+	}
+
+	// Up to three newest notice titles when the look-at target is a bulletin board; empty otherwise.
+	private static string[] BoardPreview( Component target )
+	{
+		var board = target as DrnBulletinBoard ?? target.GameObject?.GetComponentInParent<DrnBulletinBoard>( true );
+		if ( !board.IsValid() || board.PreviewLines is not { Count: > 0 } lines ) return System.Array.Empty<string>();
+		return lines.Where( l => !string.IsNullOrWhiteSpace( l ) ).Select( l => l.Trim() ).Take( 3 ).ToArray();
+	}
+
+	private bool TryReadCurrent( out Scene scene, out Connection audience, out Player player,
+		out Component target, out Component.IPressable.Tooltip hint, out string useAction, out bool available )
+	{
+		scene = Game.ActiveScene;
+		audience = Connection.Local;
+		player = Player.FindLocalPlayer();
+		target = player.IsValid() && player.Controller.IsValid() ? player.Controller.Hovered : null;
+		useAction = player.IsValid() && player.Controller.IsValid() ? player.Controller.UseButton : null;
+		hint = default;
+		available = false;
+
+		if ( !Ready( scene, audience, player, target ) || CompetingServicePrompt() ) return false;
+#if SANDBOX && !SERVER
+		// The controller caches its last tooltip. Drop it immediately after moving out of reach.
+		var door = target as DowntownDoor ?? target.GameObject.GetComponent<DowntownDoor>( true );
+		Component hardware = null;
+		if ( door.IsValid() )
+		{
+			hardware = DrnCircuitPreview.Hardware( door.GameObject );
+			// A garage leaf is never usable itself, so CanReach refuses it. A keypad fitted to it still needs its prompt.
+			var garageKeypad = hardware is not null && ReferenceEquals( target, hardware ) &&
+				door.GameObject.GetComponent<DowntownGarageSignals>( true ) is not null &&
+				DowntownDoorUse.LocalPawnAims( door.GameObject );
+			if ( !garageKeypad && !door.CanReach( player.Controller ) ) return false;
+			// A stale script can leave installed hardware without a callable component.
+			if ( hardware is null && DrnCircuitPreview.HasHardware( door.GameObject ) ) return false;
+			if ( hardware is not null && target is not DowntownDoor && !ReferenceEquals( target, hardware ) ) return false;
+			if ( !ReferenceEquals( player.Controller.Hovered, target ) ) return false;
+		}
+#endif
+		var currentHint = player.InteractionHint;
+		if ( !currentHint.HasValue ) return false;
+		// An ATM whose own screen says "Press Use to start" needs no second prompt drawn over it.
+		if ( target.GameObject.GetAllObjects( true ).Any( o => o.Name == "drn_atm_idle" ) ) return false;
+
+#if SANDBOX && !SERVER
+		// Use is routed to the installed component even when the controller hovered the leaf.
+		if ( hardware is Component.IPressable part )
+		{
+			var controller = player.Controller;
+			var query = new Component.IPressable.Event { Source = controller, Ray = controller.EyeTransform.ForwardRay };
+			var preview = part.GetTooltip( query );
+			if ( !preview.HasValue || !hardware.IsValid() ) return false;
+			hint = preview.Value;
+			available = hint.Enabled && part.CanPress( query );
+		}
+		// Confirm both installed and bare leaves. A rebind must never reuse the previous hint.
+		if ( door is not null )
+		{
+			if ( !door.IsValid() || !ReferenceEquals( hardware, DrnCircuitPreview.Hardware( door.GameObject ) ) ) return false;
+			if ( hardware is null && DrnCircuitPreview.HasHardware( door.GameObject ) ) return false;
+		}
+#endif
+		// Re-read every identity after the tooltip. A target, scene or local connection that turns over
+		// during discovery must retire this frame rather than leave an orphan prompt on screen.
+		if ( !Ready( scene, audience, player, target ) || CompetingServicePrompt() ||
+			!ReferenceEquals( Game.ActiveScene, scene ) || !ReferenceEquals( Connection.Local, audience ) ||
+			!ReferenceEquals( Player.FindLocalPlayer(), player ) || !ReferenceEquals( player.Controller.Hovered, target ) ||
+			player.Controller.UseButton != useAction )
+			return false;
+
+		var confirmedHint = player.InteractionHint;
+		if ( !confirmedHint.HasValue || confirmedHint.Value.Enabled != currentHint.Value.Enabled ||
+			confirmedHint.Value.Title != currentHint.Value.Title || confirmedHint.Value.Description != currentHint.Value.Description )
+			return false;
+
+#if SANDBOX && !SERVER
+		if ( hardware is not null )
+		{
+			target = hardware;
+			return true;
+		}
+#endif
+		hint = confirmedHint.Value;
+		available = hint.Enabled;
+		return true;
+	}
+
+	private bool Ready( Scene scene, Connection audience, Player player, Component target ) =>
+		target.IsValid() && target.Active && target.Scene == scene && target.GameObject.IsValid() &&
+		ViewerReady( scene, audience, player );
+
+	private bool ViewerReady( Scene scene, Connection audience, Player player )
+	{
+		return Parent.IsValid() && !Parent.IsDeleting && Parent.IsVisible &&
+			scene.IsValid() && !scene.IsDestroyed && !scene.IsLoading && ReferenceEquals( scene, Game.ActiveScene ) &&
+			Networking.IsActive && !Game.IsOnMenu && !Game.IsMainMenuVisible && DrnFocus.Has &&
+			audience is { IsActive: true } && audience.Id != Guid.Empty && ReferenceEquals( audience, Connection.Local ) &&
+			player.IsValid() && player.Active && player.Scene == scene && player.IsLocalPlayer && player.Health > 0 &&
+			ReferenceEquals( player.Network.Owner, audience ) && ReferenceEquals( Player.FindLocalPlayer(), player ) &&
+			player.Controller.IsValid() && player.Controller.Active &&
+			GamePreferences.DrawHud && Hud.IsVisible( HudElement.InteractionHints ) && !OtherUiOwnsHint( scene ) && !DrnBuilderWheelTools.Showing;
+	}
+
+	private bool CompetingServicePrompt()
+	{
+		if ( !Parent.IsValid() ) return true;
+		// Only a downtown service hint (Shop, Jobs, Garage) in its near, usable state competes with this prompt.
+		// The City guide pointer is gone (Addons' greeter NPC, 5493531); the greeter, store counters, shelves and
+		// clerks are ordinary IPressables and show here through their tooltip.
+		return Parent.Children.Any( child => child != this && child.IsValid() && !child.IsDeleting &&
+			child.IsVisible && child.HasClass( "drn-downtown-service" ) && child.HasClass( "near" ) );
+	}
+
+#if SANDBOX && !SERVER
+	// The same eye ray doors use. A garage with a fitted device shows that device's own prompt instead.
+	private static bool AimsAtLockedGarage( Player player )
+	{
+		var eye = player.EyeTransform;
+		var hit = player.Scene.Trace.Ray( eye.Position, eye.Position + eye.Forward * 110f )
+			.IgnoreGameObjectHierarchy( player.GameObject ).Run();
+		return hit.Hit && hit.GameObject.IsValid() &&
+			hit.GameObject.GetComponent<DowntownGarageSignals>( true ) is not null &&
+			hit.GameObject.GetComponent<DowntownDoor>( true ) is { IsLocked: true } &&
+			!DrnCircuitPreview.HasHardware( hit.GameObject ) && DowntownDoorUse.LocalPawnAims( hit.GameObject );
+	}
+#endif
+
+	// Shared with DrnDoorLabel so both look-at hints yield to the same menus.
+	internal static bool OtherUiOwnsHint( Scene scene )
+	{
+		if ( Input.Suppressed || Input.EscapePressed || Input.Pressed( "Chat" ) ||
+			SpawnMenuHost.IsOpen || Inventory.IsOpen ||
+			Input.Down( "Score" ) || Input.Down( "ToolMenu" ) || Input.Down( "SpawnMenu" ) ||
+			Input.Down( "InspectMenu" ) || InputFocus.Current != null || InputFocus.Next != null ||
+			CityOverlay.ActiveOverlay( scene ) != null ) return true;
+
+		foreach ( var reply in scene.GetAllComponents<PrivateReplies>() )
+		{
+			if ( reply.CoversEditor ) return true;
+			// Start prunes before opening. An expired tail can coexist with a newer live row.
+			if ( reply.HandlesInput && reply.Entries.Any( row => RealTime.NowDouble < row.Expires ) ) return true;
+		}
+		return false;
+	}
+
+	private void Hide()
+	{
+		if ( !visible ) return;
+		visible = false;
+		shownScene = null;
+		shownAudience = null;
+		shownPlayer = null;
+		shownTarget = null;
+		action = null;
+		title = null;
+		description = null;
+		enabled = false;
+		StateHasChanged();
+	}
+
+	private static string Localize( string value ) => !string.IsNullOrEmpty( value ) && value.StartsWith( '#' )
+		? Game.Language.GetPhrase( value[1..] )
+		: value ?? "";
+
+	protected override int BuildHash()
+	{
+		var hash = new HashCode();
+		hash.Add( visible );
+		hash.Add( enabled );
+		hash.Add( action );
+		hash.Add( title );
+		hash.Add( description );
+		hash.Add( shownScene );
+		hash.Add( shownAudience );
+		hash.Add( shownPlayer );
+		hash.Add( shownTarget );
+		hash.Add( French );
+		hash.Add( DrnTheme.Revision );
+		return hash.ToHashCode();
+	}
+}

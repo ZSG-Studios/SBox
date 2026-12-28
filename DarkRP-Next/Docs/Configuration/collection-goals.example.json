@@ -1,0 +1,14 @@
+{
+  "Enabled": false,
+  "Goals": {
+    "city.harvest": {
+      "Title": "Harvest",
+      "FrenchTitle": "Récolte",
+      "Hint": "Check the shop listings for apples before visiting a vendor.",
+      "FrenchHint": "Consultez les offres de pommes avant de vous rendre chez un marchand.",
+      "CompletionNote": "You have all three apples.",
+      "FrenchCompletionNote": "Vous avez les trois pommes.",
+      "Targets": { "orchardtray.apple": 3 }
+    }
+  }
+}

@@ -1,0 +1,44 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* Activities' inactivity warning (1b16448, DrnActivities.AfkWarning), upper centre: "You seem to be away" with the
+   countdown and what happens then (AfkAction "away" marks the player away, "kick" disconnects them). Shown only while
+   the host has a pending AFK action; the Away state itself is a chip under the objective card. *@
+<root class="@(Showing ? "shown" : "hidden")">
+    @if ( Showing )
+    {
+        var colors = DrnTheme.Current;
+        var kick = DrnActivities.AfkAction == "kick";
+        <div class="card" style=@($"background-color:{colors.Panel};color:{colors.Text};border-color:{(kick ? colors.Danger : colors.Warning)};")>
+            <IconPanel class="glyph" Text="hourglass_bottom" style=@($"color:{(kick ? colors.Danger : colors.Warning)};") />
+            <div class="copy">
+                <Label class="title" Tokenize=@false Text=@($"You seem to be away · {DrnCustodyCard.Clock( DrnActivities.AfkSecondsLeft )}") />
+                <Label class="detail" Tokenize=@false Text=@Outcome( DrnActivities.AfkAction ) style=@($"color:{colors.Muted};") />
+            </div>
+        </div>
+    }
+</root>
+
+@code {
+    public DrnAfkWarning()
+    {
+        Style.PointerEvents = PointerEvents.None;
+        StyleSheet.Load( "/Roleplay/Client/Interface/HUD/DrnAfkWarning.razor.scss" );
+    }
+
+    internal static string Outcome( string action ) => action switch
+    {
+        "away" => "Move to stay active, or you'll be marked away.",
+        "kick" => "Move to stay active, or you'll be disconnected.",
+        _ => "Move to stay active."
+    };
+
+    private static bool Showing => DrnActivities.AfkWarning && DrnActivities.AfkSecondsLeft > 0 && GamePreferences.DrawHud;
+
+    protected override int BuildHash() =>
+        HashCode.Combine( DrnActivities.Revision, Showing, DrnActivities.AfkSecondsLeft, DrnActivities.AfkAction,
+            DrnTheme.Revision, DrnThemeSheet.HighContrast );
+}

@@ -1,0 +1,19 @@
+// DarkRP Next window frame: painted metal, tileable (build-frame.ps1). Colour comes from the vertex colour
+// (the engine's vertex_color.shader multiplies the near-white texture by it), so Downtown sets charcoal or off-white per window.
+Layer0
+{
+	shader "shaders/vertex_color.shader"
+
+	//---- Fog ----
+	g_bFogEnabled "1"
+
+	//---- Material ----
+	g_flMetalness "0.150"
+	TextureColor "materials/drn/window/frame_color.png"
+	TextureAmbientOcclusion "[1.000000 1.000000 1.000000 0.000000]"
+
+	SystemAttributes
+	{
+		PhysicsSurfaceProperties "metal"
+	}
+}

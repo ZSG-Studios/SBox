@@ -1,0 +1,38 @@
+@using System
+@using DarkRPNext
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* The Q menu's own Cleanup tab: removing everything on top, undoing single actions under it. *@
+<root>
+    @{
+        var cleanup = Allowed( nameof( CleanupPage ) );
+        var undo = Allowed( nameof( UndoHistoryPage ) );
+    }
+    <div class="main drn-surface">
+        @if ( !cleanup && !undo )
+        {
+            <DrnEmptyState Icon="cleaning_services" Title="Nothing here" Detail="Cleanup is not available." />
+        }
+        else
+        {
+            @if ( cleanup )
+            {
+                <DrnCleanupView />
+            }
+            @if ( undo )
+            {
+                <Label class="drn-label" Text="Undo history" />
+                <DrnUndoView />
+            }
+        }
+    </div>
+</root>
+
+@code {
+    private static bool Allowed( string page ) => DrnSpawnHooks.Allows( "utility", page );
+
+    protected override int BuildHash() => HashCode.Combine( DrnSpawnTools.PolicyRevision );
+}

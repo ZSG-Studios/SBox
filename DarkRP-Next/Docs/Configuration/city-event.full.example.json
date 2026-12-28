@@ -1,0 +1,14 @@
+{
+  "Enabled": true,
+  "DurationSeconds": 600,
+  "SignupSeconds": 120,
+  "MaxAttendees": 8,
+  "WaitlistCapacity": 4,
+  "NotifyPromotions": true,
+  "AllowVolunteerDraw": true,
+  "MinimumVolunteers": 2,
+  "Venue": "Town square",
+  "FrenchVenue": "Place du village",
+  "Message": "Community market. Sign up in the first two minutes. Join the waitlist if full. Once seated, opt in separately for the volunteer draw.",
+  "FrenchMessage": "Marché de quartier. Inscription pendant les deux premières minutes. Liste d’attente si complet. Une fois admis, inscrivez-vous séparément au tirage."
+}

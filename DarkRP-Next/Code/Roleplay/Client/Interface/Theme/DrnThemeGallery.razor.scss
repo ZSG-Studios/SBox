@@ -1,0 +1,40 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+DrnThemeGallery {
+	width: 100%;
+	height: 100%;
+	justify-content: center;
+	pointer-events: all;
+
+	.gallery {
+		height: 100%;
+		max-width: 100%;
+		flex-direction: column;
+		padding: $drn-space-md;
+		gap: $drn-space-sm;
+	}
+	.gallery-body {
+		flex-grow: 1;
+		min-height: 0;
+		overflow-y: scroll;
+		align-items: flex-start;
+		gap: $drn-space-sm;
+		flex-wrap: wrap;
+	}
+	.gallery-pages { width: 100%; align-items: stretch; }
+	.gallery-pages > DrnPage, .gallery-pages > .drn-page {
+		width: auto; height: $drn-caption-max; flex-grow: 1; flex-basis: $drn-side-width; border-radius: $drn-radius-md;
+	}
+	.gallery-side { flex-basis: $drn-header-min; flex-grow: 0; flex-shrink: 0; }
+	.gallery-main {
+		flex-grow: 1;
+		flex-basis: $drn-side-width;
+		min-width: $drn-setting-label;
+		min-height: 0;
+		flex-direction: column;
+		gap: $drn-space-sm;
+		flex-shrink: 0;
+	}
+}
+
+.gallery-scroll { height: $drn-textarea-tall; flex-grow: 0; }

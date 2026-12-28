@@ -1,0 +1,167 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.Movement
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+<root style="pointer-events: none;">
+	@if ( Read() is { } status )
+	{
+		@* Colors come from the Theme palette sheet; only the measured position is inline. *@
+		<div class="ride drn-card @(status.Compact ? "compact" : "")" style=@($"left:{status.Left}px;top:{status.Top}px;width:{status.Width}px;")>
+			<div class="mark drn-accent-bar"></div>
+			<label class="role drn-label">@status.Role</label>
+			@if ( status.Lights != null )
+			{
+				<DrnBadge class="lights" Text=@status.Lights Kind=@(status.HighBeam ? DrnBadge.Tone.Accent : DrnBadge.Tone.Neutral) />
+			}
+			@if ( status.Gauges )
+			{
+				<DrnBadge class="gauge" Text=@($"Fuel {status.Fuel}%") Kind=@Tone( status.Fuel ) />
+				<DrnBadge class="gauge" Text=@($"Condition {status.Condition}%") Kind=@Tone( status.Condition ) />
+			}
+		</div>
+		@if ( status.Limp != null )
+		{
+			<div class="limp" style=@($"left:{status.Left}px;top:{status.Top + (status.Compact ? 36 : 44)}px;width:{status.Width}px;height:{WarningHeight}px;align-items:center;")>
+				<DrnBadge Text=@status.Limp Kind=@DrnBadge.Tone.Danger />
+			</div>
+		}
+	}
+</root>
+
+@code {
+	public DrnRideStatus() => StyleSheet.Load( "/Roleplay/Client/Interface/Driving/DrnRideStatus.razor.scss" );
+	/// <summary>Editor dev session only: what last kept this card away, for the editor run's report.</summary>
+	public static string HeldBackBy { get; internal set; }
+	internal const int WarningHeight = 26;
+	public enum LocalRole { None, Driver, Passenger }
+	private sealed record Visit( Panel Canvas, HudLayer Layer, Scene World, CameraComponent Camera,
+		Connection Local, GameManager Manager, Player Pawn, BaseChair Seat, FourWheelVehicle Vehicle,
+		BaseChair DriverSeat, GameObject Root, LocalRole Role, VehicleLights Lights, Func<bool> PassengerCurrent );
+	private readonly record struct Reading( string Role, string Lights, int Left, int Top, bool Compact, bool HighBeam,
+		int Width, bool Gauges, int Fuel, int Condition, string Limp );
+
+	// Fuel and condition come from Services' synced DrnVehicleCondition (host-authoritative); the HUD only reads them.
+	private static DrnBadge.Tone Tone( int percent ) =>
+		percent <= 15 ? DrnBadge.Tone.Danger : percent <= 30 ? DrnBadge.Tone.Warning : DrnBadge.Tone.Neutral;
+	private Visit visit;
+	private bool retired;
+
+	// One panel per uninterrupted visit. No deferred events or mutable seat bindings.
+	public static DrnRideStatus Mount( Panel canvas, Player pawn, BaseChair seat,
+		FourWheelVehicle vehicle, LocalRole role, VehicleLights lights = null ) =>
+		Mount( canvas, pawn, seat, vehicle, role, lights, null );
+
+	internal static DrnRideStatus Mount( Panel canvas, Player pawn, BaseChair seat,
+		FourWheelVehicle vehicle, LocalRole role, VehicleLights lights, Func<bool> passengerCurrent )
+	{
+		var world = Game.ActiveScene;
+		if ( !world.IsValid() || world.IsDestroyed || !canvas.IsValid() || canvas.IsDeleting ||
+			!vehicle.IsValid() || vehicle.GameObject.IsDestroyed ||
+			canvas.Children.Any( child => child is DrnRideStatus && child.IsValid() && !child.IsDeleting ) ) return null;
+		var next = new Visit( canvas, world.Get<HudLayer>(), world, world.Camera, Connection.Local,
+			GameManager.Current, pawn, seat, vehicle, vehicle.Seat, vehicle.GameObject.Root, role, lights, passengerCurrent );
+		if ( !Current( next ) ) return null;
+		return new DrnRideStatus { visit = next, Parent = canvas };
+	}
+
+	private static bool Current( Visit v )
+	{
+		var scene = v.World;
+		var pawn = v.Pawn;
+		var seat = v.Seat;
+		var car = v.Vehicle;
+		if ( !scene.IsValid() || scene.IsDestroyed || scene.IsLoading || !ReferenceEquals( Game.ActiveScene, scene ) ||
+			!v.Layer.IsValid() || !v.Layer.Active || !ReferenceEquals( scene.Get<HudLayer>(), v.Layer ) ||
+			!v.Canvas.IsValid() || v.Canvas.IsDeleting || !v.Canvas.IsVisible || !ReferenceEquals( v.Layer.Canvas, v.Canvas ) ||
+			!v.Camera.IsValid() || !v.Camera.Active || !ReferenceEquals( scene.Camera, v.Camera ) ||
+			!Networking.IsActive || Game.IsOnMenu || Game.IsMainMenuVisible || !DrnFocus.Has ||
+			!GamePreferences.DrawHud || !Hud.IsVisible( HudElement.ToolInfo ) || SpawnMenuHost.IsOpen ||
+			Inventory.IsOpen || CityOverlay.ActiveOverlay( scene ) != null ||
+			v.Local is not { IsActive: true } || v.Local.Id == Guid.Empty || !ReferenceEquals( Connection.Local, v.Local ) ||
+			!ReferenceEquals( GameManager.Current, v.Manager ) || !CityOverlay.HasLiveRecipient( v.Manager, v.Local.Id ) ||
+			!pawn.IsValid() || !pawn.Active || pawn.GameObject.IsDestroyed || pawn.Scene != scene || !(pawn.Health > 0) ||
+			!pawn.IsLocalPlayer || !ReferenceEquals( pawn.Network.Owner, v.Local ) || !ReferenceEquals( Player.FindLocalPlayer(), pawn ) ||
+			(pawn.HiddenHud & HudElement.ToolInfo) != 0 || pawn.IsDriving || pawn.IsDriveHolding || !pawn.IsSeated ) return false;
+
+		if ( !car.IsValid() || !car.Active || car.Scene != scene || car.GameObject.IsDestroyed ||
+			!v.Root.IsValid() || v.Root.IsDestroyed || !ReferenceEquals( car.GameObject.Root, v.Root ) ||
+			!seat.IsValid() || !seat.Active || seat.Scene != scene || seat.GameObject.IsDestroyed ||
+			!ReferenceEquals( seat.GameObject.Root, v.Root ) || !ReferenceEquals( pawn.GetComponentInParent<ISitTarget>( false ), seat ) ||
+			!seat.IsOccupied || !ReferenceEquals( seat.GetOccupant()?.GetComponent<Player>(), pawn ) ||
+			!v.DriverSeat.IsValid() || !v.DriverSeat.Active || v.DriverSeat.Scene != scene ||
+			!ReferenceEquals( v.DriverSeat.GameObject.Root, v.Root ) || !ReferenceEquals( car.Seat, v.DriverSeat ) ) return false;
+
+		// A non-driver chair alone never supplies passenger authorization.
+		return v.Role switch
+		{
+			LocalRole.Driver => ReferenceEquals( seat, v.DriverSeat ),
+			LocalRole.Passenger => !ReferenceEquals( seat, v.DriverSeat ) && v.PassengerCurrent?.Invoke() == true,
+			_ => false
+		};
+	}
+
+	private static string Headlights( Visit v )
+	{
+		var lights = v.Lights;
+		if ( !lights.IsValid() || !lights.Active || lights.Scene != v.World ||
+			!ReferenceEquals( lights.Vehicle, v.Vehicle ) || !ReferenceEquals( lights.GameObject.Root, v.Root ) ) return null;
+		return lights.Mode switch
+		{
+			VehicleLights.HeadlightMode.Off => "Lights off",
+			VehicleLights.HeadlightMode.Low => "Low beam",
+			VehicleLights.HeadlightMode.High => "High beam",
+			_ => null
+		};
+	}
+
+	private Reading? Read()
+	{
+		var v = visit;
+		if ( retired || v == null ) return null;
+		if ( !ReferenceEquals( Parent, v.Canvas ) || !Current( v ) )
+		{
+			retired = true;
+			return null;
+		}
+		var scale = v.Canvas.ScaleFromScreen;
+		var width = v.Canvas.Box.Rect.Width * scale;
+		var height = v.Canvas.Box.Rect.Height * scale;
+		var top = MathF.Max( 10f, (Hud.Margin + Notices.Height + 8f * Hud.Scale) * scale );
+		if ( !float.IsFinite( width ) || !float.IsFinite( height ) || !float.IsFinite( top ) ||
+			width < 720 || height < 360 || top + 46 > height * 0.35f ) return null;
+		var compact = height < 600 || width < 900;
+		var wear = DrnVehicleCondition.Of( v.Root );
+		var gauges = wear.IsValid() && wear.Active;
+		var fuel = gauges ? (int)MathF.Round( Math.Clamp( wear.Fuel, 0f, 100f ) ) : 0;
+		var condition = gauges ? (int)MathF.Round( Math.Clamp( wear.Condition, 0f, 100f ) ) : 0;
+		string limp = null;
+		if ( gauges && wear.Limping && MathF.Ceiling( top ) + (compact ? 36 : 44) + WarningHeight > height * 0.35f ) return null;
+		if ( gauges && wear.Limping ) limp = wear.Fuel <= 0.01f ? "Out of fuel" : "Needs a mechanic";
+		// Twin of the .ride widths in DrnRideStatus.razor.scss.
+		var cardWidth = gauges ? (compact ? 330 : 400) : (compact ? 180 : 212);
+		var left = (int)((width - cardWidth) * 0.5f);
+		var lights = Headlights( v );
+		return new Reading( v.Role == LocalRole.Driver ? "Driver" : "Passenger",
+			lights, left, (int)MathF.Ceiling( top ), compact, lights == "High beam", cardWidth, gauges, fuel, condition, limp );
+	}
+
+	public void Retire()
+	{
+		retired = true;
+		visit = null;
+		if ( this.IsValid() && !IsDeleting ) Delete( true );
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( !IsDeleting && (retired || visit != null && (!ReferenceEquals( Parent, visit.Canvas ) || !Current( visit ))) )
+			Retire();
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Read(), DrnTheme.Revision );
+}

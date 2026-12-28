@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional roleplay rest",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "Enabled": { "type": "boolean", "default": false },
+    "SecondsToRest": { "type": "integer", "minimum": 5, "maximum": 120, "default": 15 },
+    "RestBenefitSeconds": { "type": "integer", "minimum": 0, "maximum": 300, "default": 0 },
+    "RestBenefitCooldownSeconds": {
+      "description": "Wait after an earned benefit ends. A positive delay requires Rest enabled and a positive benefit duration.",
+      "type": "integer", "minimum": 0, "maximum": 3600, "default": 0
+    },
+    "MovementTolerance": { "type": "integer", "minimum": 0, "maximum": 16, "default": 4 }
+  },
+  "if": { "required": ["RestBenefitCooldownSeconds"], "properties": { "RestBenefitCooldownSeconds": { "minimum": 1 } } },
+  "then": {
+    "required": ["Enabled", "RestBenefitSeconds"],
+    "properties": { "Enabled": { "const": true }, "RestBenefitSeconds": { "minimum": 1 } }
+  }
+}

@@ -1,0 +1,245 @@
+@using System
+@using System.Linq
+@using System.Collections.Generic
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+<root class="@(visit == null ? "closed" : compact ? "compact" : "wide")" style=@(visit == null ? "pointer-events:none;" : $"background-color:{Colors.Panel};color:{Colors.Text};")>
+    @if ( visit != null )
+    {
+        var stamp = visit;
+        <div class="bar">
+            <label class="title">Quick tools</label>
+            @if ( active != null )
+            {
+                <label class="current">@($"Current · {active.Tool.Label}")</label>
+            }
+        </div>
+        <div class="list" @ref="ListPanel">
+            @if ( offers.Length == 0 )
+            {
+                <label class="empty">No tools available right now.</label>
+            }
+            @foreach ( var section in offers.GroupBy( x => x.Tool.Group ) )
+            {
+                <div class="section">
+                    <label class="heading">@section.Key</label>
+                    <div class="tiles">
+                        @foreach ( var item in section )
+                        {
+                            var current = item == active;
+                            <button class="tile" @key=@item @ref="item.Control" AcceptsFocus="true" TabIndex=@(0)
+                                    style=@Paint(current) @onclick=@(() => Pick( stamp, item ))>
+                                <label>@(current ? $"✓ {item.Tool.Label}" : item.Tool.Label)</label>
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+        <div class="bar">
+            <label class="hint">@(offers.Length == 0 ? "Tool access" : "Choose a tool")</label>
+            <button class="cancel" @ref="CancelButton" AcceptsFocus="true" TabIndex=@(0)
+                    style=@Paint(false) @onclick=@(() => Cancel( stamp ))>Cancel</button>
+        </div>
+    }
+</root>
+
+@code {
+    public DrnQuickTools() { StyleSheet.Load( "/Roleplay/Client/Interface/Build/DrnQuickTools.razor.scss" ); }
+
+    private sealed record Definition( string Name, string Label, string Group );
+    private static readonly Definition[] Catalogue =
+    {
+        new( "BuilderTool", "Builder", "Build" ),
+        new( "RemoverTool", "Remover", "Build" ),
+        new( "NoCollideTool", "No collide", "Connect" ),
+        new( "ColourTool", "Color", "Appearance" ),
+        new( "MaterialTool", "Material", "Appearance" )
+    };
+
+    private sealed class Offer
+    {
+        internal Definition Tool;
+        internal object Target;
+        internal string Mode;
+        public Panel Control { get; set; }
+    }
+
+    private Panel ListPanel { get; set; }
+    private Panel CancelButton { get; set; }
+    private Panel lastFocus;
+    private Panel[] path;
+    private object visit;
+    private Func<object, bool> currentVisit;
+    private Func<string, bool> permitted;
+    private Action<string> selected;
+    private Action dismissed;
+    private Offer[] offers = Array.Empty<Offer>();
+    private Offer active;
+    private bool retired, compact, focusOnce;
+    public bool IsOpen => visit != null;
+    private DrnTheme.Palette Colors => DrnTheme.Current;
+    private string Paint( bool current ) => current
+        ? $"background-color:{Colors.Accent};color:{Colors.AccentInk};"
+        : $"background-color:{Colors.Raised};color:{Colors.Text};";
+
+    private static Offer Resolve( Definition tool )
+    {
+        if ( !DrnToolPolicy.Allows( tool.Name ) ) return null;
+        var entries = Game.TypeLibrary.GetTypes<ToolMode>().Where( t => t.TargetType.Name == tool.Name ).Take( 2 ).ToArray();
+        if ( entries.Length != 1 ) return null;
+        var mode = DrnShortcuts.Tool( "t:" + tool.Name );
+        if ( string.IsNullOrWhiteSpace( mode ) || mode != entries[0].ClassName ) return null;
+        return new Offer { Tool = tool, Target = entries[0].TargetType, Mode = mode };
+    }
+
+    public bool Bind( object token, IReadOnlyCollection<string> approved, string currentType,
+                      Func<object, bool> isCurrent, Func<string, bool> canChoose,
+                      Action<string> onSelected, Action onCancel )
+    {
+        if ( retired || visit != null || token == null || approved == null || isCurrent == null ||
+            canChoose == null || onSelected == null || onCancel == null || IsDeleting ||
+            !Parent.IsValid() || !isCurrent( token ) ) return false;
+        var names = new HashSet<string>( approved, StringComparer.Ordinal );
+        offers = Catalogue.Where( t => names.Contains( t.Name ) && DrnToolPolicy.Allows( t.Name ) && canChoose( t.Name ) )
+            .Select( Resolve ).Where( x => x != null ).ToArray();
+        active = offers.FirstOrDefault( x => x.Tool.Name == currentType );
+        path = AncestorsAndSelf.ToArray();
+        currentVisit = isCurrent;
+        permitted = canChoose;
+        selected = onSelected;
+        dismissed = onCancel;
+        visit = token;
+        focusOnce = true;
+        StateHasChanged();
+        return true;
+    }
+
+    private bool Inside( Panel p ) => p.IsValid() && !p.IsDeleting && p.IsVisible &&
+        p is not TextEntry && p.AncestorsAndSelf.Contains( this );
+
+    private bool Owns( object stamp )
+    {
+        if ( stamp == null || !ReferenceEquals( stamp, visit ) ) return false;
+        if ( !IsDeleting && DrnFocus.Has && AncestorsAndSelf.SequenceEqual( path ) &&
+            path.All( p => p.IsValid() && !p.IsDeleting && p.IsVisible ) &&
+            (InputFocus.Current == null || Inside( InputFocus.Current )) &&
+            (InputFocus.Next == null || Inside( InputFocus.Next )) &&
+            currentVisit( stamp ) && offers.All( x => permitted( x.Tool.Name ) ) &&
+            ReferenceEquals( stamp, visit ) ) return true;
+        Retire();
+        return false;
+    }
+
+    private void Pick( object stamp, Offer item )
+    {
+        if ( !Owns( stamp ) || Input.EscapePressed || !offers.Contains( item ) || !Inside( item.Control ) ||
+            !Inside( ListPanel ) || ListPanel.IsDragScrolling || !item.Control.AncestorsAndSelf.Contains( ListPanel ) ||
+            (InputFocus.Next != null && InputFocus.Next != item.Control) ) return;
+        var live = Resolve( item.Tool );
+        if ( live == null || !ReferenceEquals( live.Target, item.Target ) || live.Mode != item.Mode )
+        {
+            Retire();
+            return;
+        }
+        var send = selected;
+        Retire();
+        send( item.Tool.Name );
+    }
+
+    private void Cancel( object stamp )
+    {
+        if ( !Owns( stamp ) || !Inside( CancelButton ) ) return;
+        var close = dismissed;
+        Retire();
+        close();
+    }
+
+    // Optional parent-routed directional edges. A focus move never sends a choice.
+    public bool MoveFocus( object token, bool forward )
+    {
+        if ( !Owns( token ) || InputFocus.Next != null || !Inside( InputFocus.Current ) ) return false;
+        var buttons = offers.Select( x => x.Control ).Append( CancelButton ).Where( Inside ).ToArray();
+        int index = Array.IndexOf( buttons, InputFocus.Current );
+        if ( index < 0 ) return false;
+        focusOnce = false;
+        return buttons[(index + (forward ? 1 : -1) + buttons.Length) % buttons.Length].Focus();
+    }
+
+    public override void OnButtonTyped( ButtonEvent e )
+    {
+        if ( Inside( InputFocus.Current ) )
+        {
+            if ( e.Button == "escape" && Owns( visit ) )
+            {
+                e.StopPropagation = true;
+                Cancel( visit );
+                return;
+            }
+            if ( (e.Button is "up" or "down" or "left" or "right") &&
+                MoveFocus( visit, e.Button is "down" or "right" ) )
+            {
+                e.StopPropagation = true;
+                return;
+            }
+        }
+        base.OnButtonTyped( e );
+    }
+
+    public override void Tick()
+    {
+        base.Tick();
+        if ( !Owns( visit ) ) return;
+        var rect = Box.Rect;
+        var scale = ScaleFromScreen;
+        if ( rect.Width > 0 && rect.Height > 0 && float.IsFinite( scale ) && scale > 0 )
+            compact = rect.Width * scale < 720 || rect.Height * scale < 530;
+        var focus = InputFocus.Current;
+        if ( focus != null || InputFocus.Next != null ) focusOnce = false;
+        if ( focusOnce )
+        {
+            var start = active?.Control ?? offers.FirstOrDefault()?.Control ?? CancelButton;
+            if ( Inside( start ) && start.Box.Rect.Height > 0 ) focusOnce = !start.Focus();
+            return;
+        }
+        if ( !Inside( focus ) || InputFocus.Next != null || lastFocus == focus || !Inside( ListPanel ) ||
+            focus.Box.Rect.Height <= 0 ) return;
+        lastFocus = focus;
+        if ( focus.AncestorsAndSelf.Contains( ListPanel ) && !ListPanel.IsDragScrolling &&
+            (focus.Box.Rect.Top < ListPanel.Box.Rect.Top || focus.Box.Rect.Bottom > ListPanel.Box.Rect.Bottom) )
+            ListPanel.ScrollIntoView( focus.Box.Rect );
+    }
+
+    protected override void OnVisibilityChanged()
+    {
+        base.OnVisibilityChanged();
+        if ( visit != null && !IsVisible ) Retire();
+    }
+
+    public void Retire()
+    {
+        if ( retired ) return;
+        retired = true;
+        visit = null;
+        currentVisit = null;
+        permitted = null;
+        selected = null;
+        dismissed = null;
+        active = null;
+        offers = Array.Empty<Offer>();
+        path = null;
+        lastFocus = null;
+        if ( !IsDeleting ) StateHasChanged();
+    }
+
+    public override void OnDeleted()
+    {
+        Retire();
+        base.OnDeleted();
+    }
+
+    protected override int BuildHash() => HashCode.Combine( visit, compact, DrnTheme.Revision );
+}

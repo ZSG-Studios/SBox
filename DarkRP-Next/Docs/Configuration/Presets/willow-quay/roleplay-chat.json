@@ -1,0 +1,12 @@
+{
+  "ProximityRange": 250,
+  "TeamRange": 500,
+  "WhisperRange": 120,
+  "YellRange": 1200,
+  "YellCooldownSeconds": 15,
+  "MessageCooldownMilliseconds": 1000,
+  "AllowSceneDescriptions": true,
+  "AllowLocalActions": true,
+  "AllowAsides": true,
+  "AsideReceptionSeconds": 300
+}

@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Behaviour checks for R-20, R-47, R-49, R-50, R-72 and R-78: the real host files on small stand-ins.
+       Run: dotnet run \-\-project ServerTests/ServerRows/ServerRows.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+    <Custody>$(Rp)/Modules/Custody/Server</Custody>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Law/Shared/DrnGovernment.cs;$(Rp)/Modules/Law/Shared/DrnPoliceWeapons.cs" />
+    <Compile Include="$(Rp)/Modules/Law/Server/GameManager.Warrants.Server.cs;$(Rp)/Modules/Law/Server/GameManager.Police.Server.cs" />
+    <Compile Include="$(Custody)/CustodyLedger.Server.cs;$(Custody)/CustodyRecovery.Server.cs;$(Custody)/CustodyTransitions.Server.cs" />
+    <Compile Include="$(Custody)/GameManager.CustodyActions.Server.cs;$(Custody)/GameManager.CustodyLifecycle.Server.cs;$(Custody)/GameManager.CustodyRecovery.Server.cs" />
+    <Compile Include="$(Custody)/GameManager.CustodyExit.Server.cs;$(Custody)/GameManager.CustodyLocation.Server.cs;$(Custody)/GameManager.CustodyFallback.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Server/GameManager.InventoryCapacity.Server.cs" />
+    <Compile Include="$(Rp)/Configuration/PolicyValidation.Server.cs" />
+  </ItemGroup>
+  <!-- Single members of large files, copied unchanged from their source at build time (as StaffAdmin does). -->
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Law>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Law/Server/GameManager.Government.Server.cs'))</Law>
+      <Cars>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Vehicles/Server/GameManager.OwnedVehicles.Server.cs'))</Cars>
+      <Doors>$([System.IO.File]::ReadAllText('$(Rp)/Core/Shared/DrnPropertyDoors.cs'))</Doors>
+      <Range>$([System.Text.RegularExpressions.Regex]::Match($(Law), '(?s)\tprivate bool WithinActionRange\(.*?\r?\n\t\}').Value)</Range>
+      <Arrest>$([System.Text.RegularExpressions.Regex]::Match($(Law), '(?s)case DrnGovernmentAction.Arrest:.*?(?=\r?\n\t\t\tcase DrnGovernmentAction.Release:)').Value)</Arrest>
+      <ArrestBody>$(Arrest.Replace('case DrnGovernmentAction.Arrest:', ''))</ArrestBody>
+      <Grant>$([System.Text.RegularExpressions.Regex]::Match($(Cars), '(?s)\tinternal static OwnedVehicleResult GrantVehicle\(.*?\r?\n\t\}').Value)</Grant>
+      <CanGrant>$([System.Text.RegularExpressions.Regex]::Match($(Cars), '(?s)\tinternal static OwnedVehicleResult CanGrantVehicle\(.*?\r?\n\t\}').Value)</CanGrant>
+      <Off>$([System.Text.RegularExpressions.Regex]::Match($(Cars), 'internal static bool VehicleSwitchedOff\([^;]*;').Value)</Off>
+      <Rights>$([System.Text.RegularExpressions.Regex]::Match($(Doors), '(?s)\tinternal static bool TryGetDoorRights\(.*?\r?\n\t\}').Value)</Rights>
+    </PropertyGroup>
+    <Error Condition="'$(Range)' == '' or '$(Arrest)' == '' or '$(Grant)' == '' or '$(CanGrant)' == '' or '$(Off)' == '' or '$(Rights)' == ''" Text="A copied member was not found in its source file" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="public sealed partial class GameManager {%0A$([MSBuild]::Escape($(Range)))%0Aprivate DrnGovernmentRefusal ArrestCase( Connection caller, Connection target, string text, double now ) { var rules = governmentConfig.Current%3B string message%3B$([MSBuild]::Escape($(ArrestBody))) }%0A$([MSBuild]::Escape($(Grant)))%0A$([MSBuild]::Escape($(CanGrant)))%0A$([MSBuild]::Escape($(Off)))%0A}%0Ainternal static partial class DrnPropertyDoors {%0A$([MSBuild]::Escape($(Rights)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

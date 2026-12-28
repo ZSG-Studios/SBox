@@ -1,0 +1,14 @@
+{
+  "Title": "Willow Quay Community Poll",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "willowquay_poll",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "willowquay/polls/riverside.drnpoll",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

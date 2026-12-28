@@ -1,0 +1,9 @@
+{
+  "GroupId": "clocklane.loft",
+  "MapId": "drn.old-town",
+  "Title": "Clock Lane Loft",
+  "DoorKeys": [
+    "loft_stair",
+    "loft_balcony"
+  ]
+}

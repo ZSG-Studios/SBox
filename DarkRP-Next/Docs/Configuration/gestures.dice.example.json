@@ -1,0 +1,7 @@
+{
+  "Enabled": true,
+  "AllowDice": true,
+  "AllowedDiceSides": [4, 6, 8, 10, 12, 20, 100],
+  "CooldownSeconds": 5,
+  "Range": 160
+}

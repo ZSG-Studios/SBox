@@ -1,0 +1,57 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+@import "/Roleplay/Client/Interface/Theme/DrnLayout.scss";
+
+// Colors come from the Theme palette sheet (drn-card, drn-accent-bar, drn-badge).
+// This sheet only sizes and places the ride pill.
+DrnRideStatus {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	pointer-events: none;
+	font-family: $drn-font;
+
+	// Element-qualified so the row layout wins over drn-card's column defaults.
+	.ride.drn-card {
+		position: absolute;
+		// Width is set inline from C# (212, or 400 with fuel and condition; compact 180 / 330).
+		height: $drn-hud-ride;
+		flex-direction: row;
+		padding: 0 $drn-hud-pad;
+		border-radius: $drn-hud-radius;
+		align-items: center;
+		justify-content: center;
+		gap: $drn-hud-gap;
+		font-size: $drn-hud-text;
+		overflow: hidden;
+		pointer-events: none;
+	}
+	.ride.drn-card.compact {
+		height: $drn-hud-ride-compact;
+		padding: 0 $drn-hud-gap;
+		gap: $drn-hud-gap;
+		font-size: $drn-hud-caption;
+	}
+	// Replaces the old accent left border.
+	.mark {
+		position: absolute;
+		left: 0;
+		top: 0;
+		bottom: 0;
+		width: $drn-stripe;
+		pointer-events: none;
+	}
+	label { pointer-events: none; flex-shrink: 0; white-space: nowrap; }
+	.role { font-size: $drn-hud-text; font-weight: 700; }
+	.compact .role { font-size: $drn-hud-caption; }
+	.lights { pointer-events: none; }
+	.gauge { pointer-events: none; flex-shrink: 0; }
+	// "Out of fuel" / "Needs a mechanic" under the pill while Services' limp cap is on; top is set in C# (pill height + 6).
+	.limp {
+		position: absolute;
+		flex-direction: row;
+		justify-content: center;
+		pointer-events: none;
+	}
+}

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-19: who may build on whose prop inside a business site. The real interior rule and business book; the host,
+       connection and position are doubles. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Modules/Business/Server/BusinessBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessContractBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessApplicationBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessLogMerge.Server.cs;$(Rp)/Modules/Business/Server/BusinessAbsence.Server.cs;$(Rp)/Modules/Business/Server/BusinessPayouts.Server.cs;$(Rp)/Modules/Business/Server/BusinessLedger.Server.cs;$(Rp)/Modules/Business/Server/BusinessInterior.Server.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/CityBudgetPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs;../Business/Stubs.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(Rp)/Modules/BuildAccess/Server/DrnSafeguardBridge.Server.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

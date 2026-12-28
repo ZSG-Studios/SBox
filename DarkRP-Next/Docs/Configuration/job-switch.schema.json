@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Server job switch cooldown and vacancy alerts",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "WatchSeconds": { "type": "integer", "minimum": 0, "maximum": 3600, "default": 300 },
+    "MaxWatchSeconds": {
+      "type": "integer", "minimum": 0, "maximum": 3600,
+      "description": "Limit for player-selected durations only. Omit to inherit WatchSeconds. Zero disables custom durations. WatchSeconds zero disables all new alerts regardless of this limit."
+    },
+    "DisabledWatchJobs": {
+      "description": "Disable ordinary and custom vacancy alerts for these exact addon job IDs only. Does not disable jobs or change admission.",
+      "type": "array", "maxItems": 64, "uniqueItems": true, "default": [],
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])",
+        "not": { "enum": ["drn.citizen", "drn.courier"] }
+      }
+    },
+    "CooldownSeconds": { "type": "integer", "minimum": 0, "maximum": 3600, "default": 0 }
+  }
+}

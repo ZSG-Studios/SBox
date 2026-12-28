@@ -1,0 +1,8 @@
+{
+  "Enabled": true,
+  "AllowV4FoodDebits": false,
+  "ShowFoodPicker": true,
+  "ShowFoodSuggestion": true,
+  "ShowFoodInfo": true,
+  "SecondsPerPoint": 60
+}

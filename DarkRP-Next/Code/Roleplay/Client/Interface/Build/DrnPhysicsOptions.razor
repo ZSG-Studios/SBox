@@ -1,0 +1,287 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+<root>
+	@{
+		Sync();
+		var token = epoch;
+		var version = edits;
+		var editable = CanEdit;
+	}
+	<DrnPage @ref="page" Title="Physics gun" Subtitle=@(original == null ? null : Status)
+		State=@(original == null ? DrnPage.Status.Error : DrnPage.Status.Ready)
+		StateTitle="Preferences unavailable" StateDetail="Open this page again from the Build menu.">
+		<Actions>
+			@if ( original != null && (stale || submitted) )
+			{
+				<DrnButton Text="Reload" Compact=@true Variant=@DrnButton.Kind.Primary Pressed=@(() => Reload( token, version ))/>
+			}
+			else if ( editable && Dirty )
+			{
+				<DrnButton Text="Revert" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => Revert( token, version ))/>
+				<DrnButton Text="Apply" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@(!HasChange)
+					PressedFrom=@((Panel from) => Submit( token, version, from ))/>
+			}
+		</Actions>
+		<ChildContent>
+			@if ( original != null )
+			{
+				<DrnCard Title="Drawing" Subtitle="Affects only your view.">
+						<ChildContent>
+					<div class="drn-settings">
+						@for ( int i = 0; i < 4; ++i )
+						{
+							var index = i;
+							var on = Flag( index );
+							<DrnSettingRow Label=@Names[index] Disabled=@(!editable)>
+									<ChildContent>
+								<DrnToggle Value=@on Disabled=@(!editable)
+									Changed=@((bool v) => { Set( token, version, index, v ); })/>
+								</ChildContent>
+							</DrnSettingRow>
+						}
+						@for ( int i = 0; i < 2; ++i )
+						{
+							var width = i == 0;
+							var value = width ? draft.Width : draft.Obscured;
+							<DrnSettingRow Label=@(width ? "Outline width" : "Behind objects") Hint=@(width ? "0.05 to 1" : "Outline opacity behind walls") Disabled=@(!editable)>
+									<ChildContent>
+								<DrnButton Icon="remove" Compact=@true Disabled=@(!editable || value <= (width ? 0.05f : 0f))
+									Pressed=@(() => Step( token, version, width, -1 ))/>
+								<label class="drn-label value">@(width ? $"{value:0.00}" : $"{value:0%}")</label>
+								<DrnButton Icon="add" Compact=@true Disabled=@(!editable || value >= 1f)
+									Pressed=@(() => Step( token, version, width, 1 ))/>
+								</ChildContent>
+							</DrnSettingRow>
+						}
+						<DrnSettingRow Label="Preview">
+								<ChildContent>
+							<div class="sample drn-raised">
+								@if ( draft.Beams )
+								{
+									<div class="beam" style=@($"background-color:{Swatch(0)};")></div>
+								}
+								@if ( draft.Outline )
+								{
+									<div class="outline" style=@(FormattableString.Invariant($"border:{1 + draft.Width * 5}px solid {Swatch(0)};opacity:{Math.Max( draft.Obscured, 0.15f )};"))></div>
+								}
+								@if ( !draft.Beams && !draft.Outline ) { <label class="drn-caption drn-muted">Beam and outline off</label> }
+							</div>
+							</ChildContent>
+						</DrnSettingRow>
+					</div>
+					</ChildContent>
+				</DrnCard>
+				<DrnCard Title="Colors" Subtitle="Other players see your saved colors.">
+						<ChildContent>
+					<div class="drn-settings">
+						@for ( int i = 0; i < 2; ++i )
+						{
+							var index = i;
+							var field = fields[index];
+							<DrnSettingRow Label=@(index == 0 ? "Beam and outline" : "Pull glow") Hint=@($"Saved {BaseColor( index )}") Disabled=@(!editable)>
+									<ChildContent>
+								<div class="swatch drn-line-border" style=@($"background-color:{Swatch(index)};")></div>
+								@if ( editable )
+								{
+									<DrnField @key=@field @ref="field.Input" Placeholder="e.g. #1A2B3C" Value=@field.Text MaxLength=@(16)
+										Error=@(Valid( field.Text ) ? null : "Use #RRGGBB")
+										Changed=@((string text) => Edit( token, index, field, text ))/>
+								}
+								</ChildContent>
+							</DrnSettingRow>
+						}
+					</div>
+					</ChildContent>
+				</DrnCard>
+			}
+		</ChildContent>
+	</DrnPage>
+</root>
+
+@code {
+	public sealed record Values( bool Beams, bool Outline, bool Freeze, bool Unfreeze, float Width, float Obscured );
+	public sealed record Snapshot( Values Drawing, string BeamHex, string PullHex );
+	public sealed record Change( Values Drawing, string BeamOverride, string PullOverride );
+	private Guid ownerVisit;
+	public Guid Visit
+	{
+		get => ownerVisit;
+		set
+		{
+			if ( ownerVisit == value ) return;
+			ownerVisit = value;
+			path = [];
+			Bind( null );
+		}
+	}
+	public Func<Snapshot> Read { get; set; }
+	public Func<bool> CanAct { get; set; }
+	public Action<Guid, Snapshot, Change> Apply { get; set; }
+	/// <summary>Kept for the visit's wiring; the page has no Cancel of its own (Revert keeps it open, the shell's Back leaves).</summary>
+	public Action<Guid> Cancel { get; set; }
+
+	public DrnPhysicsOptions() => StyleSheet.Load( "/Roleplay/Client/Interface/Build/DrnPhysicsOptions.razor.scss" );
+
+	private sealed class Field { public DrnField Input { get; set; } public string Text = ""; }
+	private static readonly string[] Names = { "Beams", "Held outline", "Freeze effect", "Unfreeze effect" };
+	private Field[] fields = [new(), new()];
+	private DrnPage page = null;
+	private Panel lastFocus;
+	private float lastWidth, lastHeight;
+	private bool wasInView;
+	private Panel[] path = [];
+	private Guid visit;
+	private object epoch = new();
+	private int edits;
+	private Snapshot original, observed;
+	private Values draft;
+	private bool allowed, stale, submitted;
+	private Func<Snapshot> reader;
+	private Func<bool> gate;
+	private Action<Guid, Snapshot, Change> send;
+	private Action<Guid> close;
+	private bool CanEdit => original != null && allowed && !stale && !submitted;
+	private bool Dirty => draft != original.Drawing || fields.Any( f => f.Text.Length != 0 );
+	private static bool Valid( string text ) => text.Length == 0 || DrnTheme.IsHex( text );
+	private bool ValidColors => fields.All( f => Valid( f.Text ) );
+	// The one-shot writer rejects a no-op. Compare its exact encoding, since the
+	// displayed hex alone cannot distinguish defaults, transparency or HDR.
+	private bool HasChange => ValidColors && (draft != original.Drawing ||
+		ChangesColor( fields[0].Text, GamePreferences.PhysgunColor ) ||
+		ChangesColor( fields[1].Text, GamePreferences.PhysgunPullColor ));
+
+	private static bool ChangesColor( string text, string saved ) =>
+		text.Length != 0 && GamePreferences.ParseColor( text ) is { } color &&
+		GamePreferences.ColorText( color.WithAlpha( 1 ) ) != saved;
+
+	private string Status => stale ? "Preferences changed. Reload to discard this draft." :
+		submitted ? "Change requested. Reload to check." : !allowed ? "Read only" :
+		!ValidColors ? "Check the color fields." : !Dirty ? null : HasChange ? "Unsaved preview" : "Already saved";
+	private string BaseColor( int i ) => i == 0 ? original.BeamHex : original.PullHex;
+	private string Swatch( int i ) => DrnTheme.IsHex( fields[i].Text ) ? fields[i].Text : BaseColor( i );
+	private bool Flag( int i ) => i switch { 0 => draft.Beams, 1 => draft.Outline, 2 => draft.Freeze, _ => draft.Unfreeze };
+
+	private void Bind( Snapshot current )
+	{
+		original = current;
+		draft = current?.Drawing;
+		fields = [new(), new()];
+		stale = submitted = false;
+		epoch = new();
+	}
+
+	private void Sync()
+	{
+		var id = Visit;
+		var read = Read;
+		var check = CanAct;
+		var current = id != Guid.Empty && Parent.IsValid() ? read?.Invoke() : null;
+		var writable = current != null && Apply != null && check?.Invoke() == true;
+		if ( id != Visit || read != Read || check != CanAct ||
+			current?.Drawing is not { Width: >= 0.05f and <= 1f, Obscured: >= 0f and <= 1f } ||
+			!DrnTheme.IsHex( current.BeamHex ) || !DrnTheme.IsHex( current.PullHex ) ) current = null;
+
+		var reset = visit != id || !path.SequenceEqual( AncestorsAndSelf ) || reader != read || gate != check ||
+			send != Apply || close != Cancel || allowed != writable;
+		if ( !reset && ReferenceEquals( observed, current ) ) return;
+		if ( reset ) path = AncestorsAndSelf.ToArray();
+		visit = id;
+		reader = read;
+		gate = check;
+		send = Apply;
+		close = Cancel;
+		allowed = writable;
+		observed = current;
+		if ( reset || original == null || current == null ) Bind( current );
+		else { stale = true; epoch = new(); }
+	}
+
+	private bool Inside( Panel p ) => p.IsValid() && !p.IsDeleting && p.IsVisible && p.AncestorsAndSelf.Contains( this );
+	private bool Owns( object token, int version )
+	{
+		if ( token != epoch || version != edits || !this.IsValid() || IsDeleting || !DrnFocus.Has || Input.EscapePressed ) return false;
+		Sync();
+		return token == epoch && original != null && path.All( p => p.IsValid() && !p.IsDeleting && p.IsVisible ) &&
+			(InputFocus.Current == null || Inside( InputFocus.Current )) && (InputFocus.Next == null || Inside( InputFocus.Next ));
+	}
+
+	private void Set( object token, int version, int index, bool on )
+	{
+		if ( !Owns( token, version ) || !CanEdit || Flag( index ) == on ) return;
+		draft = index switch {
+			0 => draft with { Beams = on }, 1 => draft with { Outline = on },
+			2 => draft with { Freeze = on }, _ => draft with { Unfreeze = on }
+		};
+		edits++;
+	}
+	private void Step( object token, int version, bool width, int direction )
+	{
+		if ( !Owns( token, version ) || !CanEdit ) return;
+		var value = (width ? draft.Width : draft.Obscured) + direction * 0.05f;
+		var next = Math.Clamp( MathF.Round( value, 6 ), width ? 0.05f : 0f, 1f );
+		draft = width ? draft with { Width = next } : draft with { Obscured = next };
+		edits++;
+	}
+	private void Edit( object token, int index, Field field, string text )
+	{
+		if ( !Owns( token, edits ) || !CanEdit || fields[index] != field || !Inside( field.Input ) ||
+			field.Input.Entry is not { } entry || (InputFocus.Next ?? InputFocus.Current) != entry ) return;
+		field.Text = text ?? "";
+		edits++;
+	}
+	// Apply only from the live header button, never while a color field holds focus (Enter there must not submit).
+	private void Submit( object token, int version, Panel from )
+	{
+		if ( !Owns( token, version ) || !CanEdit || !Dirty || !HasChange || from is not DrnButton || !Inside( from ) ||
+			InputFocus.Current is TextEntry || InputFocus.Next is TextEntry ) return;
+		string Override( int i ) => fields[i].Text.Length == 0 ? null : fields[i].Text;
+		submitted = true;
+		edits++;
+		send( visit, original, new Change( draft, Override( 0 ), Override( 1 ) ) );
+	}
+	private void Reload( object token, int version )
+	{
+		if ( Owns( token, version ) && (stale || submitted) ) Bind( observed );
+	}
+	// Back to the saved preferences; the page stays open (the shell's Back is the only exit).
+	private void Revert( object token, int version )
+	{
+		if ( !Owns( token, version ) || submitted ) return;
+		Bind( observed );
+	}
+	public override void Tick()
+	{
+		base.Tick();
+		var body = page?.Body;
+		var focus = InputFocus.Current;
+		if ( !Inside( focus ) || InputFocus.Next != null || !Inside( body ) || !focus.AncestorsAndSelf.Contains( body ) )
+		{
+			lastFocus = null;
+			return;
+		}
+		var viewport = body.Box.Rect;
+		var target = focus.Box.Rect;
+		if ( !(viewport.Width > 0 && viewport.Height > 0 && target.Height > 0) ) return;
+
+		// Recheck a retained control on reflow without fighting deliberate scrolling.
+		var resized = lastWidth != viewport.Width || lastHeight != viewport.Height;
+		var reveal = focus != lastFocus || (resized && wasInView);
+		lastFocus = focus;
+		lastWidth = viewport.Width;
+		lastHeight = viewport.Height;
+		wasInView = target.Top >= viewport.Top && target.Bottom <= viewport.Bottom;
+		if ( reveal && !wasInView && !body.IsDragScrolling )
+			body.ScrollIntoView( target );
+	}
+	protected override int BuildHash()
+	{
+		Sync();
+		return HashCode.Combine( epoch, edits, DrnTheme.Revision );
+	}
+}

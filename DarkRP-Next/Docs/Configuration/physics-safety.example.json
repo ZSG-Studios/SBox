@@ -1,0 +1,10 @@
+{
+  "Enabled": true,
+  "Pickups": true,
+  "PickupLifetime": 300,
+  "PickupMergeRadius": 64,
+  "PickupAreaRadius": 512,
+  "PickupsPerArea": 10,
+  "MaxPickupsTotal": 200,
+  "PickupMaxSpeed": 400
+}

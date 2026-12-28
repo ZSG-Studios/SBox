@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional food fullness points by product ID",
+  "type": "object",
+  "propertyNames": {
+    "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])"
+  },
+  "additionalProperties": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 100
+  }
+}

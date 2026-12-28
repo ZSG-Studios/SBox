@@ -1,0 +1,11 @@
+{
+  "@prefix": "alderyard.prints",
+  "heading": {
+    "en": "Alder Yard print exchange",
+    "fr": "Échange d’estampes à Alder Yard"
+  },
+  "message": {
+    "en": "Bring a print to the red table on Sunday. Take home a print by another artist.",
+    "fr": "Dimanche, apportez une estampe à la table rouge et repartez avec celle d’un autre artiste."
+  }
+}

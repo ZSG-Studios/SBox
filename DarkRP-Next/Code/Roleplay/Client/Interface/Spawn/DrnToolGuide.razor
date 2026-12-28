@@ -1,0 +1,272 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using DarkRPNext
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* The one toolgun and vehicle helper: a compact HUD card with the tool name and its key hints. *@
+<root class="@(presentation is null ? "hidden" : presentation.Driving ? "shown driving" : "shown")">
+	@if ( presentation is { } shown )
+	{
+		<div class="guide drn-surface" style=@placement>
+			<Label class="drn-label title" Tokenize=@false Text=@LocalizedText.Resolve( shown.Name ) />
+
+			@if ( shown.Hints.Count > 0 )
+			{
+				<div class="hints">
+					@foreach ( var hint in shown.Hints )
+					{
+						<div class="hint">
+							<div class="combo">
+								@for ( var i = 0; i < hint.Actions.Length; ++i )
+								{
+									@if ( i > 0 )
+									{
+										<Label class="drn-caption drn-muted plus" Text="+" />
+									}
+									<div class="key drn-raised"><DrnBinding Binding=@hint.Actions[i] /></div>
+								}
+							</div>
+							<Label class="drn-text hint-label" Tokenize=@false Text=@LocalizedText.Resolve( hint.Label ) />
+						</div>
+					}
+				</div>
+			}
+
+			@if ( shown.Status is { } status )
+			{
+				<div class="status drn-raised">
+					@if ( !string.IsNullOrWhiteSpace( status.Primary ) )
+					{
+						<Label class="drn-text readout" Tokenize=@false Text=@status.Primary />
+					}
+					@if ( !string.IsNullOrWhiteSpace( status.Secondary ) )
+					{
+						<Label class="drn-text readout" Tokenize=@false Text=@status.Secondary />
+					}
+					@if ( !string.IsNullOrWhiteSpace( status.Hint ) )
+					{
+						<Label class="drn-caption drn-muted status-hint" Tokenize=@false Text=@status.Hint />
+					}
+				</div>
+			}
+		</div>
+	}
+</root>
+
+@code {
+	private sealed record Presentation(
+		Scene Scene,
+		Connection Audience,
+		Player Player,
+		PlayerInventory Inventory,
+		BaseCombatWeapon Weapon,
+		object Source,
+		IToolInfo Info,
+		ToolMode Mode,
+		bool Driving,
+		bool ValidPlacement,
+		string Name,
+		string Description,
+		IReadOnlyList<ToolHint> Hints,
+		ToolStatus? Status );
+
+	private Presentation presentation;
+	private string placement;
+	private int presentationHash;
+
+
+	/// <summary>
+	/// Passive current-tool and drive instructions. The host must mount one instance directly on the active
+	/// <see cref="HudLayer"/> canvas and retire the inherited ToolInfoPanel presenter first.
+	/// This panel never selects a tool, changes a binding or consumes input.
+	/// </summary>
+	public DrnToolGuide()
+	{
+		StyleSheet.Load( "/Roleplay/Client/Interface/Spawn/DrnToolGuide.razor.scss" );
+		Style.PointerEvents = PointerEvents.None;
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		var next = CapturePresentation();
+		if ( next is null || !TryPlacement( out var nextPlacement ) )
+		{
+			Hide();
+			return;
+		}
+
+		var nextHash = PresentationHash( next );
+		var changed = presentation is null || nextHash != presentationHash || placement != nextPlacement;
+		presentation = next;
+		placement = nextPlacement;
+		presentationHash = nextHash;
+		if ( changed ) StateHasChanged();
+	}
+
+	private Presentation CapturePresentation()
+	{
+		if ( !TryResolveBinding( out var first ) ) return null;
+		if ( !TryResolveBinding( out var current ) || !SameBinding( first, current ) ) return null;
+
+		var hints = current.Info.Hints?
+			.Where( hint => !string.IsNullOrWhiteSpace( hint.Label ) && hint.Actions is { Length: > 0 } &&
+				hint.Actions.All( action => !string.IsNullOrWhiteSpace( action ) ) )
+			.Select( hint => new ToolHint( hint.Label, hint.Actions.ToArray() ) )
+			.ToArray() ?? [];
+		return current with
+		{
+			Name = current.Info.Name,
+			Description = current.Info.Description,
+			Hints = hints,
+			Status = current.Mode?.Status,
+			ValidPlacement = current.Mode?.IsValidState ?? true
+		};
+	}
+
+	private bool TryResolveBinding( out Presentation binding )
+	{
+		binding = null;
+		var scene = Game.ActiveScene;
+		var audience = Connection.Local;
+		var player = Player.FindLocalPlayer();
+		if ( !Ready( scene, audience, player ) ) return false;
+
+		if ( player.IsDriving )
+		{
+			var driveInfo = player.DriveInfo;
+			if ( driveInfo is not { IsValid: true } ) return false;
+			binding = new( scene, audience, player, null, null, player, driveInfo, null, true, true,
+				driveInfo.Name, driveInfo.Description, [], null );
+			return Ready( scene, audience, player ) && player.IsDriving && ReferenceEquals( player.DriveInfo, driveInfo );
+		}
+
+		var inventory = player.GetComponent<PlayerInventory>();
+		if ( !inventory.IsValid() || !inventory.Active || !inventory.Network.IsOwner ||
+			!ReferenceEquals( inventory.Network.Owner, audience ) || !inventory.ActiveWeapon.IsValid() ) return false;
+		var weapon = inventory.ActiveWeapon;
+		if ( !weapon.Active || weapon.Scene != scene ) return false;
+
+		IToolInfo info;
+		ToolMode mode = null;
+		if ( weapon is Toolgun toolgun )
+		{
+			mode = toolgun.GetCurrentMode();
+			if ( !mode.IsValid() || !mode.Active || mode.Scene != scene || !ReferenceEquals( mode.Toolgun, toolgun ) ||
+				!ReferenceEquals( mode.Player, player ) || !DrnToolPolicy.Allows( mode.GetType().Name ) ) return false;
+			info = mode;
+		}
+		else
+		{
+			info = weapon.GetComponentInChildren<IToolInfo>() is { IsValid: true } childInfo
+				? childInfo
+				: weapon as IToolInfo;
+			if ( info is not { IsValid: true } ) return false;
+		}
+
+		binding = new( scene, audience, player, inventory, weapon, weapon, info, mode, false,
+			mode?.IsValidState ?? true, info.Name, info.Description, [], mode?.Status );
+		return Ready( scene, audience, player ) && !player.IsDriving && inventory.IsValid() && inventory.Active &&
+			ReferenceEquals( inventory.ActiveWeapon, weapon ) && ReferenceEquals( inventory.Network.Owner, audience ) &&
+			info.IsValid && (mode is null || mode.IsValid() && mode.Active && ReferenceEquals( mode.Toolgun, weapon ) &&
+				ReferenceEquals( mode.Player, player ) && DrnToolPolicy.Allows( mode.GetType().Name ));
+	}
+
+	private bool Ready( Scene scene, Connection audience, Player player )
+	{
+		var canvas = scene.IsValid() ? scene.Get<HudLayer>()?.Canvas : null;
+		return Parent.IsValid() && !Parent.IsDeleting && Parent.IsVisible && ReferenceEquals( Parent, canvas ) &&
+			scene.IsValid() && !scene.IsDestroyed && !scene.IsLoading && ReferenceEquals( scene, Game.ActiveScene ) &&
+			Networking.IsActive && !Game.IsOnMenu && !Game.IsMainMenuVisible && DrnFocus.Has &&
+			audience is { IsActive: true } && audience.Id != Guid.Empty && ReferenceEquals( audience, Connection.Local ) &&
+			player.IsValid() && player.Active && player.Scene == scene && player.IsLocalPlayer && player.Health > 0 &&
+			ReferenceEquals( player.Network.Owner, audience ) && ReferenceEquals( Player.FindLocalPlayer(), player ) &&
+			GamePreferences.DrawHud && Hud.IsVisible( HudElement.ToolInfo ) && !OtherUiOwnsHints( scene ) &&
+			!CompetingServicePrompt();
+	}
+
+	// Only a service's "Open" prompt (its Use key, class "near") competes for the key hints. Far wayfinding pointers
+	// (Shop, Jobs, Garage with a distance) can be on screen across the city and must not hide the tool helper.
+	private bool CompetingServicePrompt() => Parent.IsValid() && Parent.Children.Any( child =>
+		child != this && child.IsValid() && !child.IsDeleting && child.IsVisible &&
+		child.HasClass( "drn-downtown-service" ) && child.HasClass( "near" ) );
+
+	private static bool OtherUiOwnsHints( Scene scene )
+	{
+		if ( Input.Suppressed || Input.EscapePressed || Input.Pressed( "Chat" ) ||
+			DrnControls.AnyPressed() || SpawnMenuHost.IsOpen || Inventory.IsOpen ||
+			Input.Down( "Score" ) || Input.Down( "ToolMenu" ) || Input.Down( "SpawnMenu" ) ||
+			Input.Down( "InspectMenu" ) || InputFocus.Current != null || InputFocus.Next != null ||
+			CityOverlay.ActiveOverlay( scene ) != null ) return true;
+
+		foreach ( var reply in scene.GetAllComponents<PrivateReplies>() )
+			if ( reply.HandlesInput || reply.CoversEditor ) return true;
+		return false;
+	}
+
+	internal int PickupClearance { get; set; }
+
+	private bool TryPlacement( out string value )
+	{
+		value = null;
+		// Measured from the HUD canvas this card sits on, not Screen: it decides the layout.
+		var scale = ScaleFromScreen;
+		var height = Parent.IsValid() ? Parent.Box.Rect.Height * scale : 0f;
+		if ( !float.IsFinite( scale ) || scale <= 0f || !float.IsFinite( height ) || height <= 0f ) return false;
+
+		var top = height * 0.10f;
+		var maxHeight = height * 0.55f - 10f - PickupClearance - top;
+		if ( !float.IsFinite( top ) || !float.IsFinite( maxHeight ) || maxHeight < 120f ) return false;
+
+		value = $"top:{top:0.##}px;max-height:{maxHeight:0.##}px;";
+		return true;
+	}
+
+	private static bool SameBinding( Presentation a, Presentation b ) =>
+		ReferenceEquals( a.Scene, b.Scene ) && ReferenceEquals( a.Audience, b.Audience ) &&
+		ReferenceEquals( a.Player, b.Player ) && ReferenceEquals( a.Inventory, b.Inventory ) &&
+		ReferenceEquals( a.Weapon, b.Weapon ) && ReferenceEquals( a.Source, b.Source ) &&
+		ReferenceEquals( a.Info, b.Info ) && ReferenceEquals( a.Mode, b.Mode ) && a.Driving == b.Driving;
+
+	private static int PresentationHash( Presentation shown )
+	{
+		var hash = new HashCode();
+		hash.Add( shown.Scene );
+		hash.Add( shown.Audience );
+		hash.Add( shown.Player );
+		hash.Add( shown.Inventory );
+		hash.Add( shown.Weapon );
+		hash.Add( shown.Source );
+		hash.Add( shown.Info );
+		hash.Add( shown.Mode );
+		hash.Add( shown.Driving );
+		hash.Add( shown.ValidPlacement );
+		hash.Add( shown.Name );
+		hash.Add( shown.Description );
+		hash.Add( shown.Status );
+		hash.Add( Game.Language?.SelectedCode );
+		hash.Add( DrnTheme.Revision );
+		hash.Add( Input.UsingController );
+		foreach ( var hint in shown.Hints )
+		{
+			hash.Add( hint.Label );
+			foreach ( var action in hint.Actions ) hash.Add( action );
+		}
+		return hash.ToHashCode();
+	}
+
+	private void Hide()
+	{
+		if ( presentation is null ) return;
+		presentation = null;
+		placement = null;
+		presentationHash = 0;
+		StateHasChanged();
+	}
+
+	protected override int BuildHash() => HashCode.Combine( presentationHash, placement, presentation is not null );
+}

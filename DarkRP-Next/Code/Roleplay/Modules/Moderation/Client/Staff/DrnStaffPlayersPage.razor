@@ -1,0 +1,148 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Staff · Player actions: everyone online beside the chosen player, then recent report activity. *@
+<root>
+	<DrnPage Title="Player actions" Subtitle="Find a player and act on them." State=@state StateTitle=@stateTitle
+		StateDetail=@stateDetail StateIcon="shield" Toolbar=@Switcher Retry=@(() => { Load(); })>
+		<ChildContent>
+			<div class="players">
+				<DrnCard class="players-list" Title="Online">
+					<ChildContent>
+						<DrnSearch Placeholder="Search players" Value=@query MaxLength=@(32) Changed=@((string q) => { query = q; }) />
+						<div class="drn-list rows">
+							@{ var rows = Players().ToList(); }
+							@foreach ( var row in rows )
+							{
+								var pick = row;
+								<DrnListRow @key=@row.Id Icon=@(row.Staff ? "shield" : "person") Title=@row.Name Detail=@row.Job
+									Selectable=@true Selected=@(row.Id == chosen) Pressed=@(() => { Pick( pick ); }) />
+							}
+							@if ( rows.Count == 0 )
+							{
+								<DrnEmptyState Icon="person_search" Title=@(query.Length > 0 ? "No players match" : "Nobody online") />
+							}
+						</div>
+					</ChildContent>
+				</DrnCard>
+				<DrnDetailSlot class="players-detail drn-card" Chosen=@(Chosen != null) Placeholder="Pick a player" Icon="person" Tall=@true>
+					<ChildContent>
+						@{ var p = Chosen; }
+						@if ( p != null )
+						{
+							<div class="drn-stack detail">
+								<div class="drn-row-layout">
+									<Label class="drn-heading drn-grow" Tokenize=@false Text=@p.Name />
+									@if ( p.Staff )
+									{
+										<DrnBadge Text="Staff" Kind=@DrnBadge.Tone.Accent />
+									}
+									@if ( p.Self )
+									{
+										<DrnBadge Text="You" Kind=@DrnBadge.Tone.Neutral />
+									}
+								</div>
+								<Label class="drn-caption" Tokenize=@false Text=@p.Job />
+								<Label class="drn-caption" Tokenize=@false Text=@(p.Account > 0 ? $"Steam ID {p.Account}" : "") />
+								<div class="drn-grow"></div>
+								<div class="drn-row-layout actions">
+									<DrnButton Icon="person" Text="Profile" Compact=@true Pressed=@(() => { Profile( p ); }) />
+									<DrnButton Icon="content_copy" Text="Copy ID" Compact=@true Pressed=@(() => { CopyId( p ); }) />
+									@if ( !p.Self )
+									{
+										<DrnButton Icon="flag" Text="Report" Compact=@true Pressed=@(() => { Report( p ); }) />
+									}
+								</div>
+								@if ( !p.Self && (CanSanction( DrnSanctionKind.Warn ) || CanSanction( DrnSanctionKind.Mute ) || CanSanction( DrnSanctionKind.Kick ) || CanSanction( DrnSanctionKind.Ban )) )
+								{
+									<div class="drn-row-layout actions staff">
+										@if ( CanSanction( DrnSanctionKind.Warn ) )
+										{
+											<DrnButton Icon="report" Text="Warn" Pressed=@(() => { Sanction( p, DrnSanctionKind.Warn ); }) />
+										}
+										@if ( CanSanction( DrnSanctionKind.Mute ) )
+										{
+											<DrnButton Icon="comments_disabled" Text="Staff mute" Pressed=@(() => { Sanction( p, DrnSanctionKind.Mute ); }) />
+										}
+										@if ( CanSanction( DrnSanctionKind.Kick ) )
+										{
+											<DrnButton Icon="logout" Text="Kick" Variant=@DrnButton.Kind.Danger Pressed=@(() => { Sanction( p, DrnSanctionKind.Kick ); }) />
+										}
+										@if ( CanSanction( DrnSanctionKind.Ban ) )
+										{
+											<DrnButton Icon="block" Text="Ban" Variant=@DrnButton.Kind.Danger Pressed=@(() => { Sanction( p, DrnSanctionKind.Ban ); }) />
+										}
+									</div>
+								}
+							</div>
+						}
+					</ChildContent>
+				</DrnDetailSlot>
+			</div>
+			@if ( canRead && canResolve )
+			{
+				<DrnCard Title="Recent report activity">
+					<ChildContent>
+						<DrnTabs Chips=@true Selected=@historyFilter Changed=@((string id) => { SetHistoryFilter( id ); }) Items=@HistoryTabs />
+						<div class="drn-list">
+							@foreach ( var id in historyIds )
+							{
+								var open = id;
+								<DrnListRow @key=@id Icon="history" Title=@Short( id ) Detail="Open in the queue" Pressed=@(() => { CaseRequested?.Invoke( open ); }) />
+							}
+							@if ( historyLoading )
+							{
+								<DrnEmptyState Loading=@true Title="Loading…" />
+							}
+							else if ( historyError != null )
+							{
+								<DrnEmptyState Icon="cloud_off" Title=@historyError />
+							}
+							else if ( historyIds.Count == 0 )
+							{
+								<DrnEmptyState Icon="history" Title="No activity" />
+							}
+						</div>
+						<DrnPager Offset=@((historyPage - 1) * 4) PageSize=@(4) HasMore=@(historyIds.Count >= 4) Busy=@historyLoading Changed=@(( int o ) => { HistoryPage( o > (historyPage - 1) * 4 ? 1 : -1 ); }) />
+					</ChildContent>
+				</DrnCard>
+			}
+		</ChildContent>
+	</DrnPage>
+</root>
+
+@code {
+	public DrnStaffPlayersPage()
+	{
+		AddClass( "drn-staff-page" );
+		StyleSheet.Load( "/Roleplay/Modules/Moderation/Client/Staff/DrnStaffPages.scss" );
+	}
+
+	/// <summary>Optional section switch shown above the body.</summary>
+	[Parameter] public RenderFragment Switcher { get; set; }
+	/// <summary>Report this player: the Reports page opens its form with them picked.</summary>
+	[Parameter] public Action<long, string> ReportRequested { get; set; }
+	/// <summary>Open a report ID in the Reports queue section.</summary>
+	[Parameter] public Action<string> CaseRequested { get; set; }
+
+	private static readonly DrnTabs.Tab[] HistoryTabs =
+	[
+		new( "all", "All" ),
+		new( "claimed", "Claimed" ),
+		new( "released", "Released" ),
+		new( "resolved", "Resolved" ),
+		new( "withdrawn", "Withdrawn" )
+	];
+
+	protected override int BuildHash()
+	{
+		int sum = 0;
+		foreach ( var r in DrnRosterModel.Snapshot() ) sum = unchecked( sum + HashCode.Combine( r.Id, r.Name, r.Job, r.Staff ) );
+		return HashCode.Combine( HashCode.Combine( state, stateDetail, query, chosen, sum, CanSanction( DrnSanctionKind.Warn ), CanSanction( DrnSanctionKind.Mute ), HashCode.Combine( CanSanction( DrnSanctionKind.Kick ), CanSanction( DrnSanctionKind.Ban ) ) ),
+			HashCode.Combine( historyFilter, historyPage, string.Join( ",", historyIds ), historyLoading, historyError, canRead, canResolve, DrnTheme.Revision ) );
+	}
+}

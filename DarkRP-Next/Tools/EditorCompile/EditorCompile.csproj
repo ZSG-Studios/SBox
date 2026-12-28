@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Compiles Code/ with the Steam s&box engine's own compiler (Sandbox.Compiling), so Razor
+    (Sandbox.Razor), the code generator (Sandbox.Generator), code access checks and diagnostics
+    match the editor. See Docs/QA/OfflineChecks.md. Engine assemblies are loaded at run time from
+    $(SboxGame)/bin/managed, never copied.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <SboxGame Condition="'$(SboxGame)' == '' and '$(FACEPUNCH_ENGINE)' != ''">$(FACEPUNCH_ENGINE)</SboxGame>
+    <SboxGame Condition="'$(SboxGame)' == ''">C:/Program Files (x86)/Steam/steamapps/common/sbox</SboxGame>
+    <SboxManaged>$(SboxGame)/bin/managed</SboxManaged>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Sandbox.Compiling" HintPath="$(SboxManaged)/Sandbox.Compiling.dll" Private="false" />
+    <Reference Include="Sandbox.Filesystem" HintPath="$(SboxManaged)/Sandbox.Filesystem.dll" Private="false" />
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(SboxManaged)/Microsoft.CodeAnalysis.dll" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="DrnEditorCompile.Managed" Value="$(SboxManaged)" />
+  </ItemGroup>
+  <!-- Every compile through this project first makes sure Sandbox's and Buildkit's files are the locked ones (fetches or stops). -->
+  <Target Name="DrnSandboxReady" BeforeTargets="PrepareForBuild" Condition="'$(DRN_MODULE_READY)' != '1' and Exists('$(MSBuildThisFileDirectory)../Sandbox/Ensure.ps1')">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)../Sandbox/Ensure.ps1&quot;" IgnoreExitCode="true" StandardOutputImportance="high">
+      <Output TaskParameter="ExitCode" PropertyName="DrnSandboxExit" />
+    </Exec>
+    <Error Condition="'$(DrnSandboxExit)' != '0'" Text="Sandbox's or Buildkit's files are not the locked version; see the [ensure] lines above. Tools/Sandbox/Ensure.ps1" />
+  </Target>
+</Project>

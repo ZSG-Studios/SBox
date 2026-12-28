@@ -1,0 +1,5 @@
+{
+  "SchemaVersion": 1,
+  "JobId": "harbor.dock_clerk",
+  "DisplayName": "Dock Clerk"
+}

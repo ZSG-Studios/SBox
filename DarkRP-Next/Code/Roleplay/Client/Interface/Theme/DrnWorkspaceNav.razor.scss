@@ -1,0 +1,129 @@
+@import "/Roleplay/Client/Interface/Theme/DrnLayout.scss";
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+DrnWorkspaceNav {
+	width: 100%;
+	min-width: 0;
+	flex-shrink: 0;
+	flex-direction: column;
+	font-family: $drn-ui-font;
+	font-size: $drn-ui-small;
+	font-weight: $drn-ui-weight;
+
+	.workspace {
+		width: 100%;
+		min-width: 0;
+		flex-direction: column;
+		gap: $drn-layout-gap;
+		padding: $drn-inset;
+		border-radius: $drn-ui-radius;
+		pointer-events: all;
+	}
+	.workspace-bar, .workspace-list {
+		width: 100%;
+		min-width: 0;
+		flex-shrink: 0;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: $drn-layout-gap;
+	}
+	.workspace-list {
+		flex-basis: $drn-workspace-list;
+		flex-grow: 1;
+		flex-shrink: 1;
+		max-height: $drn-workspace-list-max;
+		overflow-y: scroll;
+		padding-right: $drn-layout-gap;
+	}
+	label {
+		white-space: normal;
+		word-break: break-word;
+		min-width: 0;
+		max-width: 100%;
+		pointer-events: none;
+	}
+	.workspace-brand {
+		font-size: $drn-ui-body;
+		font-weight: 800;
+		gap: $drn-layout-gap;
+		flex-shrink: 0;
+	}
+	.workspace-mark {
+		width: $drn-header-mark;
+		align-self: stretch;
+		border-radius: $drn-radius-hair;
+		flex-shrink: 0;
+	}
+	.workspace-title {
+		flex-basis: $drn-workspace-title;
+		flex-grow: 1;
+		padding: $drn-layout-gap;
+		font-size: $drn-ui-body;
+		font-weight: 700;
+	}
+	IconPanel {
+		font-family: "Material Symbols Outlined";
+		font-size: $drn-icon;
+		flex-shrink: 0;
+		pointer-events: none;
+	}
+	button, .workspace-selected {
+		gap: $drn-layout-gap;
+		label { flex-shrink: 1; }
+		min-width: $drn-rail;
+		min-height: $drn-rail;
+		max-width: 100%;
+		padding: $drn-inset;
+		border-radius: $drn-ui-radius;
+		align-items: center;
+		justify-content: center;
+		text-align: center;
+		flex-shrink: 0;
+	}
+	button {
+		position: relative;
+		pointer-events: all;
+		cursor: pointer;
+		.workspace-ring {
+			position: absolute;
+			top: $drn-nudge;
+			bottom: $drn-nudge;
+			left: $drn-nudge;
+			right: $drn-nudge;
+			border: $drn-focus-ring solid $drn-ui-text;
+			border-radius: $drn-radius-sm;
+			pointer-events: none;
+			opacity: 0;
+		}
+		&:hover .workspace-ring { opacity: 0.55; }
+		&:focus .workspace-ring { opacity: 1; }
+	}
+	.workspace-route {
+		flex-basis: $drn-workspace-route;
+		flex-grow: 1;
+	}
+	&.compact {
+		.workspace { padding: $drn-layout-gap; }
+		.workspace-bar { gap: $drn-inset-tight; }
+
+		// Leave the command and drawer targets at their natural widths.
+		.workspace-brand {
+			font-size: $drn-ui-small;
+			flex-basis: $drn-workspace-brand-compact;
+			flex-grow: 1;
+			max-width: $drn-workspace-brand-max;
+		}
+		.workspace-selected {
+			flex-direction: column;
+			gap: $drn-hairline;
+			padding: $drn-nudge;
+		}
+		.workspace-title {
+			flex-basis: $drn-workspace-title-compact;
+			padding: 0;
+			font-size: $drn-ui-small;
+		}
+		.workspace-list { flex-basis: 100%; }
+		.workspace-route { flex-basis: 46%; }
+	}
+}

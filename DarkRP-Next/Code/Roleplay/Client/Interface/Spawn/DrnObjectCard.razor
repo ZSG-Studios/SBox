@@ -1,0 +1,123 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* The C object card: the same HUD card style as the tool helper. Picture, name and state, then the owner in its own
+   block, one line saying what the viewer may do, and the offered actions as Theme list rows. *@
+<root class="@(Target.IsValid() ? "" : "idle")">
+    @{
+        var target = Target;
+    }
+    @if ( target.IsValid() )
+    {
+        <div class="card drn-surface">
+            <div class="head">
+                @if ( Count <= 1 && PreviewPath( target ) is { } picture )
+                {
+                    <Image class="preview drn-raised" Texture=@Texture.Load( picture ) />
+                }
+                <div class="title">
+                    <Label class="drn-heading name" Tokenize=@false Tooltip=@(Count <= 1 ? Model( target ) : null)
+                        Text=@(Count > 1 ? DrnFormat.Count( Count, "object" ) : Name( target )) />
+                    <Label class="drn-caption drn-muted state" Text=@State( target ) />
+                </div>
+            </div>
+
+            <div class="owner drn-raised">
+                <IconPanel class="owner-icon" Text=@OwnerIcon( Owner( target ) ) />
+                <div class="who">
+                    <Label class="drn-caption drn-muted" Text="Owner" />
+                    <Label class="drn-heading owner-name" Tokenize=@false Text=@Owner( target ) />
+                </div>
+            </div>
+
+            @if ( Hovering )
+            {
+                <Label class="drn-caption drn-muted permission" Text="Click it to choose an action" />
+            }
+            else
+            {
+                var access = Access( target, actions.Count );
+                <Label class="@($"drn-label permission {Tone( access )}")" Text=@Permission( access ) />
+            }
+
+            @if ( !Hovering && actions.Count > 0 )
+            {
+                <div class="drn-divider rule"></div>
+                <div class="actions">
+                    @foreach ( var row in actions )
+                    {
+                        var shown = row;
+                        @if ( shown.Header )
+                        {
+                            <div class="line">
+                                <Label class="drn-caption group" Tokenize=@false Text=@shown.Text />
+                            </div>
+                        }
+                        else
+                        {
+                            <DrnListRow Icon=@(shown.Toggle ? (shown.Checked ? "check_box" : "check_box_outline_blank") : (shown.Icon ?? "chevron_right"))
+                                Title=@shown.Text class=@(shown.Enabled ? "action" : "action disabled")
+                                Pressed=@(shown.Enabled ? (Action)(() => { Run( shown ); }) : null) />
+                        }
+                    }
+                </div>
+            }
+
+            @if ( !Hovering && Count == 1 && DrnWireLinks.Allowed && (DrnWireLinks.Pending != null || DrnWireLinks.HasPorts( target )) )
+            {
+                var pending = DrnWireLinks.Pending;
+                var linking = pending != null && DrnWireLinks.PendingRoot != target.Root;
+                <div class="drn-divider rule"></div>
+                <div class="actions wiring">
+                    <div class="line">
+                        <Label class="drn-caption group" Tokenize=@false Text=@(DrnWireLinks.Limit > 0 ? $"Wiring · {DrnWireLinks.Used} of {DrnWireLinks.Limit} links" : "Wiring") />
+                    </div>
+                    @if ( linking )
+                    {
+                        var targets = DrnWireLinks.Targets( target );
+                        <div class="line">
+                            <Label class="drn-caption drn-muted hint" Tokenize=@false Text=@(targets.Count > 0 ? "Link to" : "Nothing here can take that output") />
+                        </div>
+                        @foreach ( var port in targets )
+                        {
+                            var input = port.Description as SignalInputDescription;
+                            <DrnListRow Icon="input" Title=@port.Label class="action" Pressed=@(() => { DrnWireLinks.Link( input ); Touch(); }) />
+                        }
+                        <DrnListRow Icon="close" Title="Cancel link" class="action" Pressed=@(() => { DrnWireLinks.Cancel(); Touch(); }) />
+                    }
+                    else
+                    {
+                        @foreach ( var port in DrnWireLinks.Outputs( target ) )
+                        {
+                            var output = port.Description as SignalOutputDescription;
+                            var picked = pending != null && pending.Component == output?.Component && pending.Id == output?.Id;
+                            <DrnListRow Icon="output" Title=@port.Label class="action" Selectable=@true Selected=@picked
+                                Tooltip=@(picked ? "Now pick the object to link to" : "Link this output to another object")
+                                Pressed=@(() => { if ( picked ) DrnWireLinks.Cancel(); else DrnWireLinks.Start( output ); Touch(); }) />
+                        }
+                        @foreach ( var port in DrnWireLinks.Inputs( target ) )
+                        {
+                            <DrnListRow Icon="input" Title=@port.Label class="action disabled" Tooltip="An input: link an output to it" />
+                        }
+                        @foreach ( var wire in DrnWireLinks.Wires( target ) )
+                        {
+                            var shownWire = wire;
+                            <DrnListRow Icon="link_off" Title=@shownWire.Label class="action" Tooltip="Unlink" Pressed=@(() => { DrnWireLinks.Unlink( shownWire ); Touch(); }) />
+                        }
+                    }
+                    @if ( pending != null && !linking )
+                    {
+                        <div class="line">
+                            <Label class="drn-caption drn-muted hint" Tokenize=@false Text="Pick the object to link to" />
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</root>

@@ -1,0 +1,14 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+DrnBuilderAccess {
+	width: 100%;
+	min-width: 0;
+	flex-direction: column;
+	flex-shrink: 0;
+	pointer-events: all;
+
+	> .drn-card { width: 100%; }
+	.drn-card, .drn-raised { gap: $drn-section-gap; }
+	.drn-field-box TextEntry { flex-grow: 1; min-width: 0; }
+	label { white-space: normal; }
+}

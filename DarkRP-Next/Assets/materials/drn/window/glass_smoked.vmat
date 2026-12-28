@@ -1,0 +1,29 @@
+// DarkRP Next smoked window glass on drn_glass.shader (512f92a): see-through but darkly tinted (offices, upper floors,
+// shopfront sides), so what is behind reads dim and the environment reflection dominates. Needs something behind it,
+// like glass_clear.vmat (interior.vmat, or a real room).
+Layer0
+{
+	shader "shaders/drn_glass.shader"
+
+	//---- Glass ----
+	Quality "0"
+	RefractionStrength "1.005"
+	BlurAmount "0.000"
+	AlbedoAbsorption "0.000"
+
+	//---- Material ----
+	TextureColor "[0.300000 0.340000 0.380000 0.000000]"
+	TextureNormal "[0.500000 0.500000 1.000000 0.000000]"
+	TextureRoughness "[0.040000 0.040000 0.040000 0.000000]"
+	TextureMetalness "[0.000000 0.000000 0.000000 0.000000]"
+	TextureAmbientOcclusion "[1.000000 1.000000 1.000000 0.000000]"
+	TintColor "[1.000000 1.000000 1.000000 0.000000]"
+
+	//---- Fog ----
+	FogEnabled "1"
+
+	SystemAttributes
+	{
+		PhysicsSurfaceProperties "glass"
+	}
+}

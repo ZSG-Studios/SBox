@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Sandbox menus in our theme: the real DrnSandboxTheme over the real Sandbox stylesheets,
+       parsed by the engine's own style parser.
+       Run: dotnet run \-\-project ServerTests/SandboxTheme/SandboxTheme.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <SboxBin Condition="'$(SboxBin)' == ''">$(USERPROFILE)/Documents/Codex/2026-12-21/gr/outputs/sbox/game/bin/managed</SboxBin>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs;../../Code/Roleplay/Client/Interface/Theme/DrnSandboxTheme.cs;../../Code/Roleplay/Client/Interface/Theme/DrnMenuLook.cs;../../Code/Roleplay/Client/Interface/Theme/DrnTheme.cs" />
+    <AssemblyMetadata Include="SboxBin" Value="$(SboxBin)" />
+    <Reference Include="Sandbox.UI"><HintPath>$(SboxBin)/Sandbox.UI.dll</HintPath></Reference>
+    <Reference Include="Sandbox.System"><HintPath>$(SboxBin)/Sandbox.System.dll</HintPath></Reference>
+    <Reference Include="Sandbox.Engine"><HintPath>$(SboxBin)/Sandbox.Engine.dll</HintPath></Reference>
+    <Reference Include="Sandbox.Filesystem"><HintPath>$(SboxBin)/Sandbox.Filesystem.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

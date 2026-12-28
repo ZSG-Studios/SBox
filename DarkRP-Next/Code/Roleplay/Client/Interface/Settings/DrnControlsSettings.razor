@@ -1,0 +1,354 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* Settings · Controls. Every DarkRP Next key in groups: click the key, press the new one (the Off button turns it off,
+   Escape cancels), Off and reset per key. Reset all sits in the Settings toolbar. Edits go into the page's draft,
+   so Apply, Discard and Undo cover them. Rows never change size while a key is being captured. *@
+<root>
+	@if ( Draft != null )
+	{
+		var conflicts = Draft.Conflicts( DrnControls.GameActions );
+		var columns = Columns();
+		<div class="controls-columns">
+			@for ( var column = 0; column < 2; column++ )
+			{
+				<div class="controls-column">
+					@if ( column == 0 )
+					{
+						<DrnCard Title="Spawn and object menus">
+						<ChildContent>
+							<DrnSettingRow Label="Toggle Q and C" Hint="On: press to open or close. Off: hold the key.">
+							<ChildContent>
+								<DrnToggle Value=@GamePreferences.ToggleMenus Changed=@SetToggleMenus />
+							</ChildContent>
+							</DrnSettingRow>
+						</ChildContent>
+						</DrnCard>
+					}
+					@foreach ( var section in columns[column] )
+					{
+						var group = section;
+						<DrnCard @key=@group.Title Title=@group.Title Subtitle=@(group.Controls.Count == 0 ? GameHint : null)>
+						<ChildContent>
+							<div class="drn-settings">
+								@foreach ( var entry in group.Controls )
+								{
+									var control = entry;
+									var value = Draft.Value( control.SettingId );
+									var own = conflicts.Where( c => c.Control == control.Id ).ToArray();
+									var listening = capturing == control.SettingId;
+									var hint = listening ? CaptureHint( control ) : control.Purpose;
+									<div @key=@control.SettingId class="control-entry">
+										<DrnSettingRow Label=@control.Label Hint=@(Draft.Changed( control.SettingId ) ? $"Changed · {hint}" : hint)>
+										<ChildContent>
+											<DrnButton class="drn-key" Text=@(listening ? "Press a key" : KeyLabel( value ))
+												Icon=@(listening ? "keyboard" : null) Compact=@true
+												Variant=@(listening ? DrnButton.Kind.Primary : own.Any( c => c.Blocking ) ? DrnButton.Kind.Danger : DrnButton.Kind.Secondary)
+												Pressed=@(() => { ToggleCapture( control ); }) />
+											<DrnButton class="framed" Text="Off" Compact=@true Variant=@DrnButton.Kind.Ghost
+												Disabled=@(value == "off" || !CanTurnOff( control ))
+												Pressed=@(() => { Bind( control, DrnChord.Off ); }) />
+											<DrnButton class="framed" Icon="restart_alt" Tooltip=@("Reset to " + DefaultLabel( control )) Compact=@true Variant=@DrnButton.Kind.Ghost
+												Disabled=@(value == control.Default.Encode())
+												Pressed=@(() => { ResetOne( control ); }) />
+										</ChildContent>
+										</DrnSettingRow>
+										@foreach ( var conflict in own )
+										{
+											var issue = conflict;
+											<DrnSettingNote @key=@(control.SettingId + issue.Kind + issue.Other) Tag=@(IssueTitle( issue )) Text=@issue.Message
+												Kind=@(issue.Blocking ? DrnBadge.Tone.Danger : DrnBadge.Tone.Warning) />
+										}
+										@if ( refusedFor == control.SettingId && !string.IsNullOrEmpty( refused ) )
+										{
+											<DrnSettingNote Tag="Not allowed" Text=@refused Kind=@DrnBadge.Tone.Warning />
+										}
+									</div>
+								}
+								@foreach ( var entry in group.Game )
+								{
+									var action = entry;
+									var bound = DrnGameControls.Key( action.Action );
+									@* Mouse buttons, modifiers and Enter stay on the s&box binding, so the key is shown, not edited. *@
+									<DrnSettingRow @key=@action.Action Label=@action.Label Hint=@action.Purpose>
+									<ChildContent>
+										<DrnButton class="drn-key" Text=@(string.IsNullOrEmpty( bound ) ? "Unbound" : bound) Compact=@true
+											Variant=@DrnButton.Kind.Ghost Disabled=@true Tooltip=@GameHint />
+									</ChildContent>
+									</DrnSettingRow>
+								}
+							</div>
+						</ChildContent>
+						</DrnCard>
+					}
+				</div>
+			}
+		</div>
+	}
+</root>
+
+@code {
+	/// <summary>The Settings page's draft. Null until a local player exists.</summary>
+	[Parameter] public DrnSettingsDraft Draft { get; set; }
+	/// <summary>Called after any edit, so the page can clear its review line.</summary>
+	[Parameter] public Action Edited { get; set; }
+
+	/// <summary>One card: rebindable keys (DarkRP Next shortcuts, then engine keys) first, then the read-only game actions of the same group.</summary>
+	private sealed record Section( string Title, IReadOnlyList<DrnControlDefinition> Controls, IReadOnlyList<DrnGameControlDefinition> Game );
+
+	private const string GameHint = "Change this in the game's controls.";
+
+	// Card of each control: an engine key names its own (def.Group); a shortcut Settings adds later without a group here is under "Other".
+	private static string GroupOf( DrnControlDefinition control ) => control.Group ?? ShortcutGroup( control.Id );
+
+	private static string ShortcutGroup( DrnControl id ) => id switch
+	{
+		DrnControl.City or DrnControl.CityAlternate or DrnControl.Inventory or DrnControl.ScoreboardToggle or DrnControl.Emotes or DrnControl.PartyMenu or DrnControl.Messages => "Menus",
+		DrnControl.PrivateReplies or DrnControl.PrivateRepliesAlternate or DrnControl.MedicalAccept or DrnControl.MedicalDecline => "Messages",
+		DrnControl.HotbarManage or DrnControl.HotbarSelect1 or DrnControl.HotbarSelect2 or DrnControl.HotbarSelect3 or
+			DrnControl.HotbarCursorLeft or DrnControl.HotbarCursorRight or DrnControl.HotbarBarUp or DrnControl.HotbarBarDown or DrnControl.HotbarClear => "Hotbars",
+		_ => "Other",
+	};
+
+	// Fixed card order; any group added later goes before "Other", which is always last. A name used twice is one card.
+	private static IEnumerable<string> Order() =>
+		new[] { "Menus", "Messages", "Hotbars", "Building", "World", "Driving", "Movement", "Combat" }
+			.Concat( DrnGameControls.Groups )
+			.Concat( DrnControlCatalog.Every.Select( GroupOf ) )
+			.Concat( DrnGameControls.All.Select( g => g.Group ) )
+			.Where( title => title != "Other" ).Append( "Other" ).Distinct();
+
+	private static IEnumerable<Section> Sections() => Order()
+		.Select( title => new Section( title,
+			DrnControlCatalog.Every.Where( c => c.Offered && GroupOf( c ) == title ).ToArray(),
+			DrnGameControls.All.Where( g => g.Group == title ).ToArray() ) )
+		.Where( s => s.Controls.Count > 0 || s.Game.Count > 0 );
+
+	// Cards in reading order, cut where the two columns come out closest in height. Narrow, the columns stack in the same
+	// order. The Q and C card (two rows high) heads the first one.
+	private static IReadOnlyList<Section>[] Columns()
+	{
+		var all = Sections().ToArray();
+		var weight = all.Select( s => s.Controls.Count + s.Game.Count + 1 ).ToArray();
+		var total = weight.Sum() + 2;
+		var cut = 0;
+		var best = total;
+		var above = 2;
+		for ( var i = 0; i <= all.Length; i++ )
+		{
+			var difference = Math.Abs( total - 2 * above );
+			if ( difference < best ) { best = difference; cut = i; }
+			if ( i < all.Length ) above += weight[i];
+		}
+		return new IReadOnlyList<Section>[] { all.Take( cut ).ToArray(), all.Skip( cut ).ToArray() };
+	}
+
+	/// <summary>The setting id whose key is being captured here, or null. DrnKeyCapture keeps it to one capture at a time.</summary>
+	private string capturing;
+	private string refused;
+	private string refusedFor;
+
+	public DrnControlsSettings() => AddClass( "drn-controls-settings drn-stack" );
+
+	// Sandbox's own saved preference (sandbox.menu_toggle), which its Q and C host reads every frame.
+	private void SetToggleMenus( bool on )
+	{
+		if ( !this.IsValid() || IsDeleting || !IsVisible ) return;
+		GamePreferences.ToggleMenus = on;
+		StateHasChanged();
+	}
+
+	public override void OnDeleted()
+	{
+		base.OnDeleted();
+		if ( capturing != null ) { capturing = null; DrnKeyCapture.End(); }
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		// A capture ends when the screen hides or loses the draft (tab switch, Discard, menu closed),
+		// or when another Controls screen starts its own.
+		if ( capturing != null && (Draft == null || !IsVisible || !DrnKeyCapture.Capturing) ) StopCapture();
+	}
+
+	private bool Live() => capturing != null && this.IsValid() && !IsDeleting && IsVisible;
+
+	private void ToggleCapture( DrnControlDefinition control )
+	{
+		refused = null;
+		refusedFor = null;
+		if ( capturing == control.SettingId ) { StopCapture(); return; }
+		DrnKeyCapture.Cancel();
+		pendingModifier = null;
+		capturing = control.SettingId;
+		DrnKeyCapture.Begin( Live, StopCapture );
+		AcceptsFocus = true;
+		Focus();
+		StateHasChanged();
+	}
+
+	private void StopCapture()
+	{
+		pendingModifier = null;
+		if ( capturing != null )
+		{
+			capturing = null;
+			DrnKeyCapture.End();
+		}
+		AcceptsFocus = false;
+		Blur();
+		StateHasChanged();
+	}
+
+	public override void OnButtonEvent( ButtonEvent e )
+	{
+		if ( capturing == null || Draft == null ) { base.OnButtonEvent( e ); return; }
+		e.StopPropagation = true;
+		var control = DrnControlCatalog.Find( capturing );
+		if ( control == null ) { StopCapture(); return; }
+
+		var button = (e.Button ?? "").ToUpperInvariant();
+		var modifier = ModifierKey( button );
+		if ( !e.Pressed )
+		{
+			// Shift, Ctrl or Alt pressed and released with no other key in between: that modifier alone is the key.
+			if ( modifier != null && modifier == pendingModifier ) BindModifier( control, modifier );
+			return;
+		}
+		if ( modifier != null )
+		{
+			// It may start a chord (Alt+1): wait for the next key, or bind it alone on release.
+			pendingModifier = modifier;
+			return;
+		}
+		pendingModifier = null;
+		// Backspace and Delete are bindable keys (Settings 85a1832); the row's Off button turns a key off.
+		if ( button == "ESCAPE" ) { StopCapture(); return; }
+		if ( button.StartsWith( "MOUSE" ) )
+		{
+			StopCapture();
+			// A left click just cancels. Circuit reads keyboard keys only, so say why another button did nothing.
+			if ( control.Group == "Circuit" && button is not ("MOUSELEFT" or "MOUSE1") ) Refuse( control, "Circuit can't use mouse buttons or the wheel." );
+			return;
+		}
+
+		// Panel names for arrows ("leftarrow", or "left" on some paths) become the catalog's LEFTARROW etc.;
+		// Tab, Space, Delete and Backspace become the catalog's TAB, SPACE, DEL and BACKSPACE.
+		var key = button switch
+		{
+			"TAB" => "TAB",
+			"SPACE" or "SPACEBAR" or " " => "SPACE",
+			"DELETE" or "DEL" => "DEL",
+			"BACKSPACE" or "BACK" => "BACKSPACE",
+			"LEFT" or "LEFTARROW" => "LEFTARROW",
+			"RIGHT" or "RIGHTARROW" => "RIGHTARROW",
+			"UP" or "UPARROW" => "UPARROW",
+			"DOWN" or "DOWNARROW" => "DOWNARROW",
+			_ when button.StartsWith( "KP_" ) || button.StartsWith( "PAD_" ) => null,
+			_ => button,
+		};
+		if ( !DrnControlCatalog.Bindable( key ) || e.HasCtrl || e.HasShift )
+		{
+			Refuse( control, control.AltDigitsOnly ? "Hold Alt and press a number key." : KeyChoiceText( control ) );
+			return;
+		}
+		var chord = new DrnChord( key, e.HasAlt );
+		if ( !DrnControlCatalog.Accepts( control, chord ) )
+		{
+			Refuse( control, control.Choices != null ? $"Choose {AllowedList( control )}."
+				: control.AltDigitsOnly ? "Hold Alt and press a number key." : "This shortcut can't use Alt. Press the key alone." );
+			return;
+		}
+		Bind( control, chord );
+	}
+
+	// The modifier pressed last during this capture, until another key comes or it is released.
+	private string pendingModifier;
+
+	private static string ModifierKey( string button ) => button switch
+	{
+		"SHIFT" or "LSHIFT" or "RSHIFT" => "SHIFT",
+		"CTRL" or "LCTRL" or "RCTRL" or "CONTROL" => "CTRL",
+		"ALT" or "LALT" or "RALT" => "ALT",
+		_ => null,
+	};
+
+	private void BindModifier( DrnControlDefinition control, string key )
+	{
+		pendingModifier = null;
+		var chord = new DrnChord( key, false );
+		if ( DrnControlCatalog.Accepts( control, chord ) ) Bind( control, chord );
+		else Refuse( control, control.AltDigitsOnly ? "Hold Alt and press a number key." : "Shift, Ctrl and Alt work only for game keys. Press another key." );
+	}
+
+	private static string KeyChoiceText( DrnControlDefinition control ) => control.IsEngine
+		? "Choose a letter, number, arrow, Tab, Space, Delete, Backspace, Shift, Ctrl or Alt key."
+		: "Choose a letter, number, arrow, Tab, Space, Delete or Backspace key.";
+
+	// Typed keys (arrows, page keys) must not move focus or switch pages while capturing.
+	public override void OnButtonTyped( ButtonEvent e )
+	{
+		if ( capturing != null ) { e.StopPropagation = true; return; }
+		base.OnButtonTyped( e );
+	}
+
+	private void Refuse( DrnControlDefinition control, string text )
+	{
+		refusedFor = control.SettingId;
+		refused = text;
+		StateHasChanged();
+	}
+
+	private void Bind( DrnControlDefinition control, DrnChord chord )
+	{
+		refused = null;
+		refusedFor = null;
+		Draft?.SetChord( control.Id, chord );
+		if ( capturing != null ) StopCapture();
+		Edited?.Invoke();
+		StateHasChanged();
+	}
+
+	private void ResetOne( DrnControlDefinition control )
+	{
+		refused = null;
+		refusedFor = null;
+		if ( capturing != null ) StopCapture();
+		Draft?.Reset( DrnSettingGroup.Controls, control.SettingId );
+		Edited?.Invoke();
+		StateHasChanged();
+	}
+
+	private static bool CanTurnOff( DrnControlDefinition control ) => DrnControlCatalog.Accepts( control, DrnChord.Off );
+
+	private static string AllowedList( DrnControlDefinition control )
+	{
+		var names = control.Choices.Select( KeyLabel ).ToArray();
+		return names.Length <= 1 ? string.Join( "", names ) : string.Join( ", ", names.Take( names.Length - 1 ) ) + " or " + names[^1];
+	}
+
+	private static string CaptureHint( DrnControlDefinition control ) =>
+		control.AltDigitsOnly ? "Hold Alt and press a number. Escape cancels." : "Press the new key. Escape cancels.";
+
+	private static string KeyLabel( string encoded ) =>
+		DrnChord.TryParse( encoded, out var chord ) && !chord.IsOff ? chord.Label : "Off";
+
+	private static string DefaultLabel( DrnControlDefinition control ) => control.Default.IsOff ? "Off" : control.Default.Label;
+
+	private static string IssueTitle( DrnControlConflict conflict ) => conflict.Kind switch
+	{
+		DrnConflictKind.Duplicate => "Same key",
+		DrnConflictKind.ConsoleOnly => "Console bind",
+		_ => "Game control",
+	};
+
+	protected override int BuildHash() => HashCode.Combine( Draft?.Revision, DrnPlayerSettings.Revision, capturing, refused, refusedFor,
+		// Game bindings can change in the s&box options at any time: recheck their conflicts once a second.
+		(int)RealTime.Now );
+}

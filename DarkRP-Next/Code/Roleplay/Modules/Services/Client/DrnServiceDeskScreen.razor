@@ -1,0 +1,93 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* A service NPC. Mechanic: your vehicle's gauges, then Repair and Refuel with the host's price. Dispatcher: your parcel,
+   or take one. The host prices, checks range, duty and money, and does the work. *@
+<root class="drn-sheet-host drn-scrim">
+	<div class="drn-sheet drn-surface">
+		<DrnPage Title=@Title Subtitle=@Subtitle State=@DrnPage.Status.Ready>
+			<Actions>
+				<DrnButton Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@Reopen />
+				<DrnButton Text="Close" Icon="close" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Close />
+			</Actions>
+			<ChildContent>
+				@if ( Desk.Kind == DrnServicePostKind.Mechanic )
+				{
+					@if ( HasVehicle )
+					{
+						<div class="drn-stack">
+							<div class="drn-row-layout gauge">
+								<Label class="drn-label drn-grow" Tokenize=@false Text="Condition" />
+								<Label class="drn-label" Tokenize=@false Text=@Percent( Desk.Condition ) />
+							</div>
+							<DrnProgress Value=@(Desk.Condition / 100f) Kind=@Tone( Desk.Condition ) />
+							<div class="drn-row-layout gauge">
+								<Label class="drn-label drn-grow" Tokenize=@false Text="Fuel" />
+								<Label class="drn-label" Tokenize=@false Text=@Percent( Desk.Fuel ) />
+							</div>
+							<DrnProgress Value=@(Desk.Fuel / 100f) Kind=@Tone( Desk.Fuel ) />
+						</div>
+					}
+					<div class="drn-stack">
+						@if ( State.MyRepair is { } mine )
+						{
+							<DrnListRow Icon=@(mine.Work == "refuel" ? "local_gas_station" : "build") Title=@MineTitle( mine ) Detail=@($"{mine.Vehicle} · {DrnFormat.Money( mine.Price )} when done")>
+								<ChildContent>
+									<DrnButton Text=@(pendingKey == "cancel" ? "Waiting…" : "Cancel") Disabled=@Busy Pressed=@(() => Send( "cancel", GameManager.RequestRepairCancel )) />
+								</ChildContent>
+							</DrnListRow>
+						}
+						else
+						{
+							<DrnListRow Icon="build" Title="Repair" Detail=@WorkDetail( Desk.RepairPrice, "Fixes all damage" )>
+								<ChildContent>
+									<DrnButton Text=@WorkButton( "repair", Desk.RepairPrice ) Icon="payments" Variant=@DrnButton.Kind.Primary
+										Disabled=@(Busy || Desk.RepairPrice <= 0) Pressed=@(() => Work( "repair" )) />
+								</ChildContent>
+							</DrnListRow>
+							<DrnListRow Icon="local_gas_station" Title="Refuel" Detail=@WorkDetail( Desk.RefuelPrice, "Fills the tank" )>
+								<ChildContent>
+									<DrnButton Text=@WorkButton( "refuel", Desk.RefuelPrice ) Icon="payments" Variant=@DrnButton.Kind.Primary
+										Disabled=@(Busy || Desk.RefuelPrice <= 0) Pressed=@(() => Work( "refuel" )) />
+								</ChildContent>
+							</DrnListRow>
+						}
+					</div>
+				}
+				else
+				{
+					<div class="drn-stack">
+						@if ( State.Parcel is { } parcel )
+						{
+							<DrnListRow Icon="inventory_2" Title=@($"Parcel for {Name( parcel.Recipient )}") Detail=@ParcelDetail( parcel )>
+								<ChildContent>
+									<DrnButton Text=@(pendingKey == "hand-over" ? "Waiting…" : "Hand over") Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => Send( "hand-over", GameManager.RequestCourierHandOver )) />
+									<DrnButton Text=@(pendingKey == "hand-back" ? "Waiting…" : "Hand back") Disabled=@Busy Pressed=@(() => Send( "hand-back", GameManager.RequestCourierCancel )) />
+								</ChildContent>
+							</DrnListRow>
+						}
+						else
+						{
+							<DrnListRow Icon="local_shipping" Title="Take a delivery" Detail=@TakeDetail>
+								<ChildContent>
+									<DrnButton Text=@(pendingKey == "take" ? "Waiting…" : "Take") Icon="inventory_2" Variant=@DrnButton.Kind.Primary
+										Disabled=@(Busy || !Desk.OnDuty) Pressed=@(() => Send( "take", r => GameManager.RequestCourierTake( Desk.Business, r ) )) />
+								</ChildContent>
+							</DrnListRow>
+							@if ( Desk.Shipments > 0 )
+							{
+								<DrnListRow Icon="inventory" Title=@CollectTitle Detail="Carry it to your store yourself, unpaid">
+									<ChildContent>
+										<DrnButton Text=@(pendingKey == "collect" ? "Waiting…" : "Collect") Disabled=@Busy Pressed=@(() => Send( "collect", GameManager.RequestShipmentCollect )) />
+									</ChildContent>
+								</DrnListRow>
+							}
+						}
+					</div>
+				}
+			</ChildContent>
+		</DrnPage>
+	</div>
+</root>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-11 stores on the player's client: the request members (what gets through to the host) and every store receive
+       member (what reaches the screens), built without SERVER from the game's own files. The request members' dev session
+       partials are implemented here as recorders of what was sent. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS0169;CS0414;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+    <Mod>$(Rp)/Modules</Mod>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Mod)/Stores/Shared/GameManager.Stores.cs;$(Mod)/Stores/Shared/DrnStores.cs;$(Rp)/Core/Shared/GameManager.Reader.cs" />
+    <Compile Include="$(Mod)/Equipment/Shared/DrnItemDefinition.cs;$(Mod)/Equipment/Shared/DrnInventoryWire.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+</Project>

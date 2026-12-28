@@ -1,0 +1,123 @@
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits CityOverlay
+
+@* Staff messages (rp_staff): Updates and Write tabs, the draft with its counter, and Send. Theme classes
+   and tokens only. Every @ref below is used by the code-behind for focus and scroll restore. *@
+<root class="drn-scrim">
+	@if ( SessionValid() )
+	{
+		var displayed = revision;
+		var language = Game.Language?.SelectedCode;
+		var snapshot = CurrentLimitCheck;
+		var shownLimit = snapshot?.Values?.Limit ?? DraftLimit;
+		var length = DraftLength;
+		var over = length > shownLimit;
+		var newerDraft = length > 0 && submittedVersion > 0 && draftVersion != submittedVersion;
+		var previewVisit = previewRevision;
+		var status = sendState switch
+		{
+			SendState.Pending => "Sending…",
+			SendState.Declined => "Not sent",
+			SendState.Edited => newerDraft ? "Sent · newer edits not sent" : "Sent to staff",
+			SendState.Unconfirmed => "Delivery unconfirmed",
+			_ => null
+		};
+		<div class="desk drn-surface">
+			<DrnHeader Large=@true Title=@StaffPhrase( "title", "Staff messages" ) Subtitle="Goes to all staff online, with your account ID.">
+				<ChildContent>
+					<button class="drn-btn ghost compact icon-only close" title="Close" @ref="CloseButton" @onclick=@(() => CancelDisplayed( displayed ))><i class="drn-icon">close</i></button>
+				</ChildContent>
+			</DrnHeader>
+
+			<div class="drn-tabs task-tabs">
+				<button class="drn-tab @(readingUpdates ? "selected" : "")" @ref="UpdatesTab" @onclick=@(() => ShowStaffTask( displayed, true ))><label>@StaffPhrase( "updates", "Updates" )</label>@if ( inbox.Entries.Count > 0 ) {<label class="drn-badge drn-tab-badge">@inbox.Entries.Count</label>}<div class="drn-tab-mark"></div></button>
+				<button class="drn-tab @(!readingUpdates ? "selected" : "")" @ref="ComposeTab" @onclick=@(() => ComposeDisplayed( displayed, previewVisit, language ))><label>@StaffPhrase( "compose", "Write" )</label><div class="drn-tab-mark"></div></button>
+			</div>
+
+			<div class="sheet" @ref="Sheet">
+				<div class="task @(readingUpdates ? "hidden-task" : "")">
+					<div class="drn-card draft-editor">
+						@* Native MaxLength counts graphemes. Keep an extra one so oversized pastes fail validation instead of sending a truncated prefix. *@
+						<TextEntry class="drn-search" @ref="Draft" Placeholder=@StaffPhrase( "placeholder", "Private message" ) MaxLength="@(DraftLimit + 1)" OnTextEdited=@DraftEdited oncancel=@(() => CancelDisplayed( displayed )) />
+						<div class="counter" @ref="CounterArea">
+							<label class=@(over ? "drn-caption drn-warning-text" : "drn-caption")>@($"{length}/{shownLimit}")</label>
+							@if ( snapshot?.WaitSeconds is > 0 and var seconds )
+							{
+								<label class="drn-caption drn-warning-text">@($"Wait {DrnFormat.Duration( seconds )}")</label>
+							}
+						</div>
+						@if ( invalidDraft )
+						{
+							<label class="drn-caption drn-warning-text" @ref="Validation">One line of plain text, no &lt; or &gt;.</label>
+						}
+					</div>
+					@if ( status != null )
+					{
+						<label class=@(sendState is SendState.Declined or SendState.Unconfirmed ? "drn-label drn-warning-text" : sendState == SendState.Edited ? "drn-label drn-success-text" : "drn-label") @ref="SendNotice">@status</label>
+					}
+					@if ( FinalMinute )
+					{
+						<label class="drn-caption drn-warning-text">Draft clears in under a minute</label>
+					}
+					@if ( sendState != SendState.Pending )
+					{
+						if ( length > 0 && previewing )
+						{
+							<Label class="message drn-raised draft-preview" @ref="PreviewBody" Tokenize=@false Text=@Draft.Text />
+						}					}
+				</div>
+
+				<div class="task @(readingUpdates ? "" : "hidden-task")">
+					@if ( readingUpdates )
+					{
+						@if ( inbox.Entries.Count == 0 )
+						{
+							<DrnEmptyState Icon="mark_email_read" Title=@StaffPhrase( "empty", "No updates" ) Detail="Updates stay for one minute." />
+						}
+						else
+						{
+							<div class="drn-list">
+								@foreach ( var item in inbox.Entries )
+								{
+									if ( item.Sequence == inbox.Entries[0].Sequence )
+									{
+										<Label @ref="NewestUpdate" class="message drn-card" Tokenize=@false Text=@item.Text />
+									}
+									else
+									{
+										<Label @key=@item.Sequence class="message drn-raised" Tokenize=@false Text=@item.Text />
+									}
+								}
+							</div>
+						}
+					}
+					@if ( sendState != SendState.Pending )
+					{
+						<div class="drn-row-layout">
+							<button class="drn-btn compact limits" @ref="LimitsButton" @onclick=@(() => { if ( readingUpdates ) CheckLimits( displayed ); })>Check limits</button>
+							@if ( refusedLimitsRevision == displayed )
+							{
+								<label class="drn-caption drn-warning-text" @ref="LimitsFeedback">Limits unavailable</label>
+							}
+						</div>
+					}
+				</div>
+			</div>
+
+			<div class="drn-footer send-row @(readingUpdates ? "hidden-task" : "")" @ref="ActionRow">
+				@if ( sendState != SendState.Pending )
+				{
+					<button class="drn-btn compact limits" @ref="InlineButton" @onclick=@(() => { if ( !readingUpdates ) ReadInlineLimits( displayed, language ); })>Check limits</button>
+					<div class="drn-grow"></div>
+					@if ( length > 0 )
+					{
+						<button class="drn-btn compact preview-toggle" @ref="PreviewButton" @onclick=@(() => TogglePreview( displayed, previewVisit, language ))>@(previewing ? "Edit" : "Preview")</button>
+					}
+					<button class="drn-btn primary compact request" @ref="SendButton" @onclick=@(() => { if ( !readingUpdates ) SendDisplayed( displayed ); })>@StaffPhrase( "send", "Send" )</button>
+				}
+			</div>
+		</div>
+	}
+</root>

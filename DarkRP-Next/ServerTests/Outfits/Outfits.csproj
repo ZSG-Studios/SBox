@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- QA, R-27: the 11 NPC outfit prefab files (roles, outfits, faces) and every prefab path the code names. Reads the tree only. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <!-- Overridable so a tampered copy of the tree can be checked. -->
+    <DrnRoot Condition="'$(DrnRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))</DrnRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <AssemblyMetadata Include="Root" Value="$(DrnRoot)" />
+  </ItemGroup>
+</Project>

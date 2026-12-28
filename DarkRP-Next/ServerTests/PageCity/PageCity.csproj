@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U4-17, U4-18: the City page's Overview, Notices, Government and Permits behaviour. The real page partials are
+       compiled against small stand-ins; the Razor markup is not rendered. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+    <City>../../Code/Roleplay/Client/Interface/Pages/City</City>
+    <NoWarn>CS8632</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="$(Rp)/Client/Interface/Theme/DrnFormat.cs" />
+    <Compile Include="$(Rp)/Modules/Law/Shared/DrnGovernment.cs" />
+    <Compile Include="$(Rp)/Modules/Voting/Shared/GameManager.CitySummary.cs" />
+    <Compile Include="$(City)/DrnCityPage.razor.cs;$(City)/DrnCityPage.Government.cs;$(City)/DrnCityPage.Notices.cs;$(City)/DrnCityPage.Demotion.cs;$(City)/DrnCityPage.Dev.cs" />
+  </ItemGroup>
+  <!-- Whole (the minutes parser) lives in the Budget partial, which is not compiled; copy that one member. -->
+  <Target Name="WholeCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <WholeFile>$(IntermediateOutputPath)Whole.g.cs</WholeFile>
+      <WholeSource>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(City)/DrnCityPage.Budget.cs')), 'private static int\? Whole\([^;]*;').Value)</WholeSource>
+    </PropertyGroup>
+    <Error Condition="'$(WholeSource)' == ''" Text="Whole not found in DrnCityPage.Budget.cs" />
+    <WriteLinesToFile File="$(WholeFile)" Overwrite="true" Lines="using System.Globalization%3Bnamespace DarkRPNext.Client%3Bpublic partial class DrnCityPage { $([MSBuild]::Escape($(WholeSource))) }" />
+    <ItemGroup><Compile Include="$(WholeFile)" /></ItemGroup>
+  </Target>
+</Project>

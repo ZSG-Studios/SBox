@@ -1,0 +1,8 @@
+{
+  "Enabled": true,
+  "NominationSeconds": 60,
+  "TermSeconds": 1800,
+  "MinimumCandidates": 2,
+  "MaxCandidates": 6,
+  "MinimumElectorate": 3
+}

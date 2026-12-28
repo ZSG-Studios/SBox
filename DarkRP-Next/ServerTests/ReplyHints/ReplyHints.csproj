@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U6-18: a screen action's replies carry no rp command; a typed command's reply is unchanged. The real hint filter
+       and the real host reply method on stand-ins, and every reply literal in the server sources run through it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs;$(Rp)/Core/Server/GameManager.ReplyHints.Server.cs" />
+    <Using Include="Sandbox" />
+    <None Include="$(Rp)/**/*.cs;$(Rp)/**/*.razor" LinkBase="rp" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="ReplyMethod" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Host>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Core/Server/GameManager.Roleplay.Server.cs'))</Host>
+      <Body>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)private void Reply\( Connection owner, string message \).*?PublishCourierGuide\( owner \);\r?\n\t\}').Value)</Body>
+    </PropertyGroup>
+    <Error Condition="'$(Body)' == ''" Text="The host reply methods were not found." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Reply.g.cs" Overwrite="true" Lines="public sealed partial class GameManager { $([MSBuild]::Escape($(Body))) }" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Reply.g.cs" /></ItemGroup>
+  </Target>
+</Project>

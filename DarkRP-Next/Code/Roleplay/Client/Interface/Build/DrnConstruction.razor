@@ -1,0 +1,412 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+<root class="@(compact ? "compact" : "wide")">
+	@{
+		Reconcile();
+		var stamp = epoch;
+		var view = revision;
+		var input = search;
+		var current = picked;
+		var visible = offered.Where( Matches );
+		var rows = (filter == Filter.Recent ? visible.OrderBy( x => recent.IndexOf( x.Id ) ) : visible).ToArray();
+		Action<string> edit = value =>
+		{
+			if ( !Owns( stamp ) || DetailOnly || input != search || !Inside( input.Field ) ||
+				(InputFocus.Next ?? InputFocus.Current) != input.Field ) return;
+			query = value ?? "";
+			Changed();
+		};
+	}
+	<DrnPage Title="Construction"
+		State=@(ready && offered.Length > 0 ? DrnPage.Status.Ready : DrnPage.Status.Empty)
+		StateTitle=@(ready ? "No approved items" : "Construction unavailable") StateIcon="construction">
+		<Toolbar>
+			<div class="@(current == null ? "drn-list toolbar" : "drn-list toolbar inspecting")">
+				<div class="drn-row-layout">
+					<div class="drn-field-box search">
+						<TextEntry @key=@input @ref="input.Field" Text=@query OnTextEdited=@edit MaxLength=@(80)
+							Placeholder="Search" TabIndex=@(0) />
+					</div>
+					@if ( query.Length > 0 || category != null || filter != Filter.All )
+					{
+						<DrnButton Text="Clear" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { Reset( stamp, view ); }) />
+					}
+				</div>
+				<div class="groups" @ref="groupPane">
+					<DrnTabs Items=@GroupTabs() Selected=@GroupId() Changed=@((string id) => { BrowseTab( stamp, view, id ); }) />
+				</div>
+			</div>
+		</Toolbar>
+		<ChildContent>
+			<div class="@(current == null ? "workspace" : "workspace inspecting")">
+				@if ( current != null )
+				{
+					var art = ReadyArt( current.Preview ) ? current.Preview : current.Icon;
+					var send = Selected;
+					var slot = choose;
+					<DrnCard class="detail" Title=@current.Name Subtitle=@Status( current )>
+						<ChildContent>
+							<div class="description" @ref="detailPane">
+								@if ( ReadyArt( art ) )
+								{
+									<Image class="art" Texture=@art />
+								}
+								@foreach ( var line in Details( current ) )
+								{
+									<Label class="drn-caption" Tokenize=@false Text=@line />
+								}
+							</div>
+							<div class="drn-row-layout">
+								<DrnButton @ref="back" Text="Back" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { Back( stamp, view ); }) />
+								<DrnButton Text=@(stars.Contains( current.Id ) ? "Unfavorite" : "Favorite") Compact=@true
+									Pressed=@(() => { Favorite( stamp, view, current ); }) />
+								@if ( current.Available == true && send != null && !sent )
+								{
+									<DrnButton @key=@slot @ref="slot.Control" Text="Select" Variant=@DrnButton.Kind.Primary
+										Pressed=@(() => { Choose( stamp, view, current, slot, send ); }) />
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+				}
+				<div class="results" @ref="gridPane">
+					@if ( rows.Length == 0 )
+					{
+						<DrnEmptyState Icon="search_off" Title="No matches" />
+					}
+					<div class="drn-item-grid">
+						@foreach ( var item in rows )
+						{
+							var tile = controls[item.Id];
+							<DrnItemTile @key=@tile @ref="tile.Control" Name=@item.Name
+								Texture=@(ReadyArt( item.Icon ) ? item.Icon : null) Icon="category" Marker=@(stars.Contains( item.Id ) ? "★" : null)
+								Status=@(item.Available == false ? DrnItemTile.State.Blocked : DrnItemTile.State.None)
+								Selected=@ReferenceEquals( current, item ) Pressed=@(() => { Inspect( stamp, view, item ); }) />
+						}
+					</div>
+				</div>
+			</div>
+		</ChildContent>
+	</DrnPage>
+</root>
+
+@code {
+	public sealed record Entry( string Id, string Name, string Category, bool Permitted, bool? Available,
+		string Description = null, string Cost = null, string Requirements = null, string Limits = null,
+		Texture Icon = null, Texture Preview = null );
+
+	private Guid visitId;
+	public Guid Visit
+	{
+		get => visitId;
+		set
+		{
+			if ( value == visitId ) return;
+			visitId = value;
+			epoch = new();
+			ready = false;
+			parentAtRender = null;
+		}
+	}
+	public IReadOnlyList<Entry> Entries { get; set; }
+	public Func<bool> CanAct { get; set; }
+	public Action<string> Selected { get; set; }
+
+	public DrnConstruction() => StyleSheet.Load( "/Roleplay/Client/Interface/Build/DrnConstruction.razor.scss" );
+
+	private enum Filter { All, Favorites, Recent }
+	private sealed class Slot { public Panel Control { get; set; } }
+	private sealed class InputSlot { public TextEntry Field { get; set; } }
+	private InputSlot search = new();
+	private Slot choose = new();
+	private Panel back { get; set; }
+	private Panel gridPane { get; set; }
+	private Panel groupPane { get; set; }
+	private Panel detailPane { get; set; }
+	private Panel lastFocus;
+	private readonly Dictionary<string, Slot> controls = new( StringComparer.Ordinal );
+	private readonly HashSet<string> stars = new( StringComparer.Ordinal );
+	private readonly List<string> recent = new();
+	private Entry[] offered = [];
+	private Entry[] snapshot = [];
+	private IReadOnlyList<Entry> catalogue;
+	private Entry picked;
+	private Filter filter;
+	private string category, query = "";
+	private Guid visit;
+	private object epoch = new();
+	private int revision;
+	private bool ready, sent, focusBack;
+	private Slot returnTile;
+	private bool compact = true;
+	private Vector2 savedGrid, savedGroups;
+	private int focusFrames;
+	private bool DetailOnly => compact && picked != null;
+	private Panel parentAtRender;
+	private Func<bool> gate;
+	private Action<string> callback;
+
+	// Filters first, then each category, as one tab row.
+	private IReadOnlyList<DrnTabs.Tab> GroupTabs() => Tabs().Select( f => new DrnTabs.Tab( "f:" + f, f.ToString() ) )
+		.Concat( offered.Select( x => x.Category ).Where( x => !string.IsNullOrWhiteSpace( x ) ).Distinct()
+			.Select( g => new DrnTabs.Tab( "c:" + g, g ) ) ).ToList();
+
+	private string GroupId() => category != null ? "c:" + category : "f:" + filter;
+
+	private void BrowseTab( object stamp, int view, string id )
+	{
+		if ( id is null || id.Length < 2 ) return;
+		if ( id.StartsWith( "c:" ) ) Browse( stamp, view, Filter.All, id[2..] );
+		else if ( Enum.TryParse<Filter>( id[2..], out var f ) ) Browse( stamp, view, f, null );
+	}
+	private static bool ReadyArt( Texture texture ) => texture is { Width: > 0, Height: > 0 };
+	private static string Status( Entry item ) => item.Available switch
+	{
+		true => "Available", false => "Unavailable", _ => "Checking…"
+	};
+
+	private static IEnumerable<string> Details( Entry item )
+	{
+		if ( !string.IsNullOrWhiteSpace( item.Category ) ) yield return item.Category;
+		if ( !string.IsNullOrWhiteSpace( item.Description ) ) yield return item.Description;
+		if ( !string.IsNullOrWhiteSpace( item.Cost ) ) yield return $"Cost: {item.Cost}";
+		if ( !string.IsNullOrWhiteSpace( item.Requirements ) ) yield return $"Requires: {item.Requirements}";
+		if ( !string.IsNullOrWhiteSpace( item.Limits ) ) yield return $"Limits: {item.Limits}";
+	}
+
+	private IEnumerable<Filter> Tabs()
+	{
+		yield return Filter.All;
+		if ( stars.Count > 0 ) yield return Filter.Favorites;
+		if ( recent.Count > 0 ) yield return Filter.Recent;
+	}
+
+	private bool Matches( Entry item )
+	{
+		if ( category != null && category != item.Category ||
+			filter == Filter.Favorites && !stars.Contains( item.Id ) ||
+			filter == Filter.Recent && !recent.Contains( item.Id ) ) return false;
+		var term = query.Trim();
+		return item.Name.Contains( term, StringComparison.OrdinalIgnoreCase ) ||
+			item.Id.Contains( term, StringComparison.OrdinalIgnoreCase ) ||
+			item.Category?.Contains( term, StringComparison.OrdinalIgnoreCase ) == true;
+	}
+
+	private bool SameRows( IReadOnlyList<Entry> source )
+	{
+		if ( (source?.Count ?? 0) != snapshot.Length ) return false;
+		for ( int i = 0; i < snapshot.Length; i++ )
+			if ( !ReferenceEquals( source[i], snapshot[i] ) ) return false;
+		return true;
+	}
+
+	private void Reconcile()
+	{
+		var check = CanAct;
+		var shownVisit = Visit;
+		var allowed = shownVisit != Guid.Empty && Parent.IsValid() && check?.Invoke() == true &&
+			shownVisit == Visit && ReferenceEquals( check, CanAct );
+		var reset = visit != Visit || !ReferenceEquals( Parent, parentAtRender );
+		var source = allowed ? Entries : null;
+		if ( !reset && allowed == ready && ReferenceEquals( gate, CanAct ) && ReferenceEquals( callback, Selected ) &&
+			ReferenceEquals( catalogue, source ) && SameRows( source ) ) return;
+		catalogue = source;
+		snapshot = source?.ToArray() ?? Array.Empty<Entry>();
+		var list = snapshot.Where( e => e != null && !string.IsNullOrWhiteSpace( e.Id ) )
+			.GroupBy( e => e.Id, StringComparer.Ordinal ).Where( g => g.Count() == 1 )
+			.Select( g => g.First() ).Where( e => e.Permitted && !string.IsNullOrWhiteSpace( e.Name ) ).ToArray();
+
+		if ( reset || !allowed )
+		{
+			query = "";
+			category = null;
+			filter = Filter.All;
+			stars.Clear();
+			recent.Clear();
+			picked = null;
+		}
+		visit = Visit;
+		parentAtRender = Parent;
+		gate = CanAct;
+		callback = Selected;
+		ready = allowed;
+		offered = list;
+		controls.Clear();
+		foreach ( var item in offered ) controls.Add( item.Id, new Slot() );
+		stars.RemoveWhere( id => !controls.ContainsKey( id ) );
+		recent.RemoveAll( id => !controls.ContainsKey( id ) );
+		if ( !offered.Any( e => e.Category == category ) ) category = null;
+		if ( !offered.Any( e => ReferenceEquals( e, picked ) ) ) picked = null;
+		epoch = new();
+		search = new();
+		choose = new();
+		focusBack = false;
+		returnTile = null;
+		Changed();
+	}
+
+	private void Changed()
+	{
+		returnTile = null;
+		if ( !Tabs().Contains( filter ) ) filter = Filter.All;
+		if ( picked != null && !Matches( picked ) ) picked = null;
+		if ( picked == null ) { sent = false; focusBack = false; }
+		revision++;
+	}
+
+	private bool Inside( Panel node ) => node.IsValid() && !node.IsDeleting && node.IsVisible &&
+		node.AncestorsAndSelf.Contains( this );
+
+	private bool Owns( object stamp )
+	{
+		if ( stamp != epoch || !DrnFocus.Has || !this.IsValid() || IsDeleting ||
+			Input.EscapePressed || AncestorsAndSelf.Any( p => !p.IsValid() || p.IsDeleting || !p.IsVisible ) ) return false;
+		Reconcile();
+		return stamp == epoch && ready && this.IsValid() && !IsDeleting &&
+			AncestorsAndSelf.All( p => p.IsValid() && !p.IsDeleting && p.IsVisible ) &&
+			(InputFocus.Current == null || Inside( InputFocus.Current )) &&
+			(InputFocus.Next == null || Inside( InputFocus.Next ));
+	}
+
+	private bool Current( object stamp, int view ) => Owns( stamp ) && view == revision;
+	private void Reset( object stamp, int view )
+	{
+		if ( !Current( stamp, view ) || DetailOnly ) return;
+		query = "";
+		category = null;
+		filter = Filter.All;
+		Changed();
+	}
+	private void Browse( object stamp, int view, Filter tab, string group )
+	{
+		if ( !Current( stamp, view ) || DetailOnly ) return;
+		filter = tab;
+		category = group;
+		Changed();
+	}
+	private void Inspect( object stamp, int view, Entry item )
+	{
+		if ( !Current( stamp, view ) || DetailOnly || !offered.Any( x => ReferenceEquals( item, x ) ) ||
+			!Matches( item ) || !Inside( controls[item.Id].Control ) || !Inside( gridPane ) || !Inside( groupPane ) ) return;
+		savedGrid = gridPane.ScrollOffset;
+		savedGroups = groupPane.ScrollOffset;
+		picked = item;
+		choose = new();
+		sent = false;
+		focusBack = true;
+		focusFrames = 12;
+		Changed();
+	}
+	private void Back( object stamp, int view )
+	{
+		if ( !Current( stamp, view ) || picked == null || !Inside( back ) ) return;
+		var tile = controls[picked.Id];
+		picked = null;
+		Changed();
+		returnTile = tile;
+		focusFrames = 12;
+	}
+	private void Favorite( object stamp, int view, Entry item )
+	{
+		if ( !Current( stamp, view ) || !ReferenceEquals( picked, item ) ) return;
+		if ( !stars.Add( item.Id ) ) stars.Remove( item.Id );
+		Changed();
+	}
+	private void Choose( object stamp, int view, Entry item, Slot slot, Action<string> send )
+	{
+		if ( !Current( stamp, view ) || sent || !ReferenceEquals( item, picked ) || !Matches( item ) ||
+			item.Available != true || slot != choose || !Inside( slot.Control ) || !ReferenceEquals( Selected, send ) ||
+			InputFocus.Current is TextEntry || InputFocus.Next is TextEntry ||
+			(InputFocus.Next ?? InputFocus.Current) is { } target && target != slot.Control ) return;
+		sent = true;
+		recent.Remove( item.Id );
+		recent.Insert( 0, item.Id );
+		Changed();
+		send( item.Id );
+	}
+
+	private void RestoreFocus()
+	{
+		var returning = returnTile != null;
+		var target = returning ? returnTile.Control : back;
+		var stamp = epoch;
+		Reconcile();
+		if ( stamp != epoch ) return;
+		var focus = InputFocus.Current;
+		if ( --focusFrames < 0 || !DrnFocus.Has || Input.EscapePressed ||
+			(InputFocus.Next != null && InputFocus.Next != back && InputFocus.Next != target) ||
+			(returning && focus is TextEntry) ||
+			AncestorsAndSelf.Any( p => !p.IsValid() || p.IsDeleting || !p.IsVisible ) ||
+			(focus.IsValid() && !focus.IsDeleting && !focus.AncestorsAndSelf.Contains( this )) ||
+			(returning && (Input.MouseWheel.y != 0 || !gridPane.IsValid() || !groupPane.IsValid() ||
+				gridPane.IsDragScrolling || groupPane.IsDragScrolling)) )
+		{
+			returnTile = null;
+			focusBack = false;
+			return;
+		}
+		if ( InputFocus.Next != null || !Inside( target ) || target.Box.Rect.Height <= 0 ) return;
+		if ( returning )
+		{
+			if ( !Inside( gridPane ) || !Inside( groupPane ) || gridPane.Box.Rect.Height <= 0 ||
+				groupPane.Box.Rect.Height <= 0 || Inside( back ) ) return;
+			gridPane.ScrollTo( savedGrid );
+			groupPane.ScrollTo( savedGroups );
+			lastFocus = null;
+		}
+		focusBack = false;
+		returnTile = null;
+		target.Focus();
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		var width = Box.Rect.Width * ScaleFromScreen;
+		var height = Box.Rect.Height * ScaleFromScreen;
+		if ( width <= 0 || height <= 0 ) return;
+		var narrow = width <= 850 || height <= 600;
+		if ( narrow != compact )
+		{
+			compact = narrow;
+			revision++;
+			if ( DetailOnly && Inside( InputFocus.Current ) &&
+				!InputFocus.Current.AncestorsAndSelf.Contains( detailPane?.Parent ) )
+			{
+				focusBack = true;
+				focusFrames = 12;
+			}
+			return;
+		}
+		if ( focusBack || returnTile != null ) RestoreFocus();
+		var focus = InputFocus.Current;
+		if ( !Inside( focus ) || InputFocus.Next != null ) { lastFocus = null; return; }
+		if ( focus == lastFocus || focus.Box.Rect.Height <= 0 ) return;
+		lastFocus = focus;
+		foreach ( var pane in new[] { gridPane, groupPane, detailPane } )
+			if ( Inside( pane ) && focus.AncestorsAndSelf.Contains( pane ) && !pane.IsDragScrolling &&
+				(focus.Box.Rect.Top < pane.Box.Rect.Top || focus.Box.Rect.Bottom > pane.Box.Rect.Bottom) )
+				pane.ScrollIntoView( focus.Box.Rect );
+	}
+
+	protected override int BuildHash()
+	{
+		Reconcile();
+		var hash = new HashCode();
+		hash.Add( epoch );
+		hash.Add( revision );
+		hash.Add( DrnTheme.Revision );
+		foreach ( var item in offered )
+		{
+			hash.Add( ReadyArt( item.Icon ) );
+			hash.Add( ReadyArt( item.Preview ) );
+		}
+		return hash.ToHashCode();
+	}
+}

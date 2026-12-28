@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Services (d3097fa): fares, courier pay, top-ups, wear and fuel, refusal wording, the state and NPC-screen wires, the
+       policy and posts files and the Business templates Services relies on, compiled as they are; host order read as source. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="$(Rp)/Modules/Services/Shared/DrnServices.cs;$(Rp)/Modules/Services/Server/ServicePosts.Server.cs;$(Rp)/Configuration/ServicesPolicy.Server.cs;$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+    <Compile Remove="DeskChecks.cs" />
+    <Compile Include="DeskChecks.cs" Condition="$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)$(Rp)/Modules/Services/Shared/DrnServices.cs').Contains('UnpackDesk'))" />
+    <None Include="$(Rp)/Modules/Services/Server/GameManager.Services.Server.cs;$(Rp)/Modules/Services/Server/Shipments.Server.cs;$(Rp)/Modules/Vehicles/Shared/GameManager.JobCars.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

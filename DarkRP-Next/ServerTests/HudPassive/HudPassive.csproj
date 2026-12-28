@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U3-55: HUD visibility settings are read, the HUD takes no input in play, and the game's own system scene mounts
+       no Sandbox HUD panel. Source and scene checks only: what it looks like still needs eyes.
+       Run: dotnet run \-\-project ServerTests/HudPassive/HudPassive.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Root>../..</Root>
+    <Client>$(Root)/Code/Roleplay/Client/Interface</Client>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <None Include="$(Client)/HUD/*;$(Client)/Combat/*;$(Client)/World/*;$(Client)/Driving/*" Link="hud/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Root)/Assets/scenes/drn_system.scene;$(Root)/darkrp_next.sbproj;$(Root)/Code/Roleplay/Configuration/Preferences/DrnPlayerSettings.Model.cs" Link="other/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

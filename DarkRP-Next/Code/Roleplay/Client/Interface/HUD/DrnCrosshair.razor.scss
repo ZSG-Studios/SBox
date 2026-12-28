@@ -1,0 +1,18 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+// Fills the HUD canvas; the dot sits on the exact screen centre.
+DrnCrosshair {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    pointer-events: none;
+
+    .dot {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        border: $drn-hairline solid transparent;
+        pointer-events: none;
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "harbor.dock_clerk": {
+    "English": "Welcome visitors at the harbor and help crews keep track of incoming cargo.",
+    "French": "Accueillez les visiteurs au port et aidez les équipages à suivre les arrivées de marchandises.",
+    "PickerLabel": "Dock clerk",
+    "FrenchPickerLabel": "Commis de quai",
+    "SuggestedTint": 5
+  }
+}

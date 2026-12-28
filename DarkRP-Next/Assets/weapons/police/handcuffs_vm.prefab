@@ -1,0 +1,124 @@
+{
+  "RootObject": {
+    "__guid": "e87e7d00-185a-7743-8222-5565078937f2",
+    "__version": 2,
+    "Flags": 0,
+    "Name": "handcuffs_vm",
+    "Position": "0,0,0",
+    "Rotation": "0,0,0,1",
+    "Scale": "1,1,1",
+    "Tags": "",
+    "Enabled": true,
+    "NetworkMode": 0,
+    "NetworkFlags": 0,
+    "NetworkOrphaned": 0,
+    "NetworkTransmit": true,
+    "OwnerTransfer": 1,
+    "Components": [
+      {
+        "__type": "ViewModel",
+        "__guid": "0d890b9a-9676-b047-a3a6-3ceff6cf1c33",
+        "__enabled": true,
+        "Flags": 0,
+        "EjectBrass": null,
+        "ShellEjectGameObject": null,
+        "IsIncremental": false,
+        "MuzzleEffect": null,
+        "MuzzleGameObject": null,
+        "Renderer": {
+          "_type": "component",
+          "component_id": "ff7a45cf-7ed6-0d49-8858-60c8ec8ede6e",
+          "go": "6c9cdbd5-cbb1-3048-8cae-03767d32de7f",
+          "component_type": "SkinnedModelRenderer"
+        },
+        "TracerEffect": null,
+        "LookInertia": true,
+        "LookInertiaAmount": 1,
+        "MovementBob": true
+      }
+    ],
+    "Children": [
+      {
+        "__guid": "6c9cdbd5-cbb1-3048-8cae-03767d32de7f",
+        "__version": 2,
+        "Flags": 0,
+        "Name": "Viewmodel",
+        "Position": "14,-6,-7",
+        "Rotation": "0,-0.5,0,0.8660254",
+        "Scale": "1,1,1",
+        "Tags": "",
+        "Enabled": true,
+        "NetworkMode": 2,
+        "NetworkFlags": 0,
+        "NetworkOrphaned": 0,
+        "NetworkTransmit": true,
+        "OwnerTransfer": 1,
+        "Components": [
+          {
+            "__type": "Sandbox.SkinnedModelRenderer",
+            "__guid": "ff7a45cf-7ed6-0d49-8858-60c8ec8ede6e",
+            "__enabled": true,
+            "Flags": 0,
+            "AnimationGraph": null,
+            "BodyGroups": 18446744073709551615,
+            "BoneMergeTarget": null,
+            "CreateAttachments": false,
+            "CreateBoneObjects": false,
+            "LodOverride": null,
+            "MaterialGroup": null,
+            "MaterialOverride": null,
+            "Materials": null,
+            "Model": "models/drn/police/handcuffs.vmdl",
+            "Morphs": {},
+            "Parameters": {},
+            "PlaybackRate": 1,
+            "RenderOptions": {
+              "GameLayer": true,
+              "OverlayLayer": false,
+              "BloomLayer": false,
+              "AfterUILayer": false
+            },
+            "RenderType": "On",
+            "Sequence": {
+              "Name": null,
+              "Looping": true,
+              "Blending": false
+            },
+            "Tint": "1,1,1,1",
+            "UseAnimGraph": false
+          }
+        ],
+        "Children": []
+      }
+    ],
+    "__properties": {
+      "NetworkInterpolation": true,
+      "PhysicsMode": "Physics3D",
+      "TimeScale": 1,
+      "WantsSystemScene": true,
+      "Metadata": {},
+      "NavMesh": {
+        "Enabled": false,
+        "IncludeStaticBodies": true,
+        "IncludeKeyframedBodies": true,
+        "EditorAutoUpdate": false,
+        "AgentHeight": 64,
+        "AgentRadius": 16,
+        "AgentStepSize": 18,
+        "AgentMaxSlope": 40,
+        "ExcludedBodies": "",
+        "IncludedBodies": "",
+        "DeferGeneration": false,
+        "CustomBounds": false
+      }
+    },
+    "__variables": []
+  },
+  "ResourceVersion": 2,
+  "ShowInMenu": false,
+  "MenuPath": null,
+  "MenuIcon": null,
+  "DontBreakAsTemplate": true,
+  "__references": [],
+  "__version": 2
+}

@@ -1,0 +1,6 @@
+{
+  "Enabled": false,
+  "TrackPersonalBest": true,
+  "MinimumDistances": [300, 700],
+  "MaximumDistances": [450, 900]
+}

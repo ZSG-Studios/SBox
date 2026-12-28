@@ -1,0 +1,26 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Staff overlay: camera label top centre, diagnostics card middle right. Never takes the mouse.
+.drn-staff-overlay {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	pointer-events: none;
+
+	.staff-view {
+		position: absolute;
+		top: $drn-space-lg;
+		left: 50%;
+		transform: translateX( -50% );
+	}
+	.staff-diag {
+		position: absolute;
+		// Right side, middle: the top left belongs to the HUD's objective and event cards.
+		top: 50%;
+		right: $drn-space-lg;
+		transform: translateY( -50% );
+		width: $drn-side-width;
+	}
+}

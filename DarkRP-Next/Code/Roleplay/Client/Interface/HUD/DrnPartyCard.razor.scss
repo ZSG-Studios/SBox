@@ -1,0 +1,46 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// Second in the HUD's left column (DrnLeftStack), under the objective card and chips: the party and its members.
+DrnPartyCard {
+    flex-shrink: 0;
+    pointer-events: none;
+    font-family: $drn-font;
+    font-size: $drn-hud-caption;
+
+    &.hidden { display: none; }
+
+    .card {
+        flex-direction: column;
+        gap: $drn-hud-gap;
+        padding: $drn-hud-pad;
+        width: $drn-hud-party;
+        border: $drn-hairline solid transparent; // with no width here the engine draws the stripe's colour round the far corners
+        border-left: $drn-stripe solid transparent;
+        &.outlined { border: $drn-row-border solid transparent; border-left: $drn-stripe solid transparent; } // high contrast
+        border-radius: $drn-hud-radius;
+        pointer-events: none;
+    }
+
+    .head {
+        flex-direction: row;
+        align-items: center;
+        gap: $drn-hud-gap;
+        pointer-events: none;
+    }
+
+    .glyph { flex-shrink: 0; font-size: $drn-hud-icon; pointer-events: none; }
+
+    .name {
+        flex-grow: 1;
+        flex-shrink: 1;
+        min-width: 0;
+        font-size: $drn-hud-text;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        pointer-events: none;
+    }
+
+    .more { font-weight: 600; pointer-events: none; }
+}

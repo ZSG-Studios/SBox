@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OutputType>Exe</OutputType>
+    <DefineConstants>SERVER</DefineConstants>
+  </PropertyGroup>
+  <!-- Runs the real host admission files (tool use, spawns, Safeguard grants) over engine doubles. -->
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Server/DrnSafeguardBridge.Server.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Server/DrnPropGrants.Server.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Server/DrnSafeguardRules.Server.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Shared/DrnSandboxHooks.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Server/DrnSandboxHooks.Server.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Parties/Shared/DrnParty.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Parties/Shared/PartyBook.cs" />
+    <Compile Include="../../Code/Roleplay/Configuration/PartyPolicy.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Server/DrnBuildAccess.Server.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Server/DrnToolAccess.Server.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Server/DrnBuildRefusals.Server.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Shared/DrnBuildRefusal.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Shared/DrnBuildingSwitch.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Shared/DrnToolPolicy.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Shared/DrnSafeguardRequest.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Every stock and DarkRP tool mode, so a new mode cannot slip past the allow list unnoticed. -->
+    <None Include="../../Code/Weapons/ToolGun/Modes/**/*.cs" Link="modes/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

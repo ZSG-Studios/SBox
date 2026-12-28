@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- H1-09 pre-upgrade backup (Ops & Performance): runs DataFormatGuard's startup step on a real data folder through the
+       load harness's FileSystem.Data stand-in. Uses the prototype in this folder until Server v2 moves it into
+       Code/Roleplay; then pass -p:Guard=<tree>/Code/Roleplay/<its path> to run the production copy.
+       Build output never goes into the repository: pass artifacts under .data_drn/build/ops (Test-UpgradeBackup.ps1 does). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+    <Guard Condition="'$(Guard)' == ''">$(MSBuildThisFileDirectory)DataFormatGuard.Server.cs</Guard>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="$(Guard)" />
+    <!-- The Core guard (bd868bad on) names DrnWriterLock.Path: compile the real lock from the guard's own folder.
+         Matches nothing next to the Ops prototype, which uses a literal. -->
+    <Compile Include="$([System.IO.Path]::GetDirectoryName('$(Guard)'))/DrnWriterLock*.Server.cs" />
+    <Compile Include="../Load/Economy/StandIns.cs" />
+  </ItemGroup>
+</Project>

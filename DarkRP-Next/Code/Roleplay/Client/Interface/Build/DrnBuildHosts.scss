@@ -1,0 +1,11 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Code-built Build hosts (DrnConstructionHost, DrnPhysicsPage). Colours come from the active DrnTheme palette in code.
+.drn-build-host { width: 100%; height: 100%; min-width: 0; min-height: 0; flex-direction: column; font-size: $drn-type-body; }
+.drn-build-fill { width: 100%; height: 100%; min-width: 0; min-height: 0; }
+.drn-build-message { padding: $drn-space-sm; white-space: normal; word-break: break-word; }
+.drn-build-review { width: 100%; height: 100%; min-width: 0; min-height: 0; flex-direction: column; gap: $drn-inline-gap; padding: $drn-space-sm; }
+.drn-build-review-body { min-height: 0; flex-grow: 1; flex-basis: 0; flex-direction: column; gap: $drn-list-gap; overflow-y: scroll; }
+.drn-build-cancel { min-height: $drn-button-compact; padding: $drn-space-sm; flex-shrink: 0; justify-content: center; align-items: center; border-radius: $drn-radius-sm; cursor: pointer; }
+.drn-build-status { display: none; min-width: 0; flex-shrink: 0; font-size: $drn-type-caption; padding: $drn-space-xs $drn-space-sm; white-space: normal; pointer-events: none; }
+.drn-build-outlet { width: 100%; min-width: 0; min-height: 0; flex-grow: 1; flex-basis: 0; flex-direction: column; }

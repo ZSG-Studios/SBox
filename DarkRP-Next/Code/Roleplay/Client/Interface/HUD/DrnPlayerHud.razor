@@ -1,0 +1,129 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits PanelComponent
+
+@* The one-piece HUD at the bottom middle, after the compact drawing,
+   in its units; CardStyle scales it as a whole. A top part with cash | job | bank, the paycheck ringing the job's icon;
+   under it health over armor, stamina over the hotbar (DrnWeaponBar, placed by the mount) and water over food.
+   Only the panel behind is see-through (Settings · HUD "HUD background"); text, icons, bars and badges stay solid.
+   Panel colours are the player's theme; only the job's icon and its tile take the job's colour. Every bar drains toward
+   its own badge. Below a quarter a bar turns orange; at a tenth or less red, and its fill flashes. No pay amount and
+   no numbers on the bars: each is split into 5% steps. *@
+@{ var shown = CurrentCard(); }
+<root>
+	@if ( shown is { } data )
+	{
+		var colors = DrnTheme.Current;
+		var pay = CurrentPay( data );
+		var meters = Meters( data ).ToList();
+		var card = DrnHudColors.CardFor( colors, DrnThemeSheet.HighContrast );
+		var look = JobLook( data );
+		// The boxes are a light tint on the see-through panel; high contrast keeps both solid.
+		var back = PanelBack( card );
+		var zone = BoxStyle( card );
+		var bare = "background-color: transparent; border-color: transparent;";
+		var tile = DrnTheme.Mix( card.Zone, look.Color, 25 );
+		var mark = DrnTheme.Ratio( Lighten( look.Color ), card.Zone ) >= 4.5 ? Lighten( look.Color ) : card.Text;
+		var box = $"color: {card.Text};";
+		// Until the host has told the first amounts, both boxes stand with a quiet icon and no figure.
+		var waiting = !data.Downed && MoneyWaiting && !MoneyHidden();
+		var money = !data.Downed && (waiting || pay.Balance != null || pay.Savings != null);
+		var working = !data.HidePortrait || !string.IsNullOrWhiteSpace( data.JobTitle ) || pay.Rate != null;
+		var stamina = Find( meters, "bolt" );
+		<div @key=@data.Pawn class="stack" @ref="Card" style="@CardStyle( colors )">
+			<div class="card">
+				@if ( money || working )
+				{
+					<div class="top" style="background-color: @back">
+						@if ( money )
+						{
+							<div class="side cash" style="@(waiting || pay.Balance != null ? zone : bare)">
+								@if ( pay.Balance is { } balance )
+								{
+									<div class="emblem"><div class="glyph"><IconPanel class="economy-icon" Text="payments" style=@(Glyph( "payments", 18.4f, card.CashMark )) /></div></div>
+									<Label class="economy" Tokenize=@false Text=@balance style=@box />
+								}
+								else if ( waiting )
+								{
+									<div class="emblem"><div class="glyph"><IconPanel class="economy-icon" Text="payments" style=@(Glyph( "payments", 18.4f, card.Muted )) /></div></div>
+								}
+							</div>
+						}
+						@if ( working )
+						{
+							<div class="job" style=@zone>
+								@* The job's icon (Settings · HUD "Show job icon"), ringed by the time to the next pay
+								   (Settings · HUD "Show salary"). *@
+								<div class="emblem">
+									@if ( pay.Rate != null )
+									{
+										var percent = FormattableString.Invariant( $"{PayProgress( pay ) * 100:0.#}%" );
+										<div class="ring" style="background-color: @DrnTheme.Mix( colors.Raised, colors.Text, 25 )"></div>
+										<div class="ring-arc" style="background-image: conic-gradient( @card.Accent 0%, @card.Accent @percent, transparent @percent, transparent 100% );"></div>
+										<div class="ring-hole" style="background-color: @tile"></div>
+									}
+									else if ( !data.HidePortrait )
+									{
+										<div class="disc" style="background-color: @tile"></div>
+									}
+									@if ( !data.HidePortrait )
+									{
+										<div class="glyph"><IconPanel class="job-mark" Text=@look.Icon style=@(Glyph( look.Icon, 13.3f, mark )) /></div>
+									}
+								</div>
+								@if ( !string.IsNullOrWhiteSpace( data.JobTitle ) )
+								{
+									<Label class="job-title" Tokenize=@false Text=@JobName( data.JobTitle ) style=@($"color: {card.Text};") />
+								}
+							</div>
+						}
+						@if ( money )
+						{
+							<div class="side bank" style="@(waiting || pay.Savings != null ? zone : bare)">
+								@if ( pay.Savings is { } savings )
+								{
+									<div class="emblem"><div class="glyph"><IconPanel class="economy-icon" Text="account_balance" style=@(Glyph( "account_balance", 16.7f, card.BankMark )) /></div></div>
+									<Label class="economy" Tokenize=@false Text=@savings style=@box />
+								}
+								else if ( waiting )
+								{
+									<div class="emblem"><div class="glyph"><IconPanel class="economy-icon" Text="account_balance" style=@(Glyph( "account_balance", 16.7f, card.Muted )) /></div></div>
+								}
+							</div>
+						}
+					</div>
+				}
+				<div class="body @(data.Downed ? "downed" : "")" style="background-color: @back">
+					@if ( !data.Downed )
+					{
+						<div class="meter wide" style=@zone>
+							@if ( stamina is { } bolt )
+							{
+								var tone = MeterTone( bolt, card );
+								<DrnHudBar TowardRight=@true Value=@bolt.Value Maximum=@bolt.Maximum FillColor=@tone.Fill TrackColor=@tone.Track StepColor=@card.Zone Flash=@bolt.Critical />
+								<DrnHudBadge Art="bolt" Tint=@tone.Fill CircleColor=@colors.Raised />
+								<DrnHudBar TowardRight=@false Value=@bolt.Value Maximum=@bolt.Maximum FillColor=@tone.Fill TrackColor=@tone.Track StepColor=@card.Zone Flash=@bolt.Critical />
+							}
+						</div>
+					}
+					@foreach ( var place in data.Downed ? DownedPlaces : Places )
+					{
+						if ( Find( meters, place ) is not { } meter )
+						{
+							@* A need the server switched off keeps its box, empty, so both sides stay alike. *@
+							<div class="meter at-@place" @key=@($"off-{place}") style=@zone></div>
+							continue;
+						}
+						// Health and armor on the left keep their badge on the right; water and food on the right, on the left.
+						var right = place is "favorite" or "favorite_border" or "shield";
+						<DrnHudMeter @key=@place Icon=@meter.Icon Value=@meter.Value Maximum=@meter.Maximum Critical=@meter.Critical Tier=@data.ArmorTier BadgeRight=@right />
+					}
+				</div>
+			</div>
+		</div>
+	}
+	@{ RecordTree( shown ); }
+</root>

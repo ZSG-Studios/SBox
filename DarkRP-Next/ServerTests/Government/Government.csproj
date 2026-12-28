@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Government (cf203bb): GovernmentPolicy.Parse, PermitBook (injected read and write) and DrnGovernmentWire compiled
+       as they are; the host action path read as source. Custody: CustodyLedger, CustodyRecovery and CustodyTransitions
+       compiled as they are on CustodyDoubles.cs (scene, host flags, the CustodyEvents publisher); the public
+       CustodyOutcome and CustodyChanged are copied unchanged from CustodyEvents.Server.cs at build time. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Law/Server/GovernmentPolicy.Server.cs;$(Rp)/Modules/Law/Server/PermitBook.Server.cs;$(Rp)/Modules/Law/Shared/DrnGovernment.cs" />
+    <Compile Include="$(Rp)/Modules/Custody/Server/CustodyLedger.Server.cs;$(Rp)/Modules/Custody/Server/CustodyRecovery.Server.cs;$(Rp)/Modules/Custody/Server/CustodyTransitions.Server.cs" />
+    <None Include="$(Rp)/Modules/Custody/Server/GameManager.CustodyAuthority.Server.cs;$(Rp)/Modules/Custody/Server/GameManager.CustodyActions.Server.cs;$(Rp)/Modules/Custody/Server/GameManager.CustodyLifecycle.Server.cs;$(Rp)/Core/Server/GameManager.CustodyHold.Server.cs;$(Rp)/Modules/Law/Server/GameManager.Government.Server.cs;$(Rp)/Modules/Law/Shared/GameManager.Government.cs;$(Rp)/Modules/Law/Shared/GameManager.Government.Dev.cs;$(Rp)/Modules/Voting/Server/GameManager.Demotion.Server.cs;$(Rp)/Modules/Law/Server/GameManager.Laws.Server.cs;$(Rp)/Modules/Law/Server/GameManager.Warrants.Server.cs;$(Rp)/Modules/Jobs/Server/GameManager.JobNotice.Server.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CustodyApiCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <ApiFile>$(IntermediateOutputPath)CustodyApi.g.cs</ApiFile>
+      <ApiText>$([System.IO.File]::ReadAllText('$(Rp)/Extensions/CustodyEvents.Server.cs'))</ApiText>
+      <OutcomeSource>$([System.Text.RegularExpressions.Regex]::Match($(ApiText), '(?s)public enum CustodyOutcome\r?\n\t\{.*?\r?\n\t\}').Value)</OutcomeSource>
+      <ChangedSource>$([System.Text.RegularExpressions.Regex]::Match($(ApiText), 'public readonly record struct CustodyChanged\([^;]*;').Value)</ChangedSource>
+    </PropertyGroup>
+    <Error Condition="'$(OutcomeSource)' == '' or '$(ChangedSource)' == ''" Text="CustodyOutcome or CustodyChanged not found in CustodyEvents.Server.cs" />
+    <WriteLinesToFile File="$(ApiFile)" Lines="namespace DarkRPNext.Api {$([MSBuild]::Escape($(OutcomeSource)))$([MSBuild]::Escape($(ChangedSource)))}" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(ApiFile)" />
+    </ItemGroup>
+  </Target>
+  <!-- Exercise the same file selection and first-save callbacks as EnsureGovernment. -->
+  <Target Name="PermitStorageCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <PermitFile>$(IntermediateOutputPath)PermitStorage.g.cs</PermitFile>
+      <GovernmentText>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Law/Server/GameManager.Government.Server.cs'))</GovernmentText>
+      <PermitSource>$([System.Text.RegularExpressions.Regex]::Match($(GovernmentText), '(?s)var data = FileSystem\.Data;\s+var book = new PermitBook\(.*?\} \);(?=\s*try \{ book\.Load\(\);)').Value)</PermitSource>
+    </PropertyGroup>
+    <Error Condition="'$(PermitSource)' == ''" Text="Permit storage callbacks not found in EnsureGovernment" />
+    <WriteLinesToFile File="$(PermitFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+      Lines="using DarkRPNext%3B internal static class PermitStorage { internal static PermitBook Open() { $([MSBuild]::Escape($(PermitSource))) book.Load()%3B return book%3B } }" />
+    <ItemGroup>
+      <Compile Include="$(PermitFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,98 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* One prop on the shared item tile look: a square box with the picture, the name below. A click asks the host to place it. *@
+<root>
+    <div class="drn-item-box">
+        @* Stays under the picture until there is one, so a tile is never an empty box. *@
+        <IconPanel class="prop-wait drn-muted" Text="view_in_ar" />
+        @if ( type == "builder" )
+        {
+            <BuilderThumbnail @ref="piece" class="prop-thumb" Data=@path PreviewMaterial=@PreviewMaterial />
+        }
+        else
+        {
+            <div class="prop-thumb" @ref="thumb"></div>
+        }
+    </div>
+    <Label class="drn-item-name" Tokenize=@false Text=@Title />
+</root>
+
+@code {
+    /// <summary>Spawn identifier: prop:path or builder:data.</summary>
+    [Parameter] public string Ident { get; set; }
+    [Parameter] public string Title { get; set; }
+    /// <summary>Builder pieces only: the material the preview is drawn with.</summary>
+    [Parameter] public Material PreviewMaterial { get; set; }
+    /// <summary>A named wall: the host stands it up.</summary>
+    [Parameter] public bool Upright { get; set; }
+
+    private string type, path, applied;
+    private Panel thumb = null;
+    private BuilderThumbnail piece = null;
+
+    public DrnPropTile()
+    {
+        AddClass( "drn-item clickable waiting" );
+        AcceptsFocus = true;
+    }
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        var next = path;
+        (type, next, _) = SpawnlistItem.ParseIdent( Ident ?? "" );
+        if ( next != path )
+        {
+            applied = null;
+            SetClass( "pictured", false );
+            SetClass( "waiting", true );
+            if ( thumb.IsValid() ) thumb.Style.SetBackgroundImage( (Texture)null );
+        }
+        path = next;
+    }
+
+    public override void Tick()
+    {
+        base.Tick();
+        // Sandbox renders piece icons a few a frame, the last tiles first: "waiting" says one is still to come.
+        if ( type == "builder" )
+        {
+            var ready = piece.IsValid() && piece.IsReady;
+            SetClass( "pictured", ready );
+            SetClass( "waiting", !ready );
+            return;
+        }
+        if ( path is null || applied == path || !thumb.IsValid() ) return;
+        switch ( ThumbnailLoader.Get( $"thumb:{path}", IsVisible, out var texture ) )
+        {
+            case ThumbnailLoader.State.Ready: thumb.Style.SetBackgroundImage( texture ); applied = path; SetClass( "pictured", true ); SetClass( "waiting", false ); break;
+            case ThumbnailLoader.State.Failed: thumb.Style.SetBackgroundImage( (Texture)null ); applied = path; SetClass( "waiting", false ); break;
+        }
+    }
+
+    protected override void OnAfterTreeRender( bool firstTime )
+    {
+        base.OnAfterTreeRender( firstTime );
+        if ( firstTime ) applied = null;
+    }
+
+    protected override async void OnClick( MousePanelEvent e )
+    {
+        e.StopPropagation();
+        var ident = Ident;
+        var (kind, model, _) = SpawnlistItem.ParseIdent( ident );
+        var metadata = await ISpawner.ResolveMetadata( kind, model );
+        if ( Upright && kind == "builder" )
+        {
+            var piece = model.Split( '|', 2 )[0];
+            if ( DrnUprightPieces.Stands( piece ) ) DrnUprightPieces.Ask( piece );
+        }
+        GameManager.Spawn( ident, metadata );
+    }
+
+    protected override int BuildHash() => HashCode.Combine( Ident, Title, PreviewMaterial );
+}

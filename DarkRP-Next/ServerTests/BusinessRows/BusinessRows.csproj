@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-06 (founding) and B-29 (the Mayor's budget): the host's own methods, copied unchanged at build time and run with the
+       real business book, policies, payout entries and log. Bank, ledger, property titles, trace and network are stand-ins.
+       Run: dotnet run \-\-project ServerTests/BusinessRows/BusinessRows.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Modules/Business/Server/BusinessBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessContractBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessApplicationBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessLogMerge.Server.cs;$(Rp)/Modules/Business/Server/BusinessAbsence.Server.cs;$(Rp)/Modules/Business/Server/BusinessPayouts.Server.cs;$(Rp)/Modules/Business/Server/BusinessLedger.Server.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/CityBudgetPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Biz>$(MSBuildProjectDirectory)/$(Rp)/Modules/Business/Server</Biz>
+      <Host>$([System.IO.File]::ReadAllText('$(Biz)/GameManager.Business.Server.cs'))</Host>
+      <City>$([System.IO.File]::ReadAllText('$(Biz)/CityAppointments.Server.cs'))</City>
+      <Premises>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Core/Server/GameManager.BusinessPremises.Server.cs'))</Premises>
+      <Watch>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void WatchBudgetDefault\(.*?\r?\n\t\}').Value)</Watch>
+      <Line>$([System.Text.RegularExpressions.Regex]::Match($(Host), 'internal sealed record CityBudgetLineRecord\([^;]*;').Value)</Line>
+      <Record>$([System.Text.RegularExpressions.Regex]::Match($(Host), 'internal sealed record CityBudgetRecord\([^;]*;').Value)</Record>
+      <Effective>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tinternal \(int Tax, [^\n]*EffectiveBudget\(\).*?\r?\n\t\}').Value)</Effective>
+      <Tax>$([System.Text.RegularExpressions.Regex]::Match($(Host), 'internal int SalesTaxPercent =>[^\r\n]*').Value)</Tax>
+      <Set>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate DrnBusinessRefusal SetCityBudget\(.*?\r?\n\t\}').Value)</Set>
+      <Targets>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate IEnumerable&lt;\(BusinessRecord Business, int Amount\)> BudgetTargets\(.*?\r?\n\t\}').Value)</Targets>
+      <Interval>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate int PayInterval\r?\n\t\{.*?\r?\n\t\}').Value)</Interval>
+      <Pay>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void AdvanceBusinessPay\(.*?\r?\n\t\}').Value)</Pay>
+      <Unsettled>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate sealed record UnsettledPay\(.*?\r?\n\t\}').Value)</Unsettled>
+      <Change>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void AddBudgetChange\(.*?\r?\n\t\}').Value)</Change>
+      <Salary>$([System.Text.RegularExpressions.Regex]::Match($(City), '(?s)\tinternal static Dictionary&lt;\(string, string\), int> SalaryLines\(.*?\r?\n\t\}').Value)</Salary>
+      <Wage>$([System.Text.RegularExpressions.Regex]::Match($(City), '(?s)\tinternal int PublicWage\(.*?\r?\n\t\}').Value)</Wage>
+      <Refusal>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)private static DrnBusinessRefusal Refusal\( BankPostResult.*?};').Value)</Refusal>
+      <Spot>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate DrnBusinessRefusal FoundingPremises\(.*?\r?\n\t\}').Value)</Spot>
+      <Found>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate DrnBusinessRefusal FoundBusiness\(.*?\r?\n\t\}').Value)</Found>
+      <Owned>$([System.Text.RegularExpressions.Regex]::Match($(Premises), '(?s)\tprivate bool TryOwnedBusinessPremises\(.*?\r?\n\t\}').Value)</Owned>
+      <Read>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void BusinessReadOnHost\(.*?switch \( kind \)\r?\n\t\t\{').Value)</Read>
+      <LogCase>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)case DrnBusinessAction\.BudgetLog:.*?return%3B').Value)</LogCase>
+      <Actor>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate DrnBusinessRefusal BusinessActor\(.*?\r?\n\t\}').Value)</Actor>
+    </PropertyGroup>
+    <Error Condition="'$(Watch)' == '' or '$(Line)' == '' or '$(Record)' == '' or '$(Effective)' == '' or '$(Tax)' == '' or '$(Set)' == '' or '$(Targets)' == '' or '$(Interval)' == '' or '$(Pay)' == '' or '$(Unsettled)' == '' or '$(Change)' == '' or '$(Salary)' == '' or '$(Wage)' == '' or '$(Refusal)' == '' or '$(Spot)' == '' or '$(Found)' == '' or '$(Owned)' == '' or '$(Read)' == '' or '$(LogCase)' == '' or '$(Actor)' == ''" Text="A copied member was not found" />
+    <ItemGroup>
+      <Copied Include="using DarkRPNext%3B using Sandbox%3B using System.Text.Json%3B" />
+      <Copied Include="public sealed partial class GameManager {" />
+      <Copied Include="$([MSBuild]::Escape($(Watch)))" />
+      <Copied Include="$([MSBuild]::Escape($(Line)))%0A$([MSBuild]::Escape($(Record)))%0A$([MSBuild]::Escape($(Effective)))%0A$([MSBuild]::Escape($(Tax)))" />
+      <Copied Include="$([MSBuild]::Escape($(Set)))%0A$([MSBuild]::Escape($(Targets)))%0A$([MSBuild]::Escape($(Interval)))" />
+      <Copied Include="$([MSBuild]::Escape($(Pay)))%0A$([MSBuild]::Escape($(Unsettled)))%0A$([MSBuild]::Escape($(Change)))" />
+      <Copied Include="$([MSBuild]::Escape($(Salary)))%0A$([MSBuild]::Escape($(Wage)))%0A$([MSBuild]::Escape($(Refusal)))" />
+      <Copied Include="$([MSBuild]::Escape($(Spot)))%0A$([MSBuild]::Escape($(Found)))%0A$([MSBuild]::Escape($(Owned)))" />
+      <Copied Include="$([MSBuild]::Escape($(Actor)))%0A$([MSBuild]::Escape($(Read)))%0A$([MSBuild]::Escape($(LogCase)))%0A} }" />
+      <Copied Include="}" />
+  </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(Copied)" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Members.g.cs" /></ItemGroup>
+  </Target>
+</Project>

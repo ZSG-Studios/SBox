@@ -1,0 +1,13 @@
+{
+    "drn.ballot.proposal": "Proposal",
+    "drn.ballot.confirmation": "Sending closes the ballot. Check Read replies (P) to see if the server recorded your vote.",
+    "drn.ballot.choice": "Current selection · Not sent",
+    "drn.ballot.rule": "One vote per account present when the poll opened. The server checks eligibility.",
+    "drn.ballot.title": "Civic ballot",
+    "drn.ballot.clock": "Voting closes in {0} s",
+    "drn.ballot.keys": "↑ / ↓ or click to choose · Enter to send · Tab to move · PgUp / PgDn to scroll",
+    "drn.ballot.selected": "Selected",
+    "drn.ballot.cancel": "Close without voting [Esc]",
+    "drn.ballot.submit": "Vote",
+    "drn.ballot.empty": "Choose an option to vote"
+}

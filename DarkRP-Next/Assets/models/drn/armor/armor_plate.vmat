@@ -1,0 +1,15 @@
+// DarkRP Next body armor: bare hard plates and buckles.
+Layer0
+{
+	shader "shaders/standard.shader"
+	F_SPECULAR 1
+	TextureColor "[0.115 0.120 0.130 1]"
+	TextureNormal "[0.5 0.5 1 1]"
+	TextureRoughness "[0.42 0.42 0.42 1]"
+	TextureAmbientOcclusion "[1 1 1 1]"
+	g_flMetalness "0.2"
+	g_flRoughnessScaleFactor "1"
+	g_flModelTintAmount "1"
+	g_vColorTint "[1 1 1 0]"
+	SystemAttributes { PhysicsSurfaceProperties "metal" }
+}

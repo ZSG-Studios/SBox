@@ -1,0 +1,12 @@
+<Project>
+  <!-- Every suite's bin and obj go to .data_drn/test/ (Work Brief, "One data folder"). -->
+  <PropertyGroup>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)../.data_drn/test</ArtifactsPath>
+    <!-- bin/obj folders left from before must not be compiled again. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)DataFolder.cs" Link="DataFolder.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../Code/Roleplay/Core/Shared/DrnMoney.cs" Link="DrnMoney.cs" />
+  </ItemGroup>
+</Project>

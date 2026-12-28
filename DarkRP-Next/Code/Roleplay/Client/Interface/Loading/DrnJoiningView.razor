@@ -1,0 +1,143 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+<root class=@((shortView ? "short" : "") + (DrnPreJoinLook.HighContrast ? " hc" : "")) style=@($"background-color: {palette.Background};" + DrnPreJoinLook.ScaleStyle())>
+	@{
+		bool Available( string path )
+		{
+			try
+			{
+				var image = Texture.Load( path );
+				return image != null && image.IsValid() && !image.IsError && image.Width > 0 && image.Height > 0;
+			}
+			catch ( System.Exception ) { return false; }
+		}
+		var fraction = Fraction();
+		var shownRoot = Parent;
+	}
+	@if ( Available( "ui/drn/downtown-arrival.png" ) )
+	{
+		<div class="skyline"></div>
+	}
+	<div class="shade"></div>
+	<div class="identity">
+		@if ( UseWordmark && Available( "ui/drn/wordmark.png" ) )
+		{
+			<img class="wordmark" src="/ui/drn/wordmark.png" />
+		}
+		else
+		{
+			<label class="title" style="color: @DrnTheme.Default.Text;">DarkRP Next</label>
+		}
+	</div>
+	<div class="journey">
+		<div class="status">
+			<div class="lines">
+				<label class="stage">@Stage()</label>
+				@if ( !string.IsNullOrWhiteSpace( Destination() ) )
+				{
+					<label class="detail">@Destination()</label>
+				}
+			</div>
+			@if ( fraction >= 0 )
+			{
+				<label class="percent">@((int)(fraction * 100))%</label>
+			}
+		</div>
+		<div class="track">
+			@if ( fraction >= 0 )
+			{
+				<div class="fill" style="width: @((int)(fraction * 100))%; background-color: @palette.Accent;"></div>
+			}
+			else
+			{
+				<div class="fill sweep" style="background-color: @palette.Accent;"></div>
+			}
+		</div>
+		<div class="footer">
+			<div class="tip">
+				<IconPanel Text="lightbulb" style=@($"color: {palette.Accent};") />
+				<label class="tip-text">@Tips[tip % Tips.Length]</label>
+			</div>
+			@if ( !Arriving )
+			{
+				<button class="cancel" style="background-color: @palette.Raised; color: @palette.Text;" @onclick=@(() => Cancel( shownRoot ))>
+					<IconPanel Text="close" /><label>Cancel</label>
+				</button>
+			}
+		</div>
+	</div>
+</root>
+
+@code
+{
+	internal static readonly string[] Tips =
+	{
+		"The city menu (M by default) has jobs, inventory, property and help. Change any key in Settings · Controls.",
+		"Hold Q for the build catalogue. Hold C to inspect objects you own.",
+		"You have three hotbars. Hold Alt to switch between them.",
+		"Armor you wear, from the Inventory page, adds protection.",
+		"Property doors can be bought, shared and locked from the city menu.",
+		"Stuck or need help? Open Help in the city menu (M) or report a player from the scoreboard."
+	};
+
+	private readonly DrnTheme.Palette palette = DrnTheme.ReadMenuPalette();
+	private int tip;
+	private RealTimeSince tipShown = 0;
+	private bool shortView, cancelled;
+	internal bool UseWordmark { get; set; }
+	/// <summary>The city has loaded and only the player's body is missing: no Cancel, and no made-up percentage.</summary>
+	internal bool Arriving { get; set; }
+	internal Func<DrnJoiningView, Panel, bool> ClaimCancel { get; set; }
+
+	private string Stage()
+	{
+		if ( Arriving ) return "Entering the city";
+		var title = LoadingScreen.IsVisible ? LoadingScreen.Title : null;
+		return string.IsNullOrWhiteSpace( title ) ? "Connecting to server" : title;
+	}
+
+	private static string Destination()
+	{
+		// The server name only: the map is known here as its package ident, which means nothing to a player.
+		var name = Networking.ServerName;
+		return string.IsNullOrWhiteSpace( name ) ? null : name;
+	}
+
+	// Genuine progress only. A negative value shows an indeterminate bar.
+	private float Fraction()
+	{
+		if ( Arriving || !LoadingScreen.IsVisible ) return -1;
+		var value = (float)(LoadingScreen.LoadFraction ?? -1);
+		return float.IsFinite( value ) && value > 0 ? Math.Clamp( value, 0f, 1f ) : -1;
+	}
+
+	private void Cancel( Panel shownRoot )
+	{
+		// A retained click must not disconnect a later join or interrupt the native loader.
+		if ( cancelled || !this.IsValid() || IsDeleting || ClaimCancel?.Invoke( this, shownRoot ) != true ) return;
+		cancelled = true;
+		MarkCancelled();
+		Networking.Disconnect();
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "drn-reduced-motion", DarkRPNext.Client.DrnThemeSheet.ReducedMotion );
+		if ( tipShown > 7 )
+		{
+			tip++;
+			tipShown = 0;
+		}
+		var scale = ScaleFromScreen;
+		var height = Box.Rect.Height;
+		if ( height > 0 && float.IsFinite( scale ) && scale > 0 ) shortView = height * scale < 560;
+	}
+
+	protected override int BuildHash() => HashCode.Combine( UseWordmark || Arriving, tip, shortView, Stage(), Destination(),
+		(int)(Fraction() * 100), palette, HashCode.Combine( DrnPreJoinLook.HighContrast, DrnPreJoinLook.Scale ) );
+}

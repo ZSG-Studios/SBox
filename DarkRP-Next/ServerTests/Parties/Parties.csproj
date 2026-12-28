@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Parties (d360153, d1f835b): PartyBook and PartyStore (records, invites, grants, create-only revisions on an
+       in-memory store), DrnParty (rules, text, wire) and PartyPolicy.Parse compiled as they are; the host action path,
+       the Protection grant rule and the friendly-fire listener read as source. Owner: Parties until QA Modules starts.
+       Mutant check: dotnet run -p:PartyBook=<path to a changed copy of PartyBook.cs> must fail. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+    <PartyBook Condition="'$(PartyBook)' == ''">$(Rp)/Modules/Parties/Shared/PartyBook.cs</PartyBook>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(PartyBook);$(Rp)/Modules/Parties/Shared/DrnParty.cs;$(Rp)/Configuration/PartyPolicy.cs" />
+    <Compile Include="$(Rp)/Configuration/PartyConfig.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Parties/Server/PartyWallets.Server.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../Docs/Configuration/parties.example.json" Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Modules/BuildAccess/Server/DrnSafeguardBridge.Server.cs;../../Assets/drn/Server/DrnBuildkit.server.csx;$(Rp)/Modules/Parties/Server/GameManager.Parties.Server.cs;$(Rp)/Modules/Parties/Server/DrnParties.Server.cs;$(Rp)/Modules/Parties/Shared/GameManager.Parties.cs;$(Rp)/Core/Shared/DrnPropertyDoors.cs;$(Rp)/Modules/Downtown/DowntownDoors.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

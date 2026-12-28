@@ -1,0 +1,103 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* A doctor or paramedic's care offer to the local player (Medical 619f62b): "<From> offers <Service> for $<Fee>"
+   until it expires. It never takes the mouse (the patient may be walking or fighting): Settings' MedicalAccept /
+   MedicalDecline keys (903814e, default Y / J) answer it, read only while it shows; a key set Off falls back to its
+   console command in the hint. The host checks the answer and charges the fee; a refusal's text shows under the hint. *@
+<root class="@(Showing ? "shown" : "hidden")">
+    @if ( Showing && offer is { } o )
+    {
+        var left = Math.Max( 0, o.ExpiresUnix - DateTimeOffset.UtcNow.ToUnixTimeSeconds() );
+        var from = string.IsNullOrWhiteSpace( o.FromName ) ? "A medic" : o.FromName.Trim();
+        var service = string.IsNullOrWhiteSpace( o.ServiceName ) ? DrnMedicalText.Service( o.Service ) : o.ServiceName.Trim();
+        <div class="drn-card offer">
+            <IconPanel class="glyph" Text="medical_services" />
+            <div class="copy">
+                <Label class="drn-label" Tokenize=@false Text=@($"{from} offers {service} for {DrnFormat.Money( o.Fee )}") />
+                <Label class="drn-caption" Tokenize=@false
+                    Text=@(string.IsNullOrWhiteSpace( o.BusinessName ) ? $"Expires in {left}s" : $"{o.BusinessName.Trim()} · Expires in {left}s") />
+                <Label class="drn-caption keys" Tokenize=@false Text=@KeyHint() />
+                @if ( !string.IsNullOrWhiteSpace( problem ) )
+                {
+                    <Label class="drn-caption" Tokenize=@false Text=@problem />
+                }
+            </div>
+        </div>
+    }
+</root>
+
+@code {
+    private DrnMedicalOffer? offer;
+    private string problem;
+    private Guid pending;
+    private double pendingAt;
+
+    public DrnCareOffer()
+    {
+        StyleSheet.Load( "/Roleplay/Client/Interface/HUD/DrnCareOffer.razor.scss" );
+        Listen( true );
+    }
+
+    public override void OnDeleted()
+    {
+        Listen( false );
+        base.OnDeleted();
+    }
+
+    // DrnCareOffer.Medical.cs: the client-only offer state, keys, replies and answer request.
+    partial void Listen( bool on );
+    partial void Read();
+    partial void Keys( ref string accept, ref string decline );
+    partial void Poll();
+
+    private string KeyHint()
+    {
+        string accept = null, decline = null;
+        Keys( ref accept, ref decline );
+        var a = string.IsNullOrWhiteSpace( accept ) ? "rp_medical_accept" : accept;
+        var d = string.IsNullOrWhiteSpace( decline ) ? "rp_medical_decline" : decline;
+        return $"{a} Accept · {d} Decline";
+    }
+
+    // One answer in flight; the keys unlock after 5 s without a reply.
+    internal bool Ready => Showing && pending == Guid.Empty;
+
+    internal Guid Begin()
+    {
+        pending = Guid.NewGuid();
+        pendingAt = RealTime.NowDouble;
+        problem = null;
+        return pending;
+    }
+
+    internal void Answer( Guid request, bool refused, string text )
+    {
+        if ( request == Guid.Empty || request != pending ) return;
+        pending = Guid.Empty;
+        problem = refused ? text : null;
+    }
+
+    private bool Showing => offer is { } o && o.ExpiresUnix > DateTimeOffset.UtcNow.ToUnixTimeSeconds() && GamePreferences.DrawHud;
+
+    internal void Take( DrnMedicalOffer? next )
+    {
+        if ( next?.Id != offer?.Id ) { problem = null; pending = Guid.Empty; }
+        offer = next;
+    }
+
+    public override void Tick()
+    {
+        base.Tick();
+        Read();
+        if ( pending != Guid.Empty && RealTime.NowDouble - pendingAt > 5 ) pending = Guid.Empty;
+        Poll();
+        Style.PointerEvents = PointerEvents.None;
+    }
+
+    protected override int BuildHash() =>
+        HashCode.Combine( offer, problem, Showing, KeyHint(), DateTimeOffset.UtcNow.ToUnixTimeSeconds() );
+}

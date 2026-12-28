@@ -1,0 +1,14 @@
+{
+  "Title": "Paper Mill Stationery",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "papermill_goods",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "papermill/products/notebook.drngood\npapermill/products/postcard.drngood",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

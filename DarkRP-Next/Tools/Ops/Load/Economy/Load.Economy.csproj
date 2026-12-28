@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- DarkRP Next 64-player economy load harness (Ops & Performance). Compiles production server code with a
+       few engine stand-ins, like QA's ServerTests/Gameplay. Design: Docs/Operations/LoadAndUpgrade.md.
+       Build output never goes into the repository: pass artifacts under .data_drn/build/ops (Run-DrnLoad.ps1 does). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>$(NoWarn);CS0169;CS0414;CS0649;CS8321</NoWarn>
+    <!-- Override with -p:Rp=<other tree>/Code/Roleplay to measure another commit or a prototype. -->
+    <Rp Condition="'$(Rp)' == ''">$(MSBuildThisFileDirectory)../../../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Same production sources as ServerTests/Gameplay (QA), minus the GameManager RPC layer: the harness calls the
+         Profiles service those RPCs use. Keep in step with Gameplay.csproj until QA splits out Production.props. -->
+    <Compile Include="$(Rp)/Modules/Business/Server/BusinessLedger.Server.cs;$(Rp)/Modules/Characters/Server/BusinessLedger.Profiles.Server.cs" />
+    <Compile Include="$(Rp)/Api/Jobs.cs" />
+    <Compile Include="$(Rp)/Core/Shared/DrnMoney.cs" />
+    <Compile Include="$(Rp)/Modules/Banking/Server/BankLedger.Server.cs;$(Rp)/Modules/Banking/Server/BankRules.Server.cs;$(Rp)/Modules/Banking/Shared/DrnBanking.cs;$(Rp)/Modules/Banking/Shared/CashDropClaim.cs;$(Rp)/Modules/Characters/Server/BankLedger.Profiles.Server.cs" />
+    <Compile Include="$(Rp)/Configuration/Salary*.Server.cs;$(Rp)/Configuration/ShopPrices.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs" />
+    <Compile Include="$(Rp)/Extensions/AddonMetadata.cs" />
+    <Compile Include="$(Rp)/Modules/Loadouts/Shared/DrnLayout.cs;$(Rp)/Modules/Loadouts/Shared/DrnShortcutStock.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Shared/DrnItemDefinition.cs;$(Rp)/Modules/Equipment/Shared/DrnInventoryWire.cs;$(Rp)/Modules/Equipment/Server/DrnEquipmentState.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Economy/Server/Salary/SalarySchedule.Server.cs;$(Rp)/Modules/Economy/Server/Salary/SalarySettlement.Server.cs;$(Rp)/Modules/Economy/Server/Salary/SalaryRotation.Server.cs" />
+    <Compile Include="$(Rp)/Configuration/RpSettings*.Server.cs" />
+    <!-- Addon settings layer (85d4dfd4 on); the wildcard matches nothing on older commits. -->
+    <Compile Include="$(Rp)/Configuration/AddonSettings*.cs" />
+    <Compile Include="$(Rp)/Core/Server/Accounts/*.Server.cs" />
+    <!-- One writer per installation (H1-08, a67121c0 on): each harness process claims its data folder like a server. -->
+    <Compile Include="$(Rp)/Core/Server/DrnWriterLock*.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Characters/Server/Profile*.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Economy/Server/*.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Economy/Server/Diagnostics/JournalProfiler*.Server.cs;$(Rp)/Modules/Economy/Server/Diagnostics/JournalSampler*.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Jobs/Server/Delivery.Server.cs" />
+    <Compile Include="$(Rp)/Core/Server/DrnRevisionStore*.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Server/HungerState.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Server/HungerSession.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Characters/Server/PropertyMarket.Profiles.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Property/Server/PropertyAccess.Server.cs;$(Rp)/Modules/Property/Server/PropertyAcquisition.Server.cs;$(Rp)/Modules/Property/Server/PropertyJournal.Server.cs;$(Rp)/Modules/Property/Server/PropertyRelease.Server.cs;$(Rp)/Modules/Property/Server/PropertySnapshot.Server.cs;$(Rp)/Modules/Property/Server/PropertyCheckpoint.Server.cs" />
+  </ItemGroup>
+</Project>

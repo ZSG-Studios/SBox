@@ -1,0 +1,39 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* The round icon end of a HUD bar (DrnHudBar): heart, shield, bolt, fork or drop, or a worn vest's own shield. *@
+<root class="badge" style=@Circle()>
+	@if ( DrnArmorLevels.Of( ShieldTier ) > 0 )
+	{
+		<DrnArmorShield Tier=@ShieldTier Tint=@Tint Fill=@Tint Ink=@Ink />
+	}
+	else
+	{
+		<div class="art @Art" style=@Picture()></div>
+	}
+</root>
+
+@code {
+	/// <summary>"favorite", "favorite_border", "shield", "bolt", "restaurant" or "water_drop".</summary>
+	public string Art { get; set; }
+	public string Tint { get; set; }
+	public string CircleColor { get; set; }
+	/// <summary>The vest's tier, for the armor bar only; its rating is written in <see cref="Ink"/>.</summary>
+	public string ShieldTier { get; set; }
+	public string Ink { get; set; }
+	/// <summary>The circle's size in its card's units. Left at 0, the HUD's 32.</summary>
+	public float Across { get; set; }
+
+	private string Circle() => Across > 0
+		? FormattableString.Invariant( $"background-color:{CircleColor};width:{Across}px;height:{Across}px;border-radius:{Across}px;" )
+		: $"background-color:{CircleColor};";
+
+	// The picture keeps its share of the circle, 26 in 32.
+	private string Picture() => Across > 0
+		? FormattableString.Invariant( $"background-tint:{Tint};width:{Across * 26 / 32}px;height:{Across * 26 / 32}px;" )
+		: $"background-tint:{Tint};";
+
+	protected override int BuildHash() => HashCode.Combine( Art, Tint, CircleColor, ShieldTier, Ink, Across );
+}

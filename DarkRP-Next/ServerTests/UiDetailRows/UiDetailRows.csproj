@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Behaviour checks for Status rows D-01 D-08 D-30..33 D-64 R-22 (help for UI Detail). The models run as they are; the
+       colour picker's code block and DrnTheme.IsHex are copied unchanged from the game at build time, over stand-ins. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Core/Shared/GameManager.DevSession.Protect.cs" />
+    <None Include="$(Rp)/Core/Shared/GameManager.DevSession.cs" Link="rp/Core/Shared/GameManager.DevSession.cs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Modules/Commerce/Shared/GameManager.InventoryDiscard.cs" Link="rp/Modules/Commerce/Shared/GameManager.InventoryDiscard.cs" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="$(Rp)/Configuration/Preferences/DrnControls.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.Model.cs" />
+    <Compile Include="$(Rp)/Modules/Loadouts/Shared/DrnLayout.cs;$(Rp)/Client/Interface/Theme/DrnTooltip.cs;$(Rp)/Client/Interface/Theme/DrnSmallScreen.cs" />
+    <None Include="$(Rp)/**/*.scss" Link="rp/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Client/**/*.cs;$(Rp)/Client/**/*.razor" Link="rp/Client/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Assets/UI/drn/weapons/*.png" Link="art/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Assets/UI/drn/items/*.png" Link="items/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="$(Rp)/Modules/Equipment/Shared/DrnItemModels.cs" />
+    <None Include="../../Docs/Team/evidence/assets/icon-render/render-item-icons.cs" Link="render.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Code/UI/SpawnMenu/**/*.cs;../../Code/UI/SpawnMenu/**/*.razor" Link="sb/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Picker>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/Theme/DrnColorPicker.razor'))</Picker>
+      <Code>$([System.Text.RegularExpressions.Regex]::Match($(Picker), '(?s)(?&lt;=@code \{).*(?=\})').Value)</Code>
+      <Theme>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/Theme/DrnTheme.cs'))</Theme>
+      <Hex>$([System.Text.RegularExpressions.Regex]::Match($(Theme), '(?s)internal static bool IsHex\(.*?;').Value)</Hex>
+    </PropertyGroup>
+    <Error Condition="'$(Code)' == '' Or '$(Hex)' == ''" Text="Review the copied members." />
+    <ItemGroup>
+      <Member Include="picker" Text="$([MSBuild]::Escape('using Sandbox.UI%3b namespace DarkRPNext.Client%3b public partial class DrnColorPicker : Panel {'))%0A$([MSBuild]::Escape($(Code)))%0A}" />
+      <Member Include="theme" Text="$([MSBuild]::Escape('using System.Linq%3b namespace DarkRPNext.Client%3b internal static partial class DrnTheme {'))%0A$([MSBuild]::Escape($(Hex)))%0A}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)%(Member.Identity).g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="%(Member.Text)" />
+    <ItemGroup>
+      <Compile Include="@(Member->'$(IntermediateOutputPath)%(Identity).g.cs')" />
+    </ItemGroup>
+  </Target>
+</Project>

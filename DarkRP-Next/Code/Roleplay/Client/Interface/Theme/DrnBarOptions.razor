@@ -1,0 +1,330 @@
+@using System
+@using System.Linq
+@using System.Collections.Generic
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Hotbar options inside the colour editor: one heading row with the actions, a sample, then one choice row per setting. *@
+<root class="drn-bar-options hotbar-customizer" style=@EditorSize()>
+    @if (source == null)
+    {
+        <label class="drn-caption drn-muted">Hotbar settings unavailable.</label>
+    }
+    else
+    {
+        var stamp = generation;
+        var saved = source.Saved;
+        var edit = draft;
+        var reset = Supported(source.Defaults) ? source.Defaults : null;
+        var dirty = saved != edit;
+        var busy = pending != null;
+        var (columns, size) = PreviewLayout(edit);
+        var previewHeight = SampleHeight(edit);
+        var bodyHeight = BodyHeight(edit);
+        @* Inside the Settings page its own Discard, Apply and Reset are the only set. *@
+        @if (!embedded)
+        {
+        <div class="bar-head" style=@FixedHeight(HeaderHeight)>
+            <label class="drn-heading">Hotbar</label>
+            @if (busy)
+            {
+                <DrnBadge Text="Applying…" />
+            }
+            else if (dirty)
+            {
+                <DrnBadge Text="Unsaved" Kind=@DrnBadge.Tone.Warning />
+            }
+            <div class="bar-actions">
+                <DrnButton Icon="restart_alt" Tooltip="Reset hotbar defaults" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@(busy || reset == null || reset == edit)
+                    Pressed=@(() => { Change(stamp, reset); }) />
+                <DrnButton Text="Cancel" Compact=@true Disabled=@busy Pressed=@(() => { Cancel(stamp); }) />
+                <DrnButton Text=@(busy ? "Applying…" : "Apply") Compact=@true Variant=@DrnButton.Kind.Primary
+                    Disabled=@(!dirty || busy || submit == null) Pressed=@(() => { Apply(stamp); }) />
+            </div>
+        </div>
+        }
+        @if (failed)
+        {
+            <label class="drn-caption drn-danger-text">Couldn't apply. Your preview is kept.</label>
+        }
+        <div class="bar-body" style=@(embedded ? FixedHeight(bodyHeight) : Unfixed)>
+            <div class="bar-sample drn-card" @ref="sample" style=@FixedHeight(previewHeight)>
+                @if (edit.Indicator)
+                {
+                    <label class="drn-badge accent">Bar</label>
+                }
+                @for (var start = 0; start < 10; start += columns)
+                {
+                    <div class="bar-strip" style=@FixedHeight(size)>
+                        @for (var index = start; index < start + columns; index++)
+                        {
+                            <div class="drn-item" style=@($"width:{size}px;height:{size}px;")>
+                                <div class="bar-cell drn-item-box">
+                                @if (edit.Numbers)
+                                {
+                                    <label>@((index + 1) % 10)</label>
+                                }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            @* In the Settings page the choices are the same rows as on its other tabs. *@
+            <div class=@(embedded ? "settings-rows drn-stack" : "bar-fields drn-stack")>
+                @foreach (var field in Fields)
+                {
+                    var name = field;
+                    var choices = Choices(name, edit).ToList();
+                    var tabs = choices.Select((c, i) => new DrnTabs.Tab(i.ToString(), c.Caption, Disabled: busy || !c.Enabled)).ToList();
+                    var picked = choices.FindIndex(c => c.Value == edit).ToString();
+                    @if (embedded)
+                    {
+                        <DrnListRow @key=@name Title=@name>
+                            <ChildContent>
+                                @if (name == "Display mode")
+                                {
+                                    <DrnTabs Chips=@true Items=@tabs Selected=@picked Changed=@((string id) => { Pick(stamp, choices, id); }) />
+                                }
+                                else
+                                {
+                                    @* On or off is a switch here, as on the other tabs. *@
+                                    var numbers = name == "Number labels";
+                                    <DrnToggle Value=@(numbers ? edit.Numbers : edit.Indicator)
+                                        Disabled=@(busy || !(numbers ? source.CanChangeNumbers : source.CanChangeIndicator))
+                                        Changed=@((bool on) => { Change(stamp, numbers ? edit with { Numbers = on } : edit with { Indicator = on }); }) />
+                                }
+                            </ChildContent>
+                        </DrnListRow>
+                    }
+                    else
+                    {
+                        <div class=@(name == "Display mode" ? "bar-field drn-card mode-options" : "bar-field drn-card") @key=@name style=@FixedHeight(FieldHeight(name, choices.Count))>
+                            <label class="drn-label">@name</label>
+                            <DrnTabs Chips=@true Items=@tabs Selected=@picked Changed=@((string id) => { Pick(stamp, choices, id); }) />
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    }
+</root>
+
+@code {
+    public sealed record Values(string Mode, bool Numbers, bool Indicator, int Percent);
+    public sealed record Snapshot(object Identity, long Revision, Values Saved, Values Defaults,
+        IReadOnlyList<string> Modes, IReadOnlyList<int> Scales, bool CanChangeNumbers, bool CanChangeIndicator);
+    private sealed record Choice(string Caption, Values Value, bool Enabled);
+    // No size or compact choice: the hotbar is part of the one-piece HUD, and the HUD size sets both. Saved values stay.
+    private static readonly string[] Fields = ["Display mode","Number labels","Bar indicator"];
+
+    private Snapshot source;
+    private Values draft;
+    private string[] modes;
+    private int[] scales;
+    private Func<Snapshot,bool> current;
+    private Action<Snapshot,Values,Action<bool>> submit;
+    private Action<Snapshot> cancel;
+    private object pending;
+    private long generation;
+    private bool failed;
+    private Panel sample = null;
+    private bool embedded;
+    private int editorWidth = 360;
+
+    // Match the bounded control widths and 5px gaps below, allowing for pixel rounding.
+    private int HeaderHeight => editorWidth >= 520 ? 46 : editorWidth >= 260 ? 82 : 132;
+    private static string FixedHeight(int pixels) => $"height:{pixels}px;min-height:{pixels}px;flex-shrink:0;";
+    private int SampleHeight(Values edit)
+    {
+        var (columns, size) = PreviewLayout(edit);
+        var rows = 10 / columns;
+        return 24 + rows * size + (rows - 1) * 5 + (edit.Indicator ? 32 : 0);
+    }
+
+    private int FieldHeight(string name, int count)
+    {
+        var stacked = editorWidth < 520;
+        var space = editorWidth - (stacked ? 30 : 175);
+        var perRow = Math.Max(1, space / (name == "Display mode" ? 126 : 86));
+        var rows = Math.Max(1, (count + perRow - 1) / perRow);
+        return (stacked ? 42 : 14) + rows * 43;
+    }
+
+    private int BodyHeight(Values edit)
+    {
+        var height = SampleHeight(edit) + 12;
+        // Settings rows: $drn-setting-height each, $drn-space-xs apart.
+        if (embedded) return height + Fields.Length * (64 + 5);
+        foreach (var field in Fields)
+            height += 10 + FieldHeight(field, field == "Display mode" ? modes.Length : field == "Scale" ? scales.Length : 2);
+        return height;
+    }
+
+    // s&box keeps an inline style when the new one is empty, so "not fixed" has to state the values too.
+    private string Unfixed => $"height:auto;min-height:0px;flex-shrink:{(embedded ? 0 : 1)};";
+    private string EditorSize() => embedded && draft != null
+        ? FixedHeight((embedded ? 0 : HeaderHeight + 10) + BodyHeight(draft) + (failed ? 60 : 0)) : Unfixed;
+    private int available = 280;
+
+    public DrnBarOptions()
+    {
+        AddClass("drn-bar-options");
+        StyleSheet.Load("/Roleplay/Client/Interface/Theme/DrnBarOptions.razor.scss");
+    }
+
+    public void Open(Snapshot snapshot, Func<Snapshot,bool> isCurrent,
+        Action<Snapshot,Values,Action<bool>> apply, Action<Snapshot> onCancel)
+    {
+        if (pending != null && snapshot != null && ReferenceEquals(snapshot.Identity,source.Identity)
+            && snapshot.Revision == source.Revision && Valid(generation)) return;
+        Retire();
+        if (snapshot?.Identity == null || snapshot.Saved == null || isCurrent == null ||
+            string.IsNullOrWhiteSpace(snapshot.Saved.Mode) || snapshot.Saved.Percent <= 0) return;
+        var stamp = generation;
+        if (!isCurrent(snapshot) || generation != stamp) return;
+        source = snapshot;
+        current = isCurrent;
+        modes = (snapshot.Modes ?? Array.Empty<string>()).Where(x => !string.IsNullOrWhiteSpace(x))
+            .Append(snapshot.Saved.Mode).Distinct().ToArray();
+        scales = (snapshot.Scales ?? Array.Empty<int>()).Where(x => x > 0)
+            .Append(snapshot.Saved.Percent).Distinct().OrderBy(x => x).ToArray();
+        draft = snapshot.Saved;
+        submit = apply;
+        cancel = onCancel;
+    }
+
+    // The embedding page's Discard, Apply and Reset.
+    public bool HasChanges => source != null && draft != null && draft != source.Saved;
+    public void ApplyChanges() => Apply(generation);
+    public void DiscardChanges()
+    {
+        if (source != null) Change(generation, source.Saved);
+    }
+    public void ResetDefaults()
+    {
+        if (source != null) Change(generation, source.Defaults);
+    }
+
+    public void Retire()
+    {
+        generation++;
+        source = null;
+        draft = null;
+        modes = null;
+        scales = null;
+        pending = null;
+        current = null;
+        submit = null;
+        cancel = null;
+        failed = false;
+    }
+
+    private bool Valid(long stamp)
+    {
+        if (stamp != generation || source == null || !this.IsValid() || IsDeleting) return false;
+        var valid = current(source);
+        if (stamp != generation) return false;
+        if (!valid) Retire();
+        return valid;
+    }
+
+    private bool Supported(Values value) => value != null && modes.Contains(value.Mode) && scales.Contains(value.Percent)
+        && (source.CanChangeNumbers || value.Numbers == source.Saved.Numbers)
+        && (source.CanChangeIndicator || value.Indicator == source.Saved.Indicator);
+
+    private IEnumerable<Choice> Choices(string field, Values value)
+    {
+        if (field == "Display mode")
+        {
+            foreach (var mode in modes) yield return new Choice(mode,value with { Mode = mode },true);
+        }
+        else if (field == "Scale")
+        {
+            foreach (var scale in scales) yield return new Choice($"{scale}%",value with { Percent = scale },true);
+        }
+        else
+        {
+            var numbers = field == "Number labels";
+            foreach (var enabled in new[] { true,false })
+            {
+                var next = numbers ? value with { Numbers = enabled } : value with { Indicator = enabled };
+                yield return new Choice(enabled ? "On" : "Off",next,Supported(next));
+            }
+        }
+    }
+
+    private void Change(long stamp, Values next)
+    {
+        if (!Valid(stamp) || pending != null || !Supported(next)) return;
+        draft = next;
+        failed = false;
+        generation++;
+    }
+
+    private void Pick(long stamp, List<Choice> choices, string id)
+    {
+        if (!int.TryParse(id, out var index) || index < 0 || index >= choices.Count || !choices[index].Enabled) return;
+        Change(stamp, choices[index].Value);
+    }
+
+    private void Cancel(long stamp)
+    {
+        if (!Valid(stamp) || pending != null) return;
+        var previous = source;
+        var close = cancel;
+        Retire();
+        close?.Invoke(previous);
+    }
+
+    private void Apply(long stamp)
+    {
+        if (!Valid(stamp) || pending != null || draft == source.Saved || submit == null || !Supported(draft)) return;
+        var ticket = new object();
+        pending = ticket;
+        var attempt = ++generation;
+        failed = false;
+        void Complete(bool accepted)
+        {
+            if (!ReferenceEquals(ticket,pending) || !Valid(attempt)) return;
+            if (accepted) { Retire(); return; }
+            pending = null;
+            failed = true;
+            generation++;
+        }
+        try { submit(source,draft,Complete); }
+        catch (Exception) { Complete(false); }
+    }
+
+    private (int Columns, int Size) PreviewLayout(Values value)
+    {
+        const int gap = 5; // $drn-list-gap
+        const int desired = 45;
+        var columns = available >= desired * 10 + 9 * gap ? 10 : available >= 5 * 24 + 4 * gap ? 5 : 2;
+        return (columns, Math.Min(desired, Math.Max(18, (available - (columns - 1) * gap) / columns)));
+    }
+
+    public override void Tick()
+    {
+        base.Tick();
+        if (source != null && !Valid(generation)) return;
+        var width = (int)(Box.Rect.Width * ScaleFromScreen);
+        // Measure the card after its parent, scrollbar and theme padding have taken their space.
+        var inner = sample.IsValid() ? (int)(sample.Box.RectInner.Width * sample.ScaleFromScreen) : 0;
+        available = Math.Max(0, inner > 0 ? inner - 4 : width - 56);
+        if (width > 0) editorWidth = width;
+        embedded = false;
+        for (var ancestor = Parent; ancestor != null; ancestor = ancestor.Parent)
+        {
+            if (ancestor is not DrnPreferences preferences) continue;
+            embedded = preferences.Embedded;
+            break;
+        }
+        SetClass("bar-narrow",editorWidth < 520);
+        SetClass("embedded-rows",embedded);
+    }
+
+    protected override int BuildHash() => HashCode.Combine(generation,available,editorWidth,embedded,DrnTheme.Revision);
+}

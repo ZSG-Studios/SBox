@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Code/Roleplay/Core/Server/GameManager.ReplyHints.Server.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Business/Server/BusinessLedger.Server.cs;$(Rp)/Modules/Characters/Server/BusinessLedger.Profiles.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Voting/Server/CivicBallot*.Server.cs" />
+    <Compile Include="$(Rp)/Api/Jobs.cs" />
+    <Compile Include="$(Rp)/Core/Server/DrnStartingLoadout.Server.cs" />
+    <Compile Include="$(Rp)/Core/Server/DrnWriterLock.Server.cs" />
+    <Compile Include="$(Rp)/Core/Server/DrnRevisionStore.Server.cs;$(Rp)/Modules/Equipment/Server/DrnEquipmentStore.Server.cs;$(Rp)/Modules/Loadouts/Server/DrnLayoutStore.Server.cs;$(Rp)/Modules/Loadouts/Server/DrnLayoutReconcile.Server.cs" />
+    <Compile Include="$(Rp)/Core/Server/DrnCommandRegistry.Server.cs" />
+    <None Include="$(Rp)/Api/Commands.Server.cs;$(Rp)/Modules/Production/Server/GameManager.Processing.Server.cs;$(Rp)/Modules/Production/Shared/GameManager.Processing.cs;$(Rp)/Modules/Commerce/Server/GameManager.InventoryDiscard.Server.cs;$(Rp)/Modules/Commerce/Shared/GameManager.InventoryDiscard.cs;$(Rp)/Core/Server/GameManager.AddonCommands.Server.cs;$(Rp)/Core/Server/DataFormatGuard.Server.cs;$(Rp)/Core/Server/DataFormatStartup.Server.cs;$(Rp)/Core/Server/DrnRevisionStore.Server.cs;$(Rp)/Core/Shared/DrnJobDoors.cs;$(Rp)/Modules/Jobs/Server/GameManager.ReturnToCitizen.Server.cs;$(Rp)/Modules/Jobs/Server/GameManager.Agenda.Server.cs;$(Rp)/Modules/Loadouts/Server/GameManager.Loadouts.Server.cs" Link="source/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="$(Rp)/Modules/Banking/Server/BankLedger.Server.cs;$(Rp)/Modules/Banking/Server/PendingCashStore.Server.cs;$(Rp)/Modules/Banking/Server/BankRules.Server.cs;$(Rp)/Modules/Banking/Shared/DrnBanking.cs;$(Rp)/Modules/Banking/Shared/CashDropClaim.cs;$(Rp)/Modules/Characters/Server/BankLedger.Profiles.Server.cs" />
+    <Compile Include="$(Rp)/Configuration/Salary*.Server.cs;$(Rp)/Configuration/ShopPrices.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs" />
+    <Compile Include="$(Rp)/Extensions/AddonMetadata.cs" />
+    <Compile Include="$(Rp)/Core/Server/DrnInventoryRoom.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Loadouts/Shared/DrnLayout.cs;$(Rp)/Modules/Loadouts/Shared/DrnShortcutStock.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Shared/DrnItemDefinition.cs;$(Rp)/Modules/Equipment/Shared/DrnInventoryWire.cs;$(Rp)/Modules/Equipment/Server/DrnEquipmentState.Server.cs" />
+    <None Include="$(Rp)/Modules/Equipment/Server/GameManager.Equipment.Server.cs;$(Rp)/Modules/Equipment/Server/DrnItems.Server.cs;$(Rp)/Modules/Equipment/Server/GameManager.ItemDrops.Server.cs;$(Rp)/Modules/Equipment/Server/DrnEquipmentSystem.Server.cs;$(Rp)/Core/Server/GameManager.SandboxHooks.Server.cs;$(Rp)/Modules/Banking/Server/GameManager.Banking.Server.cs;$(Rp)/Modules/Banking/Shared/DrnCashDrop.cs;$(Rp)/Modules/Equipment/Shared/GameManager.Equipment.cs" Link="source/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="$(Rp)/Modules/Economy/Server/Salary/SalarySchedule.Server.cs;$(Rp)/Modules/Economy/Server/Salary/SalarySettlement.Server.cs;$(Rp)/Modules/Economy/Server/Salary/SalaryRotation.Server.cs" />
+    <Compile Include="$(Rp)/Core/Shared/GameManager.Payments.cs" />
+    <Compile Include="$(Rp)/Core/Server/GameManager.Payments.Server.cs" />
+    <Compile Include="$(Rp)/Core/Server/GameManager.Tips.Server.cs;$(Rp)/Configuration/TipPolicy.Server.cs" />
+    <Compile Include="$(Rp)/Configuration/RpSettings*.Server.cs" />
+    <Compile Include="$(Rp)/Configuration/AddonSettingsResource.cs" />
+    <Compile Include="$(Rp)/Core/Server/Accounts/*.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Characters/Server/Profile*.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Economy/Server/*.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Economy/Server/Diagnostics/JournalProfiler*.Server.cs;$(Rp)/Modules/Economy/Server/Diagnostics/JournalSampler*.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Jobs/Server/Delivery.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Server/HungerState.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Needs/Server/HungerSession.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Characters/Server/PropertyMarket.Profiles.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Property/Server/PropertyAccess.Server.cs;$(Rp)/Modules/Property/Server/PropertyAcquisition.Server.cs;$(Rp)/Modules/Property/Server/PropertyJournal.Server.cs;$(Rp)/Modules/Property/Server/PropertyRelease.Server.cs;$(Rp)/Modules/Property/Server/PropertySnapshot.Server.cs;$(Rp)/Modules/Property/Server/PropertyCheckpoint.Server.cs" />
+    <None Include="$(Rp)/Core/Server/GameManager.JournalVerifier.Server.cs" Link="source/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Core/Server/GameManager.PropertyMarket.Server.cs;$(Rp)/Core/Server/GameManager.PropertyQuotes.Server.cs" Link="source/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Core/Shared/GameManager.Commands.cs;$(Rp)/Core/Server/GameManager.Roleplay.Server.cs;$(Rp)/Core/Server/GameManager.SandboxHooks.Server.cs;$(Rp)/Modules/Banking/Server/GameManager.Banking.Server.cs;$(Rp)/Modules/Business/Server/GameManager.BankCharge.Server.cs;$(Rp)/Modules/Business/Server/GameManager.Donations.Server.cs;$(Rp)/Modules/Jobs/Server/GameManager.JobTitle.Server.cs" Link="source/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

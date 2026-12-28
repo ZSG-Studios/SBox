@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- R-15: dropped cash uses the cash bundle model. DrnCashDrop's model names and Create are copied unchanged at build
+       time and run against stand-ins; the asset files are read from Assets. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+  </ItemGroup>
+  <Target Name="CashCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <CopyFile>$(IntermediateOutputPath)Cash.g.cs</CopyFile>
+      <Source>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Banking/Shared/DrnCashDrop.cs'))</Source>
+      <Default>$([System.Text.RegularExpressions.Regex]::Match($(Source), '\tpublic const string DefaultModel[^\r\n]*').Value)</Default>
+      <Fallback>$([System.Text.RegularExpressions.Regex]::Match($(Source), '\tpublic const string FallbackModel[^\r\n]*').Value)</Fallback>
+      <Create>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tinternal static DrnCashDrop Create\(.*?\r?\n\t\}').Value)</Create>
+    </PropertyGroup>
+    <Error Condition="'$(Default)' == '' Or '$(Fallback)' == '' Or '$(Create)' == ''" Text="A cash drop member was not found" />
+    <WriteLinesToFile File="$(CopyFile)" Overwrite="true" Lines="public sealed partial class DrnCashDrop {;$([MSBuild]::Escape($(Default)));$([MSBuild]::Escape($(Fallback)));$([MSBuild]::Escape($(Create)));}" />
+    <ItemGroup>
+      <Compile Include="$(CopyFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

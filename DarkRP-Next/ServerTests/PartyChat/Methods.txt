@@ -1,0 +1,14 @@
+Modules/Parties/Server/DrnParties.Server.cs|internal static class DrnParties
+Modules/Communication/Server/DrnCommsHost.Server.cs|private static void RegisterChatChannels()
+Modules/Communication/Server/DrnCommsHost.Server.cs|private static void ChatSay(
+Modules/Communication/Server/DrnCommsHost.Server.cs|static partial void BackendChannels(
+Modules/Communication/Server/DrnCommsHost.Server.cs|static partial void BackendMembers(
+Modules/Communication/Shared/DrnCommsHost.cs|private sealed class Visitor
+Modules/Communication/Shared/DrnCommsHost.cs|internal static DrnCommsRefusal SayFor(
+Modules/Communication/Shared/DrnCommsHost.cs|private DrnCommsRefusal Say( Visitor v
+Modules/Communication/Shared/DrnCommsHost.cs|private List<DrnChannelChoice> Choices(
+Modules/Communication/Shared/DrnCommsHost.cs|private DrnCommsRefusal Gate(
+Modules/Communication/Shared/DrnCommsHost.cs|private static void Spent(
+Modules/Communication/Shared/DrnCommsHost.cs|private Visitor VisitorOf(
+Modules/Communication/Shared/DrnCommsHost.cs|internal static void Notice(
+Modules/Communication/Server/GameManager.Chat.Server.cs|if ( DrnChatChannels.TryMatch( text,

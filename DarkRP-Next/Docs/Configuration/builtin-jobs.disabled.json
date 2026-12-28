@@ -1,0 +1,5 @@
+{
+  "drn.courier": false,
+  "AllowOperatorDemotion": false,
+  "DemotionRejoinSeconds": 0
+}

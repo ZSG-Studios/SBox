@@ -1,0 +1,49 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// The emote wheel, a HUD surface like the builder wheel: HUD gap and type scale, slots are Theme item boxes.
+// Layout only: colours come from the runtime theme sheet.
+DrnEmoteWheel {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    display: none;
+    &.open { display: flex; }
+
+    .wheel {
+        position: relative;
+        width: calc( $drn-tile-large * 4 + $drn-space-lg );
+        height: calc( $drn-tile-large * 4 + $drn-space-lg );
+        flex-shrink: 0;
+        border-radius: 50%;
+        opacity: 0.95;
+    }
+    .slot {
+        position: absolute;
+        width: $drn-tile-size;
+        height: $drn-tile-size;
+        margin-left: calc( $drn-tile-size * -0.5 );
+        margin-top: calc( $drn-tile-size * -0.5 );
+        align-items: center;
+        justify-content: center;
+        .drn-item-box { width: $drn-tile-size; height: $drn-tile-size; border-radius: 50%; align-items: center; justify-content: center; }
+    }
+    .glyph { font-size: calc( $drn-hud-icon * 2 ); }
+    .middle {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: $drn-hud-gap;
+    }
+    .name { font-size: $drn-hud-text; font-weight: $drn-weight-bold; text-align: center; white-space: nowrap; }
+    .hint { font-size: $drn-hud-text; opacity: 0.7; text-align: center; white-space: nowrap; }
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Temporary elected office policy",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "Enabled": { "type": "boolean", "default": true },
+    "NominationSeconds": { "type": "integer", "minimum": 10, "maximum": 600, "default": 60 },
+    "TermSeconds": { "type": "integer", "minimum": 60, "maximum": 86400, "default": 1800 },
+    "MinimumCandidates": { "type": "integer", "minimum": 2, "maximum": 6, "default": 2 },
+    "MaxCandidates": { "type": "integer", "minimum": 2, "maximum": 6, "default": 6 },
+    "MinimumElectorate": { "type": "integer", "minimum": 2, "maximum": 64, "default": 3 }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["MaxCandidates"], "properties": { "MaxCandidates": { "const": 2 } } },
+      "then": { "properties": { "MinimumCandidates": { "maximum": 2 } } }
+    },
+    {
+      "if": { "required": ["MaxCandidates"], "properties": { "MaxCandidates": { "const": 3 } } },
+      "then": { "properties": { "MinimumCandidates": { "maximum": 3 } } }
+    },
+    {
+      "if": { "required": ["MaxCandidates"], "properties": { "MaxCandidates": { "const": 4 } } },
+      "then": { "properties": { "MinimumCandidates": { "maximum": 4 } } }
+    },
+    {
+      "if": { "required": ["MaxCandidates"], "properties": { "MaxCandidates": { "const": 5 } } },
+      "then": { "properties": { "MinimumCandidates": { "maximum": 5 } } }
+    }
+  ]
+}

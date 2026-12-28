@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Settings (89af084, 0f9f03b): the pure player-settings and controls models compiled as they are: chords, the shortcut
+       and engine-key catalogues, conflicts, defaults and the settings state. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <None Include="../../ProjectSettings/Input.config" Link="sources/Input.config" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="$(Rp)/Configuration/Preferences/DrnControls.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.cs;$(Rp)/Configuration/Preferences/DrnControls.cs;$(Rp)/Configuration/Preferences/DrnEngineKeys.cs" />
+  </ItemGroup>
+</Project>

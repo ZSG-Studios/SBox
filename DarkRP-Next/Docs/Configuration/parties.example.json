@@ -1,0 +1,6 @@
+{
+  "MaxMembers": 8,
+  "InviteSeconds": 90,
+  "DefaultPartyPermissions": [ "Physgun", "Tool", "Use", "Doors" ],
+  "FriendlyFire": false
+}

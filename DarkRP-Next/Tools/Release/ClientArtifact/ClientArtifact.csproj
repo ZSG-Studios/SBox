@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Builds the client side of Code/ with the local master s&box engine's own compiler, the way the editor's
+    publisher does (no SERVER, *.Server.cs left out, disabled #if text stripped), writes the client
+    assembly and code archive, and fails if either carries server implementation markers.
+    Run through Tools/Release/Test-ClientArtifact.ps1. Engine assemblies are loaded read-only from
+    $(SboxGame)/bin/managed at run time, never copied.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <SboxGame Condition="'$(SboxGame)' == '' and '$(FACEPUNCH_ENGINE)' != '' and !$(FACEPUNCH_ENGINE.Contains('steamapps'))">$(FACEPUNCH_ENGINE)</SboxGame>
+    <SboxGame Condition="'$(SboxGame)' == ''">$(USERPROFILE)/Documents/Codex/2026-12-21/gr/outputs/sbox/game</SboxGame>
+    <SboxManaged>$(SboxGame)/bin/managed</SboxManaged>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Sandbox.Compiling" HintPath="$(SboxManaged)/Sandbox.Compiling.dll" Private="false" />
+    <Reference Include="Sandbox.Filesystem" HintPath="$(SboxManaged)/Sandbox.Filesystem.dll" Private="false" />
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(SboxManaged)/Microsoft.CodeAnalysis.dll" Private="false" />
+    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(SboxManaged)/Microsoft.CodeAnalysis.CSharp.dll" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="DrnClientArtifact.Managed" Value="$(SboxManaged)" />
+  </ItemGroup>
+</Project>

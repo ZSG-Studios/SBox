@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-36: the two player entry points for "rp <action>" (copied from GameManager.Commands.cs) over the real refusal:
+       the old aimed-ground courier route is closed, everything else still reaches the roleplay commands.
+       Run: dotnet run \-\-project ServerTests/CourierRoute/CourierRoute.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Rp)/Core/Server/GameManager.CourierRoute.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyEntries" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Commands>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Core/Shared/GameManager.Commands.cs'))</Commands>
+      <Screen>$([System.Text.RegularExpressions.Regex]::Match($(Commands), '(?s)private void RequestScreenRoleplay\(.*?\r?\n\t\}').Value)</Screen>
+      <Typed>$([System.Text.RegularExpressions.Regex]::Match($(Commands), '(?s)private void RequestRoleplay\(.*?\r?\n\t\}').Value)</Typed>
+    </PropertyGroup>
+    <Error Condition="'$(Screen)' == '' or '$(Typed)' == ''" Text="The request entry points were not found." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Entries.g.cs" Overwrite="true" Lines="public sealed partial class GameManager {%0A$([MSBuild]::Escape($(Screen)))%0A$([MSBuild]::Escape($(Typed)))%0A}" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Entries.g.cs" /></ItemGroup>
+  </Target>
+</Project>

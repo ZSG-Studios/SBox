@@ -1,0 +1,131 @@
+{
+  "Title": "Decor",
+  "Description": "Pictures, books and finishing touches",
+  "Icon": "palette",
+  "RequiredMount": null,
+  "Parent": null,
+  "Order": 5,
+  "HideInSidebar": true,
+  "Items": [
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Wall and shelf",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/picture_frame_01/picture_frame_01.vmdl",
+      "Title": "Picture Frame 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/picture_frame_02/picture_frame_02.vmdl",
+      "Title": "Picture Frame 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/picture_frame_03/picture_frame_03.vmdl",
+      "Title": "Picture Frame 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/clock_01/clock_01.vmdl",
+      "Title": "Clock 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/book_01/books_01.vmdl",
+      "Title": "Books 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/book_01/books_02.vmdl",
+      "Title": "Books 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/book_01/books_03.vmdl",
+      "Title": "Books 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/book_01/books_04.vmdl",
+      "Title": "Books 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/book_01/books_05.vmdl",
+      "Title": "Books 5",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Around the room",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/umbrella_stand/umbrella_stand.vmdl",
+      "Title": "Umbrella Stand",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/cemetery/watering_can/watering_can.vmdl",
+      "Title": "Watering Can",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/plastic_bucket/plastic_bucket_a_open.vmdl",
+      "Title": "Plastic Bucket A Open",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Odds and ends",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/broom01.vmdl",
+      "Title": "Broom",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/cardboardbox01.vmdl",
+      "Title": "Open Cardboard Box",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/coin01.vmdl",
+      "Title": "Giant Coin",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/crate01.vmdl",
+      "Title": "Small Crate",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/citizen_props/newspaper01.vmdl",
+      "Title": "Newspaper",
+      "Icon": null
+    }
+  ]
+}

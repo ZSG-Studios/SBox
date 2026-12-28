@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional timed city event",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "eventText": {
+      "type": "string",
+      "description": "One plain line in NFC. The server also checks Unicode format characters and counts UTF-16 units.",
+      "minLength": 1,
+      "maxLength": 160,
+      "not": { "pattern": "^ | $|[^\\S ]|[<>\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]" }
+    }
+  },
+  "properties": {
+    "Enabled": { "type": "boolean", "default": false },
+    "SignupSeconds": {
+      "type": "integer", "minimum": 0, "maximum": 7199, "default": 0,
+      "description": "Zero permits signup throughout an RSVP event. Positive windows require seats. The preview and server check that signup ends before the event ends. Existing waitlist promotions continue."
+    },
+    "DurationSeconds": { "type": "integer", "minimum": 30, "maximum": 7200, "default": 600 },
+    "MaxAttendees": { "type": "integer", "minimum": 0, "maximum": 64, "default": 0, "description": "Zero disables RSVP and requires the waitlist and volunteer draw to be off. It leaves the event announcement available when enabled." },
+    "AllowVolunteerDraw": {
+      "type": "boolean", "default": false,
+      "description": "Requires positive MaxAttendees. Each attendee must explicitly volunteer for this event. RSVP and waitlisting never imply consent. No automatic enrollment, selection, prizes or payments."
+    },
+    "MinimumVolunteers": {
+      "type": "integer", "minimum": 1, "maximum": 64, "default": 1,
+      "description": "Minimum consenting attendees required for a draw. Omit when draws are off. If supplied, AllowVolunteerDraw must be true and this value cannot exceed MaxAttendees."
+    },
+    "NotifyPromotions": {
+      "type": "boolean", "default": false,
+      "description": "Allow a notice when a waitlisted player gains a seat. Requires positive WaitlistCapacity."
+    },
+    "WaitlistCapacity": {
+      "type": "integer", "minimum": 0, "maximum": 64, "default": 0,
+      "description": "Zero disables the waitlist. A positive capacity requires RSVP. Players must explicitly request a place when full. A declined join never enrolls them automatically."
+    },
+    "Venue": { "$ref": "#/$defs/eventText", "maxLength": 80 },
+    "FrenchVenue": { "$ref": "#/$defs/eventText", "maxLength": 80, "description": "Omit to use Venue for French readers." },
+    "Message": { "$ref": "#/$defs/eventText" },
+    "FrenchMessage": { "$ref": "#/$defs/eventText", "description": "Omit to use Message for French readers." }
+  },
+  "dependentRequired": { "FrenchVenue": ["Venue"] },
+  "dependentSchemas": {
+    "MinimumVolunteers": {
+      "$comment": "Draft 2020-12 cannot compare sibling numbers directly. Each possible RSVP capacity sets the corresponding upper bound.",
+      "required": ["AllowVolunteerDraw", "MaxAttendees"],
+      "properties": { "AllowVolunteerDraw": { "const": true } },
+      "anyOf": [
+        { "properties": { "MaxAttendees": { "const": 1 }, "MinimumVolunteers": { "maximum": 1 } } },
+        { "properties": { "MaxAttendees": { "const": 2 }, "MinimumVolunteers": { "maximum": 2 } } },
+        { "properties": { "MaxAttendees": { "const": 3 }, "MinimumVolunteers": { "maximum": 3 } } },
+        { "properties": { "MaxAttendees": { "const": 4 }, "MinimumVolunteers": { "maximum": 4 } } },
+        { "properties": { "MaxAttendees": { "const": 5 }, "MinimumVolunteers": { "maximum": 5 } } },
+        { "properties": { "MaxAttendees": { "const": 6 }, "MinimumVolunteers": { "maximum": 6 } } },
+        { "properties": { "MaxAttendees": { "const": 7 }, "MinimumVolunteers": { "maximum": 7 } } },
+        { "properties": { "MaxAttendees": { "const": 8 }, "MinimumVolunteers": { "maximum": 8 } } },
+        { "properties": { "MaxAttendees": { "const": 9 }, "MinimumVolunteers": { "maximum": 9 } } },
+        { "properties": { "MaxAttendees": { "const": 10 }, "MinimumVolunteers": { "maximum": 10 } } },
+        { "properties": { "MaxAttendees": { "const": 11 }, "MinimumVolunteers": { "maximum": 11 } } },
+        { "properties": { "MaxAttendees": { "const": 12 }, "MinimumVolunteers": { "maximum": 12 } } },
+        { "properties": { "MaxAttendees": { "const": 13 }, "MinimumVolunteers": { "maximum": 13 } } },
+        { "properties": { "MaxAttendees": { "const": 14 }, "MinimumVolunteers": { "maximum": 14 } } },
+        { "properties": { "MaxAttendees": { "const": 15 }, "MinimumVolunteers": { "maximum": 15 } } },
+        { "properties": { "MaxAttendees": { "const": 16 }, "MinimumVolunteers": { "maximum": 16 } } },
+        { "properties": { "MaxAttendees": { "const": 17 }, "MinimumVolunteers": { "maximum": 17 } } },
+        { "properties": { "MaxAttendees": { "const": 18 }, "MinimumVolunteers": { "maximum": 18 } } },
+        { "properties": { "MaxAttendees": { "const": 19 }, "MinimumVolunteers": { "maximum": 19 } } },
+        { "properties": { "MaxAttendees": { "const": 20 }, "MinimumVolunteers": { "maximum": 20 } } },
+        { "properties": { "MaxAttendees": { "const": 21 }, "MinimumVolunteers": { "maximum": 21 } } },
+        { "properties": { "MaxAttendees": { "const": 22 }, "MinimumVolunteers": { "maximum": 22 } } },
+        { "properties": { "MaxAttendees": { "const": 23 }, "MinimumVolunteers": { "maximum": 23 } } },
+        { "properties": { "MaxAttendees": { "const": 24 }, "MinimumVolunteers": { "maximum": 24 } } },
+        { "properties": { "MaxAttendees": { "const": 25 }, "MinimumVolunteers": { "maximum": 25 } } },
+        { "properties": { "MaxAttendees": { "const": 26 }, "MinimumVolunteers": { "maximum": 26 } } },
+        { "properties": { "MaxAttendees": { "const": 27 }, "MinimumVolunteers": { "maximum": 27 } } },
+        { "properties": { "MaxAttendees": { "const": 28 }, "MinimumVolunteers": { "maximum": 28 } } },
+        { "properties": { "MaxAttendees": { "const": 29 }, "MinimumVolunteers": { "maximum": 29 } } },
+        { "properties": { "MaxAttendees": { "const": 30 }, "MinimumVolunteers": { "maximum": 30 } } },
+        { "properties": { "MaxAttendees": { "const": 31 }, "MinimumVolunteers": { "maximum": 31 } } },
+        { "properties": { "MaxAttendees": { "const": 32 }, "MinimumVolunteers": { "maximum": 32 } } },
+        { "properties": { "MaxAttendees": { "const": 33 }, "MinimumVolunteers": { "maximum": 33 } } },
+        { "properties": { "MaxAttendees": { "const": 34 }, "MinimumVolunteers": { "maximum": 34 } } },
+        { "properties": { "MaxAttendees": { "const": 35 }, "MinimumVolunteers": { "maximum": 35 } } },
+        { "properties": { "MaxAttendees": { "const": 36 }, "MinimumVolunteers": { "maximum": 36 } } },
+        { "properties": { "MaxAttendees": { "const": 37 }, "MinimumVolunteers": { "maximum": 37 } } },
+        { "properties": { "MaxAttendees": { "const": 38 }, "MinimumVolunteers": { "maximum": 38 } } },
+        { "properties": { "MaxAttendees": { "const": 39 }, "MinimumVolunteers": { "maximum": 39 } } },
+        { "properties": { "MaxAttendees": { "const": 40 }, "MinimumVolunteers": { "maximum": 40 } } },
+        { "properties": { "MaxAttendees": { "const": 41 }, "MinimumVolunteers": { "maximum": 41 } } },
+        { "properties": { "MaxAttendees": { "const": 42 }, "MinimumVolunteers": { "maximum": 42 } } },
+        { "properties": { "MaxAttendees": { "const": 43 }, "MinimumVolunteers": { "maximum": 43 } } },
+        { "properties": { "MaxAttendees": { "const": 44 }, "MinimumVolunteers": { "maximum": 44 } } },
+        { "properties": { "MaxAttendees": { "const": 45 }, "MinimumVolunteers": { "maximum": 45 } } },
+        { "properties": { "MaxAttendees": { "const": 46 }, "MinimumVolunteers": { "maximum": 46 } } },
+        { "properties": { "MaxAttendees": { "const": 47 }, "MinimumVolunteers": { "maximum": 47 } } },
+        { "properties": { "MaxAttendees": { "const": 48 }, "MinimumVolunteers": { "maximum": 48 } } },
+        { "properties": { "MaxAttendees": { "const": 49 }, "MinimumVolunteers": { "maximum": 49 } } },
+        { "properties": { "MaxAttendees": { "const": 50 }, "MinimumVolunteers": { "maximum": 50 } } },
+        { "properties": { "MaxAttendees": { "const": 51 }, "MinimumVolunteers": { "maximum": 51 } } },
+        { "properties": { "MaxAttendees": { "const": 52 }, "MinimumVolunteers": { "maximum": 52 } } },
+        { "properties": { "MaxAttendees": { "const": 53 }, "MinimumVolunteers": { "maximum": 53 } } },
+        { "properties": { "MaxAttendees": { "const": 54 }, "MinimumVolunteers": { "maximum": 54 } } },
+        { "properties": { "MaxAttendees": { "const": 55 }, "MinimumVolunteers": { "maximum": 55 } } },
+        { "properties": { "MaxAttendees": { "const": 56 }, "MinimumVolunteers": { "maximum": 56 } } },
+        { "properties": { "MaxAttendees": { "const": 57 }, "MinimumVolunteers": { "maximum": 57 } } },
+        { "properties": { "MaxAttendees": { "const": 58 }, "MinimumVolunteers": { "maximum": 58 } } },
+        { "properties": { "MaxAttendees": { "const": 59 }, "MinimumVolunteers": { "maximum": 59 } } },
+        { "properties": { "MaxAttendees": { "const": 60 }, "MinimumVolunteers": { "maximum": 60 } } },
+        { "properties": { "MaxAttendees": { "const": 61 }, "MinimumVolunteers": { "maximum": 61 } } },
+        { "properties": { "MaxAttendees": { "const": 62 }, "MinimumVolunteers": { "maximum": 62 } } },
+        { "properties": { "MaxAttendees": { "const": 63 }, "MinimumVolunteers": { "maximum": 63 } } },
+        { "properties": { "MaxAttendees": { "const": 64 }, "MinimumVolunteers": { "maximum": 64 } } }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["SignupSeconds"], "properties": { "SignupSeconds": { "minimum": 1 } } },
+      "then": { "required": ["MaxAttendees"], "properties": { "MaxAttendees": { "minimum": 1 } } }
+    },
+    {
+      "if": { "not": { "required": ["DurationSeconds"] } },
+      "then": { "properties": { "SignupSeconds": { "maximum": 599 } } }
+    },
+    {
+      "if": { "required": ["NotifyPromotions"], "properties": { "NotifyPromotions": { "const": true } } },
+      "then": { "required": ["WaitlistCapacity"], "properties": { "WaitlistCapacity": { "minimum": 1 } } }
+    },
+    {
+      "if": { "required": ["AllowVolunteerDraw"], "properties": { "AllowVolunteerDraw": { "const": true } } },
+      "then": { "required": ["MaxAttendees"], "properties": { "MaxAttendees": { "minimum": 1 } } }
+    },
+    {
+      "if": { "required": ["WaitlistCapacity"], "properties": { "WaitlistCapacity": { "minimum": 1 } } },
+      "then": { "required": ["MaxAttendees"], "properties": { "MaxAttendees": { "minimum": 1 } } }
+    }
+  ],
+  "if": { "required": ["Enabled"], "properties": { "Enabled": { "const": true } } },
+  "then": { "required": ["Message"] }
+}

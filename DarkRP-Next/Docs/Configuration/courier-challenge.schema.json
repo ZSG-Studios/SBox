@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional personal courier challenge",
+  "description": "Use darkrp/courier-challenge.json. Set a delivery target and time limit without changing pay. Invalid reloads retain the previous policy. Use {} to restore disabled defaults.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "Enabled": { "type": "boolean", "default": false },
+    "ShowChallengeProgress": {
+      "type": "boolean", "default": true,
+      "description": "Applies only to enabled challenges. Set false to keep delivery receipts unchanged while retaining private challenge status and progress tracking."
+    },
+    "TargetDeliveries": { "type": "integer", "minimum": 1, "maximum": 20, "default": 3 },
+    "MinimumSecondsBetweenStarts": {
+      "type": "integer", "minimum": 0, "maximum": 3600, "default": 0,
+      "description": "Minimum seconds between successful starts in one session. Omit or set to zero for no extra delay."
+    },
+    "DurationSeconds": { "type": "integer", "minimum": 30, "maximum": 3600, "default": 300 }
+  }
+}

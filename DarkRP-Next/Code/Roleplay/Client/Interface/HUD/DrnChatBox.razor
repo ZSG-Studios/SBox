@@ -1,0 +1,218 @@
+@using System
+@using System.Linq
+@using System.Collections.Generic
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* The DarkRP Next chat box. The stock chat overlay is off (ProjectSettings ChatShowUI); messages still travel through
+   Sandbox.Platform.Chat, so platform filtering, blocking and every server rule stay as they were. *@
+<root>
+    @{ var colors = DrnTheme.Current; var back = DrnPlayerHud.PanelBack( DrnHudColors.CardFor( colors, DrnThemeSheet.HighContrast ) ); }
+    <div class="box @(open ? DrnHudCard.Mark : "")" style=@(open ? $"background-color:{back};color:{colors.Text};{DrnHudCard.Outline( colors )}border-left-color:{colors.Accent};" : $"color:{colors.Text};background-color:transparent;border-color:transparent;")>
+        @if ( open )
+        {
+            <div class="head">
+                <IconPanel class="glyph" Text="chat" style=@($"color:{colors.Accent};") />
+                <Label class="title" Text="Chat" />
+                @if ( DrnComms.Available )
+                {
+                    <button class="messages" style=@($"background-color:{colors.Raised};color:{colors.Text};") @onmousedown=@OpenMessages>@(DrnComms.Unread > 0 ? $"Messages ({DrnComms.Unread})" : "Messages")</button>
+                }
+            </div>
+        }
+        <div class="lines" @ref="history">
+            @foreach ( var line in shown )
+            {
+                <div class="line @(open ? "" : DrnHudCard.Mark)" @key=@line.Id style=@(open ? "background-color:transparent;border-color:transparent;" : $"background-color:{back};{DrnHudCard.Outline( colors )}border-left-color:{colors.Accent};")>
+                    <div class="channel">
+                        @if ( line.System )
+                        {
+                            <IconPanel class="note" Text="info" style=@($"color:{colors.Muted};") />
+                        }
+                        else
+                        {
+                            <Label class="tag" Tokenize=@false Text=@(line.Tag.Length > 0 ? line.Tag : "Say") style=@($"background-color:{colors.Raised};color:{Tint( line.Tag, colors )};") />
+                        }
+                    </div>
+                    <div class="words">
+                        @if ( line.Name.Length > 0 )
+                        {
+                            <Label class="name" Tokenize=@false Text=@line.Name style=@($"color:{colors.Accent};") />
+                        }
+                        <Label class="text" Tokenize=@false Text=@line.Text style=@($"color:{(line.System ? colors.Muted : colors.Text)};") />
+                    </div>
+                </div>
+            }
+        </div>
+        @if ( open )
+        {
+            <div class="targets">
+                @foreach ( var target in targets )
+                {
+                    var on = target == DrnChat.Chosen( targets );
+                    <button class="target" style=@($"background-color:{(on ? colors.Accent : colors.Raised)};color:{(on ? colors.Background : colors.Text)};") @onmousedown=@(() => Choose( target ))>@target.Label</button>
+                }
+            </div>
+        }
+        <div class=@(open ? "entry" : "entry shut") style=@($"background-color:{colors.Raised};border-color:{colors.Accent};")>
+            <TextEntry @ref="entry" MaxLength=@Sandbox.Platform.Chat.MaxMessageLength Placeholder="Type a message" onsubmit=@Submit oncancel=@Close />
+        </div>
+        @if ( open )
+        {
+            <Label class="keys" Text="Enter sends · Tab changes channel · Esc closes" style=@($"color:{colors.Muted};") />
+        }
+    </div>
+</root>
+
+@code {
+    private static string Tint( string tag, DrnTheme.Palette colors ) => tag switch
+    {
+        "Yell" => colors.Warning,
+        "Team" or "Party" => colors.Success,
+        "Business" => colors.Accent,
+        "" => colors.Text,
+        _ => colors.Muted,
+    };
+
+    private TextEntry entry;
+    private Panel history;
+    private bool open;
+    private List<DrnChatTarget> targets = DrnChat.Targets( false, false );
+    private List<DrnChatLine> shown = new();
+
+    public override void Tick()
+    {
+        base.Tick();
+        var scene = Game.ActiveScene;
+        var menu = DrnMenu.IsOpen( scene ) || Game.IsMainMenuVisible;
+        var channels = DrnComms.State?.Channels;
+        targets = DrnChat.Targets( channels?.Any( c => c.Channel == DrnChannel.Party ) == true,
+            channels?.Any( c => c.Channel == DrnChannel.Business ) == true );
+        if ( held )
+        {
+        }
+        else if ( open )
+        {
+            // Clicked away, or something above took the keyboard.
+            if ( menu || entry.IsValid() && !ReferenceEquals( InputFocus.Current, entry ) && !ReferenceEquals( InputFocus.Next, entry ) && sinceOpened > 0.2f ) Close();
+        }
+        else if ( !menu && Input.Pressed( "Chat" ) && !Input.Suppressed && InputFocus.Current == null && InputFocus.Next == null )
+        {
+            Open();
+        }
+        shown = menu ? new List<DrnChatLine>() : DrnChat.Visible( open, RealTime.NowDouble );
+        SetClass( "open", open );
+        SetClass( "empty", !open && shown.Count == 0 ); // nothing to say: nothing drawn
+        // The open history starts and stays at the newest line.
+        if ( !history.IsValid() ) return;
+        KeepBelowColumn();
+        history.PreferScrollToBottom = open;
+        // Pinning alone leaves a freshly opened history where the closed box had it, with the newest row cut.
+        if ( open && scrollFrames > 0 )
+        {
+            scrollFrames--;
+            history.TryScrollToBottom();
+        }
+        // Only whole messages show, open or closed: a line an edge would cut is left out until scrolled fully into view.
+        // One taller than the whole history stays, or it could never be read.
+        var view = history.Box.Rect;
+        foreach ( var row in history.Children )
+        {
+            var line = row.Box.Rect;
+            var cut = line.Height <= view.Height && (line.Top < view.Top - 1f || line.Bottom > view.Bottom + 1f);
+            row.Style.Opacity = cut ? Unseen : 1f;
+        }
+    }
+
+    // Not zero: the engine stops laying a fully transparent panel out, so its rect would stay where it was when it was
+    // hidden and the row would never come back (the newest messages, below the view as the box opens).
+    private const float Unseen = 0.0001f; // low enough that not even a ghost of the words shows
+
+    partial void KeepBelowColumn(); // DrnChatBox.Room.cs
+
+    private int scrollFrames;
+
+    private RealTimeSince sinceOpened;
+
+    // Editor dev session: the box stays open for a screenshot although the editor window has no focus.
+    private bool held;
+
+#if !SERVER
+    internal void DevShow( bool show )
+    {
+        held = show;
+        if ( show ) Open(); else Close();
+    }
+#endif
+
+    private void Open()
+    {
+        open = true;
+        sinceOpened = 0;
+        scrollFrames = 10;
+        if ( !entry.IsValid() ) return;
+        entry.Text = "";
+        entry.Focus();
+    }
+
+    private void Close()
+    {
+        if ( !open ) return;
+        open = false;
+        held = false;
+        if ( entry.IsValid() )
+        {
+            entry.Text = "";
+            entry.Blur();
+        }
+        // Escape closed the box; it must not also open the pause menu.
+        if ( Input.EscapePressed ) Input.EscapePressed = false;
+    }
+
+    private void Choose( DrnChatTarget target )
+    {
+        DrnChat.Target = target.Id;
+        entry?.Focus();
+        sinceOpened = 0;
+    }
+
+    private void OpenMessages()
+    {
+        Close();
+        DrnMenu.ShowPage( "messages" );
+    }
+
+    private void Submit()
+    {
+        if ( !open || !entry.IsValid() ) return;
+        var text = entry.Text ?? "";
+        // The key that opened the box, still held, must not close it again.
+        if ( text.Trim().Length == 0 && sinceOpened < 0.25f )
+        {
+            entry.Focus();
+            return;
+        }
+        var message = DrnChat.Compose( DrnChat.Chosen( targets ), text );
+        if ( message.Length > 0 )
+        {
+            DrnChat.Remember( text.Trim() );
+            Sandbox.Platform.Chat.Say( message );
+        }
+        Close();
+    }
+
+    public override void OnButtonTyped( ButtonEvent e )
+    {
+        base.OnButtonTyped( e );
+        if ( !open || !entry.IsValid() ) return;
+        if ( e.Button == "tab" ) DrnChat.Cycle( targets );
+        else if ( e.Button is "uparrow" or "downarrow" && DrnChat.Recall( e.Button == "uparrow" ) is { } text )
+            entry.Text = text;
+    }
+
+    protected override int BuildHash() => HashCode.Combine( open, DrnChat.Revision, DrnChat.Target, shown.Count,
+        shown.Count > 0 ? shown[0].Id : 0, targets.Count, DrnTheme.Current,
+        HashCode.Combine( DrnThemeSheet.HighContrast, DrnPlayerHud.BackgroundRevision, DrnComms.Unread ) );
+}

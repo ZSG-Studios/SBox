@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-16: who may open and change the Stock tab. The host's list and change handlers, its CanStock/CanPrice rule and the
+       editor stand-in's check are copied from the game source. Run: dotnet run \-\-project ServerTests/StockTabAccess/StockTabAccess.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS8632</NoWarn>
+  </PropertyGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Stores>../../Code/Roleplay/Modules/Stores</Stores>
+      <Host>$([System.IO.File]::ReadAllText('$(Stores)/Server/GameManager.StoreStaff.Server.cs'))</Host>
+      <Adapter>$([System.IO.File]::ReadAllText('$(Stores)/Server/StoreBusinessAdapter.Server.cs'))</Adapter>
+      <Dev>$([System.IO.File]::ReadAllText('$(Stores)/Shared/GameManager.Stores.Dev.cs'))</Dev>
+      <List>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void StoreStockListOnHost\(.*?\r?\n\t\}').Value)</List>
+      <Change>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void StoreStockChangeOnHost\(.*?\r?\n\t\}').Value)</Change>
+      <Stock>$([System.Text.RegularExpressions.Regex]::Match($(Adapter), '(?s)public bool CanStock\(.*?;\s*\r?\n').Value)</Stock>
+      <Price>$([System.Text.RegularExpressions.Regex]::Match($(Adapter), 'public bool CanPrice\([^\r\n]*').Value)</Price>
+      <DevStore>$([System.Text.RegularExpressions.Regex]::Match($(Dev), '(?s)\tprivate DrnStoreSite DevStockStore\(.*?\r?\n\t\}').Value)</DevStore>
+    </PropertyGroup>
+    <Error Condition="'$(List)' == '' or '$(Change)' == '' or '$(Stock)' == '' or '$(Price)' == '' or '$(DevStore)' == ''" Text="A copied member was not found" />
+    <ItemGroup>
+      <Copied Include="public sealed partial class GameManager {" />
+      <Copied Include="$([MSBuild]::Escape($(List)))%0A$([MSBuild]::Escape($(Change)))%0A$([MSBuild]::Escape($(DevStore)))%0A}" />
+      <Copied Include="public sealed partial class Adapter {%0A$([MSBuild]::Escape($(Stock)))%0A$([MSBuild]::Escape($(Price)))%0A}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Lines="@(Copied)" Overwrite="true" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Members.g.cs" /></ItemGroup>
+  </Target>
+</Project>

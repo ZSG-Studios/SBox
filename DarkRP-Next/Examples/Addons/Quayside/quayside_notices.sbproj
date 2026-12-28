@@ -1,0 +1,14 @@
+{
+  "Title": "Quayside Notices",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "quayside_notices",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "quayside/boards/market.drnboard",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

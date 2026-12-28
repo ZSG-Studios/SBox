@@ -1,0 +1,6 @@
+{
+  "Enabled": true,
+  "SecondsToRest": 15,
+  "MovementTolerance": 4,
+  "RestBenefitSeconds": 30
+}

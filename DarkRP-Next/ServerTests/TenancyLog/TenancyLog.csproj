@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The admin log entries of room rentals: the host's request handler and rent tick, copied unchanged at build time,
+       over the real rules (DrnTenancy) and the real Logging hook (DrnAdminLog.Rooms). Network, saving and the log
+       store are stand-ins.
+       Run: dotnet run \-\-project ServerTests/TenancyLog/TenancyLog.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Rp)/Modules/Property/Shared/DrnTenancy.cs;$(Rp)/Core/Shared/DrnCharge.cs;$(Rp)/Modules/Logging/Server/DrnAdminLog.Rooms.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Host>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Core/Server/GameManager.Tenancy.Server.cs'))</Host>
+      <Wire>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Property/Shared/GameManager.Tenancy.cs'))</Wire>
+      <Action>$([System.Text.RegularExpressions.Regex]::Match($(Wire), 'public enum DrnTenancyAction[^\r\n]*').Value)</Action>
+      <Hook>$([System.Text.RegularExpressions.Regex]::Match($(Host), 'partial void LogRoom\([^\r\n]*').Value)</Hook>
+      <Tick>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tinternal void TickTenancy\(.*?\r?\n\t\}').Value)</Tick>
+      <Request>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void TenancyRequestOnHost\(.*?\r?\n\t\}').Value)</Request>
+    </PropertyGroup>
+    <Error Condition="'$(Action)' == '' or '$(Hook)' == '' or '$(Tick)' == '' or '$(Request)' == ''" Text="A copied member was not found." />
+    <ItemGroup>
+      <Copied Include="using System.Text.Json%3B using DarkRPNext%3B" />
+      <Copied Include="namespace DarkRPNext { $([MSBuild]::Escape($(Action))) }" />
+      <Copied Include="public sealed partial class GameManager {%0A$([MSBuild]::Escape($(Hook)))%0A$([MSBuild]::Escape($(Tick)))%0A$([MSBuild]::Escape($(Request)))%0A}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(Copied)" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Members.g.cs" /></ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,7 @@
+{
+  "VoteDurationSeconds": 90,
+  "VoteQuorumPercent": 60,
+  "Modules": {
+    "Voting": true
+  }
+}

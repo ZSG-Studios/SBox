@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- UI and HUD: theme-token rules for the HUD, scoreboard, startup, loading, communication and moderation screens,
+       and the real hotbar shortcut block of DrnHudMount.Weapons.cs run against small stand-ins. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+    <Ui>$(Rp)/Client/Interface</Ui>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="$(Rp)/Modules/Loadouts/Shared/DrnLayout.cs" />
+    <Compile Include="$(Ui)/Scoreboard/DrnRosterModel.cs" />
+    <Compile Include="$(Ui)/RosterWorld/DrnEliminations.cs" />
+    <None Include="../../ProjectSettings/Input.config" Link="input/Input.config" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Ui)/HUD/**/*;$(Ui)/Combat/**/*;$(Ui)/Driving/**/*;$(Ui)/World/**/*;$(Ui)/Scoreboard/**/*;$(Ui)/RosterWorld/**/*;$(Ui)/Startup/**/*;$(Ui)/Loading/**/*;$(Rp)/Modules/Communication/Client/**/*;$(Rp)/Modules/Moderation/Client/*" Link="ui/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Client/DrnMenuShell.razor.scss;$(Ui)/Theme/DrnMenuLook.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.Model.cs" Link="frames/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Ui)/Theme/DrnComponents.scss;$(Ui)/Startup/DrnIntro.razor.scss;$(Ui)/Startup/DrnStartupView.razor.scss;$(Ui)/Loading/DrnJoiningView.razor.scss;$(Rp)/Modules/Voting/Client/CivicBallotPanel.razor.scss" Link="frames/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- The shortcut block is copied unchanged: from the equip history to the wheel target. -->
+  <Target Name="CopyShortcuts" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Weapons>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/HUD/DrnHudMount.Weapons.cs'))</Weapons>
+      <Shortcuts>$([System.Text.RegularExpressions.Regex]::Match($(Weapons), '(?s)// Track actual equips.*(?=\n\}\s*#endif)').Value)</Shortcuts>
+    </PropertyGroup>
+    <Error Condition="'$(Shortcuts)' == ''" Text="Review the shortcut block of DrnHudMount.Weapons.cs." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Shortcuts.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$([MSBuild]::Escape('using DarkRPNext%3b namespace DarkRPNext.Client%3b internal sealed partial class Probe {')) ;$([MSBuild]::Escape($(Shortcuts)));}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Shortcuts.g.cs" />
+    </ItemGroup>
+  </Target>
+  <Import Project="Extract.targets" />
+</Project>

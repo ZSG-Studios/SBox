@@ -1,0 +1,177 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// The one-piece HUD, bottom middle. Sizes are the approved drawing's (hud-compact.html); CardStyle scales it as a
+// whole and the mount places it. Colours that change with state are set inline from DrnHudColors.
+DrnPlayerHud {
+	position: absolute;
+	left: $drn-hud-edge;
+	bottom: $drn-hud-edge;
+	pointer-events: none;
+	transition: opacity 0.15s ease-out;
+
+	.stack {
+		width: $drn-hud-card; // C# twin: DrnHudMount.CardWidth
+		flex-direction: column;
+		transform-origin: 0% 100%;
+		font-family: $drn-font;
+		pointer-events: none;
+	}
+
+	// A top part on the body with a square step on each side, both in the menu's background colour.
+	.card {
+		width: 100%;
+		flex-shrink: 0;
+		flex-direction: column;
+		pointer-events: none;
+	}
+
+	.top {
+		align-self: center;
+		height: $drn-card-top;
+		flex-shrink: 0;
+		flex-direction: row;
+		gap: $drn-card-gap;
+		padding: $drn-hud-card-pad $drn-hud-card-pad 0;
+		border-radius: $drn-card-radius $drn-card-radius 0 0;
+		pointer-events: none;
+	}
+
+	// Everything in the body has its own place: the drawing's.
+	.body {
+		position: relative;
+		width: 100%;
+		height: $drn-card-body;
+		flex-shrink: 0;
+		border-radius: $drn-card-radius;
+		pointer-events: none;
+		&.downed { height: $drn-card-downed; }
+	}
+
+	// The job, between cash and bank: its icon over its name. A long name widens it both ways, up to a point.
+	.job {
+		min-width: $drn-card-job-min;
+		height: $drn-card-box;
+		flex-shrink: 0;
+		flex-direction: column;
+		align-items: center;
+		padding: $drn-card-box-top $drn-card-job-pad 0;
+		border: $drn-hairline solid transparent; // coloured inline in high contrast
+		border-radius: $drn-card-zone-radius;
+		pointer-events: none;
+	}
+
+	.emblem {
+		position: relative;
+		width: $drn-card-ring;
+		height: $drn-card-ring;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		pointer-events: none;
+	}
+
+	// Round the icon's square by 3 on every side, so the centre is the same (Glyph in the markup).
+	.glyph {
+		position: absolute;
+		left: $drn-card-glyph-at;
+		top: $drn-card-glyph-at;
+		width: $drn-card-glyph;
+		height: $drn-card-glyph;
+		z-index: 1;
+		pointer-events: none;
+	}
+
+	// The time to the next pay runs round the job's icon.
+	.ring, .ring-arc, .ring-hole, .disc { position: absolute; pointer-events: none; }
+	.ring, .ring-arc {
+		left: 0;
+		top: 0;
+		width: 100%;
+		height: 100%;
+		border-radius: $drn-card-ring;
+	}
+	.ring-hole {
+		left: $drn-card-ring-line;
+		top: $drn-card-ring-line;
+		width: $drn-card-hole;
+		height: $drn-card-hole;
+		border-radius: $drn-card-hole;
+	}
+	.disc {
+		left: $drn-card-disc-in;
+		top: $drn-card-disc-in;
+		width: $drn-card-disc;
+		height: $drn-card-disc;
+		border-radius: $drn-card-disc;
+	}
+
+	.job-title {
+		flex-shrink: 0;
+		height: $drn-card-job-line;
+		margin-top: $drn-card-job-lift;
+		font-size: $drn-card-job-title;
+		line-height: $drn-card-job-line;
+		font-weight: 500;
+		white-space: nowrap; // never clipped: JobName shortens a long one
+	}
+
+	// Cash and bank: the icon above its amount.
+	.side {
+		width: $drn-card-money-box;
+		height: $drn-card-box;
+		flex-shrink: 0;
+		flex-direction: column;
+		align-items: center;
+		padding-top: $drn-card-box-top;
+		border: $drn-hairline solid transparent;
+		border-radius: $drn-card-zone-radius;
+		pointer-events: none;
+	}
+
+	// The drawing's icons are solid.
+	.job-mark, .economy-icon { font-variation-settings: "FILL" 1; }
+
+	.economy {
+		flex-shrink: 0;
+		margin-top: $drn-card-money-lift; // the engine sets the digits low in their line
+		height: $drn-card-money-line;
+		line-height: $drn-card-money-line;
+		justify-content: center;
+		text-align: center;
+		font-size: $drn-card-money;
+		font-weight: 500;
+		white-space: nowrap;
+	}
+
+	// A bar and its badge, a small gap between them.
+	.meter {
+		position: absolute;
+		width: $drn-card-side-w;
+		height: $drn-card-side-h;
+		flex-direction: row;
+		align-items: center;
+		padding: 0 $drn-card-bar-inset;
+		border: $drn-hairline solid transparent;
+		border-radius: $drn-card-zone-radius;
+		pointer-events: none;
+		&.badge-left { flex-direction: row-reverse; }
+		&.at-favorite { left: $drn-card-col-left; top: $drn-card-row-one; height: $drn-card-row-one-h; }
+		&.at-shield { left: $drn-card-col-left; top: $drn-card-row-two; height: $drn-card-row-two-h; }
+		&.at-water_drop { left: $drn-card-col-right; top: $drn-card-row-one; height: $drn-card-row-one-h; }
+		&.at-restaurant { left: $drn-card-col-right; top: $drn-card-row-two; height: $drn-card-row-two-h; }
+		&.at-favorite_border { left: $drn-card-downed-left; top: $drn-card-downed-top; }
+		&.wide { left: $drn-card-mid; top: $drn-card-row-one; width: $drn-card-wide-w; height: $drn-card-wide-h; }
+	}
+
+	// The bars (DrnHudBar) and their icon ends (DrnHudBadge) have their own sheets; here only the gap between them.
+	.meter.wide .badge { margin: 0 $drn-card-badge-gap; }
+	.badge-right .badge { margin-left: $drn-card-badge-gap; }
+	.badge-left .badge { margin-right: $drn-card-badge-gap; }
+
+}
+
+// Reduced motion preference: a critical bar stays red and still.
+DrnPlayerHud.drn-reduced-motion {
+	transition: none;
+	.fill { transition: none; &.flash { animation: none; } }
+}

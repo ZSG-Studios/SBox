@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U2-26 "switching bars never equips": the real layout edit changes only the active bar, and no path a bar switch takes
+       reaches an equip call. UiHud covers the keys themselves. Mutant check: -p:Rp=<a changed copy of Code/Roleplay> must fail. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp Condition="'$(Rp)' == ''">../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Rp</_Parameter1>
+      <_Parameter2>$(MSBuildProjectDirectory)/$(Rp)</_Parameter2>
+    </AssemblyAttribute>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Loadouts/Shared/DrnLayout.cs" />
+  </ItemGroup>
+</Project>

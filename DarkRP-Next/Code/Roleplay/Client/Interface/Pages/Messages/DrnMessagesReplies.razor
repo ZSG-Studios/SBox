@@ -1,0 +1,132 @@
+@using System
+@using System.Collections.Generic
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* Messages · Replies: the city's private replies (PrivateReplies keeps them, at most four, for 30 seconds). A review's
+   command can be copied, never run; the host checks it when the player sends it. *@
+<root>
+	@{ var source = PrivateReplies.For( Game.ActiveScene ); }
+	@if ( source is null || source.Entries.Count == 0 )
+	{
+		<DrnEmptyState Icon="inbox" Title=@T( "empty", "No private replies left." ) Detail=@T( "lifetime", "Newest first. Replies disappear after 30 seconds." ) />
+	}
+	else
+	{
+		<div class="drn-row-layout replies-head">
+			<Label class="drn-caption drn-grow" Tokenize=@false Text=@T( "lifetime", "Newest first. Replies disappear after 30 seconds." ) />
+			<DrnButton Text=@T( "clear", "Clear all" ) Icon="delete_sweep" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { source.Clear(); }) />
+		</div>
+		<div class="drn-list">
+			@foreach ( var row in source.Entries )
+			{
+				var item = row;
+				<DrnCard @key=@item Title=@Category( item )>
+					<Actions>
+						<DrnButton Text=@T( "dismiss", "Dismiss" ) Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { source.Dismiss( item ); }) />
+					</Actions>
+					<ChildContent>
+						@if ( item.Live )
+						{
+							@foreach ( var hint in Hints( item ) )
+							{
+								<Label class="drn-caption" Tokenize=@false Text=@hint />
+							}
+							@if ( item.ReplacesReview )
+							{
+								<Label class="drn-caption drn-warning-text" Tokenize=@false Text=@T( "replaced", "The previous code is no longer available. Review these details before copying the new code." ) />
+							}
+						}
+						<Label class="drn-text reply-text" Tokenize=@false Selectable=@true Text=@item.Text />
+						@if ( item.Live )
+						{
+							<div class="drn-row-layout">
+								@if ( CanCheckCapacity( item ) )
+								{
+									<DrnButton Text=@T( "capacity", "Check inventory capacity" ) Pressed=@(() => { CheckCapacity( item ); }) />
+								}
+								<DrnButton Text=@CopyLabel( item ) Icon="content_copy" Variant=@DrnButton.Kind.Primary Pressed=@(() => { Copy( source, item ); }) />
+							</div>
+							<Label class=@(Failed( item ) ? "drn-caption drn-warning-text" : "drn-caption") Tokenize=@false Text=@Note( item ) />
+						}
+					</ChildContent>
+				</DrnCard>
+			}
+		</div>
+	}
+</root>
+
+@code {
+	private PrivateReplies.Entry copied;
+	private bool copyFailed;
+	private PrivateReplies.Entry unavailable;
+
+	private static string T( string suffix, string english ) => PrivateReplies.ReplyText( suffix, english );
+
+	private static string Category( PrivateReplies.Entry item ) => item.Kind switch
+	{
+		PrivateReplies.QuoteKind.Payment => T( "payment", "Payment quote" ),
+		PrivateReplies.QuoteKind.Purchase => T( "purchase", "Purchase quote" ),
+		_ when item.Confirmation != null => T( "review", "Confirmation request" ),
+		_ when item.Receipt => T( "result", "Result" ),
+		_ => T( "message", "Message" )
+	};
+
+	private static IEnumerable<string> Hints( PrivateReplies.Entry item )
+	{
+		var french = DrnMenu.FrenchSelected();
+		if ( item.Kind == PrivateReplies.QuoteKind.Payment )
+			yield return french ? "Montant proposé uniquement. Après confirmation, vérifiez le reçu ou votre solde."
+				: "Proposed amount only. After confirming, check your receipt or balance.";
+		if ( item.Kind != PrivateReplies.QuoteKind.Access ) yield break;
+		yield return french
+			? "Aperçu uniquement. Le premier identifiant désigne le groupe de portes. Vérifiez le groupe, le compte, le droit et l’action. Si la porte ou le destinataire change, laissez expirer le code."
+			: "Preview only. The preview starts with the door group ID. Verify it along with the account, permission and action. If the door or recipient changes, let the code expire.";
+		yield return french
+			? "Pour confirmer, visez la même porte et saisissez la commande dans les 30 s suivant l’aperçu. Ouvrir les réponses ne prolonge pas ce délai. La propriété reste inchangée."
+			: "To confirm, aim at the same door and enter the command within 30 seconds of the preview. Opening replies does not extend that deadline. Ownership stays unchanged.";
+		yield return french
+			? "En cas de refus, ce groupe et ce compte identifient uniquement cet aperçu. Ne réutilisez pas le code. Vérifiez les droits sur la même porte."
+			: "If refused, the group and account here identify only this preview. Do not reuse the code. Check rights at the same door.";
+		yield return DrnMenu.PropertyAccessReturnHint();
+	}
+
+	private bool Failed( PrivateReplies.Entry item ) => ReferenceEquals( unavailable, item ) || (ReferenceEquals( copied, item ) && copyFailed);
+
+	private string CopyLabel( PrivateReplies.Entry item ) => !ReferenceEquals( copied, item ) ? T( "copy", "Copy confirmation command" )
+		: copyFailed ? T( "copyRetry", "Copy failed · Retry" ) : T( "copyAgain", "Copy requested · Retry" );
+
+	private string Note( PrivateReplies.Entry item ) =>
+		ReferenceEquals( unavailable, item ) ? T( "capacityUnavailable", "Capacity check unavailable. Return to the game or reconnect, then try again. The quote deadline is unchanged." )
+		: !ReferenceEquals( copied, item ) ? T( "deadline", "Copying does not extend the deadline. Request a new review if the code expires." )
+		: copyFailed ? T( "copyFailed", "Could not copy the command. Try again while this review is active." )
+		: T( "copyRequested", "Copy requested. Check the pasted command before using it." );
+
+	private void Copy( PrivateReplies source, PrivateReplies.Entry item )
+	{
+		if ( !item.Live ) return;
+		copied = item;
+		copyFailed = !source.Copy( item );
+		unavailable = null;
+		StateHasChanged();
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		// On screen means seen.
+		if ( IsVisible ) PrivateReplies.For( Game.ActiveScene )?.MarkRead();
+	}
+
+	protected override int BuildHash()
+	{
+		var source = PrivateReplies.For( Game.ActiveScene );
+		var live = 0;
+		if ( source != null )
+			foreach ( var row in source.Entries )
+				if ( row.Live ) live++;
+		return HashCode.Combine( source?.Revision ?? -1, live, copied, copyFailed, unavailable, Game.Language?.SelectedCode );
+	}
+}

@@ -1,0 +1,5 @@
+{
+  "drn.burger": { "Kind": "food", "Food": 70, "Name": "Burger" },
+  "orchardtray.apple": { "Kind": "food", "Food": 15, "Water": 5, "Name": "Red apple" },
+  "orchardtray.pear": { "Kind": "food", "Food": 12, "Water": 8, "Name": "Green pear" }
+}

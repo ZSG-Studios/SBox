@@ -1,0 +1,35 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Removes everything the player spawned or built. Two presses; the host does the removing and checks the caller. *@
+<root>
+    <Label class="drn-text drn-muted" Tokenize=@false Text="Removes everything you have spawned or built. This cannot be undone." />
+    <DrnButton Icon="cleaning_services" Text=@(confirming ? "Yes, remove it all" : "Clean up my things") Variant=@DrnButton.Kind.Danger Wide=@true
+        Pressed=@(() => { CleanUp(); }) />
+    @if ( confirming )
+    {
+        <DrnButton Text="Keep my things" Variant=@DrnButton.Kind.Ghost Wide=@true Pressed=@(() => { confirming = false; StateHasChanged(); }) />
+    }
+</root>
+
+@code {
+    private bool confirming;
+
+    private void CleanUp()
+    {
+        if ( confirming ) CleanupSystem.RpcCleanUpMine();
+        confirming = !confirming;
+        StateHasChanged();
+    }
+
+    protected override void OnVisibilityChanged()
+    {
+        base.OnVisibilityChanged();
+        if ( !IsVisible ) confirming = false;
+    }
+
+    protected override int BuildHash() => HashCode.Combine( confirming );
+}

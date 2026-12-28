@@ -1,0 +1,6 @@
+{
+  "Enabled": true,
+  "MovementTolerance": 8,
+  "ReminderSeconds": 300,
+  "FollowUpSeconds": 120
+}

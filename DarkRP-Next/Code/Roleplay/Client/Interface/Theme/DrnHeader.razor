@@ -1,0 +1,35 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnSlotPanel
+
+<root>
+	<div class="drn-header-mark"></div>
+	<div class="drn-header-text">
+		<Label class="@(Large ? "drn-title" : "drn-heading")" Tokenize=@false Text=@Title />
+		@if ( !string.IsNullOrEmpty( Subtitle ) )
+		{
+			<Label class="drn-caption" Tokenize=@false Text=@Subtitle />
+		}
+	</div>
+	@if ( Actions != null )
+	{
+		<DrnNamedSlot class="drn-header-actions" Fragment=@Actions Revision=@Builds />
+	}
+	else if ( ChildContent != null )
+	{
+		<div class="drn-header-actions">@ChildContent</div>
+	}
+</root>
+
+@code {
+	[Parameter] public RenderFragment Actions { get; set; }
+	[Parameter] public string Title { get; set; }
+	[Parameter] public string Subtitle { get; set; }
+	/// <summary>Page title size (22px) instead of section heading (18px).</summary>
+	[Parameter] public bool Large { get; set; }
+
+	public DrnHeader() => AddClass( "drn-header" );
+
+	protected override int BuildHash() => HashCode.Combine( Revision, Title, Subtitle, Large, Actions, ChildContent );
+}

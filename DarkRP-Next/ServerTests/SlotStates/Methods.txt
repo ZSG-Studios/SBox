@@ -1,0 +1,13 @@
+private DrnItemTile.Drop HotbarDrop( Cell cell )
+private bool CellPending( int index )
+private void MarkPending( string op
+private bool swapEnds;
+private bool IsPending( int index )
+private static bool Restricted( string key )
+private static bool OutOfStock( int index
+private static DrnItemTile.State HotbarStatus(
+private string HotbarTooltip(
+private DrnItemTile.Drop DropFor( Cell cell )
+private bool? Accepts( Cell source
+private static DrnItemTile.State RowStatus(
+private static DrnItemTile.State SlotStatus(

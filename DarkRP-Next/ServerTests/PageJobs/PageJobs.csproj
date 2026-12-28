@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U4-01, U4-02: the M menu Jobs page. The real page files and shared job and business types, against small stand-ins.
+       The Razor markup is not rendered. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+    <Jobs>../../Code/Roleplay/Client/Interface/Pages/Jobs</Jobs>
+    <NoWarn>CS8632</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="$(Jobs)/DrnJobsPage.razor.cs;$(Jobs)/DrnJobsPage.Detail.cs;$(Jobs)/DrnJobsPage.Openings.cs;$(Jobs)/DrnJobsPage.Alerts.cs" />
+    <Compile Include="$(Rp)/Modules/Jobs/Shared/DrnJobDetail.cs;$(Rp)/Modules/Business/Shared/DrnBusiness.cs" />
+    <Compile Include="$(Rp)/Client/Interface/Theme/DrnFormat.cs;$(Rp)/Client/Interface/Theme/DrnJobIcons.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+  <!-- DrnListingPace lives in the Shop page file; its class is copied unchanged. -->
+  <Target Name="PaceCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <PaceSource>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/Pages/Shop/DrnShopPage.razor.cs')), '(?s)internal static class DrnListingPace\r?\n\{.*?\r?\n\}').Value)</PaceSource>
+    </PropertyGroup>
+    <Error Condition="'$(PaceSource)' == ''" Text="DrnListingPace not found in DrnShopPage.razor.cs" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Pace.g.cs" Lines="namespace DarkRPNext.Client%3B;$([MSBuild]::Escape($(PaceSource)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Pace.g.cs" /></ItemGroup>
+  </Target>
+</Project>

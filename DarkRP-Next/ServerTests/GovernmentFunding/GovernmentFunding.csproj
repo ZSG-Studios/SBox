@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-26: a government department is filled by the city budget alone, and fines go to the treasury. The real book and
+       payout entries, the host's donate and pay methods copied at build time, and a scan of every place money is credited.
+       Run: dotnet run \-\-project ServerTests/GovernmentFunding/GovernmentFunding.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Modules/Business/Server/BusinessBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessContractBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessApplicationBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessLogMerge.Server.cs;$(Rp)/Modules/Business/Server/BusinessAbsence.Server.cs;$(Rp)/Modules/Business/Server/BusinessPayouts.Server.cs;$(Rp)/Modules/Business/Server/BusinessLedger.Server.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/CityBudgetPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Biz>$(MSBuildProjectDirectory)/$(Rp)/Modules/Business/Server</Biz>
+      <Rewards>$([System.IO.File]::ReadAllText('$(Biz)/BusinessRewards.Server.cs'))</Rewards>
+      <Api>$([System.IO.File]::ReadAllText('$(Biz)/Businesses.Server.cs'))</Api>
+      <Host>$([System.IO.File]::ReadAllText('$(Biz)/GameManager.Business.Server.cs'))</Host>
+      <Donate>$([System.Text.RegularExpressions.Regex]::Match($(Rewards), '(?s)\tinternal DrnBusinessRefusal BusinessDonate\(.*?\r?\n\t\}').Value)</Donate>
+      <Pay>$([System.Text.RegularExpressions.Regex]::Match($(Api), '(?s)\tinternal DrnBusinessRefusal BusinessPay\(.*?\r?\n\t\}').Value)</Pay>
+      <Refusal>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)private static DrnBusinessRefusal Refusal\( BankPostResult.*?};').Value)</Refusal>
+    </PropertyGroup>
+    <Error Condition="'$(Donate)' == '' or '$(Pay)' == '' or '$(Refusal)' == ''" Text="A copied member was not found" />
+    <ItemGroup>
+      <Copied Include="using DarkRPNext%3B" />
+      <Copied Include="public sealed partial class GameManager {" />
+      <Copied Include="$([MSBuild]::Escape($(Donate)))%0A$([MSBuild]::Escape($(Pay)))%0A$([MSBuild]::Escape($(Refusal)))%0A}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(Copied)" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Members.g.cs" /></ItemGroup>
+  </Target>
+</Project>

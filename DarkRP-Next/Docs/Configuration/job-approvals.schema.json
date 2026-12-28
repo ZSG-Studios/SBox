@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Server addon job approvals",
+  "type": "object",
+  "propertyNames": {
+    "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])",
+    "not": { "enum": ["drn.citizen", "drn.courier"] }
+  },
+  "additionalProperties": {
+    "type": "object",
+    "oneOf": [
+      {
+        "properties": {
+          "MaxOccupants": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+        },
+        "required": ["MaxOccupants"],
+        "additionalProperties": false
+      },
+      {
+        "properties": {
+          "Enabled": { "const": false }
+        },
+        "required": ["Enabled"],
+        "additionalProperties": false
+      }
+    ]
+  }
+}

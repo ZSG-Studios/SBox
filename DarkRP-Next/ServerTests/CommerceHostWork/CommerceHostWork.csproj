@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-11 processing and rewards, RUN on the host's own code over the real profile journal and sessions (TestJournal as
+       storage). GameManager.Processing (both halves), GameManager.Activities (ActivitiesPay, CityReward, ServerReward),
+       BusinessRewards (the capped treasury reward) and BusinessPayouts are compiled as they are; the business post,
+       retry and budget members are copied unchanged at build time. Also the money Stores moves: the real
+       StoreBusinessAdapter, Businesses facade, BusinessBook and its sale, markup, wholesale and car sale posts. Engine and surrounding services are stand-ins. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS8632;CS0067</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+    <Mod>$(Rp)/Modules</Mod>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Gameplay/TestJournal.cs" />
+    <Compile Include="$(Mod)/Production/Server/GameManager.Processing.Server.cs;$(Mod)/Production/Shared/DrnRecipe.cs" />
+    <Compile Include="$(Mod)/../Core/Server/DrnInventoryRoom.Server.cs" />
+    <Compile Include="$(Mod)/Activities/Server/GameManager.Activities.Server.cs" />
+    <Compile Include="$(Mod)/Business/Server/BusinessRewards.Server.cs;$(Mod)/Business/Server/BusinessPayouts.Server.cs;$(Mod)/Business/Server/BusinessLedger.Server.cs;$(Mod)/Business/Server/BusinessBook.Server.cs;$(Mod)/Business/Shared/DrnBusiness.cs" />
+    <Compile Include="$(Rp)/Configuration/CityBudgetPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+    <Compile Include="$(Rp)/Core/Server/Accounts/*.Server.cs;$(Rp)/Api/Jobs.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Core/Server/DrnWriterLock.Server.cs;$(Rp)/Modules/Business/Server/BusinessLogMerge.Server.cs" />
+    <Compile Include="$(Mod)/Characters/Server/Profile*.Server.cs;$(Mod)/Characters/Server/BusinessLedger.Profiles.Server.cs;$(Mod)/Characters/Server/BankLedger.Profiles.Server.cs" />
+    <Compile Include="$(Mod)/Banking/Server/BankLedger.Server.cs;$(Mod)/Banking/Shared/DrnBanking.cs" />
+    <Compile Include="$(Mod)/Stores/Server/StoreBusinessAdapter.Server.cs;$(Mod)/Stores/Server/StoreBusiness.Server.cs;$(Mod)/Stores/Shared/DrnStores.cs;$(Mod)/Equipment/Shared/DrnItemDefinition.cs;$(Mod)/Equipment/Shared/DrnInventoryWire.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Host>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Mod)/Business/Server/GameManager.Business.Server.cs'))</Host>
+      <Api>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Mod)/Business/Server/Businesses.Server.cs'))</Api>
+      <Wire>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Mod)/Production/Shared/GameManager.Processing.cs'))</Wire>
+      <WireStart>$(Wire.IndexOf('namespace DarkRPNext'))</WireStart>
+      <Encode>$([System.Text.RegularExpressions.Regex]::Match($(Wire), '(?s)\tinternal const int ProcessRecipeListMax.*?Serialize\([^\r\n]*%3B').Value)</Encode>
+      <Record>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tinternal sealed record CityBudgetRecord\(.*?%3B\r?\n').Value)</Record>
+      <LineRecord>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tinternal sealed record CityBudgetLineRecord\(.*?%3B').Value)</LineRecord>
+      <Budget>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tinternal \(int Tax, IReadOnlyList&lt;[^\r\n]*EffectiveBudget\(\).*?\r?\n\t\}').Value)</Budget>
+      <Uncertain>$([System.Text.RegularExpressions.Regex]::Match($(Host), 'private readonly Dictionary&lt;Guid, BusinessEntry&gt; uncertainEntries = new\(\)%3B').Value)</Uncertain>
+      <Tax>$([System.Text.RegularExpressions.Regex]::Match($(Host), 'internal int SalesTaxPercent => [^\r\n]*').Value)</Tax>
+      <Pending>$([System.Text.RegularExpressions.Regex]::Match($(Host), 'internal bool HasUncertainPost\( [^\r\n]*').Value)</Pending>
+      <Ledger>$([System.Text.RegularExpressions.Regex]::Match($(Api), 'internal bool HasBusinessLedger => [^\r\n]*').Value)</Ledger>
+      <Balance>$([System.Text.RegularExpressions.Regex]::Match($(Api), 'internal long\? BusinessBalance\( [^\r\n]*').Value)</Balance>
+      <Retry>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate DrnBusinessRefusal\? RetryUncertain\(.*?\r?\n\t\}').Value)</Retry>
+      <Confirmed>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void LogConfirmed\(.*?\r?\n\t\}').Value)</Confirmed>
+      <Post>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tinternal BankPostResult PostBusiness\(.*?\r?\n\t\}').Value)</Post>
+      <Map>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate static DrnBusinessRefusal Refusal\(.*?\r?\n\t\}%3B').Value)</Map>
+      <After>$([System.Text.RegularExpressions.Regex]::Match($(Api), '(?s)\tprivate void AfterPay\(.*?\r?\n\t\}').Value)</After>
+      <FacadeFrom>$(Api.IndexOf('// -------------------------------------------------------------- records'))</FacadeFrom>
+      <FacadeTo>$(Api.IndexOf('public sealed partial class GameManager'))</FacadeTo>
+      <MoneyFrom>$(Api.IndexOf('internal DrnBusinessRefusal BusinessPay('))</MoneyFrom>
+      <Cash>$([System.Text.RegularExpressions.Regex]::Match($(Api), '(?s)\tprivate int CashShare\(.*?%3B\r?\n').Value)</Cash>
+    </PropertyGroup>
+    <Error Condition="'$(Record)' == '' or '$(Budget)' == '' or '$(Uncertain)' == '' or '$(Retry)' == '' or '$(Confirmed)' == '' or '$(Post)' == '' or '$(Map)' == '' or '$(After)' == '' or '$(Cash)' == '' or '$(FacadeFrom)' == '-1' or '$(MoneyFrom)' == '-1'" Text="A copied member was not found" />
+    <PropertyGroup><Enums>$(Wire.Substring($(WireStart)))</Enums></PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Wire.g.cs" Overwrite="true" Lines="using System.Text.Json%3B%0Apublic sealed partial class GameManager {%0A$([MSBuild]::Escape($(Encode)))%0A}%0A$([MSBuild]::Escape($(Enums)))" />
+    <PropertyGroup><Facade>$(Api.Substring($(FacadeFrom), $([MSBuild]::Subtract($(FacadeTo), $(FacadeFrom)))))</Facade><Money>$(Api.Substring($(MoneyFrom)))</Money></PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using DarkRPNext%3B%0Apublic sealed partial class GameManager {%0A$([MSBuild]::Escape($(Record)))%0A$([MSBuild]::Escape($(LineRecord)))%0A$([MSBuild]::Escape($(Budget)))%0A$([MSBuild]::Escape($(Uncertain)))%0A$([MSBuild]::Escape($(Retry)))%0A$([MSBuild]::Escape($(Confirmed)))%0A$([MSBuild]::Escape($(Post)))%0A$([MSBuild]::Escape($(Map)))%0A$([MSBuild]::Escape($(After)))%0A$([MSBuild]::Escape($(Cash)))%0A$([MSBuild]::Escape($(Tax)))%0A$([MSBuild]::Escape($(Pending)))%0A$([MSBuild]::Escape($(Ledger)))%0A$([MSBuild]::Escape($(Balance)))%0A}%0Apublic sealed partial class GameManager {%0A$([MSBuild]::Escape($(Money)))%0Anamespace DarkRPNext {%0Ainternal static class Businesses {%0A static GameManager Host => GameManager.Current%3B static void RaiseDuty( string id, long account, bool on ) { }%0A$([MSBuild]::Escape($(Facade)))" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs;$(IntermediateOutputPath)Wire.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

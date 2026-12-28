@@ -1,0 +1,49 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* The menu button of the small-screen drawer. A direct child of the menu frame: it marks the frame "small" and
+   "rail-open", and the shell's styles do the rest. Hidden on screens with room for the rail. *@
+<root>
+	<DrnButton class="drn-rail-toggle" Icon=@(Open ? "close" : "menu") Variant=@DrnButton.Kind.Ghost
+		Tooltip=@(Open ? "Close the list" : "All pages") Pressed=@(() => { Open = !Open; }) />
+</root>
+
+@code {
+	/// <summary>What the menu is showing; a change closes the drawer.</summary>
+	[Parameter] public string Page { get; set; }
+
+	public bool Open { get; private set; }
+	private string shown;
+
+	public DrnRailDrawer() => AddClass( "drn-rail-drawer" );
+
+	/// <summary>True when the drawer was open and is now shut (Escape).</summary>
+	public bool Close()
+	{
+		if ( !Open ) return false;
+		Open = false;
+		return true;
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		var frame = Parent;
+		if ( frame is null ) return;
+		var window = Screen.Width;
+		var small = DrnSmallScreen.Is( frame.Box.Rect.Width * frame.ScaleFromScreen, window );
+		if ( shown != Page )
+		{
+			shown = Page;
+			Open = false;
+		}
+		if ( !small ) Open = false;
+		frame.SetClass( "small", small );
+		frame.SetClass( "rail-open", Open );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Open );
+}

@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- R-01: the police job is reached only by going on duty, is held only while on duty and pays no job salary.
+       CityJobs and SalaryPolicy are compiled as they are; the job join and duty switch methods are copied unchanged
+       from their sources at build time and run against small stand-ins (Program.cs).
+       Run: dotnet run \-\-project ServerTests/PoliceJob/PoliceJob.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Core/Server/CityJobs.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+    <Compile Include="$(Rp)/Configuration/SalaryPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Jobs>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Jobs/Server/GameManager.AddonJobs.Server.cs'))</Jobs>
+      <Duty>$([System.IO.File]::ReadAllText('$(Rp)/Core/Server/GameManager.BusinessDuty.Server.cs'))</Duty>
+      <Join>$([System.Text.RegularExpressions.Regex]::Match($(Jobs), '(?s)\tprivate string ApplyJob\(.*?\r?\n\t\}').Value)</Join>
+      <Keep>$([System.Text.RegularExpressions.Regex]::Match($(Jobs), '(?s)\tprivate Func&lt;string, bool&gt; CaptureJobApproval\(.*?;\r?\n').Value)</Keep>
+      <Sweep>$([System.Text.RegularExpressions.Regex]::Match($(Jobs), '(?s)\tprivate void ReconcileJobs\(\).*?\r?\n\t\}').Value)</Sweep>
+      <Seats>$([System.Text.RegularExpressions.Regex]::Match($(Jobs), '(?s)\tprivate static bool HoldsJob\(.*?\r?\n\t\}').Value)</Seats>
+      <Gear>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(Rp)/Core/Server/GameManager.JobLoadout.Server.cs')), '(?s)\tstatic partial void ReadJobLoadout\(.*?(?=\r?\n\r?\n\t/// &lt;summary&gt;Every)').Value)</Gear>
+      <Switch>$([System.Text.RegularExpressions.Regex]::Match($(Duty), '(?s)\tprivate void ApplyBusinessDuty\(.*?\r?\n\t\}').Value)</Switch>
+      <Role>$([System.Text.RegularExpressions.Regex]::Match($(Duty), '(?s)\tprivate static string BusinessRoleJob\(.*?\r?\n\t\}').Value)</Role>
+      <Held>$([System.Text.RegularExpressions.Regex]::Match($(Duty), '(?s)\tprivate bool OnDutyAsJob\(.*?;\r?\n').Value)</Held>
+    </PropertyGroup>
+    <Error Condition="'$(Join)' == '' or '$(Keep)' == '' or '$(Switch)' == '' or '$(Role)' == '' or '$(Held)' == '' or '$(Sweep)' == '' or '$(Seats)' == '' or '$(Gear)' == ''" Text="A copied member was not found in its source file" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using DarkRPNext%3B%0Ausing DarkRPNext.Api%3B%0Apublic sealed partial class GameManager {%0A$([MSBuild]::Escape($(Join)))%0A$([MSBuild]::Escape($(Keep)))%0A$([MSBuild]::Escape($(Switch)))%0A$([MSBuild]::Escape($(Role)))%0A$([MSBuild]::Escape($(Held)))%0A$([MSBuild]::Escape($(Sweep)))%0A$([MSBuild]::Escape($(Seats)))%0A$([MSBuild]::Escape($(Gear)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

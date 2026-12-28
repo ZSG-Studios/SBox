@@ -1,0 +1,63 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnSlotPanel
+
+<root>
+	@if ( !string.IsNullOrEmpty( Icon ) )
+	{
+		<div class="drn-row-icon"><IconPanel class="drn-icon" style=@(DrnIconCentre.Balance( Icon )) Text=@Icon /></div>
+	}
+	<div class="drn-row-text">
+		<Label class="drn-label" Tokenize=@false Text=@Title />
+		@if ( !string.IsNullOrEmpty( Detail ) )
+		{
+			<Label class="drn-caption" Tokenize=@false Text=@Detail />
+		}
+	</div>
+	@if ( ChildContent != null )
+	{
+		<div class="drn-row-trailing">@ChildContent</div>
+	}
+	@if ( Selectable )
+	{
+		<IconPanel class="drn-row-mark" Text=@(Selected ? "check_circle" : "radio_button_unchecked") />
+	}
+</root>
+
+@code {
+	[Parameter] public string Icon { get; set; }
+	[Parameter] public string Title { get; set; }
+	/// <summary>Secondary line in muted text.</summary>
+	[Parameter] public string Detail { get; set; }
+	[Parameter] public bool Selected { get; set; }
+	/// <summary>A choice in a list: reserves a mark at the right (radio when not chosen, check when Selected), so choosing never moves anything.</summary>
+	[Parameter] public bool Selectable { get; set; }
+	/// <summary>Makes the row focusable and clickable.</summary>
+	[Parameter] public Action Pressed { get; set; }
+	/// <summary>Compact height for long lists (roster): $drn-button-compact high, smaller icon box. Same as class="dense".</summary>
+	[Parameter] public bool Dense { get; set; }
+
+	public DrnListRow() => AddClass( "drn-row" );
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "selected", Selected );
+		SetClass( "clickable", Pressed != null );
+		if ( Dense ) AddClass( "dense" );
+		AcceptsFocus = Pressed != null;
+		// Settings rows show one line of Detail; the whole text is in the tooltip.
+		if ( Parent is { } host && (host.HasClass( "settings-rows" ) || host.HasClass( "crosshair-styles" )) ) Tooltip = Detail;
+	}
+
+	protected override void OnClick( MousePanelEvent e )
+	{
+		base.OnClick( e );
+		if ( Pressed == null ) return;
+		e.StopPropagation();
+		Pressed();
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Revision, Icon, Title, Detail, ChildContent, Selectable, Selected );
+}

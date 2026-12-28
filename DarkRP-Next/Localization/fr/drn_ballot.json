@@ -1,0 +1,13 @@
+{
+    "drn.ballot.proposal": "Proposition",
+    "drn.ballot.confirmation": "L’envoi ferme le bulletin. Choisissez Lire les réponses ou appuyez sur F6 pour vérifier si le serveur a enregistré votre vote.",
+    "drn.ballot.choice": "Sélection actuelle · Non envoyée",
+    "drn.ballot.rule": "Un vote par compte présent à l’ouverture du scrutin. Le serveur vérifie votre admissibilité.",
+    "drn.ballot.title": "Vote citoyen",
+    "drn.ballot.clock": "Fin du vote dans {0} s",
+    "drn.ballot.keys": "↑ / ↓ ou clic pour choisir · Entrée pour envoyer · Tab pour naviguer · PgUp / PgDn pour défiler",
+    "drn.ballot.selected": "Sélectionné",
+    "drn.ballot.cancel": "Fermer sans voter [Échap]",
+    "drn.ballot.submit": "Envoyer le vote · Choix {0}",
+    "drn.ballot.empty": "Choisissez une option pour voter"
+}

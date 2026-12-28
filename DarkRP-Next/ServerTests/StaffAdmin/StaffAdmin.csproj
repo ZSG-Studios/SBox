@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Staff Admin (UI-Plan §31; 82e2d48, bd9970e, 318f294, 9190758, 4671215): the shared types, StaffGroups (validation,
+       inheritance, change/save/rollback, load), StaffRecords (sanctions, players seen, the drn_staff store and its R-55
+       copy) and StaffAudit compiled as they are on Doubles.cs. ModerationRoles.ReadIndividualAccount (with
+       IndividualBase) is copied unchanged from its source at build time. The host request handler, the console
+       commands and the client staff screens need the engine and are read as source for the contract checks. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Moderation/Shared/DrnStaffAdmin.Types.cs;$(Rp)/Modules/Moderation/Shared/DrnSafeguardCatalog.cs;$(Rp)/Modules/Moderation/Server/StaffGroups.Server.cs;$(Rp)/Modules/Moderation/Server/StaffRecords.Server.cs;$(Rp)/Modules/Moderation/Server/StaffAudit.Server.cs" />
+    <None Include="$(Rp)/Modules/Moderation/Server/DrnStaffAdmin.Server.cs;$(Rp)/Modules/Moderation/Server/DrnStaffAdmin.Sanctions.Server.cs;$(Rp)/Modules/Moderation/Server/DrnStaffAdmin.AddonSettings.Server.cs;$(Rp)/Modules/Moderation/Server/StaffAccess.Server.cs;$(Rp)/Modules/Moderation/Server/StaffLiveSettings.Server.cs;$(Rp)/Modules/Moderation/Shared/DrnStaffAdmin.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Assets/drn/Server/DrnBuildkit.server.csx;../../Assets/drn/Server/DrnAddonLimitWriter.server.csx" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Assets/safeguard/Server/SafeguardAdminRules.server.csx" Link="sources/SafeguardAdminRules.server.csx" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Client/Interface/Staff/*.cs;$(Rp)/Client/Interface/Staff/*.razor" Link="client/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="ModerationRolesCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <RolesFile>$(IntermediateOutputPath)ModerationRoles.g.cs</RolesFile>
+      <RolesText>$([System.IO.File]::ReadAllText('$(Rp)/Configuration/ModerationRoles.Server.cs'))</RolesText>
+      <BaseSource>$([System.Text.RegularExpressions.Regex]::Match($(RolesText), 'private const long IndividualBase = [^;]*;').Value)</BaseSource>
+      <ReadSource>$([System.Text.RegularExpressions.Regex]::Match($(RolesText), '(?s)\tinternal static long ReadIndividualAccount\( string text \)\r?\n\t\{.*?\r?\n\t\}').Value)</ReadSource>
+    </PropertyGroup>
+    <Error Condition="'$(BaseSource)' == '' or '$(ReadSource)' == ''" Text="ReadIndividualAccount or IndividualBase not found in ModerationRoles.Server.cs" />
+    <WriteLinesToFile File="$(RolesFile)" Lines="using System.Text.Json%3B namespace DarkRPNext%3B internal static class ModerationRoles {$([MSBuild]::Escape($(BaseSource)))$([MSBuild]::Escape($(ReadSource)))}" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(RolesFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

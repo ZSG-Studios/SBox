@@ -1,0 +1,49 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// World nameplate on the player's WorldPanel (1024×512 panel units). Colours from drn-* classes;
+// the job dot is the one inline colour (job data). Sized for reading at a few metres, no larger.
+DrnNameplate {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	align-items: center;
+	justify-content: center;
+	font-family: $drn-font;
+	pointer-events: none;
+
+	* { pointer-events: none; }
+
+	.plate {
+		flex-direction: row;
+		align-items: center;
+		max-width: calc( $drn-tile-size * 8 );
+		gap: $drn-space-sm;
+		padding: $drn-space-xs $drn-space-md;
+		border-radius: $drn-radius-md;
+		opacity: 0.92;
+	}
+	.dot {
+		width: $drn-space-md;
+		height: $drn-space-md;
+		border-radius: $drn-space-sm;
+		flex-shrink: 0;
+	}
+	.lines { flex-direction: column; min-width: 0; }
+	.job {
+		font-size: $drn-hud-value;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.name {
+		font-size: $drn-hud-hero;
+		font-weight: $drn-weight-bold;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		min-width: 0;
+	}
+	.speaking, .party { font-size: $drn-hud-hero; }
+}

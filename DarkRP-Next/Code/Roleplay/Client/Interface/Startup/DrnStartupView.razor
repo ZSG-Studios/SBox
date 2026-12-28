@@ -1,0 +1,304 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+<root class=@((compact ? (guide && shortView ? "compact short-guide" : shortView ? "compact short" : "compact") : "wide") + (DrnPreJoinLook.HighContrast ? " hc" : "")) style=@($"background-color: {palette.Background}; color: {palette.Text};" + DrnPreJoinLook.ScaleStyle())>
+    @{
+        var epoch = revision;
+        var primaryStyle = $"background-color: {palette.Accent}; color: {palette.AccentInk};";
+        var primaryRing = $"border-color: {palette.AccentInk};";
+        var secondaryRing = $"border-color: {palette.Text};";
+        var secondaryStyle = $"background-color: {palette.Raised}; color: {palette.Text};";
+        var quietStyle = $"background-color: {palette.Panel}; color: {palette.Text};";
+        var showSkyline = false;
+        try
+        {
+            var skyline = Texture.Load( "ui/drn/downtown.png" );
+            showSkyline = skyline != null && skyline.IsValid() && !skyline.IsError && skyline.Width > 0 && skyline.Height > 0;
+        }
+        catch ( Exception ) { }
+    }
+    @if ( showSkyline )
+    {
+        <div class="skyline"></div>
+    }
+    <div class="shade"></div>
+    @* The column always sits on the fixed dark shade, so its own text uses the dark-backdrop ink (Default), whatever the preset. Buttons keep the chosen palette. *@
+    <div class="column" style="color: @DrnTheme.Default.Text;">
+        @if ( hasWordmark )
+        {
+            <img class="wordmark" src="/ui/drn/wordmark.png" />
+        }
+        else
+        {
+            <label class="brand-title">DarkRP Next</label>
+        }
+        <div class="content" @key=@epoch>
+            <div class="eyebrow" style="color: @DrnTheme.OnDark( palette.Accent );"><div class="rule" style="background-color: @DrnTheme.OnDark( palette.Accent );"></div><label>MULTIPLAYER ROLEPLAY</label></div>
+            @if ( guide )
+            {
+                <label class="title">Getting started</label>
+                <div class="steps">
+                    @foreach ( var (key, text) in GuideRows )
+                    {
+                        <div class="step">
+                            <label class="key" style=@($"color: {DrnTheme.OnDark( palette.Accent )};")>@key</label>
+                            <label class="what">@text</label>
+                        </div>
+                    }
+                </div>
+                <div class="actions">
+                    <button class="primary" style=@primaryStyle @ref="goBack" @onclick=@(() => Select( epoch, GuideBack ))>
+                        <div class="action-ring" style=@primaryRing></div>
+                        <IconPanel Text="arrow_back" /><label>Back</label>
+                    </button>
+                </div>
+            }
+            else
+            {
+                <label class="title">Welcome to</label>
+                <label class="title accent" style="color: @DrnTheme.OnDark( palette.Accent );">Downtown</label>
+                @if ( !string.IsNullOrWhiteSpace( notice ) )
+                {
+                    <div class="notice" style=@($"border-color: {DrnTheme.OnDark( palette.Warning )};")>
+                        <IconPanel Text="wifi_off" style=@($"color: {DrnTheme.OnDark( palette.Warning )};") />
+                        <label>@notice</label>
+                    </div>
+                }
+                <div class="actions">
+                    @if ( servers != null )
+                    {
+                        <button class="primary" style=@primaryStyle @ref="browse" @onclick=@(() => Select( epoch, Browse ))>
+                            <div class="action-ring" style=@primaryRing></div>
+                            <IconPanel Text="dns" /><label>Browse servers</label><IconPanel class="arrow" Text="arrow_forward" />
+                        </button>
+                    }
+                    <button class="secondary" style=@secondaryStyle @ref="help" @onclick=@(() => Select( epoch, Help ))>
+                        <div class="action-ring" style=@secondaryRing></div>
+                        <IconPanel Text="menu_book" /><label>Getting started</label>
+                    </button>
+                    <div class="pair">
+                        @if ( settings != null )
+                        {
+                            <button class="quiet" style=@quietStyle @ref="prefs" @onclick=@(() => Select( epoch, Settings ))>
+                                <div class="action-ring" style=@secondaryRing></div>
+                                <IconPanel Text="settings" /><label>Settings</label>
+                            </button>
+                        }
+                        @if ( controls != null )
+                        {
+                            <button class="quiet" style=@quietStyle @ref="keys" @onclick=@(() => Select( epoch, Controls ))>
+                                <div class="action-ring" style=@secondaryRing></div>
+                                <IconPanel Text="keyboard" /><label>Controls</label>
+                            </button>
+                        }
+                    </div>
+                    @if ( leave != null )
+                    {
+                        <button class="back" style=@quietStyle @ref="goBack" @onclick=@(() => Select( epoch, Back ))>
+                            <div class="action-ring" style=@secondaryRing></div>
+                            <IconPanel Text="arrow_back" /><label>Back</label>
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</root>
+
+@code {
+    // Action indices. Origin keeps the same numbering so focus returns to the last used control.
+    // Getting started: one key or place, one short phrase.
+    // Every key shows the player's own binding (Settings · Controls).
+    private static (string Key, string Text)[] GuideRows => new[]
+    {
+        ( "Browse servers", "Join a city" ),
+        ( Bound( DrnControl.City, "M" ), "City menu" ),
+        ( Bound( DrnControl.SpawnMenu, "Q" ), "Build" ),
+        ( Bound( DrnControl.InspectMenu, "C" ), "Inspect objects" ),
+        ( Bound( DrnControl.HotbarSelect1, "Alt+1" ), "Hotbar 1 (2 and 3 alike)" ),
+        ( Bound( DrnControl.ScoreboardHold, "Tab" ), "Players and reports" ),
+    };
+
+    private static string Bound( DrnControl control, string fallback )
+    {
+        try { var chord = DrnControls.Binding( control ); return chord.IsOff ? "Off" : chord.Label; }
+        catch ( Exception ) { return fallback; }
+    }
+
+    private const int Browse = 0, Help = 1, Back = 2, GuideBack = 3, Settings = 4, Controls = 5;
+
+    /// <summary>Optional startup actions. Each one is offered only when its owner supplies it.</summary>
+    public sealed record Actions( Action Servers, Action Back, Action Settings = null, Action Controls = null,
+        string Notice = null, Func<bool> CanInteract = null );
+
+    private DrnTheme.Palette palette = DrnTheme.Default;
+    private bool hasWordmark;
+    private Panel host;
+    private Func<bool> owns;
+    private Func<bool> canInteract;
+    private bool Interactive => canInteract?.Invoke() ?? true;
+    private Action servers, leave, settings, controls;
+    private string notice;
+    private Panel browse, help, goBack, prefs, keys;
+    private int revision;
+    private bool guide, compact, shortView, focusOnce;
+    public int Origin { get; private set; }
+    public bool Retired { get; private set; }
+    internal bool ShowingGuide => guide;
+
+    public static DrnStartupView Mount( Panel parent, Func<bool> ownsMenu, Action browseServers,
+        Action back, int origin = 0 ) =>
+        Mount( parent, ownsMenu, new Actions( browseServers, back ), origin );
+
+    public static DrnStartupView Mount( Panel parent, Func<bool> ownsMenu, Actions actions, int origin = 0 ) =>
+        MountCore( parent, ownsMenu, actions ?? new Actions( null, null ), origin, LoadWordmark );
+
+    private static Texture LoadWordmark()
+    {
+        // Resolve the bundled PNG once per mount, outside the render loop.
+        try { return Texture.Load( "ui/drn/wordmark.png" ); }
+        catch ( Exception ) { return null; }
+    }
+
+    private static DrnStartupView MountCore( Panel parent, Func<bool> ownsMenu, Actions actions, int origin,
+        Func<Texture> resolve, DrnTheme.Palette previewPalette = null )
+    {
+        if ( !Live( parent ) || ownsMenu?.Invoke() != true ) return null;
+        var artwork = resolve();
+        return new DrnStartupView
+        {
+            palette = previewPalette ?? DrnTheme.ReadMenuPalette(),
+            hasWordmark = artwork != null && artwork.IsValid() && !artwork.IsError && artwork.Width > 0 && artwork.Height > 0,
+            host = parent, owns = ownsMenu, servers = actions.Servers, leave = actions.Back,
+            settings = actions.Settings, controls = actions.Controls, canInteract = actions.CanInteract,
+            notice = actions.Notice, Origin = origin, focusOnce = true, Parent = parent
+        };
+    }
+
+    private static bool Live( Panel p ) => p.IsValid() && !p.IsDeleting;
+    private bool Inside( Panel p ) => Live( p ) && p.AncestorsAndSelf.Contains( this );
+    private bool Free => (InputFocus.Current == null || Inside( InputFocus.Current )) &&
+        (InputFocus.Next == null || Inside( InputFocus.Next ));
+    private bool Current => !Retired && Live( this ) && Live( host ) && ReferenceEquals( Parent, host ) && owns?.Invoke() == true;
+
+    private Panel Target( int index ) => index switch
+    {
+        Browse => browse, Help => help, Back or GuideBack => goBack,
+        Settings => prefs, Controls => keys, _ => null
+    };
+
+    private Action ActionFor( int index ) => index switch
+    {
+        Browse => servers, Back => leave, Settings => settings, Controls => controls, _ => null
+    };
+
+    public override void Tick()
+    {
+        base.Tick();
+        if ( Retired ) return;
+        if ( !Current ) { Retire(); return; }
+        // The dock blocks input but the menu remains visible underneath.
+        var interactive = Interactive;
+        if ( !interactive ) ReleaseFocus();
+        else if ( !Free || InputFocus.Next != null || InputFocus.Current != null || !DrnFocus.Has )
+            focusOnce = false;
+        var bounds = Parent.Box.RectInner;
+        var scale = ScaleFromScreen;
+        if ( bounds.Width <= 0 || bounds.Height <= 0 || !float.IsFinite( scale ) || scale <= 0 ) return;
+        var narrow = bounds.Width * scale < 930 || bounds.Height * scale < 640;
+        var shortHeight = bounds.Height * scale < 560;
+        if ( compact != narrow || shortView != shortHeight )
+        {
+            compact = narrow;
+            shortView = shortHeight;
+            StateHasChanged();
+        }
+        if ( !interactive || !focusOnce ) return;
+
+        Panel target;
+        if ( guide ) target = goBack;
+        else
+        {
+            target = Target( Origin );
+            if ( !Inside( target ) ) target = servers != null ? browse : help;
+        }
+        if ( !Inside( target ) || target.Box.Rect.Height <= 0 ) return;
+        focusOnce = false;
+        target.Focus();
+    }
+
+    private void Select( int epoch, int index )
+    {
+        var target = Target( index );
+        if ( !Current || !Interactive || revision != epoch || !DrnFocus.Has || !Free || !Inside( target ) ||
+            (InputFocus.Next != null && InputFocus.Next != InputFocus.Current && InputFocus.Next != target) ) return;
+        if ( index == Help || index == GuideBack )
+        {
+            Origin = Help;
+            guide = index == Help;
+            revision++;
+            ReleaseFocus();
+            browse = help = goBack = prefs = keys = null;
+            focusOnce = true;
+            StateHasChanged();
+            return;
+        }
+        var action = ActionFor( index );
+        if ( action == null ) return;
+        Origin = index;
+        Retire();
+        action();
+    }
+
+    public override void OnButtonTyped( ButtonEvent e )
+    {
+        var ownsKey = Current && Interactive && DrnFocus.Has && Free && Inside( InputFocus.Current ) &&
+            (InputFocus.Next == null || InputFocus.Next == InputFocus.Current);
+        if ( ownsKey && !guide && (e.Button == "up" || e.Button == "down") )
+        {
+            var buttons = new[] { browse, help, prefs, keys, goBack }.Where( Inside ).ToArray();
+            int index = Array.IndexOf( buttons, InputFocus.Current );
+            if ( index >= 0 )
+            {
+                var step = e.Button == "up" ? -1 : 1;
+                if ( buttons[(index + step + buttons.Length) % buttons.Length].Focus() )
+                {
+                    e.StopPropagation = true;
+                    return;
+                }
+            }
+        }
+        if ( e.Button == "escape" && ownsKey && (guide || leave != null) )
+        {
+            e.StopPropagation = true;
+            Select( revision, guide ? GuideBack : Back );
+            return;
+        }
+        base.OnButtonTyped( e );
+    }
+
+    private void ReleaseFocus()
+    {
+        if ( InputFocus.Next != null && !Inside( InputFocus.Next ) ) return;
+        if ( Inside( InputFocus.Next ) ) InputFocus.Next.Blur();
+        if ( InputFocus.Next == null && Inside( InputFocus.Current ) ) InputFocus.Current.Blur();
+    }
+
+    public void Retire()
+    {
+        if ( Retired ) return;
+        Retired = true;
+        revision++;
+        host = null;
+        owns = null;
+        canInteract = null;
+        servers = leave = settings = controls = null;
+        Style.Display = DisplayMode.None;
+        ReleaseFocus();
+        Delete( true );
+    }
+}

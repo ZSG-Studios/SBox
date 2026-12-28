@@ -1,0 +1,14 @@
+{
+  "Title": "Pine Steps Seed Exchange",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "pinesteps_board",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "pinesteps/garden.drnboard\npinesteps/PineStepsReader.csx",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

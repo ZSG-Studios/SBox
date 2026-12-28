@@ -1,0 +1,326 @@
+@using System
+@using System.Linq
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* M-menu Messages (rail id "messages"): private messages, letters, party/business/job channels, the bulletin board in
+   use, event messages and the block list. Reads DrnComms; every action is a request the host checks again
+   (Modules/Communication/Shared/DrnCommsHost.cs). Design: Docs/Communication.md. *@
+<root class=@(view == DrnCommsView.Inbox || PageState != DrnPage.Status.Ready
+	|| view == DrnCommsView.Board && BoardState != BoardLoad.Ready ? "drn-msg-single" : "")>
+	<DrnPage Columns=@true Title="Messages" Subtitle=@Subtitle State=@PageState StateTitle=@StateTitle StateDetail=@StateDetail
+		StateIcon="mail" Retry=@Refresh>
+		<Actions>
+			@if ( view == DrnCommsView.Inbox && State?.Mail.Any( m => m.Read && m.Kind == DrnMailKind.Message ) == true )
+			{
+				<DrnButton Text="Clear read" Icon="delete_sweep" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@ClearRead />
+			}
+			<DrnButton Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Refresh />
+		</Actions>
+		<Toolbar>
+			<DrnTabs Items=@Tabs Selected=@ViewId Changed=@SelectView />
+		</Toolbar>
+		<ChildContent>
+			@if ( showReplies )
+			{
+				<DrnMessagesReplies />
+			}
+			else
+			{
+			switch ( view )
+			{
+				case DrnCommsView.Inbox:
+					<div class="drn-split fill drn-msg-split">
+						<DrnCard class="drn-split-side" Title="Conversations">
+							<Actions>
+								<DrnButton Text="New" Icon="edit" Compact=@true Disabled=@(!State.MessagesOn) Pressed=@StartNew />
+							</Actions>
+							<ChildContent>
+								<div class="drn-list">
+									@foreach ( var thread in Threads )
+									{
+										var t = thread;
+										<DrnListRow Icon=@(t.Unread > 0 ? "mark_email_unread" : "person") Title=@t.Name Detail=@t.Preview
+											Selectable=@true Selected=@(selected == t.Account && !composing) Pressed=@(() => Open( t.Account ))>
+											<ChildContent>
+												@if ( t.Unread > 0 )
+												{
+													<DrnBadge Text=@t.Unread.ToString() Kind=@DrnBadge.Tone.Accent />
+												}
+											</ChildContent>
+										</DrnListRow>
+									}
+									@if ( !Threads.Any() )
+									{
+										<Label class="drn-caption" Tokenize=@false Text="No messages yet." />
+									}
+								</div>
+							</ChildContent>
+						</DrnCard>
+						<DrnCard class="drn-split-main" Title=@ThreadTitle Subtitle=@ThreadSubtitle>
+							<Actions>
+								@if ( !composing && selected > 0 )
+								{
+									<DrnButton Text=@(DrnComms.IsMuted( selected ) ? "Unmute" : "Mute") Icon=@(DrnComms.IsMuted( selected ) ? "notifications" : "notifications_off")
+										Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => Mute( selected, !DrnComms.IsMuted( selected ) )) />
+									<DrnButton Text="Block" Icon="block" Compact=@true Variant=@DrnButton.Kind.Danger Disabled=@(Busy || DrnComms.IsBlocked( selected ))
+										Pressed=@(() => Block( selected, true )) />
+								}
+							</Actions>
+							<ChildContent>
+								@if ( composing )
+								{
+									<DrnSelect Placeholder="Choose a player" Options=@PlayerOptions Selected=@(recipient > 0 ? recipient.ToString() : null)
+										Changed=@((string id) => { recipient = long.TryParse( id, out var a ) ? a : 0; }) />
+								}
+								@if ( composing || selected > 0 )
+								{
+									<div class="drn-stack drn-msg-thread">
+										@foreach ( var entry in ThreadEntries )
+										{
+											var e = entry;
+											<div class=@(e.Outgoing ? "drn-msg-line drn-msg-mine" : "drn-msg-line")>
+												<Label class="drn-caption drn-muted" Tokenize=@false Text=@LineHead( e ) />
+												<Label class="drn-text" Tokenize=@false Text=@e.Body />
+											</div>
+										}
+									</div>
+									<div class="drn-row-layout">
+										<DrnTextArea class="drn-grow" Placeholder="Write a message" Rows=@DrnTextArea.Size.Short MaxLength=@(State.MaxBody) Value=@draft
+											Changed=@((string text) => { draft = text; }) />
+										<DrnButton Text="Send" Icon="send" Variant=@DrnButton.Kind.Primary Disabled=@(!CanSend) Pressed=@SendMessage />
+									</div>
+								}
+								else
+								{
+									var none = !Threads.Any();
+									<DrnEmptyState Icon="forum" Title=@(none ? "Start a conversation" : "Pick a conversation")
+										Detail=@(none ? "Write to someone in the city." : "Or write to someone new.")>
+										<ChildContent>
+											<DrnButton Text="New message" Icon="edit" Variant=@DrnButton.Kind.Primary Disabled=@(!State.MessagesOn) Pressed=@StartNew />
+										</ChildContent>
+									</DrnEmptyState>
+								}
+							</ChildContent>
+						</DrnCard>
+					</div>
+					break;
+
+				case DrnCommsView.Letters:
+					<DrnCard Title="Write a letter" Subtitle=@LetterSubtitle>
+						<ChildContent>
+							<div class="drn-stack">
+								<DrnSelect Placeholder="To" Options=@LetterOptions Selected=@(recipient > 0 ? recipient.ToString() : null)
+									Changed=@((string id) => { recipient = long.TryParse( id, out var a ) ? a : 0; }) />
+								<DrnField Placeholder="Subject" MaxLength=@(State.MaxSubject) Value=@subject Changed=@((string text) => { subject = text; }) />
+								<DrnTextArea Placeholder="Your letter" MaxLength=@(State.MaxBody) Rows=@DrnTextArea.Size.Tall Value=@draft Changed=@((string text) => { draft = text; }) />
+								<div class="drn-row-layout">
+									<div class="drn-grow"></div>
+									<DrnButton Text="Hand over" Icon="front_hand" Disabled=@(!CanWriteLetter) Pressed=@HandLetter />
+									<DrnButton Text="Post" Icon="local_post_office" Variant=@DrnButton.Kind.Primary Disabled=@(!CanWriteLetter || !atMailbox) Pressed=@PostLetter />
+								</div>
+							</div>
+						</ChildContent>
+					</DrnCard>
+					<DrnCard Title="Letters" Subtitle=@WaitingLine>
+						<Actions>
+							@if ( State.LettersWaiting > 0 && atMailbox )
+							{
+								<DrnButton Text="Collect" Icon="markunread_mailbox" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@Collect />
+							}
+						</Actions>
+						<ChildContent>
+							<div class="drn-list">
+								@foreach ( var letter in Letters )
+								{
+									var l = letter;
+									<DrnListRow Icon=@(l.Outgoing ? "outgoing_mail" : l.Read ? "drafts" : "mail") Title=@l.Subject Detail=@LetterDetail( l )
+										Selectable=@true Selected=@(openEntry == l.Id) Pressed=@(() => OpenEntry( l ))>
+										<ChildContent>
+											<DrnButton Icon="delete" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => Delete( l.Id )) />
+										</ChildContent>
+									</DrnListRow>
+									@if ( openEntry == l.Id )
+									{
+										<Label class="drn-text drn-msg-body" Tokenize=@false Text=@l.Body />
+									}
+								}
+								@if ( !Letters.Any() )
+								{
+									<Label class="drn-caption" Tokenize=@false Text="No letters yet." />
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+					break;
+
+				case DrnCommsView.Channels:
+					<DrnCard Title=@(Channel?.Name ?? "Channels") Subtitle=@ChannelSubtitle>
+						<ChildContent>
+							@if ( State.Channels.Count == 0 )
+							{
+								<DrnEmptyState Icon="groups" Title="No channels" Detail="Join a party, a business or a job to talk with them here." />
+							}
+							else
+							{
+								<DrnTabs Chips=@true Items=@ChannelTabs Selected=@channelKey Changed=@((string id) => { channelKey = id; }) />
+								<div class="drn-stack drn-msg-thread">
+									@foreach ( var line in ChannelLines )
+									{
+										var l = line;
+										<div class=@(l.From == LocalAccount ? "drn-msg-line drn-msg-mine" : "drn-msg-line")>
+											<Label class="drn-caption drn-muted" Tokenize=@false Text=@($"{l.FromName} · {Ago( l.Unix )}") />
+											<Label class="drn-text" Tokenize=@false Text=@l.Text />
+										</div>
+									}
+									@if ( !ChannelLines.Any() )
+									{
+										<Label class="drn-caption" Tokenize=@false Text="Nothing said here yet." />
+									}
+								</div>
+								<div class="drn-row-layout">
+									<DrnField class="drn-grow" Placeholder=@($"Say to {Channel?.Name}") MaxLength=@(State.MaxBody) Value=@draft
+										Changed=@((string text) => { draft = text; }) />
+									<DrnButton Text="Send" Icon="send" Variant=@DrnButton.Kind.Primary Disabled=@(Busy || Channel is null || string.IsNullOrWhiteSpace( draft ))
+										Pressed=@SayOnChannel />
+								</div>
+							}
+						</ChildContent>
+					</DrnCard>
+					break;
+
+				case DrnCommsView.Board:
+					@if ( BoardState == BoardLoad.Loading )
+					{
+						<DrnEmptyState Icon="push_pin" Title="Opening the board" Detail="Reading the notices…" Loading=@true />
+					}
+					else if ( BoardState == BoardLoad.Failed )
+					{
+						<DrnEmptyState Icon="push_pin" Title="The board didn't load" Detail="The server didn't answer. Try again.">
+							<ChildContent>
+								<DrnButton Text="Retry" Icon="refresh" Compact=@true Pressed=@RetryBoard />
+							</ChildContent>
+						</DrnEmptyState>
+					}
+					else if ( DrnComms.Board is not { } board || !atBoard )
+					{
+						<DrnEmptyState Icon="push_pin" Title="No board open" Detail="Walk up to a bulletin board and use it to read and pin notices." />
+					}
+					else
+					{
+						<DrnCard Title=@board.Label Subtitle=@BoardSubtitle( board )>
+							<ChildContent>
+								<div class="drn-list">
+									@foreach ( var post in board.Posts )
+									{
+										var p = post;
+										<DrnListRow Icon="push_pin" Title=@p.Title Detail=@($"{p.AuthorName} · {Ago( p.Posted )} · {Left( p.Expires )}")
+											Selectable=@true Selected=@(openEntry == p.Id) Pressed=@(() => { openEntry = openEntry == p.Id ? null : p.Id; })>
+											<ChildContent>
+												@if ( p.Author == board.Viewer || board.Staff )
+												{
+													<DrnButton Text="Take down" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => Unpin( p.Id )) />
+												}
+											</ChildContent>
+										</DrnListRow>
+										@if ( openEntry == p.Id )
+										{
+											<Label class="drn-text drn-msg-body" Tokenize=@false Text=@p.Body />
+										}
+									}
+									@if ( board.Posts.Count == 0 )
+									{
+										<Label class="drn-caption" Tokenize=@false Text="No notices yet. Be the first." />
+									}
+								</div>
+							</ChildContent>
+						</DrnCard>
+						<DrnCard Title="Pin a notice" Subtitle=@(board.PostsLeft > 0 ? $"Stays up for {DrnCommsHost.Rules.BoardHours} hours." : "You can't pin more notices here right now.")>
+							<ChildContent>
+								<div class="drn-stack">
+									<DrnField Placeholder="Title" MaxLength=@(State.MaxSubject) Value=@subject Changed=@((string text) => { subject = text; }) />
+									<DrnTextArea Placeholder="Notice" MaxLength=@(State.MaxBody) Rows=@DrnTextArea.Size.Standard Value=@draft Changed=@((string text) => { draft = text; }) />
+									<div class="drn-row-layout">
+										<div class="drn-grow"></div>
+										<DrnButton Text="Pin" Icon="push_pin" Variant=@DrnButton.Kind.Primary
+											Disabled=@(Busy || board.PostsLeft <= 0 || string.IsNullOrWhiteSpace( subject ) || string.IsNullOrWhiteSpace( draft )) Pressed=@Pin />
+									</div>
+								</div>
+							</ChildContent>
+						</DrnCard>
+					}
+					break;
+
+				case DrnCommsView.Events:
+					<DrnCard Title="City events">
+						<ChildContent>
+							<div class="drn-list">
+								@foreach ( var entry in Events )
+								{
+									var e = entry;
+									<DrnListRow Icon=@(string.IsNullOrEmpty( e.Icon ) ? "campaign" : e.Icon) Title=@e.Subject Detail=@($"{Ago( e.Unix )}{(e.Read ? "" : " · New")}")
+										Selectable=@true Selected=@(openEntry == e.Id) Pressed=@(() => OpenEntry( e ))>
+										<ChildContent>
+											<DrnButton Icon="delete" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => Delete( e.Id )) />
+										</ChildContent>
+									</DrnListRow>
+									@if ( openEntry == e.Id && !string.IsNullOrEmpty( e.Body ) )
+									{
+										<Label class="drn-text drn-msg-body" Tokenize=@false Text=@e.Body />
+									}
+								}
+								@if ( !Events.Any() )
+								{
+									<Label class="drn-caption" Tokenize=@false Text="No event messages." />
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+					break;
+
+				case DrnCommsView.Blocked:
+					<DrnCard Title="Blocked" Subtitle="Blocked players can't message you, send you letters, or reach you on channels.">
+						<ChildContent>
+							<div class="drn-list">
+								@foreach ( var person in State.Blocked )
+								{
+									var p = person;
+									<DrnListRow Icon="block" Title=@p.Name>
+										<ChildContent>
+											<DrnButton Text="Unblock" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => Block( p.Account, false )) />
+										</ChildContent>
+									</DrnListRow>
+								}
+								@if ( State.Blocked.Count == 0 )
+								{
+									<Label class="drn-caption" Tokenize=@false Text="You haven't blocked anyone." />
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+					<DrnCard Title="Muted" Subtitle="Muted players can still write to you, without alerts.">
+						<ChildContent>
+							<div class="drn-list">
+								@foreach ( var person in State.Muted )
+								{
+									var p = person;
+									<DrnListRow Icon="notifications_off" Title=@p.Name>
+										<ChildContent>
+											<DrnButton Text="Unmute" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => Mute( p.Account, false )) />
+										</ChildContent>
+									</DrnListRow>
+								}
+								@if ( State.Muted.Count == 0 )
+								{
+									<Label class="drn-caption" Tokenize=@false Text="You haven't muted anyone." />
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+					break;
+			}
+			}
+		</ChildContent>
+	</DrnPage>
+</root>

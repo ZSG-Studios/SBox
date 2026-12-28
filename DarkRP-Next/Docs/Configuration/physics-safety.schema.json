@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DarkRP world pickups",
+  "description": "Only cash and inventory drops. Prop settings now belong to Safeguard.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "Enabled": {
+      "type": "boolean",
+      "default": true,
+      "description": "Master switch. false turns every part off."
+    },
+    "Pickups": {
+      "type": "boolean",
+      "default": true,
+      "description": "Registered pickups (dropped cash) are non-solid to players, harmless, speed-capped, merged, capped per area and despawned."
+    },
+    "PickupLifetime": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "default": 300,
+      "description": "Seconds before a pickup is removed. 0 never removes it for age."
+    },
+    "PickupMergeRadius": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2000,
+      "default": 64,
+      "description": "Same-kind pickups at rest this close merge. 0 never merges."
+    },
+    "PickupAreaRadius": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 512,
+      "description": "Radius of the area PickupsPerArea counts in. 0 turns the area cap off."
+    },
+    "PickupsPerArea": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "default": 10,
+      "description": "0 = no limit."
+    },
+    "MaxPickupsTotal": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 200,
+      "description": "0 = no limit."
+    },
+    "PickupMaxSpeed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "default": 400,
+      "description": "0 = no limit."
+    }
+  }
+}

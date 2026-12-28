@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- L-01 to L-05 end to end on the real log code (every file of Modules/Logging and Core/Server/ActivityLog), the real read budget and the real
+       physgun refusal: an event goes in, and the entry is read back from the saved files by a staff search. The
+       government request handler is copied unchanged at build time. The engine is Doubles.cs, so this does not show
+       that the engine raises its events. That each hook is still called by the owner's file is checked by ServerTests/AdminLog. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632;CS0436</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Logging/**/*.cs;$(Rp)/Core/Server/ActivityLog/*.cs" />
+    <Compile Include="$(Rp)/Core/Server/Accounts/ProfileJournal.Log.Server.cs;$(Rp)/Core/Server/GameManager.ReadPace.Server.cs;$(Rp)/Modules/Building/Shared/DrnBuildLifetime.cs" />
+    <None Include="$(Rp)/**/*.cs;../../Code/Weapons/**/*.cs" Exclude="$(Rp)/**/obj/**" Link="sources/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CopyHandler" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Gov>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Law/Server/GameManager.Government.Server.cs'))</Gov>
+      <Handler>$([System.Text.RegularExpressions.Regex]::Match($(Gov), '(?s)\tprivate void HandleGovernmentAction\(.*?\r?\n\t\}').Value)</Handler>
+    </PropertyGroup>
+    <Error Condition="'$(Handler)'==''" Text="HandleGovernmentAction was not found in GameManager.Government.Server.cs" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Handler.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using System%3B using DarkRPNext%3B using Sandbox%3B public sealed partial class GameManager {%0A$([MSBuild]::Escape($(Handler)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Handler.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

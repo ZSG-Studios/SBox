@@ -1,0 +1,108 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* M menu · Character. Who you are (portrait, character name, job) and how you look (preview, permitted colours,
+   favourites, job uniform). Functional gear stays on the Inventory page. *@
+@{
+	var info = Snapshot();
+	var shownName = !string.IsNullOrEmpty( characterName ) ? characterName : info.Name ?? "";
+}
+<root>
+	<DrnPage Title="Character">
+		<ChildContent>
+			<DrnCard>
+				<ChildContent>
+					<div class="drn-identity large">
+						@if ( !string.IsNullOrEmpty( info.Avatar ) )
+						{
+							<img class="drn-avatar" src=@info.Avatar />
+						}
+						else
+						{
+							<div class="drn-avatar"><IconPanel class="drn-icon" Text="person" /></div>
+						}
+						<div class="drn-identity-text">
+							<Label class="drn-title" Tokenize=@false Text=@shownName />
+							<Label class="drn-caption" Tokenize=@false Text=@IdentityLine( info ) />
+						</div>
+						<DrnBadge Text=@(string.IsNullOrEmpty( info.Job ) ? "No job" : info.Job) Kind=@DrnBadge.Tone.Neutral />
+						@if ( !renaming )
+						{
+							<DrnButton Text=@(string.IsNullOrEmpty( characterName ) ? "Set name" : "Rename") Icon="edit" Compact=@true Variant=@DrnButton.Kind.Ghost
+								Pressed=@(() => { StartRename(); }) />
+						}
+					</div>
+					@if ( renaming )
+					{
+						<DrnField Label="Character name" Placeholder="First and last name" Value=@draft MaxLength=@(32)
+							Changed=@((string text) => { draft = text; }) Error=@NameError() Hint=@(nameBusy ? "Checking the name…" : "") />
+						<div class="drn-actions">
+							<Label />
+							<DrnButton Text="Cancel" Icon="close" Variant=@DrnButton.Kind.Ghost Pressed=@(() => { renaming = false; }) />
+							<DrnButton Text="Save name" Icon="check" Variant=@DrnButton.Kind.Primary Disabled=@(!CanSaveName) Pressed=@(() => { SaveName(); }) />
+						</div>
+					}
+				</ChildContent>
+			</DrnCard>
+
+			<DrnAppearanceCard />
+		</ChildContent>
+	</DrnPage>
+</root>
+
+@code {
+	private string characterName = "";
+	private bool renaming;
+	private string draft = "";
+	private bool started;
+
+	public DrnCharacterPage()
+	{
+		AddClass( "drn-character-page" );
+		StyleSheet.Load( "/Roleplay/Client/Interface/Pages/Character/DrnCharacterPage.razor.scss" );
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( !started )
+		{
+			started = true;
+			ReadName();
+		}
+		PollName();
+	}
+
+	public override void OnDeleted()
+	{
+		base.OnDeleted();
+		RetireName();
+	}
+
+	// Under the name: the Steam name when a character name is set, so other players can still be matched.
+	private string IdentityLine( CharacterInfo info )
+	{
+		if ( !string.IsNullOrEmpty( characterName ) && characterName != info.Name ) return info.Name ?? "";
+		return string.IsNullOrEmpty( characterName ) ? "No character name yet" : "";
+	}
+
+	private void StartRename()
+	{
+		draft = characterName ?? "";
+		renaming = true;
+	}
+
+	private string NameError() =>
+		draft.Length == 0 || Api.CivilianNames.IsValidLabel( draft ) ? null : "Use letters, with a space between first and last name.";
+
+	private bool CanSaveName => !nameBusy && draft.Length > 0 && draft != characterName && Api.CivilianNames.IsValidLabel( draft );
+
+	protected override int BuildHash()
+	{
+		var info = Snapshot();
+		return HashCode.Combine( info, characterName, renaming, draft, nameBusy );
+	}
+}

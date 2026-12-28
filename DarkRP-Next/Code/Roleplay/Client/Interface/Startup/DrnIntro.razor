@@ -1,0 +1,243 @@
+@using System
+@using System.Collections.Generic
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits CityOverlay
+
+<root class="drn-intro @(shortView ? "short" : "")">
+    @{
+        var palette = DrnTheme.Current;
+        var card = Cards[Math.Clamp( page, 0, Cards.Length - 1 )];
+        var last = page >= Cards.Length - 1;
+    }
+    <div class="scrim"></div>
+    <div class="card" style="background-color: @palette.Background; color: @palette.Text; border-color: @palette.Raised;">
+        <div class="head">
+            <label class="brand" style="color: @palette.Accent;">DARKRP NEXT</label>
+            <label class="count">@(page + 1) of @Cards.Length</label>
+            <button class="skip" style="color: @palette.Text;" @onclick=@Finish>
+                <label>Skip</label>
+            </button>
+        </div>
+        <div class="body" @ref="Sheet">
+            <div class="badge" style="background-color: @palette.Panel; color: @palette.Accent;">
+                <IconPanel Text=@card.Icon />
+            </div>
+            <label class="title">@card.Title</label>
+            <label class="lead">@card.Lead</label>
+            <div class="rows">
+                @foreach ( var row in card.Rows )
+                {
+                    <div class="row" style="background-color: @palette.Panel;">
+                        <label class="key" style="background-color: @palette.Raised; color: @palette.Text;">@Key( row.Action, row.Fallback )</label>
+                        <label class="what">@row.Text</label>
+                    </div>
+                }
+            </div>
+        </div>
+        <div class="dots">
+            @for ( int i = 0; i < Cards.Length; i++ )
+            {
+                <div class="dot" style="background-color: @(i == page ? palette.Accent : palette.Raised);"></div>
+            }
+        </div>
+        <div class="foot">
+            <button class="back @(page == 0 ? "disabled" : "")" style="background-color: @palette.Panel; color: @(page == 0 ? palette.Muted : palette.Text);" @onclick=@(() => ChangePage( -1 ))>
+                <IconPanel Text="arrow_back" /><label>Back</label>
+            </button>
+            <button class="next" @ref="nextButton" style="background-color: @palette.Accent; color: @palette.AccentInk;" @onclick=@Activate>
+                <label>@(last ? "Start playing" : "Next")</label><IconPanel Text=@(last ? "check" : "arrow_forward") />
+            </button>
+        </div>
+    </div>
+</root>
+
+@code
+{
+    private const string SheetPath = "/Roleplay/Client/Interface/Startup/DrnIntro.razor.scss";
+
+    internal sealed record Row( string Action, string Fallback, string Text );
+    internal sealed record Card( string Icon, string Title, string Lead, Row[] Rows );
+
+    // English only. Each card is short enough for a 720x540 screen without scrolling at normal scale.
+    internal static readonly Card[] Cards =
+    {
+        new( "location_city", "Welcome to Downtown", "A city you share with other players. Here is the minute you need to get going.", new Row[]
+        {
+            new( "drn:MoveForward,MoveLeft,MoveBackward,MoveRight", "W A S D", "Move. Hold Run to sprint and Jump to climb." ),
+            new( "drn:Use", "E", "Use doors, shops, vehicles and people." ),
+            new( null, "Mouse", "Look around. The mouse comes back as soon as this closes." ),
+        } ),
+        new( "dashboard", "The city menu", "Everything about your character lives in one place.", new Row[]
+        {
+            new( "drn:City", "M", "Jobs, property, inventory, settings and help." ),
+            new( null, "F4", "Prefer F4? Run bind f4 rp_help in the console once." ),
+            new( null, "Jobs", "Pick a job to earn a salary and unlock its tools." ),
+            new( null, "Property", "Buy, share and lock doors you own." ),
+        } ),
+        new( "backpack", "Inventory and gear", "What you carry and what you wear are kept on the server.", new Row[]
+        {
+            new( null, "Inventory", "Move, use, drop and sort items on the Inventory page." ),
+            new( null, "Armor", "Drag armor onto its slot on the Inventory page to wear it." ),
+            new( "drn:HotbarSlot1-HotbarSlot10", "1 – 0", "Use the ten shortcuts on your active hotbar." ),
+            new( "drn:HotbarSelect1", "Alt+1", "Switch to hotbar 1. Hotbars 2 and 3 work the same way." ),
+        } ),
+        new( "construction", "Building", "Build with approved pieces and tools. Others can only touch what you share.", new Row[]
+        {
+            new( "drn:SpawnMenu", "Q", "Hold for the build catalogue, tools and saved creations." ),
+            new( "drn:InspectMenu", "C", "Hold to inspect an object and act on it." ),
+            new( "drn:Undo", "Z", "Undo your last placement." ),
+        } ),
+        new( "gavel", "Rules and help", "Play your role and keep it fair. Staff are here to help.", new Row[]
+        {
+            new( "drn:ScoreboardHold", "Tab", "See who is in the city and report a player." ),
+            new( null, "Help", "City rules and guides are in Help in the city menu (M)." ),
+            new( null, "Replay", "Replay this introduction from Help." ),
+        } ),
+    };
+
+    private sealed record IntroViewer( Connection Local, Guid Id, long Account, Player Pawn, GameManager Manager )
+    {
+        internal bool Current => Local is { IsActive: true } && ReferenceEquals( Local, Connection.Local ) &&
+            Local.Id == Id && Local.SteamId.Value == Account && ReferenceEquals( Manager, GameManager.Current ) &&
+            Pawn.IsValid() && ReferenceEquals( Pawn, Player.FindLocalPlayer() ) && ReferenceEquals( Pawn.Network.Owner, Local );
+    }
+
+    private IntroViewer viewer;
+    private int page;
+    private bool shortView, focusOnce = true;
+    private Button nextButton;
+
+    /// <summary>The preference marking the introduction as seen on this computer.</summary>
+    public const string SeenKey = "drn.ui.intro.v1";
+
+    public static bool Seen
+    {
+        get { try { return Game.Cookies.Get( SeenKey, false ); } catch { return false; } }
+    }
+
+    /// <summary>Opens the introduction when no other city panel is up. Help can call this.</summary>
+    public static bool Show() => OpenIntro( true );
+
+    /// <summary>Opens the introduction in place of the current city panel. For Help's "Replay introduction".</summary>
+    public static bool Replay() => OpenIntro( false );
+
+    private static bool OpenIntro( bool onlyIfIdle )
+    {
+        if ( Connection.Local is not { } local ) return false;
+        var owner = new IntroViewer( local, local.Id, local.SteamId.Value, Player.FindLocalPlayer(), GameManager.Current );
+        if ( !owner.Current ) return false;
+        var intro = Switch<DrnIntro>( "DarkRP Next introduction", onlyIfIdle: onlyIfIdle );
+        if ( !intro.IsValid() ) return false;
+        intro.viewer = owner;
+        if ( owner.Current ) return true;
+        intro.Close();
+        return false;
+    }
+
+    [ConCmd( "rp_intro", Help = "Open the DarkRP Next introduction" )]
+    private static void OpenCommand() => Show();
+
+    private static string Key( string action, string fallback )
+    {
+        if ( string.IsNullOrWhiteSpace( action ) ) return fallback;
+        try
+        {
+            // "drn:<DrnControl>" rows follow the player's own binding in Settings · Controls.
+            // "A,B" lists keys ("W A S D"); "A-B" is a range ("1 – 0").
+            if ( action.StartsWith( "drn:", StringComparison.Ordinal ) )
+            {
+                var spec = action.Substring( 4 );
+                var range = spec.Contains( '-' );
+                var labels = new List<string>();
+                foreach ( var name in spec.Split( range ? '-' : ',' ) )
+                {
+                    if ( !Enum.TryParse<DrnControl>( name, out var control ) ) return fallback;
+                    var chord = DrnControls.Binding( control );
+                    labels.Add( chord.IsOff ? "Off" : chord.Label.ToUpperInvariant() );
+                }
+                return string.Join( range ? " – " : " ", labels );
+            }
+
+            var bound = Input.GetButtonOrigin( action, false );
+            return string.IsNullOrWhiteSpace( bound ) ? fallback : bound.ToUpperInvariant();
+        }
+        catch { return fallback; }
+    }
+
+    private protected override bool SessionValid() => !Game.IsOnMenu && viewer?.Current == true;
+
+    protected override void OnTreeFirstBuilt()
+    {
+        base.OnTreeFirstBuilt();
+        try { Panel.StyleSheet.Load( SheetPath ); }
+        catch ( Exception ) { Log.Warning( "DarkRP Next introduction could not load its stylesheet." ); }
+    }
+
+    protected override void OnUpdate()
+    {
+        base.OnUpdate();
+        if ( !Panel.IsValid() ) return;
+        var scale = Panel.ScaleFromScreen;
+        var height = Panel.Box.Rect.Height;
+        var compact = height > 0 && float.IsFinite( scale ) && height * scale < 680;
+        if ( compact != shortView ) { shortView = compact; StateHasChanged(); }
+        // Destruction is deferred. Never reclaim focus from the next overlay or a queued text field.
+        if ( focusOnce && nextButton.IsValid() && nextButton.Box.Rect.Height > 0 &&
+            InputFocus.Current == null && InputFocus.Next == null && CanInteract() &&
+            ReferenceEquals( ActiveOverlay( Scene ), this ) )
+        {
+            focusOnce = false;
+            nextButton.Focus();
+        }
+    }
+
+    private protected override void ChangePage( int step )
+    {
+        if ( !CanInteract() ) return;
+        var next = Math.Clamp( page + step, 0, Cards.Length - 1 );
+        if ( next == page ) return;
+        page = next;
+        if ( Sheet.IsValid() ) Sheet.ScrollOffset = 0;
+        StateHasChanged();
+    }
+
+    private protected override void Activate()
+    {
+        if ( page < Cards.Length - 1 ) ChangePage( 1 );
+        else Finish();
+    }
+
+    private void Finish()
+    {
+        if ( !CanInteract() ) return;
+        try { Game.Cookies.Set( SeenKey, true ); }
+        catch { /* The introduction can show once more next session. */ }
+        // Close releases the panel and its focus, so the cursor goes and mouse look returns.
+        Close();
+    }
+
+    // Escape counts as finishing: never trap a player in onboarding.
+    private protected override bool DismissLayer()
+    {
+        Finish();
+        return true;
+    }
+
+    /// <summary>
+    /// For menu openers (rail pages, world buttons, API): if the introduction is the open city panel, finish it
+    /// (marked seen, closed at once) so the caller can open its page. True when it was open and is now closed.
+    /// </summary>
+    internal static bool YieldToMenu( Scene scene )
+    {
+        if ( !scene.IsValid() || ActiveOverlay( scene ) is not DrnIntro intro ) return false;
+        if ( !intro.SessionValid() ) { intro.Close(); return false; }
+        try { Game.Cookies.Set( SeenKey, true ); }
+        catch { /* The introduction can show once more next session. */ }
+        intro.Close();
+        return ActiveOverlay( scene ) == null;
+    }
+
+    protected override int BuildHash() => HashCode.Combine( page, shortView, DrnTheme.Revision );
+}

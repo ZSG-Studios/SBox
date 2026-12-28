@@ -1,0 +1,662 @@
+@using System
+@using System.Linq
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* M-menu Business: invites, then the chosen business's Overview, Staff, Settings and Log. Every control is gated on the
+   role's permissions, and the host checks each request again. *@
+<root>
+	<DrnPage Title="Business" Subtitle=@Subtitle State=@PageState StateTitle=@StateTitle StateDetail=@StateDetail
+		StateIcon="storefront" Retry=@Refresh>
+		<Actions>
+			@if ( overview is { } view )
+			{
+				<DrnButton Text=@(view.MyOnDuty ? "Go off duty" : "Go on duty") Icon=@(view.MyOnDuty ? "logout" : "badge")
+					Variant=@(view.MyOnDuty ? DrnButton.Kind.Secondary : DrnButton.Kind.Primary) Disabled=@Busy Pressed=@ToggleDuty />
+			}
+			@if ( CanOfferFounding && Mine.Count > 0 && !founding )
+			{
+				<DrnButton Text="Found a business" Icon="add_business" Compact=@true Pressed=@OpenFounding />
+			}
+			<DrnButton Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Refresh />
+		</Actions>
+		<Toolbar>
+			@if ( Mine.Count > 1 )
+			{
+				<DrnTabs Chips=@true Items=@BusinessTabs Selected=@businessId Changed=@ChooseBusiness />
+			}
+			@if ( overview != null )
+			{
+				<DrnTabs Items=@SectionTabs Selected=@SectionId Changed=@ChooseSection />
+			}
+		</Toolbar>
+		<ChildContent>
+			@if ( Invites.Count > 0 )
+			{
+				<DrnCard Title="Invites">
+					<ChildContent>
+						<div class="drn-list">
+							@foreach ( var invite in Invites )
+							{
+								var offer = invite;
+								<DrnListRow Icon="mail" Title=@($"{offer.RoleName} at {offer.BusinessName}") Detail=@InviteDetail( offer )>
+									<ChildContent>
+										<div class="drn-row-layout">
+											<DrnButton Text="Decline" Compact=@true Disabled=@Busy Pressed=@(() => AnswerInvite( offer, false )) />
+											<DrnButton Text="Accept" Icon="check" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy
+												Pressed=@(() => AnswerInvite( offer, true )) />
+										</div>
+									</ChildContent>
+								</DrnListRow>
+							}
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+			@if ( ShowMyContracts )
+			{
+				<DrnCard Title="Your contracts" Subtitle="Paid jobs businesses offered you">
+					<ChildContent>
+						<div class="drn-list short">
+							@foreach ( var mine in MyContractRows )
+							{
+								var job = mine;
+								<DrnListRow Dense=@true Icon=@ContractIcon( job.State ) Title=@job.Title Detail=@ContractDetail( job, true )>
+									<ChildContent>
+										@if ( job.State == DrnContractState.Offered )
+										{
+											<div class="drn-row-layout">
+												<DrnButton Text="Decline" Compact=@true Disabled=@Busy Pressed=@(() => AnswerContract( job, false )) />
+												<DrnButton Text="Accept" Icon="check" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy
+													Pressed=@(() => AnswerContract( job, true )) />
+											</div>
+										}
+										else if ( job.State == DrnContractState.Active && confirmCancelContract != job.Id )
+										{
+											<div class="drn-row-layout">
+												<DrnBadge Text=@DrnContractRules.StateText( job.State ) Kind=@ContractTone( job.State ) />
+												<DrnButton Text="Cancel" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy
+													Pressed=@(() => { confirmCancelContract = job.Id; }) />
+											</div>
+										}
+										else if ( job.State != DrnContractState.Active )
+										{
+											<DrnBadge Text=@DrnContractRules.StateText( job.State ) Kind=@ContractTone( job.State ) />
+										}
+									</ChildContent>
+								</DrnListRow>
+								@if ( confirmCancelContract == job.Id )
+								{
+									<DrnConfirmRow Question=@($"Cancel \"{job.Title}\"? You won't be paid.") ConfirmText="Cancel contract" CancelText="Keep it"
+										Busy=@Busy Confirmed=@(() => CancelContract( job )) Cancelled=@(() => { confirmCancelContract = Guid.Empty; }) />
+								}
+							}
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+			@if ( ShowFounding && foundOptions is { } found )
+			{
+				<DrnCard Title="Found a business" Subtitle=@FoundSubtitle( found )>
+					<Actions>
+						@if ( Mine.Count > 0 )
+						{
+							<DrnButton Text="Cancel" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { founding = false; }) />
+						}
+					</Actions>
+					<ChildContent>
+						<div class="drn-stack">
+							<div class="drn-settings">
+								<DrnSettingRow Label="Building" Hint=@(string.IsNullOrEmpty( found.Premises ) ? "Look at the door of a building you own" : "The door you're looking at")>
+									<ChildContent>
+										<div class="drn-row-layout">
+											<Label class=@(string.IsNullOrEmpty( found.Premises ) ? "drn-label drn-warning-text" : "drn-label") Tokenize=@false
+												Text=@(string.IsNullOrEmpty( found.Premises ) ? "No building found" : found.PremisesName) />
+											<DrnButton Text="Check again" Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@LoadFoundOptions />
+										</div>
+									</ChildContent>
+								</DrnSettingRow>
+								<DrnSettingRow Label="Kind">
+									<ChildContent>
+										<DrnTabs Chips=@true Items=@FoundTypeTabs Selected=@foundType Changed=@((string id) => { foundType = id; }) />
+									</ChildContent>
+								</DrnSettingRow>
+								<DrnSettingRow Label="Name" Hint=@($"1 to {DrnBusinessRules.MaxNameLength} characters")>
+									<ChildContent>
+										<DrnField Placeholder="Business name" MaxLength=@DrnBusinessRules.MaxNameLength Value=@foundName
+											Changed=@((string text) => { foundName = text; }) />
+									</ChildContent>
+								</DrnSettingRow>
+							</div>
+							<div class="drn-row-layout">
+								<DrnButton Text=@(found.Fee > 0 ? $"Found for {DrnFormat.Money( found.Fee )}" : "Found") Icon="add_business"
+									Variant=@DrnButton.Kind.Primary Disabled=@(!CanFound) Pressed=@Found />
+							</div>
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+			else if ( overview is { } o )
+			{
+				@if ( section == Section.Overview )
+				{
+					<div class="drn-stat-row">
+						@if ( o.Balance >= 0 )
+						{
+							<DrnStat Icon="account_balance" Value=@DrnFormat.Money( o.Balance ) Label="Account" />
+						}
+						@if ( o.SalesToday >= 0 )
+						{
+							<DrnStat Icon="trending_up" Value=@DrnFormat.Money( o.SalesToday ) Label="Sales today" />
+						}
+						<DrnStat Icon="badge" Value=@($"{o.OnDuty} of {o.Staff}") Label="On duty" />
+						<DrnStat Icon=@StaffingIcon( o.Staffing ) Value=@DrnBusinessText.Staffing( o.Staffing ) Label=@(o.Open ? "Open" : "Closed")
+							Tone=@(o.Open ? DrnBadge.Tone.Success : DrnBadge.Tone.Warning) />
+					</div>
+					@if ( o.WageWarning )
+					{
+						<Label class="drn-caption drn-warning-text" Tokenize=@false Text=@WageWarningText />
+					}
+					<div class="drn-grid cols-2 fit">
+						<DrnCard Title=@o.Name Subtitle=@AboutLine( o )>
+							<ChildContent>
+								<div class="drn-settings">
+									<DrnSettingRow Label="On duty now" Hint=@DrnBusinessText.Staffing( o.Staffing )>
+										<ChildContent>
+											<Label class="drn-label" Tokenize=@false Text=@OnDutyNames />
+										</ChildContent>
+									</DrnSettingRow>
+									<DrnSettingRow Label="Your role" Hint=@(o.MyOnDuty ? "On duty" : "Off duty")>
+										<ChildContent>
+										<Label class="drn-label" Tokenize=@false Text=@MyRoleName />
+										</ChildContent>
+									</DrnSettingRow>
+									@if ( MyCut is { } cut )
+									{
+										<DrnSettingRow Label="Your pay" Hint="Per sale and per pay tick on duty">
+										<ChildContent>
+											<Label class="drn-label" Tokenize=@false Text=@cut />
+										</ChildContent>
+										</DrnSettingRow>
+									}
+									@if ( o.FundingPerTick > 0 )
+									{
+										<DrnSettingRow Label="City funding" Hint="Per pay tick">
+										<ChildContent>
+											<Label class="drn-label" Tokenize=@false Text=@DrnFormat.Money( o.FundingPerTick ) />
+										</ChildContent>
+										</DrnSettingRow>
+									}
+								</div>
+							</ChildContent>
+						</DrnCard>
+						@if ( !o.CityOwned )
+						{
+							<DrnCard Title="Account" Subtitle=@(Can( DrnBusinessPermission.Withdraw ) ? "Withdraw to your bank, or deposit from it" : "Deposit from your bank")>
+								<ChildContent>
+									<div class="drn-stack">
+										<DrnField Prefix="$" Numeric=@true MaxLength=@(8) Placeholder="Whole dollars" Value=@amount
+											Changed=@((string text) => { amount = text; }) />
+										<div class="drn-row-layout">
+											<DrnButton Text="Deposit" Icon="south" Disabled=@(Busy || Amount is null) Pressed=@Deposit />
+											@if ( Can( DrnBusinessPermission.Withdraw ) )
+											{
+												<DrnButton Text="Withdraw" Icon="north" Variant=@DrnButton.Kind.Primary Disabled=@(Busy || Amount is null) Pressed=@Withdraw />
+											}
+										</div>
+									</div>
+								</ChildContent>
+							</DrnCard>
+						}
+					</div>
+					@if ( !IsOwner )
+					{
+						@if ( confirmQuit )
+						{
+							<DrnConfirmRow Question=@($"Leave {o.Name}?") ConfirmText="Leave" ConfirmIcon="logout" CancelText="Keep working here"
+								Busy=@Busy Confirmed=@Quit Cancelled=@(() => { confirmQuit = false; }) />
+						}
+						else
+						{
+							<div class="drn-row-layout">
+								<DrnButton Text="Leave business" Icon="logout" Variant=@DrnButton.Kind.Danger Disabled=@Busy
+									Pressed=@(() => { confirmQuit = true; }) />
+							</div>
+						}
+					}
+				}
+				else if ( section == Section.Staff )
+				{
+					<div class=@(Can( DrnBusinessPermission.Hire ) || ChosenMember is not null || EditedRole is not null ? "drn-grid cols-2 fit" : "drn-grid cols-1 fit")>
+						<div class="drn-column">
+							<DrnCard Title="Staff" Subtitle=@($"{staff.Count} in {roles.Count} roles")>
+								<ChildContent>
+									<div class="drn-list">
+										@foreach ( var member in staff )
+										{
+											var person = member;
+											<DrnListRow Icon=@(person.OnDuty ? "badge" : "person") Title=@person.Name Detail=@MemberDetail( person )
+												Dense=@true Selectable=@CanManage( person ) Selected=@(chosenMember == person.Account)
+												Pressed=@(CanManage( person ) ? (Action)(() => ChooseMember( person )) : null)>
+												<ChildContent>
+													<div class="drn-meta">
+														<div class=@(person.OnDuty ? "drn-dot success" : person.Online ? "drn-dot accent" : "drn-dot")></div>
+														<Label class="drn-caption" Text=@(person.OnDuty ? "On duty" : person.Online ? "Online" : "Offline") />
+													</div>
+												</ChildContent>
+											</DrnListRow>
+										}
+									</div>
+								</ChildContent>
+							</DrnCard>
+							@if ( ShowsApplications )
+							{
+								<DrnCard Title="Applications" Subtitle=@(PendingApplications > 0 ? $"{PendingApplications} waiting for an answer" : "Players who asked to work here")>
+									<ChildContent>
+										@if ( applicationsState == Load.Loading && applications.Count == 0 )
+										{
+											<DrnEmptyState Loading=@true Title="Loading applications…" />
+										}
+										else if ( applicationsState == Load.Failed )
+										{
+											<DrnEmptyState Icon="cloud_off" Title="Applications didn't load" Detail="The server didn't answer.">
+												<ChildContent>
+													<DrnButton Text="Retry" Icon="refresh" Compact=@true Pressed=@LoadApplications />
+												</ChildContent>
+											</DrnEmptyState>
+										}
+										else if ( ApplicationRows.Count == 0 )
+										{
+											<DrnEmptyState Icon="inbox" Title="No applications" Detail="Players apply from the Jobs page's open positions." />
+										}
+										else
+										{
+											<div class="drn-list short">
+												@foreach ( var application in ApplicationRows )
+												{
+													var a = application;
+													<DrnListRow Dense=@true Icon=@(a.Online ? "person" : "person_off") Title=@a.ApplicantName Detail=@ApplicationDetail( a )>
+														<ChildContent>
+															@if ( a.State == DrnApplicationState.Pending )
+															{
+																<DrnButton Text="Decline" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy Pressed=@(() => AnswerApplication( a, false )) />
+																<DrnButton Text="Hire" Icon="how_to_reg" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy Pressed=@(() => AnswerApplication( a, true )) />
+															}
+															else
+															{
+																<DrnBadge Text=@DrnApplicationRules.StateText( a.State ) Kind=@ApplicationTone( a.State ) />
+															}
+														</ChildContent>
+													</DrnListRow>
+												}
+											</div>
+										}
+									</ChildContent>
+								</DrnCard>
+							}
+							<DrnCard Title="Roles" Subtitle="Cut of each sale, wage per pay tick, seats">
+								<ChildContent>
+									<div class="drn-list">
+										@foreach ( var role in roles )
+										{
+											var r = role;
+											<DrnListRow Icon=@(r.Rank == DrnBusinessRules.OwnerRank ? "workspace_premium" : "work") Title=@r.Name Detail=@RoleDetail( r )
+												Selectable=@CanEditRole( r ) Selected=@(editRole == r.Id) Pressed=@(CanEditRole( r ) ? (Action)(() => ChooseRole( r )) : null) />
+										}
+									</div>
+								</ChildContent>
+							</DrnCard>
+						</div>
+						<div class="drn-column">
+							@if ( ChosenMember is { } m )
+							{
+								<DrnCard Title="Member" Subtitle="Move to another role, or fire">
+									<ChildContent>
+										<div class="drn-stack">
+											<div class="drn-identity">
+												<div class="drn-avatar"><IconPanel class="drn-icon" Text=@(m.OnDuty ? "badge" : "person") /></div>
+												<div class="drn-identity-text">
+													<Label class="drn-heading" Text=@m.Name />
+													<Label class="drn-caption" Text=@($"{RoleName( m.RoleId )} · {(m.OnDuty ? "On duty" : m.Online ? "Online" : "Offline")}") />
+												</div>
+											</div>
+											<DrnTabs Chips=@true Items=@AssignableRoles Selected=@m.RoleId Changed=@((string role) => SetRole( m, role )) />
+											@if ( Can( DrnBusinessPermission.Fire ) )
+											{
+												@if ( confirmFire )
+												{
+													<DrnConfirmRow Question=@($"Fire {m.Name}?") ConfirmText=@($"Fire {m.Name}") ConfirmIcon="person_remove"
+														Busy=@Busy Confirmed=@(() => Fire( m )) Cancelled=@(() => { confirmFire = false; }) />
+												}
+												else
+												{
+													<div class="drn-row-layout">
+														<DrnButton Text="Fire" Icon="person_remove" Variant=@DrnButton.Kind.Danger Disabled=@Busy
+															Pressed=@(() => { confirmFire = true; }) />
+													</div>
+												}
+											}
+										</div>
+									</ChildContent>
+								</DrnCard>
+							}
+							@if ( Can( DrnBusinessPermission.Hire ) )
+							{
+								<DrnCard Title="Hire" Subtitle="Invite a player in the city into a role below yours">
+									<ChildContent>
+										<div class="drn-stack">
+											<DrnSearch Placeholder="Find a player" Value=@filter Changed=@((string text) => { filter = text; }) />
+											@if ( Candidates.Count == 0 )
+											{
+												<DrnEmptyState Icon="group_off" Title=@(candidates.Count == 0 ? "No one else is online" : "No player matches") />
+											}
+											else
+											{
+												<div class="drn-list short">
+													@foreach ( var candidate in Candidates )
+													{
+														var pick = candidate;
+														<DrnListRow Icon="person" Title=@pick.Name Detail=@pick.Detail Selectable=@true
+															Selected=@(hireAccount == pick.Account) Pressed=@(() => { hireAccount = pick.Account; }) />
+													}
+												</div>
+											}
+											<DrnTabs Chips=@true Items=@AssignableRoles Selected=@hireRole Changed=@((string role) => { hireRole = role; }) />
+											<DrnButton Text="Send invite" Icon="person_add" Variant=@DrnButton.Kind.Primary
+												Disabled=@(Busy || hireAccount == 0 || string.IsNullOrEmpty( hireRole )) Pressed=@Invite />
+										</div>
+									</ChildContent>
+								</DrnCard>
+							}
+							@if ( EditedRole is { } er )
+							{
+								<DrnCard Title=@($"Edit {er.Name}")>
+									<ChildContent>
+										<div class="drn-stack">
+											<DrnField Label="Sales cut" Prefix="%" Numeric=@true MaxLength=@(3) Value=@cutText Hint="0 to 100"
+												Changed=@((string text) => { cutText = text; }) />
+											<DrnField Label="Wage per pay tick" Prefix="$" Numeric=@true MaxLength=@(7) Value=@wageText Hint="0 for no wage"
+												Changed=@((string text) => { wageText = text; }) />
+											<DrnField Label="Seats" Numeric=@true MaxLength=@(2) Value=@seatsText Hint=@($"At least {er.Filled}, at most {DrnBusinessRules.MaxSeats}")
+												Changed=@((string text) => { seatsText = text; }) />
+											<DrnButton Text="Save role" Icon="save" Variant=@DrnButton.Kind.Primary Disabled=@(Busy || RoleEdit is null) Pressed=@SaveRole />
+										</div>
+									</ChildContent>
+								</DrnCard>
+							}
+						</div>
+					</div>
+				}
+				else if ( section == Section.Care )
+				{
+					@if ( !o.MyOnDuty )
+					{
+						<DrnEmptyState Icon="badge" Title="You're off duty" Detail="Go on duty to take calls and offer care." />
+					}
+					else
+					{
+						<DrnCard Title="Calls" Subtitle="Patients waiting for EMS">
+							<Actions>
+								<DrnButton Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@CareBusy Pressed=@RefreshCalls />
+							</Actions>
+							<ChildContent>
+								@if ( EmsCalls.Count == 0 )
+								{
+									<DrnEmptyState Icon="emergency" Title="No calls right now" />
+								}
+								else
+								{
+									<div class="drn-list">
+										@foreach ( var item in EmsCalls )
+										{
+											var call = item;
+											<DrnListRow Icon="emergency" Title=@call.PatientName Detail=@CallDetail( call )>
+												<ChildContent>
+													@if ( call.State == DrnEmsCallState.Waiting )
+													{
+														<DrnButton Text=@(careKey == $"accept:{call.Id}" ? "Sending…" : "Accept") Compact=@true Variant=@DrnButton.Kind.Primary
+															Disabled=@CareBusy Pressed=@(() => AcceptCall( call )) />
+													}
+													else if ( MineToAnswer( call ) )
+													{
+														<DrnButton Text=@(careKey == $"revive:{call.Id}" ? "Sending…" : "Revive") Icon="monitor_heart" Compact=@true
+															Variant=@DrnButton.Kind.Primary Disabled=@CareBusy Pressed=@(() => ReviveCall( call )) />
+													}
+												</ChildContent>
+											</DrnListRow>
+										}
+									</div>
+								}
+							</ChildContent>
+						</DrnCard>
+						@if ( Offerable.Count > 0 )
+						{
+							<DrnCard Title="Offer care" Subtitle="To the player you face, or the nearest body for a revive">
+								<ChildContent>
+									<div class="drn-row-layout">
+										@foreach ( var kind in Offerable )
+										{
+											var service = kind;
+											<DrnButton Text=@($"{OfferText( service )} · {DrnFormat.Money( FeeOf( service ) )}") Icon=@OfferIcon( service )
+												Disabled=@CareBusy Pressed=@(() => Offer( service )) />
+										}
+									</div>
+								</ChildContent>
+							</DrnCard>
+						}
+					}
+				}
+				else if ( section == Section.Stock )
+				{
+					<DrnStockPanel Business=@o.Id CanStock=@Can( DrnBusinessPermission.Stock ) CanPrice=@Can( DrnBusinessPermission.Prices )
+						Changed=@LoadOverview />
+				}
+				else if ( section == Section.Services )
+				{
+					<DrnCard Title="Services and fees" Subtitle=@(Can( DrnBusinessPermission.Prices ) ? "Pick a service to change its fee" : "What customers pay")>
+						<ChildContent>
+							<div class="drn-list">
+								@foreach ( var service in services )
+								{
+									var s = service;
+									<DrnListRow Icon="medical_services" Title=@s.Name Detail=@($"{DrnFormat.Money( s.MinFee )} to {DrnFormat.Money( s.MaxFee )}")
+										Selectable=@Can( DrnBusinessPermission.Prices ) Selected=@(editService == s.Id)
+										Pressed=@(Can( DrnBusinessPermission.Prices ) ? (Action)(() => ChooseService( s )) : null)>
+										<ChildContent>
+											<DrnBadge Text=@DrnFormat.Money( s.Fee ) Kind=@DrnBadge.Tone.Neutral />
+										</ChildContent>
+									</DrnListRow>
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+					@if ( EditedService is { } es )
+					{
+						<DrnCard Title=@($"{es.Name} fee")>
+							<ChildContent>
+								<div class="drn-stack">
+									<DrnField Prefix="$" Numeric=@true MaxLength=@(8) Value=@feeText Hint=@($"{DrnFormat.Money( es.MinFee )} to {DrnFormat.Money( es.MaxFee )}")
+										Changed=@((string text) => { feeText = text; }) />
+									<DrnButton Text="Save fee" Icon="save" Variant=@DrnButton.Kind.Primary Disabled=@(Busy || Fee is null || Fee == es.Fee) Pressed=@SaveFee />
+								</div>
+							</ChildContent>
+						</DrnCard>
+					}
+				}
+				else if ( section == Section.Contracts )
+				{
+					<DrnCard Title="Contracts" Subtitle=@($"{OpenContracts} open · at most {DrnContractRules.MaxOpenPerBusiness}")>
+						<ChildContent>
+							@if ( contractsState == Load.Loading )
+							{
+								<DrnEmptyState Loading=@true Title="Loading contracts…" />
+							}
+							else if ( contractsState == Load.Failed )
+							{
+								<DrnEmptyState Icon="cloud_off" Title="Contracts didn't load" Detail="The server didn't answer.">
+									<ChildContent>
+										<DrnButton Text="Retry" Icon="refresh" Compact=@true Pressed=@LoadContracts />
+									</ChildContent>
+								</DrnEmptyState>
+							}
+							else if ( contracts.Count == 0 )
+							{
+								<DrnEmptyState Icon="assignment" Title="No contracts yet" Detail="Offer a player a one-off paid job below." />
+							}
+							else
+							{
+								<div class="drn-list">
+									@foreach ( var row in contracts )
+									{
+										var c = row;
+										<DrnListRow Dense=@true Icon=@ContractIcon( c.State ) Title=@c.Title Detail=@ContractDetail( c, false )>
+											<ChildContent>
+												<div class="drn-row-layout">
+													<DrnBadge Text=@DrnContractRules.StateText( c.State ) Kind=@ContractTone( c.State ) />
+													@if ( c.State == DrnContractState.Active )
+													{
+														<DrnButton Text="Mark done" Icon="paid" Compact=@true Variant=@DrnButton.Kind.Primary Disabled=@Busy
+															Pressed=@(() => MarkContractDone( c )) />
+													}
+													@if ( DrnContractRules.Open( c.State ) && confirmCancelContract != c.Id )
+													{
+														<DrnButton Text="Cancel" Compact=@true Variant=@DrnButton.Kind.Ghost Disabled=@Busy
+															Pressed=@(() => { confirmCancelContract = c.Id; }) />
+													}
+												</div>
+											</ChildContent>
+										</DrnListRow>
+										@if ( confirmCancelContract == c.Id )
+										{
+											<DrnConfirmRow Question=@($"Cancel \"{c.Title}\" for {c.ContractorName}? Nothing is paid.") ConfirmText="Cancel contract"
+												CancelText="Keep it" Busy=@Busy Confirmed=@(() => CancelContract( c )) Cancelled=@(() => { confirmCancelContract = Guid.Empty; }) />
+										}
+									}
+								</div>
+							}
+						</ChildContent>
+					</DrnCard>
+					@if ( CanOfferContracts )
+					{
+						var offerBusiness = businessId;
+						var shownTarget = OfferTarget;
+						<DrnCard Title="Offer a contract" Subtitle="Paid from the business account when you mark it done">
+							<ChildContent>
+								<div class="drn-stack">
+									<DrnSearch Placeholder="Find a player" Value=@filter Changed=@((string text) => { filter = text; }) />
+									@if ( Candidates.Count == 0 )
+									{
+										<DrnEmptyState Icon="person_search" Title="Nobody to offer" Detail="Players in the city show here." />
+									}
+									else
+									{
+										<div class="drn-list short">
+											@foreach ( var person in Candidates )
+											{
+												var who = person;
+												<DrnListRow Dense=@true Icon="person" Title=@who.Name Detail=@who.Detail Selectable=@true Selected=@(offerAccount == who.Account)
+													Pressed=@(() => SelectContractor( offerBusiness, who )) />
+											}
+										</div>
+									}
+									<DrnField Label="Job" Placeholder="What needs doing" MaxLength=@DrnContractRules.MaxTitleLength Value=@offerTitle
+										Changed=@((string text) => { offerTitle = text; }) />
+									<DrnField Label="Pay" Prefix="$" Numeric=@true MaxLength=@(8) Value=@offerPay Hint="Paid when you mark it done"
+										Changed=@((string text) => { offerPay = text; }) />
+									<DrnField Label="Time to accept (minutes)" Numeric=@true MaxLength=@(5) Value=@offerMinutes
+										Hint=@($"{DrnContractRules.MinMinutes} to {DrnFormat.Number( DrnContractRules.MaxMinutes )}")
+										Changed=@((string text) => { offerMinutes = text; }) />
+									<DrnTabs Chips=@true Items=@OfferTimeTabs Selected=@offerMinutes Changed=@((string id) => { offerMinutes = id; }) />
+									<DrnButton Text=@(shownTarget?.Name is { } name ? $"Offer to {name}" : "Offer contract") Icon="send" Variant=@DrnButton.Kind.Primary
+										Disabled=@(!CanSendOffer) Pressed=@(() => SendContractOffer( offerBusiness, shownTarget )) />
+								</div>
+							</ChildContent>
+						</DrnCard>
+					}
+				}
+				else if ( section == Section.Settings )
+				{
+					<DrnCard Title="Settings">
+						<ChildContent>
+							<div class="drn-settings">
+								<DrnSettingRow Label="Doors" Hint="Closed: nobody sells or serves">
+									<ChildContent>
+									<DrnTabs Chips=@true Items=@OpenTabs Selected=@(openDraft ? "open" : "closed") Changed=@((string id) => { openDraft = id == "open"; }) />
+									</ChildContent>
+								</DrnSettingRow>
+								@if ( o.Group == DrnBusinessGroup.Store )
+								{
+									<DrnSettingRow Label="Markup" Hint=@($"0 to {o.MarkupMax}% over the base price, when the clerk sells")>
+									<ChildContent>
+										<div class="drn-stack">
+											<DrnField Prefix="%" Numeric=@true MaxLength=@(3) Value=@markupText Changed=@((string text) => { markupText = text; }) />
+											<DrnTabs Chips=@true Items=@MarkupTabs Selected=@markupText Changed=@((string id) => { markupText = id; }) />
+										</div>
+									</ChildContent>
+									</DrnSettingRow>
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+					<div class="drn-row-layout">
+						<DrnButton Text="Save settings" Icon="save" Variant=@DrnButton.Kind.Primary Disabled=@(Busy || Markup is null || !SettingsChanged)
+							Pressed=@SaveSettings />
+					</div>
+				}
+				else if ( section == Section.Log )
+				{
+					<DrnCard Title="Log" Subtitle="Newest first">
+						<ChildContent>
+							@if ( logState == Load.Loading )
+							{
+								<DrnEmptyState Loading=@true Title="Loading the log…" />
+							}
+							else if ( logState == Load.Failed )
+							{
+								<DrnEmptyState Icon="cloud_off" Title="The log didn't load" Detail="No reply from the server.">
+									<ChildContent>
+										<DrnButton Text="Retry" Icon="refresh" Compact=@true Pressed=@LoadLog />
+									</ChildContent>
+								</DrnEmptyState>
+							}
+							else if ( log.Count == 0 )
+							{
+								<DrnEmptyState Icon="receipt_long" Title="Nothing logged yet" />
+							}
+							else
+							{
+								<div class="drn-list">
+									@foreach ( var row in log )
+									{
+										var entry = row;
+										<DrnListRow Icon=@LogIcon( entry.Kind ) Title=@DrnBusinessText.Log( entry.Kind ) Detail=@LogDetail( entry )>
+											<ChildContent>
+												@if ( entry.Amount != 0 )
+												{
+													<DrnBadge Text=@DrnFormat.MoneyChange( entry.Amount ) Kind=@(entry.Amount > 0 ? DrnBadge.Tone.Success : DrnBadge.Tone.Danger) />
+												}
+											</ChildContent>
+										</DrnListRow>
+									}
+								</div>
+							}
+						</ChildContent>
+					</DrnCard>
+				}
+			}
+			else if ( overviewState == Load.Loading && Mine.Count > 0 )
+			{
+				<DrnEmptyState Loading=@true Title="Loading the business…" />
+			}
+			else if ( overviewState == Load.Failed && Mine.Count > 0 )
+			{
+				<DrnEmptyState Icon="cloud_off" Title="The business didn't load" Detail=@overviewProblem>
+					<ChildContent>
+						<DrnButton Text="Retry" Icon="refresh" Compact=@true Pressed=@LoadOverview />
+					</ChildContent>
+				</DrnEmptyState>
+			}
+		</ChildContent>
+	</DrnPage>
+</root>

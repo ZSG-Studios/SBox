@@ -1,0 +1,9 @@
+{
+  "GroupId": "downtown.bldg_p373",
+  "MapId": "thieves.rpdowntown3t",
+  "Title": "Central Garage Building",
+  "DoorKeys": [
+    "downtown-pairsite373_left",
+    "downtown-pairsite373_right"
+  ]
+}

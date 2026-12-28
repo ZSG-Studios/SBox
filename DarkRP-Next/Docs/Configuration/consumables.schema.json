@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Survival food and drink values",
+  "description": "darkrp/consumables.json: product ID to what one unit restores. Overrides the built-in table. At most 256 products.",
+  "type": "object",
+  "maxProperties": 256,
+  "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}$" },
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "Kind": { "enum": ["food", "drink"], "default": "food" },
+      "Food": { "type": "integer", "minimum": 0, "maximum": 100, "default": 0 },
+      "Water": { "type": "integer", "minimum": 0, "maximum": 100, "default": 0 },
+      "Stamina": { "type": "integer", "minimum": 0, "maximum": 100, "default": 0 },
+      "Name": { "type": "string", "minLength": 1, "maxLength": 32 }
+    },
+    "anyOf": [
+      { "required": ["Food"], "properties": { "Food": { "minimum": 1 } } },
+      { "required": ["Water"], "properties": { "Water": { "minimum": 1 } } },
+      { "required": ["Stamina"], "properties": { "Stamina": { "minimum": 1 } } }
+    ]
+  }
+}

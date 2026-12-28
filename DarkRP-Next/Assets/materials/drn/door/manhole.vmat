@@ -1,0 +1,21 @@
+// Weathered cast iron for the fitted Downtown manhole lids.
+Layer0
+{
+	shader "shaders/standard.shader"
+
+	F_METALNESS_TEXTURE 1
+	F_SPECULAR 1
+	g_flModelTintAmount "1.000"
+	g_vColorTint "[1.000000 1.000000 1.000000 0.000000]"
+	TextureColor "materials/drn/door/iron_color.png"
+	g_bFogEnabled "1"
+	TextureMetalness "[0.550000 0.550000 0.550000 0.000000]"
+	TextureNormal "materials/drn/door/iron_normal.png"
+	TextureRoughness "materials/drn/door/iron_rough.png"
+	TextureAmbientOcclusion "[1.000000 1.000000 1.000000 0.000000]"
+
+	SystemAttributes
+	{
+		PhysicsSurfaceProperties "metal"
+	}
+}

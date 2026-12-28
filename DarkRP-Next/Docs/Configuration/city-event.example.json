@@ -1,0 +1,9 @@
+{
+  "Enabled": false,
+  "AllowVolunteerDraw": false,
+  "DurationSeconds": 600,
+  "MaxAttendees": 0,
+  "WaitlistCapacity": 0,
+  "Message": "Meet at the town square for the community market.",
+  "FrenchMessage": "Rendez-vous sur la place pour le marché de quartier."
+}

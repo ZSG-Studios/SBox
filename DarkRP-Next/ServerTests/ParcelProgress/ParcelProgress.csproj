@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-36: a paid NPC parcel feeds shift totals, the delivery run, the courier challenge and DeliveryCompleted.
+       Run: dotnet run \-\-project ServerTests/ParcelProgress/ParcelProgress.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Rp)/Core/Server/GameManager.CourierProgress.Server.cs;$(Rp)/Modules/Jobs/Server/Delivery.Server.cs;$(Rp)/Modules/Jobs/Server/GameManager.CourierRun.Server.cs;$(Rp)/Modules/Jobs/Server/GameManager.CourierChallenge.Server.cs;$(Rp)/Extensions/PostCommitEvents.cs" />
+  </ItemGroup>
+  <Target Name="CopyRecords" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Host>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Core/Server/GameManager.Roleplay.Server.cs'))</Host>
+      <Run>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate sealed class CourierRun\r?\n\t\{.*?\r?\n\t\}').Value)</Run>
+      <Challenge>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate sealed class CourierChallenge\r?\n\t\{.*?\r?\n\t\}').Value)</Challenge>
+    </PropertyGroup>
+    <Error Condition="'$(Run)' == '' or '$(Challenge)' == ''" Text="A copied member was not found" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Records.g.cs" Overwrite="true" Lines="public sealed partial class GameManager {%0A$([MSBuild]::Escape($(Run)))%0A$([MSBuild]::Escape($(Challenge)))%0A}" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Records.g.cs" /></ItemGroup>
+  </Target>
+</Project>

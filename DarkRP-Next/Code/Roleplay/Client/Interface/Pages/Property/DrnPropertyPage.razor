@@ -1,0 +1,496 @@
+@using System
+@using System.Linq
+@using System.Collections.Generic
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* M-menu "Property" destination. Reads host-published door summaries and grants nothing. Native locks use the door's own
+   host RPC, which checks ownership, rights and aim on the server. *@
+<root>
+	<DrnPage Columns=@true Title="Property" Subtitle=@Subtitle() State=@PageState() StateIcon=@StateIcon() StateTitle=@StateTitle()
+		StateDetail=@StateDetail() Retry=@RetryAction()>
+		<Toolbar>
+			<DrnTabs Items=@Tabs() Selected=@tab Changed=@((string id) => { SelectTab( id ); }) />
+			@if ( rows.Count > 0 && tab != AccessTab && tab != RoomsTab )
+			{
+				<div class="drn-row-layout drn-property-filters">
+					<DrnSearch class="drn-grow" Placeholder="Find a property" Value=@query MaxLength=@(48) Changed=@((string q) => { Search( q ); }) />
+					@if ( Areas() is { Count: > 0 } choices )
+					{
+						<DrnSelect class="drn-property-area" Selected=@area Changed=@((string id) => { SelectArea( id ); })
+							Options=@(choices.Select( c => new DrnSelect.Option( c.Id, c.Label ) ).ToList()) />
+					}
+				</div>
+			}
+		</Toolbar>
+		<ChildContent>
+			@if ( tab != AccessTab && tab != RoomsTab && facing != null )
+			{
+				var door = facing;
+				var reviewed = dealCode;
+				<DrnCard class="drn-property-facing drn-wide" Title="Door in front of you" Subtitle=@door.Name>
+					<ChildContent>
+						@* The offer takes the buttons' place in the same row, so the card never changes height. *@
+						<div class="drn-row-layout drn-property-actions">
+							<DrnBadge Text=@StatusText( door.Row ) Kind=@StatusTone( door.Row ) />
+							<DrnBadge Text=@(door.Locked ? "Locked" : "Unlocked") Kind=@(door.Locked ? DrnBadge.Tone.Warning : DrnBadge.Tone.Neutral) />
+							<div class="drn-grow"></div>
+							@if ( dealStep == DealStep.Asking )
+							{
+								<Label class="drn-caption drn-muted" Tokenize=@false Text="Checking with the city…" />
+							}
+							else if ( dealStep is DealStep.Offer or DealStep.Confirming )
+							{
+								<Label class="drn-label" Tokenize=@false Text=@OfferText() />
+								<DrnButton Text="Cancel" Compact=@true Disabled=@(dealStep == DealStep.Confirming) Pressed=@(() => { CancelDeal(); }) />
+								<DrnButton Text=@(deal == Deal.Buy ? "Buy" : "Sell") Compact=@true Variant=@DrnButton.Kind.Primary
+									Disabled=@(dealStep == DealStep.Confirming) Pressed=@(() => { ConfirmDeal( reviewed ); }) />
+							}
+							else
+							{
+								@if ( !NativeDoor( door.Door ).IsValid() )
+								{
+									@if ( door.Door.Ownership == PropertyDoorOwnership.Owned )
+									{
+										<Label class="drn-caption drn-muted" Text="Use Keys to lock or unlock" />
+									}
+								}
+								else if ( door.Locked )
+								{
+									<DrnButton Text="Unlock" Icon="lock_open" Compact=@true Pressed=@(() => { RequestLock( door.Door, false ); }) />
+								}
+								else
+								{
+									<DrnButton Text="Lock" Icon="lock" Compact=@true Pressed=@(() => { RequestLock( door.Door, true ); }) />
+								}
+								@if ( CanSell )
+								{
+									<DrnButton Text="Sell" Icon="sell" Compact=@true Pressed=@(() => { StartDeal( Deal.Sell, door.Door ); }) />
+								}
+								@if ( CanBuy )
+								{
+									<DrnButton Text=@BuyText() Icon="key" Compact=@true Variant=@DrnButton.Kind.Primary Pressed=@(() => { StartDeal( Deal.Buy, door.Door ); }) />
+								}
+							}
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+
+			@if ( tab == RoomsTab )
+			{
+				var view = DrnTenancyClient.View;
+				var busy = DrnTenancyClient.Busy;
+				if ( view == null )
+				{
+					@if ( DrnTenancyClient.Failed )
+					{
+						<DrnEmptyState Icon="cloud_off" Title="Rooms couldn't load" Detail="The server didn't share your rooms.">
+							<ChildContent>
+								<DrnButton Text="Retry" Icon="refresh" Compact=@true Pressed=@(() => { RetryRooms(); }) />
+							</ChildContent>
+						</DrnEmptyState>
+					}
+					else
+					{
+						<DrnEmptyState Loading=@true Icon="meeting_room" Title="Loading rooms…" />
+					}
+				}
+				else
+				{
+					@if ( roomNote != null )
+					{
+						<Label class=@(roomNoteFailed ? "drn-caption drn-danger-text" : "drn-caption drn-muted") Tokenize=@false Text=@roomNote />
+					}
+					@if ( view.Buildings.Length == 0 && view.Rooms.Length == 0 )
+					{
+						<DrnEmptyState Icon="meeting_room" Title="No rooms" Detail="Buy a building to make rooms, or ask an owner to offer you one." />
+					}
+					@* Two columns that stack on a narrow page (the grid Home uses): what you rent or share, then what you own.
+					   A column with nothing is left out, so the other takes the width. *@
+					@if ( view.Buildings.Length > 0 || view.Rooms.Length > 0 )
+					{
+					<div class="drn-grid cols-2 fit">
+					@if ( OfferedRooms( view ).Any() || MyRentals( view ).Any() || SharedRooms( view ).Any() )
+					{
+					<div class="drn-column">
+					@foreach ( var offered in OfferedRooms( view ) )
+					{
+						var room = offered;
+						<DrnCard @key=@($"offer:{room.Id}") Title=@($"Offer: {room.Name}") Subtitle=@room.Building>
+							<ChildContent>
+								<Label class="drn-label" Tokenize=@false Text=@($"{DrnTenancyClient.Terms( room.Rent, room.IntervalSeconds )} · {DrnFormat.Count( room.Doors.Length, "door" )}") />
+								@if ( Confirming( RoomConfirm.Accept, room.Id ) )
+								{
+									<DrnConfirmRow Danger=@false Busy=@busy ConfirmText="Rent"
+										Question=@(room.Rent > 0 ? $"Pay {DrnFormat.Money( room.Rent )} from your bank now, then {DrnTenancyClient.Every( room.IntervalSeconds )}?" : "Move in for free?")
+										Confirmed=@(() => { Ask( DrnTenancyAction.Accept, room.Id, 0, room.Rent, room.IntervalSeconds ); }) Cancelled=@(() => { CancelRoom(); }) />
+								}
+								else
+								{
+									<div class="drn-actions">
+										<DrnButton Text="Accept" Icon="check" Variant=@DrnButton.Kind.Primary Disabled=@busy Pressed=@(() => { AskRoom( RoomConfirm.Accept, room.Id ); }) />
+									</div>
+								}
+							</ChildContent>
+						</DrnCard>
+					}
+					@foreach ( var rented in MyRentals( view ).Concat( SharedRooms( view ) ) )
+					{
+						var room = rented;
+						var tenant = Rented( room );
+						<DrnCard @key=@($"rent:{room.Id}") Title=@room.Name Subtitle=@room.Building>
+							<ChildContent>
+								@if ( tenant )
+								{
+									<div class="drn-row-layout">
+										<Label class="drn-label" Tokenize=@false Text=@($"Your room · {DrnTenancyClient.Terms( room.Rent, room.IntervalSeconds )} · {DrnTenancyClient.Due( room )}") />
+										<div class="drn-grow"></div>
+										@if ( room.Overdue )
+										{
+											<DrnBadge Text="Rent overdue" Kind=@DrnBadge.Tone.Warning />
+										}
+									</div>
+									@if ( room.Overdue )
+									{
+										<Label class="drn-caption drn-danger-text" Text="Put money in the bank or you will be evicted." />
+									}
+								}
+								else
+								{
+									<Label class="drn-label" Tokenize=@false Text=@RightsText( room.Rights ) />
+								}
+								@if ( FormFor( RoomForm.Rights, room.Id ) && MayInvite( room ) )
+								{
+									var players = DrnTenancyClient.Players();
+									<div class="drn-settings">
+										<DrnSettingRow Label="Player">
+											<ChildContent>
+												<DrnSelect Placeholder=@(players.Count > 0 ? "Choose a player" : "Nobody else is online") Selected=@(roomPlayer == 0 ? null : roomPlayer.ToString())
+													Changed=@((string id) => { ChooseGuest( room, id ); }) Options=@(players.Select( p => new DrnSelect.Option( p.Id.ToString(), p.Name ) ).ToList()) />
+											</ChildContent>
+										</DrnSettingRow>
+										<DrnSettingRow Label="Rights">
+											<ChildContent>
+												@* Nobody can give more than they hold. *@
+												<DrnToggle Text="Open" Value=@roomGive.HasFlag( DrnRoomRight.Open ) Disabled=@(!Holds( room, DrnRoomRight.Open )) Changed=@((bool on) => { ToggleRight( DrnRoomRight.Open, on ); }) />
+												<DrnToggle Text="Lock" Value=@roomGive.HasFlag( DrnRoomRight.Lock ) Disabled=@(!Holds( room, DrnRoomRight.Lock )) Changed=@((bool on) => { ToggleRight( DrnRoomRight.Lock, on ); }) />
+												<DrnToggle Text="Invite" Value=@roomGive.HasFlag( DrnRoomRight.Invite ) Changed=@((bool on) => { ToggleRight( DrnRoomRight.Invite, on ); }) />
+											</ChildContent>
+										</DrnSettingRow>
+									</div>
+								}
+								@foreach ( var held in room.Guests )
+								{
+									var guest = held;
+									@if ( Confirming( RoomConfirm.Remove, room.Id, guest.Player ) )
+									{
+										<DrnConfirmRow @key=@guest.Player Question=@($"Remove {guest.Name}'s access?") ConfirmText="Remove" Busy=@busy
+											Confirmed=@(() => { Ask( DrnTenancyAction.Grant, room.Id, guest.Player ); }) Cancelled=@(() => { CancelRoom(); }) />
+										continue;
+									}
+									<DrnListRow @key=@guest.Player Icon="person" Title=@guest.Name Detail=@RightsText( guest.Rights )>
+										<ChildContent>
+											@if ( MayInvite( room ) )
+											{
+												<DrnButton Text="Remove" Compact=@true Disabled=@busy Pressed=@(() => { AskRoom( RoomConfirm.Remove, room.Id, guest.Player ); }) />
+											}
+										</ChildContent>
+									</DrnListRow>
+								}
+								@if ( Confirming( RoomConfirm.Leave, room.Id ) )
+								{
+									<DrnConfirmRow Question=@($"Leave {room.Name} now? Paid rent isn't refunded.") ConfirmText="Leave" Busy=@busy
+										Confirmed=@(() => { Ask( DrnTenancyAction.EndLease, room.Id ); }) Cancelled=@(() => { CancelRoom(); }) />
+								}
+								else
+								{
+									<div class="drn-actions">
+										@if ( tenant )
+										{
+											<DrnButton Text="Leave" Icon="logout" Disabled=@busy Pressed=@(() => { AskRoom( RoomConfirm.Leave, room.Id ); }) />
+										}
+										@if ( MayInvite( room ) && FormFor( RoomForm.Rights, room.Id ) )
+										{
+											<DrnButton Text="Close" Pressed=@(() => { CloseForm(); }) />
+											<DrnButton Text="Give rights" Icon="key" Variant=@DrnButton.Kind.Primary Disabled=@(busy || roomPlayer == 0 || roomGive == DrnRoomRight.None) Pressed=@(() => { Give( room.Id ); }) />
+										}
+										else if ( MayInvite( room ) )
+										{
+											<DrnButton Text="Share" Icon="person_add" Disabled=@busy Pressed=@(() => { OpenForm( RoomForm.Rights, room.Id ); }) />
+										}
+									</div>
+								}
+							</ChildContent>
+						</DrnCard>
+					}
+					</div>
+					}
+					@if ( view.Buildings.Length > 0 )
+					{
+					<div class="drn-column">
+					@foreach ( var owned in view.Buildings )
+					{
+						var building = owned;
+						var inside = view.Rooms.Where( r => r.Mine && r.BuildingId == building.Id ).ToList();
+						<DrnCard @key=@($"building:{building.Id}") Title=@building.Title Subtitle=@($"Your building · {DrnFormat.Count( inside.Count, "room" )}")>
+							<ChildContent>
+								@foreach ( var entry in inside )
+								{
+									var room = entry;
+									<DrnListRow @key=@room.Id Icon="meeting_room" Title=@room.Name Detail=@OwnedDetail( room )>
+										<ChildContent>
+											@if ( room.Overdue )
+											{
+												<DrnBadge Text="Overdue" Kind=@DrnBadge.Tone.Warning />
+											}
+											@if ( Leased( room ) )
+											{
+												@if ( !room.Ending )
+												{
+													<DrnButton Text="End lease" Compact=@true Disabled=@busy Pressed=@(() => { AskRoom( RoomConfirm.End, room.Id ); }) />
+												}
+											}
+											else
+											{
+												<DrnButton Text="Offer" Compact=@true Disabled=@busy Pressed=@(() => { OpenForm( RoomForm.Offer, room.Id ); }) />
+												<DrnButton Text="Rights" Compact=@true Disabled=@busy Pressed=@(() => { OpenForm( RoomForm.Rights, room.Id ); }) />
+												<DrnButton Text="Delete" Compact=@true Disabled=@busy Pressed=@(() => { AskRoom( RoomConfirm.Delete, room.Id ); }) />
+											}
+										</ChildContent>
+									</DrnListRow>
+									@if ( Confirming( RoomConfirm.End, room.Id ) )
+									{
+										<DrnConfirmRow Question=@(room.Overdue ? $"End {room.TenantName}'s lease? No more rent is charged, and they leave when the grace time runs out." : $"End {room.TenantName}'s lease? They keep the room until the paid time ends.") ConfirmText="End lease" Busy=@busy
+											Confirmed=@(() => { Ask( DrnTenancyAction.EndLease, room.Id ); }) Cancelled=@(() => { CancelRoom(); }) />
+									}
+									@if ( Confirming( RoomConfirm.Delete, room.Id ) )
+									{
+										<DrnConfirmRow Question=@($"Delete the room {room.Name}?") ConfirmText="Delete" Busy=@busy
+											Confirmed=@(() => { Ask( DrnTenancyAction.DeleteRoom, room.Id ); }) Cancelled=@(() => { CancelRoom(); }) />
+									}
+									@if ( !Leased( room ) && FormFor( RoomForm.Offer, room.Id ) )
+									{
+										var players = DrnTenancyClient.Players();
+										<div class="drn-settings">
+											<DrnSettingRow Label="Offer to">
+												<ChildContent>
+													<DrnSelect Placeholder=@(players.Count > 0 ? "Choose a player" : "Nobody else is online") Selected=@(roomPlayer == 0 ? null : roomPlayer.ToString())
+														Changed=@((string id) => { ChoosePlayer( id ); }) Options=@(players.Select( p => new DrnSelect.Option( p.Id.ToString(), p.Name ) ).ToList()) />
+												</ChildContent>
+											</DrnSettingRow>
+											<DrnSettingRow Label="Rent">
+												<ChildContent>
+													<DrnField Prefix="$" Numeric=@true MaxLength=@(6) Placeholder="Whole dollars" Value=@rentText Error=@RentError()
+														Changed=@((string text) => { TypeRent( text ); }) />
+													</ChildContent>
+													</DrnSettingRow>
+													<DrnSettingRow Label="How often">
+													<ChildContent>
+													<DrnSelect Selected=@rentEvery.ToString() Changed=@((string id) => { ChooseEvery( id ); })
+														Options=@(Intervals.Select( i => new DrnSelect.Option( i.Seconds.ToString(), i.Label ) ).ToList()) />
+												</ChildContent>
+											</DrnSettingRow>
+										</div>
+										<Label class="drn-caption drn-muted" Tokenize=@false Text=@CostText() />
+										<div class="drn-actions drn-room-form-end">
+											<DrnButton Text="Cancel" Pressed=@(() => { CloseForm(); }) />
+											<DrnButton Text="Send offer" Icon="send" Variant=@DrnButton.Kind.Primary Disabled=@(busy || roomPlayer == 0 || !RentValid( out _ )) Pressed=@(() => { SendOffer( room.Id ); }) />
+										</div>
+									}
+									@if ( !Leased( room ) && FormFor( RoomForm.Rights, room.Id ) )
+									{
+										var players = DrnTenancyClient.Players();
+										<div class="drn-settings">
+											<DrnSettingRow Label="Player">
+												<ChildContent>
+													<DrnSelect Placeholder=@(players.Count > 0 ? "Choose a player" : "Nobody else is online") Selected=@(roomPlayer == 0 ? null : roomPlayer.ToString())
+														Changed=@((string id) => { ChooseGuest( room, id ); }) Options=@(players.Select( p => new DrnSelect.Option( p.Id.ToString(), p.Name ) ).ToList()) />
+												</ChildContent>
+											</DrnSettingRow>
+											<DrnSettingRow Label="Rights">
+												<ChildContent>
+													<DrnToggle Text="Open" Value=@roomGive.HasFlag( DrnRoomRight.Open ) Changed=@((bool on) => { ToggleRight( DrnRoomRight.Open, on ); }) />
+													<DrnToggle Text="Lock" Value=@roomGive.HasFlag( DrnRoomRight.Lock ) Changed=@((bool on) => { ToggleRight( DrnRoomRight.Lock, on ); }) />
+													<DrnToggle Text="Invite" Value=@roomGive.HasFlag( DrnRoomRight.Invite ) Changed=@((bool on) => { ToggleRight( DrnRoomRight.Invite, on ); }) />
+												</ChildContent>
+											</DrnSettingRow>
+										</div>
+										@foreach ( var held in room.Guests )
+										{
+											var guest = held;
+											@if ( Confirming( RoomConfirm.Remove, room.Id, guest.Player ) )
+											{
+												<DrnConfirmRow @key=@guest.Player Question=@($"Remove {guest.Name}'s access?") ConfirmText="Remove" Busy=@busy
+													Confirmed=@(() => { Ask( DrnTenancyAction.Grant, room.Id, guest.Player ); }) Cancelled=@(() => { CancelRoom(); }) />
+												continue;
+											}
+											<DrnListRow @key=@guest.Player Icon="person" Title=@guest.Name Detail=@RightsText( guest.Rights )>
+												<ChildContent>
+													<DrnButton Text="Remove" Compact=@true Disabled=@busy Pressed=@(() => { AskRoom( RoomConfirm.Remove, room.Id, guest.Player ); }) />
+												</ChildContent>
+											</DrnListRow>
+										}
+										<div class="drn-actions drn-room-form-end">
+											<DrnButton Text="Close" Pressed=@(() => { CloseForm(); }) />
+											<DrnButton Text="Give rights" Icon="key" Variant=@DrnButton.Kind.Primary Disabled=@(busy || roomPlayer == 0 || roomGive == DrnRoomRight.None) Pressed=@(() => { Give( room.Id ); }) />
+										</div>
+									}
+								}
+								@if ( FormFor( RoomForm.New, building.Id ) )
+								{
+									<DrnField Label="Room name" MaxLength=@MaxRoomName Value=@roomName Changed=@((string text) => { NameRoom( text ); }) />
+									<div class="drn-list short">
+										@for ( var i = 0; i < building.Doors.Length; i++ )
+										{
+											var door = building.Doors[i];
+											var number = i + 1;
+											var taken = inside.FirstOrDefault( r => r.Doors.Contains( door ) );
+											<DrnListRow @key=@door Icon=@(taken == null ? "door_front" : "lock") Title=@($"Door {number}") Detail=@DoorDetail( door, taken )
+												Selectable=@(taken == null) Selected=@roomDoors.Contains( door ) Pressed=@DoorPressed( door, taken ) />
+										}
+									</div>
+									<div class="drn-actions drn-room-form-end">
+										<DrnButton Text="Cancel" Pressed=@(() => { CloseForm(); }) />
+										<DrnButton Text="Create room" Icon="add" Variant=@DrnButton.Kind.Primary Disabled=@(busy || string.IsNullOrWhiteSpace( roomName ) || roomDoors.Count == 0) Pressed=@(() => { CreateRoom( building.Id ); }) />
+									</div>
+								}
+								else
+								{
+									<div class="drn-actions">
+										<DrnButton Text="New room" Icon="add" Disabled=@busy Pressed=@(() => { OpenForm( RoomForm.New, building.Id ); }) />
+									</div>
+								}
+							</ChildContent>
+						</DrnCard>
+					}
+					</div>
+					}
+					</div>
+					}
+				}
+			}
+			else if ( tab == AccessTab )
+			{
+				@if ( accessLoad == AccessLoad.Ready && access.Count > 0 )
+				{
+					@foreach ( var property in access )
+					{
+						var place = property;
+						var version = accessRevision;
+						var holders = place.Holders ?? Array.Empty<DrnAccessHolder>();
+						<DrnCard @key=@place.Property Title=@place.Title Subtitle=@AccessSubtitle( place )>
+							<ChildContent>
+								@if ( holders.Count > 0 )
+								{
+									<div class="drn-list">
+										@foreach ( var holder in holders )
+										{
+											var who = holder;
+											@if ( Removing( place.Property, who.Account ) )
+											{
+												<DrnConfirmRow @key=@who.Account Question=@($"Remove {HolderTitle( who )}'s access?") ConfirmText="Remove" Busy=@ChangeBusy
+													Confirmed=@(() => { Remove( version, place, who ); }) Cancelled=@(() => { CancelRemove( version, place, who ); }) />
+												continue;
+											}
+											<DrnListRow @key=@who.Account Icon="person" Title=@HolderTitle( who ) Detail=@HolderDetail( who )>
+												<ChildContent>
+													<DrnButton Text="Remove" Compact=@true Disabled=@ChangeBusy Pressed=@(() => { AskRemove( version, place, who ); }) />
+												</ChildContent>
+											</DrnListRow>
+										}
+									</div>
+								}
+								else
+								{
+									<DrnEmptyState Icon="lock_person" Title="Nobody else has access" />
+								}
+								@if ( shareFor == place.Property )
+								{
+									<DrnTabs Chips=@true Items=@ShareRightTabs( place ) Selected=@shareRights Changed=@((string id) => { ChooseShareRights( version, place, id ); }) />
+									var players = SharePlayers( place );
+									@if ( players.Count > 0 )
+									{
+										<div class="drn-list short">
+											@foreach ( var player in players )
+											{
+												var account = player.Account;
+												<DrnListRow @key=@account Icon="person" Title=@player.Name Selectable=@true Selected=@(account == sharePlayer)
+													Pressed=@(() => { ChooseSharePlayer( version, place, account ); }) />
+											}
+										</div>
+									}
+									else
+									{
+										<DrnEmptyState Icon="person_off" Title="Nobody else is online" Detail="New access needs the player online." />
+									}
+								}
+								<div class="drn-actions">
+									@if ( shareFor == place.Property )
+									{
+										<DrnButton Text="Cancel" Pressed=@(() => { CloseShare( version, place ); }) />
+										<DrnButton Text="Share" Icon="key" Variant=@DrnButton.Kind.Primary Disabled=@(!CanShare( place )) Pressed=@(() => { Share( version, place ); }) />
+									}
+									else
+									{
+										<DrnButton Text=@(ChangeBusy && accessNoteFor == place.Property ? "Waiting…" : "Share") Icon="person_add"
+											Disabled=@(ChangeBusy || (!place.CanGrantUse && !place.CanGrantLock)) Pressed=@(() => { OpenShare( version, place ); }) />
+									}
+								</div>
+							</ChildContent>
+						</DrnCard>
+					}
+				}
+				else if ( accessLoad == AccessLoad.Ready )
+				{
+					<DrnEmptyState Icon="key_off" Title="You don't own a property here" Detail="Buy one, then share its doors from here." />
+				}
+				else if ( accessLoad == AccessLoad.Error )
+				{
+					<DrnEmptyState Icon="cloud_off" Title=@AccessErrorTitle() Detail=@AccessErrorDetail()>
+						<ChildContent>
+							<DrnButton Text="Retry" Icon="refresh" Compact=@true Pressed=@(() => { ReadAccess( false ); }) />
+						</ChildContent>
+					</DrnEmptyState>
+				}
+				else
+				{
+					<DrnEmptyState Loading=@true Icon="key" Title="Loading access…" />
+				}
+			}
+			else if ( shown.Count == 0 )
+
+			{
+				<DrnEmptyState Icon=@(query.Trim().Length > 0 ? "search_off" : tab == Mine ? "home" : "sell") Title=@EmptyTitle() Detail=@EmptyDetail() />
+			}
+			else
+			{
+				<DrnCard>
+					<ChildContent>
+						@* As many columns as the menu has room for, one on a narrow page. *@
+						<div class="drn-grid cols-4 fit drn-property-rows">
+						@foreach ( var row in shown )
+						{
+							<DrnListRow @key=@row.Key Icon=@RowIcon( row ) Title=@row.Name Detail=@RowDetail( row )>
+								<ChildContent>
+									@if ( row.LockedDoors > 0 )
+									{
+										<IconPanel class="drn-icon drn-muted" Text="lock" />
+									}
+									@* Every row under For sale is for sale: the chip would only repeat the tab. *@
+									@if ( tab != ForSale )
+									{
+										<DrnBadge Text=@StatusText( row ) Kind=@StatusTone( row ) />
+									}
+								</ChildContent>
+							</DrnListRow>
+						}
+						</div>
+					</ChildContent>
+				</DrnCard>
+			}
+		</ChildContent>
+	</DrnPage>
+</root>

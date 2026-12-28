@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Host halves of rows that wait on a two-player run: property access changes (P-40, P-42, U4-11, U5-30), private
+       receipts (U4-07, P-09, P-42), shop quantities (P-40, U4-05) and the owned-vehicle journal (P-13). The request
+       files and the vehicle book are compiled as they are; a few members are copied unchanged at build time. Ownership
+       lookup, profiles, shop and file system are stand-ins (Doubles.cs).
+       Run: dotnet run \-\-project ServerTests/OfflineRowsRequests/OfflineRowsRequests.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+    <Mod>$(Rp)/Modules</Mod>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Mod)/Property/Server/GameManager.PropertyAccessPage.Requests.Server.cs;$(Mod)/Property/Shared/DrnPropertyAccess.cs" />
+    <Compile Include="$(Mod)/Commerce/Server/GameManager.Receipts.Requests.Server.cs;$(Mod)/Commerce/Shared/DrnReceipts.cs" />
+    <Compile Include="$(Mod)/Characters/Server/Profiles.Receipts.Server.cs" />
+    <Compile Include="$(Mod)/Commerce/Server/GameManager.ShopQuantity.Requests.Server.cs" />
+    <Compile Include="$(Mod)/Vehicles/Server/OwnedVehicleBook.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Access>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Mod)/Property/Server/PropertyAccess.Server.cs'))</Access>
+      <Listing>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Mod)/Jobs/Shared/GameManager.JobListing.cs'))</Listing>
+      <Capacity>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Mod)/Equipment/Server/GameManager.InventoryCapacity.Server.cs'))</Capacity>
+      <Purchases>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Mod)/Commerce/Server/GameManager.Purchases.Server.cs'))</Purchases>
+      <Quantity>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Mod)/Commerce/Shared/GameManager.ShopQuantity.cs'))</Quantity>
+      <Journal>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Core/Server/Accounts/ProfileJournal.Receipts.Server.cs'))</Journal>
+      <Metadata>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Extensions/AddonMetadata.cs'))</Metadata>
+      <Action>$([System.Text.RegularExpressions.Regex]::Match($(Access), 'internal enum PropertyAction [^\r\n]*').Value)</Action>
+      <Decision>$([System.Text.RegularExpressions.Regex]::Match($(Access), 'internal enum PropertyDecision [^\r\n]*').Value)</Decision>
+      <Field>$([System.Text.RegularExpressions.Regex]::Match($(Listing), '(?s)\tinternal static string ListingField\(.*?\r?\n\t\}').Value)</Field>
+      <Stack>$([System.Text.RegularExpressions.Regex]::Match($(Capacity), '(?s)\tprivate static bool StackableInventoryItem\(.*?\r?\n\t\}').Value)</Stack>
+      <Limit>$([System.Text.RegularExpressions.Regex]::Match($(Purchases), '(?s)\tprivate static string PurchaseLimitReason\(.*?\r?\n\t\}').Value)</Limit>
+      <Max>$([System.Text.RegularExpressions.Regex]::Match($(Quantity), 'internal const int ShopQuantityMax = \d+%3B').Value)</Max>
+      <Row>$([System.Text.RegularExpressions.Regex]::Match($(Journal), '(?s)internal readonly record struct ReceiptActivity\(.*?%3B').Value)</Row>
+      <Valid>$([System.Text.RegularExpressions.Regex]::Match($(Metadata), '(?s)\t\tinternal static bool ValidId\(.*?\r?\n\t\t\}').Value)</Valid>
+    </PropertyGroup>
+    <Error Condition="'$(Action)' == '' or '$(Decision)' == '' or '$(Field)' == '' or '$(Stack)' == '' or '$(Limit)' == '' or '$(Max)' == '' or '$(Row)' == '' or '$(Valid)' == ''" Text="A copied member was not found in its source file" />
+    <ItemGroup>
+      <Copied Include="using DarkRPNext%3B" />
+      <Copied Include="namespace DarkRPNext { $([MSBuild]::Escape($(Action))) $([MSBuild]::Escape($(Decision)))" />
+      <Copied Include="internal static class AddonMetadata {$([MSBuild]::Escape($(Valid)))}" />
+      <Copied Include="}" />
+      <Copied Include="public sealed partial class GameManager {%0A$([MSBuild]::Escape($(Field)))%0A$([MSBuild]::Escape($(Stack)))%0A$([MSBuild]::Escape($(Limit)))%0A$([MSBuild]::Escape($(Max)))%0A}" />
+      <Copied Include="namespace DarkRPNext { internal sealed partial class ProfileJournal {%0A$([MSBuild]::Escape($(Row)))%0A} }" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(Copied)" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

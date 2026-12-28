@@ -1,0 +1,321 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits PanelComponent
+
+<root class="drn-scrim @(Pinned ? "pinned" : "held")">
+    @if ( open )
+    {
+        var rows = DrnRosterModel.Snapshot();
+        var term = (Query ?? "").Trim();
+        var groups = DrnRosterModel.Build( rows, term, scope, sort, descending );
+        var shown = groups.Sum( g => g.Rows.Length );
+        var staffViewer = DrnRosterModel.ViewerIsStaff;
+        var pick = groups.SelectMany( g => g.Rows ).FirstOrDefault( IsExpanded ) ?? rows.FirstOrDefault( r => r.Self );
+        <div class="frame drn-surface" @onmousedown=@Pin>
+            <DrnHeader Large=@true Title=@ServerTitle Subtitle=@Summary( rows )>
+                <ChildContent>
+                    <DrnButton Icon="close" Tooltip="Close" Variant=@DrnButton.Kind.Ghost Compact=@true Pressed=@(() => { Close(); }) />
+                </ChildContent>
+            </DrnHeader>
+
+            <div class="toolbar">
+                <DrnTabs Items=@ScopeTabs( rows ) Selected=@scope.ToString() Changed=@((string id) => { SetScope( id ); }) />
+                <DrnSearch class="search" Placeholder="Search players or jobs" Value=@Query MaxLength=@(64) Changed=@((string q) => { Query = q; }) />
+            </div>
+
+            <div class="body drn-split">
+                <div class="list drn-split-main" @ref="listPanel">
+                    <div class="heads">
+                        @for ( var column = 0; column < (wide && shown > 1 ? 2 : 1); column++ )
+                        {
+                            <div class="columns drn-row-inset">
+                                <div class="portrait-space"></div>
+                                <button class=@(sort == DrnRosterModel.SortKey.Name ? "col name active" : "col name") @onclick=@(() => SortBy( DrnRosterModel.SortKey.Name ))>@Header( "Player", DrnRosterModel.SortKey.Name )</button>
+                                <button class=@(sort == DrnRosterModel.SortKey.Job ? "col job active" : "col job") @onclick=@(() => SortBy( DrnRosterModel.SortKey.Job ))>@Header( "Job", DrnRosterModel.SortKey.Job )</button>
+                                <div class="col score">K / D</div>
+                                <button class=@(sort == DrnRosterModel.SortKey.Ping ? "col ping active" : "col ping") @onclick=@(() => SortBy( DrnRosterModel.SortKey.Ping ))>@Header( "Ping", DrnRosterModel.SortKey.Ping )</button>
+                                <div class="mark-space"></div>
+                            </div>
+                        }
+                    </div>
+                    <div class=@(wide && shown > 1 ? "rows wide" : "rows")>
+                        @foreach ( var group in groups )
+                        {
+                            var collapsed = collapsedJobs.Contains( group.Title ) && term.Length == 0;
+                            <div class="group" @key=@group.Title>
+                                <button class="group-head" @onclick=@(() => ToggleGroup( group.Title ))>
+                                    @* The job's own colour is data, not theme: one stripe per job section. *@
+                                    <div class="stripe" style="background-color: @group.Color;"></div>
+                                    <Label class="group-title drn-label" Tokenize=@false Text=@group.Title />
+                                    <Label class="group-count drn-caption" Tokenize=@false Text=@group.Rows.Length.ToString() />
+                                    <div class="drn-grow"></div>
+                                    <IconPanel class="drn-icon drn-muted" Text=@(collapsed ? "expand_more" : "expand_less") />
+                                </button>
+                                @if ( !collapsed )
+                                {
+                                    <div class="drn-list">
+                                        @foreach ( var row in group.Rows )
+                                        {
+                                            var selected = IsExpanded( row );
+                                            <button class="entry drn-row @(selected ? "selected" : "")" @key=@((row.Id, row.Account)) @onclick=@(() => Expand( row )) @onrightclick=@(() => RowMenu( row ))>
+                                                @if ( row.Individual )
+                                                {
+                                                    <img class="portrait" src=@(row.Account < 76561197960265728 ? "" : $"avatar:{row.Account}") />
+                                                }
+                                                else
+                                                {
+                                                    <div class="portrait drn-raised"><IconPanel class="drn-icon drn-muted" Text="person" /></div>
+                                                }
+                                                <div class="name">
+                                                    <div class="line">
+                                                        <Label class=@(row.Self ? "player drn-label drn-accent-text" : "player drn-label") Tokenize=@false Text=@row.Name />
+                                                        @if ( row.Duplicate )
+                                                        {
+                                                            <Label class="tag drn-caption" Tokenize=@false Text=@row.Tag />
+                                                        }
+                                                        @if ( row.Muted )
+                                                        {
+                                                            <IconPanel class="drn-icon drn-warning-text flag" Text="volume_off" Tooltip="Muted" />
+                                                        }
+                                                        else if ( Speaking( row ) )
+                                                        {
+                                                            <IconPanel class="drn-icon drn-success-text flag" Text="graphic_eq" Tooltip="Speaking" />
+                                                        }
+                                                    </div>
+                                                    <div class="status">
+                                                        @foreach ( var word in StatusWords( row ) )
+                                                        {
+                                                            <Label class=@($"sub {word.Tone}") Tokenize=@false Text=@word.Text Tooltip=@word.Tip />
+                                                        }
+                                                    </div>
+                                                </div>
+                                                <div class="job">
+                                                    <div class="line drn-meta">
+                                                        <div class="drn-dot" style="background-color: @group.Color;"></div>
+                                                        <Label class="job-title" Tokenize=@false Text=@JobTitle( row ) />
+                                                    </div>
+                                                    @if ( JobRole( row ) is { } role )
+                                                    {
+                                                        <Label class="sub drn-muted" Tokenize=@false Text=@role />
+                                                    }
+                                                </div>
+                                                <Label class="score" Tokenize=@false Text=@Score( row ) />
+                                                <div class="ping drn-meta">
+                                                    @* The full meter, faint, behind the reading: a weak signal keeps the same size and centre as a strong one. *@
+                                                    <div class="signal">
+                                                        <IconPanel class="drn-icon drn-muted ghost" Text="signal_cellular_alt" />
+                                                        <IconPanel class=@($"drn-icon {PingTone( row.Ping )}") Text=@PingIcon( row.Ping ) />
+                                                    </div>
+                                                    <Label class="drn-label" Tokenize=@false Text=@row.Ping.ToString() />
+                                                </div>
+                                                <div class="mark">
+                                                    @if ( selected )
+                                                    {
+                                                        <IconPanel class="drn-icon drn-accent-text" Text="check_circle" />
+                                                    }
+                                                </div>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                        @if ( shown == 0 )
+                        {
+                            <DrnEmptyState Icon=@(rows.Length == 0 ? "group_off" : "search_off") Title=@EmptyLabel( rows.Length, term )>
+                                <ChildContent>
+                                    @if ( rows.Length > 0 && (term.Length > 0 || scope != DrnRosterModel.Scope.Everyone) )
+                                    {
+                                        <DrnButton Text="Show everyone" Compact=@true Pressed=@(() => { ResetView(); }) />
+                                    }
+                                </ChildContent>
+                            </DrnEmptyState>
+                        }
+                    </div>
+                </div>
+
+                @* The detail card keeps its column whether or not a row is selected; with none it shows you. *@
+                <div class="card drn-split-side drn-card">
+                    @if ( pick != null )
+                    {
+                        <div class="who drn-identity">
+                            @if ( pick.Individual )
+                            {
+                                <img class="drn-avatar" src=@(pick.Account < 76561197960265728 ? "" : $"avatar:{pick.Account}") />
+                            }
+                            else
+                            {
+                                <div class="drn-avatar"><IconPanel class="drn-icon drn-muted" Text="person" /></div>
+                            }
+                            <div class="drn-identity-text">
+                                <Label class="drn-heading who-name" Tokenize=@false Text=@pick.Name />
+                                <div class="who-job drn-meta">
+                                    <div class="drn-dot" style="background-color: @DrnRosterJobs.ColorFor( pick.Job, pick.JobOrder );"></div>
+                                    <Label class="drn-caption" Tokenize=@false Text=@(pick.JobOrder == int.MaxValue ? "Job not shared" : pick.Job) />
+                                </div>
+                                <div class="badges">
+                                    @if ( pick.Self )
+                                    {
+                                        <DrnBadge Text="You" />
+                                    }
+                                    @if ( pick.Staff )
+                                    {
+                                        <DrnBadge Text="Staff" Kind=@DrnBadge.Tone.Accent />
+                                    }
+                                    @if ( WantedFor( pick ) is not null )
+                                    {
+                                        <DrnBadge Text="Wanted" Kind=@DrnBadge.Tone.Danger />
+                                    }
+                                    @if ( pick.Away )
+                                    {
+                                        <DrnBadge Text="Away" />
+                                    }
+                                    @if ( pick.Party )
+                                    {
+                                        <DrnBadge Text="Party" Kind=@DrnBadge.Tone.Success />
+                                    }
+                                    @if ( pick.Friend )
+                                    {
+                                        <DrnBadge Text="Friend" Kind=@DrnBadge.Tone.Success />
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                        @if ( WantedFor( pick ) is { } pickWarrant )
+                        {
+                            <div class="note">
+                                <Label class="wanted drn-caption drn-danger-text" Tokenize=@false Text=@WantedLine( pickWarrant ) />
+                            </div>
+                        }
+                        <div class="facts">
+                            <div class="fact drn-raised">
+                                <Label class=@($"drn-heading {PingTone( pick.Ping )}") Tokenize=@false Text=@pick.Ping.ToString() />
+                                <Label class="drn-caption" Text="Ping ms" />
+                            </div>
+                            <div class="fact drn-raised">
+                                <Label class="drn-heading" Tokenize=@false Text=@(pick.Kills.HasValue ? DrnFormat.Number( pick.Kills.Value ) : "—") />
+                                <Label class="drn-caption" Text="Kills" />
+                            </div>
+                            <div class="fact drn-raised">
+                                <Label class="drn-heading" Tokenize=@false Text=@(pick.Deaths.HasValue ? DrnFormat.Number( pick.Deaths.Value ) : "—") />
+                                <Label class="drn-caption" Text="Deaths" />
+                            </div>
+                        </div>
+                        <div class="actions">
+                            @if ( pick.Individual )
+                            {
+                                <DrnButton Icon="badge" Text="Steam profile" Wide=@true Compact=@true Pressed=@(() => { Profile( pick ); }) />
+                                @if ( !pick.Self )
+                                {
+                                    <DrnButton Icon=@(pick.Muted ? "volume_up" : "volume_off") Text=@(pick.Muted ? "Unmute" : "Mute")
+                                        Tooltip="Opens the Steam player card" Wide=@true Compact=@true Pressed=@(() => { PlayerCard( pick ); }) />
+                                }
+                                <DrnButton Icon="content_copy" Text="Copy Steam ID" Tooltip=@pick.Account.ToString() Wide=@true Compact=@true Pressed=@(() => { CopyId( pick ); }) />
+                            }
+                            @if ( !pick.Self && pick.Account > 0 )
+                            {
+                                <DrnButton Icon="flag" Text="Report player" Wide=@true Compact=@true Pressed=@(() => { Report( pick ); }) />
+                            }
+                            @if ( ComposingDemotion( pick ) )
+                            {
+                                <DrnField Placeholder="Why demote them? (5–120 characters)" MaxLength=@(120) Value=@demoteReason Disabled=@PoliceBusy
+                                    Changed=@(( string v ) => { demoteReason = v ?? ""; })/>
+                                <div class="police">
+                                    <DrnButton Text="Cancel" Variant=@DrnButton.Kind.Ghost Compact=@true Wide=@true Pressed=@(() => { CancelDemotion(); }) />
+                                    <DrnButton Icon="how_to_vote" Text="Start vote" Variant=@DrnButton.Kind.Primary Compact=@true Wide=@true Disabled=@PoliceBusy Pressed=@(() => { StartDemotion( pick ); }) />
+                                </div>
+                            }
+                            else if ( CanStartDemotion( pick ) )
+                            {
+                                <DrnButton Icon="how_to_vote" Text="Start demotion vote" Wide=@true Compact=@true Disabled=@PoliceBusy Pressed=@(() => { BeginDemotion( pick ); }) />
+                            }
+                            @if ( !(police || mayor || staffViewer) && PoliceStatusFor( pick ) is { } civicNote )
+                            {
+                                <Label class=@(policeWarning ? "drn-caption drn-warning-text" : "drn-caption drn-muted") Text=@civicNote />
+                            }
+                        </div>
+                        @if ( !pick.Self && pick.Individual && (police || mayor || staffViewer) )
+                        {
+                            <div class="police-block">
+                                <Label class="drn-caption" Text=@(police || staffViewer ? "Police" : "Mayor") />
+                                <DrnField Placeholder="Reason" MaxLength=@(120) Value=@policeReason Disabled=@PoliceBusy
+                                    Changed=@(( string v ) => { policeReason = v ?? ""; })/>
+                                @if ( police )
+                                {
+                                    <div class="police">
+                                        <DrnField Prefix="$" Numeric=@true MaxLength=@(7) Placeholder="Fine" Hint=@FineHint Value=@fineAmount Disabled=@PoliceBusy
+                                            Changed=@(( string v ) => { fineAmount = v ?? ""; })/>
+                                        <DrnButton Icon="receipt_long" Text="Fine" Compact=@true Disabled=@PoliceBusy Pressed=@(() => { Fine( pick ); }) />
+                                    </div>
+                                }
+                                @if ( police || staffViewer )
+                                {
+                                <div class="police">
+                                    <DrnButton Icon="lock" Text="Arrest" Compact=@true Wide=@true Disabled=@PoliceBusy Pressed=@(() => { Arrest( pick ); }) />
+                                    <DrnButton Icon="lock_open" Text="Release" Compact=@true Wide=@true Disabled=@PoliceBusy Pressed=@(() => { Release( pick ); }) />
+                                </div>
+                                }
+                                @if ( CanWarrant )
+                                {
+                                    <div class="police">
+                                        @if ( WantedFor( pick ) is null )
+                                        {
+                                            <DrnButton Icon="local_police" Text="Issue warrant" Compact=@true Wide=@true Disabled=@PoliceBusy Pressed=@(() => { IssueWarrant( pick ); }) />
+                                        }
+                                        else
+                                        {
+                                            <DrnButton Icon="gavel" Text="Revoke warrant" Compact=@true Wide=@true Disabled=@PoliceBusy Pressed=@(() => { RevokeWarrant( pick ); }) />
+                                        }
+                                    </div>
+                                }
+                                @if ( PoliceStatusFor( pick ) is { } note )
+                                {
+                                    <Label class=@(policeWarning ? "drn-caption drn-warning-text" : "drn-caption drn-muted") Text=@note />
+                                }
+                            </div>
+                        }
+                        @if ( staffViewer || AnySanction )
+                        {
+                            <div class="staff-block">
+                                <Label class="drn-caption" Text="Staff" />
+                                @if ( !pick.Self && (CanSanction( DrnSanctionKind.Warn ) || CanSanction( DrnSanctionKind.Mute )) )
+                                {
+                                    <div class="staff">
+                                        @if ( CanSanction( DrnSanctionKind.Warn ) )
+                                        {
+                                            <DrnButton Icon="report" Text="Warn" Compact=@true Wide=@true Pressed=@(() => { Sanction( pick, DrnSanctionKind.Warn ); }) />
+                                        }
+                                        @if ( CanSanction( DrnSanctionKind.Mute ) )
+                                        {
+                                            <DrnButton Icon="comments_disabled" Text="Staff mute" Compact=@true Wide=@true Pressed=@(() => { Sanction( pick, DrnSanctionKind.Mute ); }) />
+                                        }
+                                    </div>
+                                }
+                                @if ( !pick.Self && (CanSanction( DrnSanctionKind.Kick ) || CanSanction( DrnSanctionKind.Ban )) )
+                                {
+                                    <div class="staff">
+                                        @if ( CanSanction( DrnSanctionKind.Kick ) )
+                                        {
+                                            <DrnButton Icon="person_remove" Text="Kick" Compact=@true Wide=@true Pressed=@(() => { Sanction( pick, DrnSanctionKind.Kick ); }) />
+                                        }
+                                        @if ( CanSanction( DrnSanctionKind.Ban ) )
+                                        {
+                                            <DrnButton Icon="gavel" Text="Ban" Compact=@true Wide=@true Pressed=@(() => { Sanction( pick, DrnSanctionKind.Ban ); }) />
+                                        }
+                                    </div>
+                                }
+                                @if ( staffViewer )
+                                {
+                                    <DrnButton Icon="shield" Text="Reports queue" Wide=@true Compact=@true Pressed=@(() => { ReportsQueue(); }) />
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</root>

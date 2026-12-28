@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-13: shop-owned cars and passengers, run on the real host code. GameManager.OwnedVehicles (retrieve, park, sweep,
+       locate), OwnedVehicleBook, DrnOwnedCarGuard, GameManager.PassengerVisit, PartyBook and PartyStore are compiled as
+       they are; GarageBindings' startup seat snapshot and fields, GarageSeatsTaken, GarageDirection and DrnParties are
+       copied unchanged at build time. Doubles.cs stands in for the engine, spawn placement and the model catalogue.
+       Run: dotnet run \-\-project ServerTests/VehiclesLive/VehiclesLive.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632;CS9113</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+    <Cars>$(Rp)/Modules/Vehicles</Cars>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Cars)/Server/GameManager.OwnedVehicles.Server.cs;$(Cars)/Server/OwnedVehicleBook.Server.cs;$(Cars)/Server/GameManager.PassengerVisit.Server.cs;$(Cars)/Shared/DrnOwnedCarGuard.cs" />
+    <Compile Include="$(Rp)/Modules/Parties/Shared/PartyBook.cs;$(Rp)/Modules/Parties/Shared/DrnParty.cs;$(Rp)/Configuration/PartyPolicy.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Garage>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Cars)/Server/GarageBindings.Server.cs'))</Garage>
+      <Map>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Cars)/Server/GameManager.Garage.Server.cs'))</Map>
+      <Spawn>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Cars)/Shared/GameManager.GarageSpawn.cs'))</Spawn>
+      <Shared>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Cars)/Shared/GameManager.PassengerVisit.cs'))</Shared>
+      <Parties>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Parties/Server/DrnParties.Server.cs'))</Parties>
+      <Assignment>$([System.Text.RegularExpressions.Regex]::Match($(Garage), '(?s)\tprivate sealed partial record Assignment\(.*?%3B').Value)</Assignment>
+      <Authored>$([System.Text.RegularExpressions.Regex]::Match($(Garage), '\tprivate readonly Dictionary&lt;Guid, FourWheelVehicle&gt; authored = [^\r\n]*').Value)</Authored>
+      <Seats>$([System.Text.RegularExpressions.Regex]::Match($(Garage), '\tprivate readonly Dictionary&lt;Guid, \(BaseChair[^\r\n]*').Value)</Seats>
+      <Assigned>$([System.Text.RegularExpressions.Regex]::Match($(Garage), '\tprivate Dictionary&lt;FourWheelVehicle, Assignment&gt; assigned = [^\r\n]*').Value)</Assigned>
+      <Room>$([System.Text.RegularExpressions.Regex]::Match($(Garage), '\tinternal bool CanReadGarageRoom =&gt;[^\r\n]*').Value)</Room>
+      <Init>$([System.Text.RegularExpressions.Regex]::Match($(Garage), '(?s)\tvoid ISceneStartup.OnHostInitialize\(\)\r?\n\t\{.*?\r?\n\t\}').Value)</Init>
+      <Direction>$([System.Text.RegularExpressions.Regex]::Match($(Map), '(?s)\tprivate static string GarageDirection\(.*?\r?\n\t\}').Value)</Direction>
+      <Taken>$([System.Text.RegularExpressions.Regex]::Match($(Spawn), '(?s)\tinternal static bool GarageSeatsTaken\(.*?%3B').Value)</Taken>
+      <Lifetime>$([System.Text.RegularExpressions.Regex]::Match($(Shared), 'internal const double PassengerVisitLifetime = [^%3B]*%3B').Value)</Lifetime>
+      <Party>$([System.Text.RegularExpressions.Regex]::Match($(Parties), '(?s)internal static class DrnParties\r?\n\{.*?\r?\n\}').Value)</Party>
+    </PropertyGroup>
+    <Error Condition="'$(Assignment)' == '' or '$(Authored)' == '' or '$(Seats)' == '' or '$(Assigned)' == '' or '$(Room)' == '' or '$(Init)' == '' or '$(Direction)' == '' or '$(Taken)' == '' or '$(Lifetime)' == '' or '$(Party)' == ''" Text="A copied member was not found in its source file" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using DarkRPNext%3B%0Apublic sealed partial class GameManager {%0A$([MSBuild]::Escape($(Direction)))%0A$([MSBuild]::Escape($(Taken)))%0A$([MSBuild]::Escape($(Lifetime)))%0A}%0Anamespace DarkRPNext {%0Ainternal sealed partial class GarageBindings {%0A$([MSBuild]::Escape($(Assignment)))%0A$([MSBuild]::Escape($(Authored)))%0A$([MSBuild]::Escape($(Seats)))%0A$([MSBuild]::Escape($(Assigned)))%0A$([MSBuild]::Escape($(Room)))%0A$([MSBuild]::Escape($(Init)))%0A}%0A$([MSBuild]::Escape($(Party)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

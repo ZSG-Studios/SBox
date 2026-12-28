@@ -1,0 +1,11 @@
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits CityOverlay
+
+@* A service NPC's overlay host: CityOverlay gives it the menu's lifetime, scale, Escape and input rules; the screen is DrnServiceDeskScreen. *@
+<root>
+	@if ( desk is { } open )
+	{
+		<DrnServiceDeskScreen Desk=@open Closed=@Dismiss />
+	}
+</root>

@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Medical (619f62b): DrnMedical.cs is pure and compiled as it is: health rules, directions, the wire and the
+       patient, call and offer book (MedicalBook). MedicalPolicy.Server.cs (with MedicalConfig) is compiled as it is too,
+       on PolicyDoubles.cs (Vector3, FileSystem.Data); RpConfig.NormalizeMapId and BusinessPolicy.ValidId, which live in
+       files that need the engine, are copied unchanged from their sources at build time. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Medical/Shared/DrnMedical.cs" />
+    <Compile Include="$(Rp)/Configuration/MedicalPolicy.Server.cs" />
+    <None Include="$(Rp)/Modules/Medical/Server/MedicalBackend.Server.cs;$(Rp)/Modules/Medical/Shared/GameManager.Medical.Flow.cs;$(Rp)/Modules/Vehicles/Server/DrnDriverChecks.Server.cs;$(Rp)/Modules/Vehicles/Shared/GameManager.JobCars.cs;$(Rp)/Modules/Vehicles/Server/GameManager.JobCars.Server.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Docs/Configuration/medical.example.json" Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="PolicyHelperCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <HelperFile>$(IntermediateOutputPath)PolicyHelpers.g.cs</HelperFile>
+      <MapSource>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(Rp)/Configuration/RpConfig.Server.cs')), '(?s)\tinternal static string NormalizeMapId\( string id \)\r?\n\t\{.*?\r?\n\t\}').Value)</MapSource>
+      <IdSource>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(Rp)/Configuration/BusinessPolicy.Server.cs')), '(?s)\tinternal static bool ValidId\( string id \) =&gt;.*?;\r?\n').Value)</IdSource>
+    </PropertyGroup>
+    <Error Condition="'$(MapSource)' == ''" Text="NormalizeMapId not found in RpConfig.Server.cs" />
+    <Error Condition="'$(IdSource)' == ''" Text="ValidId not found in BusinessPolicy.Server.cs" />
+    <WriteLinesToFile File="$(HelperFile)" Lines="namespace DarkRPNext%3B;internal static class RpConfig {$([MSBuild]::Escape($(MapSource)))}internal static class BusinessPolicy {$([MSBuild]::Escape($(IdSource)))}" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(HelperFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

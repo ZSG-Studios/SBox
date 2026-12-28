@@ -1,0 +1,3 @@
+newmtl store
+Kd 1 1 1
+map_Kd store_color.png

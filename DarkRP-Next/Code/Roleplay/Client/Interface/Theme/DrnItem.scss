@@ -1,0 +1,41 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Item tile layout as mixins, for slots that aren't a DrnItemTile (the HUD's live hotbar).
+// Colours stay in the runtime sheet: add DrnItemTints.ClassFor( category ) ("drn-tint-food" …) to the slot,
+// and class="drn-item-plate" / "drn-item-glyph" / "drn-item-amount" to the parts. The panel needs the
+// runtime sheet (inherit DrnThemedPanel, or call DrnThemeSheet.Bind).
+
+// The area that centres the icon; give it the space left under a keycap row.
+@mixin drn-item-centre {
+	flex-grow: 1;
+	align-items: center;
+	justify-content: center;
+	min-height: 0;
+}
+// Soft tinted plate, size in px; the icon is ~70% of the plate.
+@mixin drn-item-plate( $size ) {
+	width: $size;
+	height: $size;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	border-radius: $drn-radius-sm;
+	pointer-events: none;
+}
+@mixin drn-item-glyph( $size ) {
+	font-size: $size;
+	pointer-events: none;
+}
+// Amount pill, bottom-right, one token in from both edges (pass a smaller inset for tiny slots).
+@mixin drn-item-amount( $inset: $drn-space-xs ) {
+	position: absolute;
+	right: $inset;
+	bottom: $inset;
+	height: $drn-mark;
+	padding: 0 $drn-radius-xs;
+	border-radius: $drn-radius-sm;
+	font-size: $drn-item-corner;
+	font-weight: $drn-weight-heavy;
+	align-items: center;
+	pointer-events: none;
+}

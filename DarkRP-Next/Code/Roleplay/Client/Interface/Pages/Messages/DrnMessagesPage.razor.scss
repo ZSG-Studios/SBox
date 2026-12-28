@@ -1,0 +1,79 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+DrnMessagesPage {
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+}
+
+// One column (inbox, or a state): the split or the message takes the page's height instead of sitting at the top.
+DrnMessagesPage.drn-msg-single .drn-page .drn-page-content.drn-columns {
+	flex-direction: column;
+	flex-wrap: nowrap;
+
+	> .drn-msg-split, > .drn-empty {
+		flex-grow: 1;
+	}
+}
+
+// The letter and notice forms fill their card like the recipient list above them, past the Theme cap on page fields.
+DrnMessagesPage .drn-card .drn-field {
+	max-width: $drn-max-uncapped;
+}
+
+// Conversation list beside the open thread; both columns keep their own height.
+.drn-msg-split {
+	flex-grow: 1;
+	align-items: stretch;
+	min-height: 0;
+
+	// The open thread, or the empty state, takes the column's height.
+	.drn-empty {
+		flex-grow: 1;
+	}
+
+	.drn-msg-thread {
+		max-height: 100%;
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-height: 0;
+	}
+}
+
+// One message or channel line: who and when, then the text. Own lines sit on the raised surface.
+.drn-msg-thread {
+	max-height: $drn-sheet-height;
+	overflow-y: scroll;
+	gap: $drn-list-gap;
+}
+
+.drn-msg-line {
+	flex-direction: column;
+	gap: $drn-space-xs;
+	padding: $drn-space-sm;
+	border-radius: $drn-radius-sm;
+	background-color: $drn-ui-shade-soft;
+}
+
+.drn-msg-mine {
+	background-color: $drn-ui-raised;
+}
+
+.drn-msg-body {
+	padding: 0 $drn-space-sm $drn-space-sm $drn-space-sm;
+	white-space: pre-wrap;
+}
+
+// Replies tab: the head line and the cards, full width; text keeps its lines.
+DrnMessagesReplies {
+	flex-direction: column;
+	flex-grow: 1;
+	min-width: 0;
+	min-height: 0;
+	gap: $drn-section-gap;
+
+	.replies-head { flex-shrink: 0; align-items: center; }
+	.drn-list { min-height: 0; flex-grow: 1; }
+	.reply-text { min-width: 0; white-space: pre-wrap; word-break: break-word; }
+}

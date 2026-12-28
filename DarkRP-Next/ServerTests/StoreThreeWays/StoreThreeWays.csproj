@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-17: buy at the counter, from a shelf, or by trade with staff. Both Use handlers, the host quote, confirm,
+       NearStore and the capacity rules are copied unchanged at build time, and the trade file is compiled whole.
+       Run: dotnet run \-\-project ServerTests/StoreThreeWays/StoreThreeWays.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632;CS0649</NoWarn>
+  </PropertyGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Code>../../Code/Roleplay/Modules</Code>
+      <Host>$([System.IO.File]::ReadAllText('$(Code)/Stores/Server/GameManager.Stores.Server.cs'))</Host>
+      <Buy>$([System.IO.File]::ReadAllText('$(Code)/Commerce/Server/GameManager.Purchases.Server.cs'))</Buy>
+      <Quotes>$([System.IO.File]::ReadAllText('$(Code)/Commerce/Server/PurchaseQuotes.Server.cs'))</Quotes>
+      <Quote>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void StoreQuoteOnHost\(.*?\r?\n\t\}').Value)</Quote>
+      <Shelf>$([System.IO.File]::ReadAllText('$(Code)/Stores/Shared/DrnStoreShelf.cs'))</Shelf>
+      <Counter>$([System.IO.File]::ReadAllText('$(Code)/Stores/Shared/DrnStoreSite.cs'))</Counter>
+      <ShelfUse>$([System.Text.RegularExpressions.Regex]::Match($(Shelf), '(?s)\tbool Component\.IPressable\.Press\(.*?\r?\n\t\}.*?private static bool LocalPresser\(.*?\r?\n\t\}').Value)</ShelfUse>
+      <CounterUse>$([System.Text.RegularExpressions.Regex]::Match($(Counter), '(?s)\tbool Component\.IPressable\.Press\(.*?\r?\n\t\}.*?private static bool LocalPresser\(.*?\r?\n\t\}').Value)</CounterUse>
+      <Offer>$([System.Text.RegularExpressions.Regex]::Match($(Host), 'private sealed record StoreOffer\([^;]*;').Value)</Offer>
+      <Confirm>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void StoreConfirmOnHost\(.*?\r?\n\t\}').Value)</Confirm>
+      <Near>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate StoreSpawn NearStore\(.*?\r?\n\t\}').Value)</Near>
+      <Limit>$([System.Text.RegularExpressions.Regex]::Match($(Buy), '(?s)\tprivate static string PurchaseLimitReason\(.*?\r?\n\t\}').Value)</Limit>
+      <Usage>$([System.Text.RegularExpressions.Regex]::Match($(Quotes), '(?s)\t(private|internal) static \(long Units, int Stacks\) Usage\(.*?\r?\n\t\}').Value)</Usage>
+      <Room>$([System.Text.RegularExpressions.Regex]::Match($(Quotes), '(?s)\tinternal static \(long Units, int Stacks\) FreeRoom\(.*?\r?\n\t\}').Value)</Room>
+      <Capacity>$([System.Text.RegularExpressions.Regex]::Match($(Quotes), '(?s)\tstatic partial void Reserved\(.*?internal static string CapacityRefusal\(.*?\r?\n\t\}').Value)</Capacity>
+    </PropertyGroup>
+    <Error Condition="'$(Offer)' == '' or '$(Confirm)' == '' or '$(Near)' == '' or '$(Limit)' == '' or '$(Usage)' == '' or '$(Room)' == '' or '$(Capacity)' == '' or '$(Quote)' == '' or '$(ShelfUse)' == '' or '$(CounterUse)' == ''" Text="A copied member was not found" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using DarkRPNext%3B%0Apublic sealed partial class GameManager {%0A$([MSBuild]::Escape($(Offer)))%0A$([MSBuild]::Escape($(Confirm)))%0A$([MSBuild]::Escape($(Quote)))%0A$([MSBuild]::Escape($(Near)))%0A$([MSBuild]::Escape($(Limit)))%0A}%0Apublic static partial class PurchaseRules {%0A$([MSBuild]::Escape($(Usage)))%0A$([MSBuild]::Escape($(Room)))%0A$([MSBuild]::Escape($(Capacity)))%0A}%0Apublic sealed partial class ShelfUse {%0A$([MSBuild]::Escape($(ShelfUse)))%0A}%0Apublic sealed partial class CounterUse {%0A$([MSBuild]::Escape($(CounterUse)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+      <Compile Include="$(Code)/Stores/Server/GameManager.StoreTrade.Server.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

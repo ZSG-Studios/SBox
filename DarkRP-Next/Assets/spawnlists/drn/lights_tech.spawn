@@ -1,0 +1,149 @@
+{
+  "Title": "Lighting and Electronics",
+  "Description": "Lamps, screens, tills, cameras and air units",
+  "Icon": "lightbulb",
+  "RequiredMount": null,
+  "Parent": null,
+  "Order": 3,
+  "HideInSidebar": true,
+  "Items": [
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Lighting",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/office/desk_lamp/desk_lamp.vmdl",
+      "Title": "Desk Lamp",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/ceiling_light/ceiling_light.vmdl",
+      "Title": "Ceiling Light",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/industrial_light/industrial_light.vmdl",
+      "Title": "Industrial Light",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/industrial_strip_light/industrial_strip_light.vmdl",
+      "Title": "Industrial Strip Light",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/wall_light/wall_light.vmdl",
+      "Title": "Wall Light",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/security_light/security_light.vmdl",
+      "Title": "Security Light",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/office/studio_light_projector/studio_light_projector.vmdl",
+      "Title": "Studio Light Projector",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Electronics",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/home/tv/tv.vmdl",
+      "Title": "Tv",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Security and air",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/office/ceiling_fan/ceilingfan_b.vmdl",
+      "Title": "Ceilingfan B",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/aircon_unit_wall/aircon_unit_small_wall.vmdl",
+      "Title": "Aircon Unit Small Wall",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/aircon_unit_wall/aircon_unit_medium_wall.vmdl",
+      "Title": "Aircon Unit Medium Wall",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/aircon_unit_wall/aircon_unit_large_wall.vmdl",
+      "Title": "Aircon Unit Large Wall",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Fittings and mounts",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/light_bulb_fitting/light_bulb_fitting.vmdl",
+      "Title": "Light Bulb Fitting",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/wall_light/wall_light_mount.vmdl",
+      "Title": "Wall Light Mount",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/street/security_light/security_light_mount.vmdl",
+      "Title": "Security Light Mount",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Alarms and buttons",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/big_button/big_button.vmdl",
+      "Title": "Big Button",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/big_button/big_button_2.vmdl",
+      "Title": "Big Button 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "prop:models/sbox/industrial/wiring/wiring_junction_wide.vmdl",
+      "Title": "Wiring Junction Wide",
+      "Icon": null
+    }
+  ]
+}

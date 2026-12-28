@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Voice while spectating. DrnCommsVoice (who hears whom), the listener list's RPC members from DrnStaffAdmin and the
+       host's SyncVoiceListeners are copied unchanged from the game's sources at build; Program.cs stands in for the engine. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>$(MSBuildProjectDirectory)/../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <Target Name="Copy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Voice>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(Rp)/Modules/Communication/Shared/DrnCommsVoice.cs')), '(?s)public static class DrnCommsVoice\r?\n\{.*?\r?\n\}').Value)</Voice>
+      <List>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(Rp)/Modules/Moderation/Shared/DrnStaffAdmin.cs')), '(?s)private static readonly System\.Collections\.Generic\.HashSet&lt;Guid&gt; voiceListeners.*?private void VoiceListeners\(.*?\r?\n\t\}').Value)</List>
+      <Sync>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(Rp)/Modules/Moderation/Server/DrnStaffAdmin.Sanctions.Server.cs')), '(?s)private string sentVoiceListeners;.*?private void SyncVoiceListeners\(\).*?\r?\n\t\}').Value)</Sync>
+      <Out>$(IntermediateOutputPath)Copied.g.cs</Out>
+    </PropertyGroup>
+    <Error Condition="'$(Voice)' == '' Or '$(List)' == '' Or '$(Sync)' == ''" Text="Review the members copied for StaffSpectate." />
+    <ItemGroup>
+      <Line Include="$([MSBuild]::Escape('using Sandbox%3b'))" />
+      <Line Include="$([MSBuild]::Escape($(Voice)))" />
+      <Line Include="$([MSBuild]::Escape('public partial class DrnStaffAdmin {'))" />
+      <Line Include="$([MSBuild]::Escape($(List)))" />
+      <Line Include="$([MSBuild]::Escape($(Sync)))%0A}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(Out)" Lines="@(Line)" Overwrite="true" />
+    <ItemGroup>
+      <Compile Include="$(Out)" />
+    </ItemGroup>
+  </Target>
+</Project>

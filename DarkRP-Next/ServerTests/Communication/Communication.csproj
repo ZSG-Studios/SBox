@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Communication (C-10): CommsBook (mail, letters, block and mute, boards, trim; every change written before it is
+       visible) and DrnComms (rules Parse and Validate, Clean, wire) compiled as they are on an in-memory store. The host
+       (DrnCommsHost: Act, Gate, Apply, Say, range helpers) is engine-bound and read as source. Anything that needs two
+       real clients (delivery to a second player, proximity at a real mailbox) is not seen here.
+       Owner: QA Modules. Mutant check: copy a changed CommsBook.cs and pass -p:CommsBook=<path>; the run must fail. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+    <CommsBook Condition="'$(CommsBook)' == ''">$(Rp)/Modules/Communication/Shared/CommsBook.cs</CommsBook>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(CommsBook);$(Rp)/Modules/Communication/Shared/DrnComms.cs;$(Rp)/Modules/Downtown/DowntownCommsSites.cs;$(Rp)/Core/Server/DrnChatChannels.Server.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../Docs/Configuration/Communication.md" Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Modules/Communication/Shared/DrnCommsHost.cs;$(Rp)/Modules/Communication/Server/DrnCommsHost.Server.cs;$(Rp)/Modules/Communication/Server/GameManager.Chat.Server.cs;$(Rp)/Modules/Communication/Shared/DrnCommsVoice.cs;$(Rp)/Modules/Communication/Shared/SandboxVoice.StaffMute.cs;$(Rp)/Modules/Moderation/Shared/DrnStaffAdmin.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

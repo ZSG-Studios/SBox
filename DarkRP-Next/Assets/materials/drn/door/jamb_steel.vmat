@@ -1,0 +1,22 @@
+// Downtown jamb. Keep the worn paint independent of the hinge hardware tint.
+Layer0
+{
+	shader "shaders/standard.shader"
+
+	F_METALNESS_TEXTURE 0
+	F_SPECULAR 1
+	g_flModelTintAmount "0.000"
+	g_vColorTint "[0.905 0.911 0.907 0.000]"
+	TextureColor "materials/drn/door/steel_color.png"
+	TextureNormal "materials/drn/door/steel_normal.png"
+	TextureRoughness "materials/drn/door/steel_rough.png"
+	g_flRoughnessScaleFactor "0.885"
+	g_flMetalness "0.185"
+	TextureAmbientOcclusion "[1.000 1.000 1.000 0.000]"
+	g_bFogEnabled "1"
+
+	SystemAttributes
+	{
+		PhysicsSurfaceProperties "metal"
+	}
+}

@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Performance (pages): page code with no other behaviour test, compiled as it is against small stand-ins. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+    <Pages>../../Code/Roleplay/Client/Interface/Pages</Pages>
+    <NoWarn>CS8632</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="$(Rp)/Client/Interface/Theme/DrnFormat.cs" />
+    <Compile Include="$(Rp)/Modules/Commerce/Shared/DrnReceipts.cs" />
+    <Compile Include="$(Pages)/Business/DrnDevPageState.cs" />
+    <Compile Include="$(Pages)/Payments/DrnPaymentsPage.Receipts.cs" />
+    <Compile Include="$(Pages)/Jobs/DrnJobsPage.Openings.cs;$(Rp)/Modules/Business/Shared/DrnBusiness.cs" />
+    <Compile Include="$(Pages)/Property/DrnPropertyPage.Access.cs;$(Pages)/Property/DrnPropertyPage.Dev.cs;$(Rp)/Modules/Property/Shared/DrnPropertyAccess.cs" />
+    <Compile Include="$(Pages)/Character/DrnAppearanceCard.razor.cs;$(Pages)/Character/DrnAppearanceCard.Open.cs;$(Rp)/Modules/Characters/Shared/Appearance.cs" />
+    <Compile Include="$(Pages)/City/DrnCityPage.Map.cs;$(Pages)/City/DrnCityPage.Places.cs;$(Pages)/City/DrnCityPage.Calls.cs" />
+  </ItemGroup>
+  <!-- The card markup is not rendered; its @code block (choose, cancel, ticking) is compiled from the Razor file. -->
+  <Target Name="CardCode" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Card>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Pages)/Character/DrnAppearanceCard.razor'))</Card>
+      <CardAt>$(Card.IndexOf('@code {'))</CardAt>
+      <CardBody>$(Card.Substring($([MSBuild]::Add($(CardAt), 6))))</CardBody>
+    </PropertyGroup>
+    <Error Condition="'$(CardAt)' == '-1'" Text="DrnAppearanceCard.razor has no @code block." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Card.g.cs" Overwrite="true" Lines="using System%3Busing System.Collections.Generic%3Bnamespace DarkRPNext.Client%3Bpublic partial class DrnAppearanceCard : DrnThemedPanel $([MSBuild]::Escape($(CardBody)))" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Card.g.cs" /></ItemGroup>
+  </Target>
+</Project>

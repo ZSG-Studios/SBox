@@ -1,0 +1,77 @@
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits PanelComponent
+
+@if ( Label() is { } label && InSight )
+{
+    <root>
+        @* A business NPC up close: its name and, when it adds something, its role. Same size and rule as a player's plate. *@
+        <div class="plate drn-card">
+            <IconPanel class="drn-icon drn-accent-text badge" Text="storefront" />
+            <div class="lines">
+                <Label class="name drn-text" Tokenize=@false Text=@label.Name />
+                @if ( !string.IsNullOrEmpty( label.Role ) )
+                {
+                    <Label class="role drn-muted" Tokenize=@false Text=@label.Role />
+                }
+            </div>
+        </div>
+    </root>
+}
+
+@code {
+    /// <summary>The business NPC this plate names; set by DrnNpcNameplateMount.</summary>
+    public DrnBusinessNpc Npc { get; set; }
+
+    private Panel styledRoot;
+    private StyleSheet palette;
+    protected override void OnTreeBuilt()
+    {
+        base.OnTreeBuilt();
+        var root = Panel;
+        if ( !root.IsValid() || root.IsDeleting || ReferenceEquals( styledRoot, root ) ) return;
+        styledRoot = root;
+        palette = null;
+        root.StyleSheet.Load( DrnThemedPanel.ComponentSheet );
+        root.StyleSheet.Load( "/Roleplay/Client/Interface/RosterWorld/DrnNpcNameplate.razor.scss" );
+        DrnThemeSheet.Bind( root, ref palette );
+    }
+
+    // Same rule as DrnNameplate: near the camera with a clear line of sight, sampled ten times a second.
+    private const float Range = 600f;
+    private bool InSight { get; set; }
+    private RealTimeUntil nextSight;
+
+    protected override void OnUpdate()
+    {
+        base.OnUpdate();
+        if ( Panel.IsValid() ) DrnThemeSheet.Bind( Panel, ref palette );
+        if ( nextSight > 0 ) return;
+        nextSight = 0.1f;
+        InSight = Sight();
+    }
+
+    private DrnNpcLabel? Label()
+    {
+        if ( !Scene.IsValid() || Scene.IsDestroyed || Scene != Game.ActiveScene || !GamePreferences.DrawHud ||
+            !Hud.IsVisible( HudElement.Nameplates ) || !Npc.IsValid() || Npc.GameObject.IsDestroyed ) return null;
+        return DrnNpcLabels.For( Npc.GameObject );
+    }
+
+    private bool Sight()
+    {
+        var camera = Scene.IsValid() ? Scene.Camera : null;
+        if ( !camera.IsValid() || !Npc.IsValid() ) return false;
+        var eye = camera.WorldPosition;
+        var head = WorldPosition;
+        if ( eye.Distance( head ) > Range ) return false;
+        var trace = Scene.Trace.Ray( eye, head ).WithoutTags( "player", "trigger" );
+        var local = global::Player.FindLocalPlayer();
+        if ( local.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( local.GameObject );
+        // Two plates never draw over each other: the nearer NPC's is the one that shows.
+        return !trace.IgnoreGameObjectHierarchy( Npc.GameObject.Root ).Run().Hit && !DrnNpcPlates.Covered( Npc, camera, head, Range );
+    }
+
+    protected override int BuildHash() => System.HashCode.Combine( Label(), InSight, DrnTheme.Revision );
+}

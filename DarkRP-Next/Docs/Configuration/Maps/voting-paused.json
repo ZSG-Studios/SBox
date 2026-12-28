@@ -1,0 +1,6 @@
+{
+  "VoteDurationSeconds": 30,
+  "Modules": {
+    "Voting": false
+  }
+}

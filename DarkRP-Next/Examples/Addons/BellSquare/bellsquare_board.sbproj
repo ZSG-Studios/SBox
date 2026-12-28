@@ -1,0 +1,14 @@
+{
+  "Title": "Bell Square Reading Club",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "bellsquare_board",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "bellsquare/club.drnboard\nbellsquare/BellSquareReader.csx",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

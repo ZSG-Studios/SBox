@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U1-31, D-43, U5-46: what the Appearance and Crosshair controls do to a draft, and what is left after joining again. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay/Configuration/Preferences</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Rp)/DrnControls.Model.cs;$(Rp)/DrnPlayerSettings.Model.cs;$(Rp)/DrnPlayerSettings.cs" />
+  </ItemGroup>
+</Project>

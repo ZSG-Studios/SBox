@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Performance's own rows that need no screen: U1-05 (what drn_system.scene holds) and U1-31 (the settings draft). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <None Include="../../Assets/scenes/drn_system.scene" Link="sources/drn_system.scene" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="$(Rp)/Configuration/Preferences/DrnControls.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.Model.cs" />
+  </ItemGroup>
+</Project>

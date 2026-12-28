@@ -1,0 +1,26 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* A line under a DrnSettingRow (a key conflict, a refused value): a short tag and one caption, starting where the
+   row's control column starts. Put it right after the row, inside the same <div class="drn-settings">. *@
+<root>
+	@if ( !string.IsNullOrEmpty( Tag ) )
+	{
+		<DrnBadge Text=@Tag Kind=@Kind />
+	}
+	<Label class="drn-caption" Tokenize=@false Text=@Text />
+</root>
+
+@code {
+	/// <summary>One or two words: "Conflict", "Shared", "Not allowed".</summary>
+	[Parameter] public string Tag { get; set; }
+	/// <summary>What clashes or why it was refused, in one sentence.</summary>
+	[Parameter] public string Text { get; set; }
+	[Parameter] public DrnBadge.Tone Kind { get; set; } = DrnBadge.Tone.Warning;
+
+	public DrnSettingNote() => AddClass( "drn-setting-note" );
+
+	protected override int BuildHash() => HashCode.Combine( Tag, Text, Kind );
+}

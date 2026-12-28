@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Activities (Modules/Activities): rules and policy, the event and draw schedule, event registration and attendance,
+       challenges, the reward queue (including the city rewards cap), AFK and the return to Citizen, and the saved state,
+       with the host, client API and rules compiled as they are against engine stand-ins (Engine.cs) and a scripted backend
+       (Backend.cs). The dedicated and dev backends are read as source. Set -p:Rp=<folder> to check another copy (mutants). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp Condition="'$(Rp)' == ''">../../Code/Roleplay</Rp>
+    <Act>$(Rp)/Modules/Activities</Act>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Act)/Shared/DrnActivitiesRules.cs;$(Act)/Shared/DrnEmotes.cs;$(Act)/Shared/DrnActivitiesSnapshot.cs;$(Act)/Shared/DrnActivities.cs" />
+    <Compile Include="$(Act)/Shared/DrnActivitiesHost.cs;$(Act)/Shared/DrnActivitiesHost.Schedule.cs;$(Act)/Shared/DrnActivitiesHost.Challenges.cs;$(Act)/Shared/DrnActivitiesHost.Emotes.cs;$(Act)/Shared/DrnActivitiesHost.Status.cs;$(Act)/Shared/DrnActivitiesHost.Requests.Dev.cs" />
+    <Compile Include="$(Act)/Server/ActivitiesPolicy.Server.cs" />
+    <None Include="$(Act)/Client/DrnEmotePresenter.cs;$(Act)/Client/DrnEmoteWheel.razor" Link="client/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Act)/Server/DrnActivitiesHost.Server.cs;$(Act)/Server/GameManager.Activities.Server.cs;$(Act)/Shared/DrnActivitiesHost.Dev.cs;$(Act)/Shared/DrnActivitiesHost.cs;$(Act)/Shared/DrnActivitiesHost.Requests.Dev.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

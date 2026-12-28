@@ -1,0 +1,14 @@
+{
+  "Title": "Reedport City Charter",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "reedport_charter",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "reedport/charter/arcade.drnlaw\nreedport/charter/ferry.drnlaw",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

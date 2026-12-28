@@ -1,0 +1,10 @@
+{
+  "VehicleId": "drn.box_truck",
+  "DisplayName": "Box truck",
+  "Model": "models/drn/cars/box_truck_drive.vmdl",
+  "Prefab": "prefabs/drn/vehicles/box_truck.prefab",
+  "__references": [
+    "danduw.pickupcar#106975"
+  ],
+  "__version": 0
+}

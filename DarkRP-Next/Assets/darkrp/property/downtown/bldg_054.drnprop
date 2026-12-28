@@ -1,0 +1,10 @@
+{
+  "GroupId": "downtown.bldg_054",
+  "MapId": "thieves.rpdowntown3t",
+  "Title": "North Row Building",
+  "DoorKeys": [
+    "downtown-door052",
+    "downtown-door053",
+    "downtown-door054"
+  ]
+}

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Gaps from the clause check that compile whole: P-15 prop spawn cost and P-21 proximity voice range. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS8632</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/BuildAccess/Server/DrnPropCost.Server.cs;../../Code/Roleplay/Modules/Communication/Shared/DrnCommsVoice.cs" />
+  </ItemGroup>
+</Project>

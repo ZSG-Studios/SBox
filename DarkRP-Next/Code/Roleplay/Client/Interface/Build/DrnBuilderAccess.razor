@@ -1,0 +1,526 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+<root>
+	<DrnCard Title="Trusted builder" Subtitle="One permission across all your builds in this scene.">
+<ChildContent>
+		<div class="drn-list">
+			@{ var viewer = CurrentInputOwner(); }
+			@if ( Players().Count == 0 )
+			{
+				<DrnEmptyState Icon="group" Title="No other players online" />
+			}
+			@foreach ( var player in Players() )
+			{
+				var id = player.SteamId.Value.ToString();
+				var recipient = player.Id;
+				<DrnListRow Icon="person" Title=@player.DisplayName Selectable=@true Selected=@(Account == id && ReferenceEquals( selectedPlayer, player )) Pressed=@(() => { SelectPlayer( viewer, player, recipient, id ); }) />
+			}
+		</div>
+
+		<div class="drn-row-layout">
+			<DrnButton Text="Axis locks" Compact=@true Variant=@(selectedAction == Axis ? DrnButton.Kind.Secondary : DrnButton.Kind.Ghost) Pressed=@(() => { SelectAction( Axis ); }) />
+			<DrnButton Text="Collisions" Compact=@true Variant=@(selectedAction == Collisions ? DrnButton.Kind.Secondary : DrnButton.Kind.Ghost) Pressed=@(() => { SelectAction( Collisions ); }) />
+			<DrnButton Text="Keypad" Compact=@true Variant=@(selectedAction == Keypad ? DrnButton.Kind.Secondary : DrnButton.Kind.Ghost) Pressed=@(() => { SelectAction( Keypad ); }) />
+		</div>
+
+		<div class="drn-row-layout">
+			<DrnButton @ref="RequestPreviewButton" Text="Grant" Compact=@true Disabled=@(!ValidAccount( Account )) Pressed=@RequestPreview />
+			<DrnButton Text="Revoke" Compact=@true Disabled=@(!ValidAccount( Account )) Pressed=@ReviewRevoke />
+		</div>
+
+		@if ( preview is { } shownPreview )
+		{
+			var shownGrantRevision = revision;
+			var shownGrantCode = ConfirmationCode;
+			<DrnCard Raised=@true Title=@($"Grant {PermissionName( shownPreview.Action )} to {PlayerName( shownPreview.Account )}{Duration()}?")>
+<ChildContent>
+				<div class="drn-row-layout">
+					<DrnButton @ref="ConfirmationEntry" Text="Confirm" Variant=@DrnButton.Kind.Primary Disabled=@(!ValidCode( shownGrantCode ))
+						Pressed=@(() => { ConfirmGrant( shownPreview, shownGrantCode, shownGrantRevision ); }) />
+					<DrnButton Text="Cancel" Variant=@DrnButton.Kind.Ghost Pressed=@(() => { CancelGrantReview( shownPreview, shownGrantRevision ); }) />
+				</div>
+</ChildContent>
+			</DrnCard>
+		}
+
+		@if ( revoke is { } shownRevoke )
+		{
+			var shownRevokeRevision = revision;
+			<DrnCard Raised=@true Title=@($"Revoke {PermissionName( shownRevoke.Action )} from {PlayerName( shownRevoke.Account )}?")>
+<ChildContent>
+				<div class="drn-row-layout">
+					<DrnButton Text="Revoke" Variant=@DrnButton.Kind.Danger Pressed=@(() => { ConfirmRevoke( shownRevoke, shownRevokeRevision ); }) />
+					<DrnButton Text="Cancel" Variant=@DrnButton.Kind.Ghost Pressed=@(() => { CancelRevoke( shownRevoke, shownRevokeRevision ); }) />
+				</div>
+</ChildContent>
+			</DrnCard>
+		}
+
+		<div class="drn-row-layout">
+			<DrnButton Text=@(confirmClear ? "Confirm clear" : "Clear all my shares") Compact=@true Variant=@(confirmClear ? DrnButton.Kind.Danger : DrnButton.Kind.Ghost) Pressed=@ClearShares />
+			@if ( confirmClear )
+			{
+				<DrnButton Text="Keep them" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@(() => { confirmClear = false; StateHasChanged(); }) />
+			}
+		</div>
+
+		@if ( feedback is not null )
+		{
+			<label class=@($"drn-caption {FeedbackClass()}")>@FeedbackText()</label>
+		}
+</ChildContent>
+	</DrnCard>
+</root>
+
+@code
+{
+	public DrnBuilderAccess()
+	{
+		StyleSheet.Load( "/Roleplay/Client/Interface/Build/DrnBuilderAccess.razor.scss" );
+		ListenForOffers( true );
+	}
+
+	private int shareSeconds;
+
+	private string Duration() => !ValidCode( confirmationCode ) || shareSeconds <= 0 ? ""
+		: $" for {DrnFormat.Duration( shareSeconds )}";
+
+	partial void ListenForOffers( bool listen );
+
+	// The server sends the private offer code to this client only; the player never types it.
+	private void TakeOffer( string code, long account, string action, int seconds )
+	{
+		if ( preview is not { } shown || !SelectionCurrent() || !ValidCode( code )
+			|| account.ToString() != shown.Account || action != shown.Action ) return;
+		shareSeconds = seconds;
+		confirmationCode = code;
+		revision++;
+		if ( this.IsValid() && !IsDeleting ) StateHasChanged();
+	}
+	/// <summary>Optional gate a host screen can set; standalone (Q menu Utilities, C card) the card is always usable.</summary>
+	public Func<bool> CanAct { get; set; } = Always;
+	private static readonly Func<bool> Always = () => true;
+
+	private const string Axis = "axis";
+	private const string Collisions = "collisions";
+	private const string Keypad = "keypad";
+	private bool confirmClear;
+	private string account = "";
+	private string confirmationCode = "";
+	private string selectedAction = Axis;
+	private PendingAction preview;
+	private PendingAction revoke;
+	private Feedback? feedback;
+	private int revision;
+	private bool presented;
+	private InputOwner inputOwner;
+	private Panel RequestPreviewButton { get; set; }
+	private Panel ConfirmationEntry { get; set; }
+
+	private Connection selectedPlayer;
+	private Guid selectedRecipient;
+	private string Account => account;
+
+	private static InputOwner CurrentInputOwner() =>
+		GameManager.Current is { } manager && Connection.Local is { } local
+			? new( manager, Game.ActiveScene, local, local.Id, local.SteamId.Value ) : null;
+
+	private static bool PlayerCurrent( Connection player, Guid recipient, string id ) =>
+		player is { IsActive: true } && !ReferenceEquals( player, Connection.Local )
+		&& player.Id == recipient && recipient != Guid.Empty && player.SteamId.Value.ToString() == id
+		&& ReferenceEquals( Connection.Find( recipient ), player ) && Connection.All.Contains( player );
+
+	private bool SelectionCurrent() => inputOwner != null && InputOwnerCurrent()
+		&& PlayerCurrent( selectedPlayer, selectedRecipient, account );
+
+	private void SelectPlayer( InputOwner viewer, Connection player, Guid recipient, string id )
+	{
+		if ( viewer == null || !OwnerCurrent( viewer ) || !PlayerCurrent( player, recipient, id )
+			|| !Presented() || !FocusTransferOwned() || CanAct?.Invoke() != true ) return;
+		if ( SelectionCurrent() && account == id ) return;
+		inputOwner = viewer;
+		selectedPlayer = player;
+		selectedRecipient = recipient;
+		account = id;
+		InvalidateReviews();
+	}
+
+	private string ConfirmationCode
+	{
+		get => confirmationCode;
+		set
+		{
+			value ??= "";
+			if ( value == confirmationCode ) return;
+			BindInputOwner();
+			confirmationCode = value;
+			revision++;
+		}
+	}
+
+	private sealed record InputOwner( GameManager Manager, Scene Scene, Connection Local, Guid Recipient, long Account );
+
+	private sealed record ActionOwner( GameManager Manager, Scene Scene, Connection Local, Guid Recipient,
+		long Account, Func<bool> Gate, IReadOnlyList<Panel> Path )
+	{
+		internal bool Current( DrnBuilderAccess view )
+		{
+			if ( !view.SelectionCurrent() || !view.IsValid() || view.IsDeleting || !view.IsVisible || !ReferenceEquals( view.CanAct, Gate )
+				|| !Networking.IsActive || Game.IsOnMenu || !ReferenceEquals( Manager, GameManager.Current )
+				|| Scene != Game.ActiveScene || !Scene.IsValid() || Scene.IsDestroyed
+				|| !ReferenceEquals( Local, Connection.Local ) || !Local.IsActive || Local.Id != Recipient
+				|| Local.SteamId.Value != Account || !ReferenceEquals( Connection.Find( Recipient ), Local )
+				|| !view.FocusTransferOwned() ) return false;
+
+			Panel current = view;
+			foreach ( var expected in Path )
+			{
+				if ( !ReferenceEquals( current, expected ) || !current.IsValid() || current.IsDeleting || !current.IsVisible ) return false;
+				current = current.Parent;
+			}
+			return current is null && Gate?.Invoke() == true;
+		}
+	}
+
+	private sealed record PendingAction( ActionOwner Owner, string Account, string Action, int Revision );
+
+	private enum Feedback
+	{
+		PreviewSent,
+		ConfirmationSent,
+		RevokeSent,
+		Stale,
+		Unavailable
+	}
+
+	private static bool ValidCode( string value ) => value?.Length == 32 && Guid.TryParseExact( value, "N", out _ );
+
+	private static bool ValidAccount( string value ) => value?.Length == 17 && value[0] != '0'
+		&& long.TryParse( value, out var id ) && id > 0 && Connection.Local is { } local && id != local.SteamId.Value;
+
+	private static string PermissionName( string action ) => action == Axis ? "axis locks" : action == Keypad ? "keypad" : "collisions";
+
+	private void SelectAction( string action )
+	{
+		if ( action is not (Axis or Collisions or Keypad) || action == selectedAction ) return;
+		BindInputOwner();
+		selectedAction = action;
+		InvalidateReviews();
+	}
+
+	/// <summary>Runs after "Clear all my shares", for a host page that also holds saved grants.</summary>
+	public Action Cleared { get; set; }
+
+	private void ClearShares()
+	{
+		if ( !Presented() || CanAct?.Invoke() != true ) return;
+		if ( !confirmClear )
+		{
+			confirmClear = true;
+			StateHasChanged();
+			return;
+		}
+		confirmClear = false;
+		InvalidateReviews();
+		GameManager.ScreenClearShares();
+		Cleared?.Invoke();
+		StateHasChanged();
+	}
+
+	private void RequestPreview()
+	{
+		if ( !ValidAccount( Account ) || CaptureOwner() is not { } owner )
+		{
+			feedback = Feedback.Unavailable;
+			return;
+		}
+
+		confirmationCode = "";
+		revoke = null;
+		preview = new( owner, Account, selectedAction, ++revision );
+		GameManager.ScreenManageBuilder( preview.Account, preview.Action, "grant" );
+		feedback = Feedback.PreviewSent;
+		StateHasChanged();
+	}
+
+	private void ConfirmGrant( PendingAction shown, string shownCode, int shownRevision )
+	{
+		// A retained old control cannot clear or confirm a replacement review.
+		if ( !ReferenceEquals( shown, preview ) ) return;
+		if ( shownRevision != revision || shownCode != ConfirmationCode ) return;
+		if ( shown.Revision > shownRevision || shown.Account != Account || shown.Action != selectedAction
+			|| !ValidCode( shownCode ) || !shown.Owner.Current( this ) )
+		{
+			RetireReviews( Feedback.Stale );
+			return;
+		}
+
+		GameManager.ScreenConfirmBuilder( shownCode );
+		confirmationCode = "";
+		preview = null;
+		revision++;
+		feedback = Feedback.ConfirmationSent;
+		StateHasChanged();
+	}
+
+	private void CancelGrantReview( PendingAction shown, int shownRevision )
+	{
+		// A retained old control cannot retire a newer recipient, permission or review.
+		if ( !ReferenceEquals( shown, preview ) ) return;
+		if ( shownRevision != revision ) return;
+		if ( shown.Revision > shownRevision || shown.Account != Account || shown.Action != selectedAction
+			|| !shown.Owner.Current( this ) )
+		{
+			RetireReviews( Feedback.Stale );
+			return;
+		}
+
+		var restore = RequestPreviewButton;
+		confirmationCode = "";
+		preview = null;
+		revision++;
+		feedback = null;
+		StateHasChanged();
+		if ( InputFocus.Next is null && restore.IsValid() && !restore.IsDeleting ) restore.Focus();
+	}
+
+	private void ReviewRevoke()
+	{
+		if ( !ValidAccount( Account ) || CaptureOwner() is not { } owner )
+		{
+			feedback = Feedback.Unavailable;
+			return;
+		}
+
+		confirmationCode = "";
+		preview = null;
+		revoke = new( owner, Account, selectedAction, ++revision );
+		feedback = null;
+		StateHasChanged();
+	}
+
+	private void ConfirmRevoke( PendingAction shown, int shownRevision )
+	{
+		// A retained old control cannot clear or revoke a replacement review.
+		if ( !ReferenceEquals( shown, revoke ) ) return;
+		if ( shownRevision != revision ) return;
+		if ( shown.Revision != shownRevision || shown.Account != Account || shown.Action != selectedAction
+			|| !shown.Owner.Current( this ) )
+		{
+			RetireReviews( Feedback.Stale );
+			return;
+		}
+
+		GameManager.ScreenManageBuilder( shown.Account, shown.Action, "revoke" );
+		revoke = null;
+		revision++;
+		feedback = Feedback.RevokeSent;
+		StateHasChanged();
+	}
+
+	private void CancelRevoke( PendingAction shown, int shownRevision )
+	{
+		// Cancel applies only to the exact currently rendered local review.
+		if ( !ReferenceEquals( shown, revoke ) ) return;
+		if ( shownRevision != revision ) return;
+		if ( shown.Revision != shownRevision || shown.Account != Account || shown.Action != selectedAction
+			|| !shown.Owner.Current( this ) )
+		{
+			RetireReviews( Feedback.Stale );
+			return;
+		}
+
+		revoke = null;
+		revision++;
+		feedback = null;
+		StateHasChanged();
+	}
+
+	internal Panel PrivateReplyReturnTarget()
+	{
+		if ( !Presented() || !InputOwnerCurrent() || !FocusTransferOwned() ) return null;
+		if ( preview is { } shown )
+		{
+			if ( shown.Revision > revision || shown.Account != Account || shown.Action != selectedAction
+				|| !shown.Owner.Current( this ) || !OwnedTarget( ConfirmationEntry ) ) return null;
+			return ConfirmationEntry;
+		}
+		if ( revoke is not null || !ValidAccount( Account ) || CaptureOwner() is null
+			|| !OwnedTarget( RequestPreviewButton ) ) return null;
+		return RequestPreviewButton;
+	}
+
+	internal Func<Panel> CapturePrivateReplyReturn()
+	{
+		var target = PrivateReplyReturnTarget();
+		if ( target is null ) return null;
+		var shown = preview;
+		var shownRevision = revision;
+		var shownOwner = inputOwner;
+		return () =>
+		{
+			if ( shownRevision != revision || !ReferenceEquals( shownOwner, inputOwner ) ) return null;
+			if ( shown is null )
+			{
+				if ( preview is not null || revoke is not null ) return null;
+			}
+			else if ( !ReferenceEquals( shown, preview ) ) return null;
+			var current = PrivateReplyReturnTarget();
+			return ReferenceEquals( target, current ) ? current : null;
+		};
+	}
+
+	private bool OwnedTarget( Panel target ) => target.IsValid() && !target.IsDeleting && target.IsVisible
+		&& target.AncestorsAndSelf.Contains( this );
+
+	private ActionOwner CaptureOwner()
+	{
+		if ( !SelectionCurrent() ) return null;
+		var gate = CanAct;
+		var manager = GameManager.Current;
+		var scene = Game.ActiveScene;
+		var local = Connection.Local;
+		if ( gate is null || manager is null || manager.Scene != scene || !Networking.IsActive
+			|| Game.IsOnMenu || !scene.IsValid() || scene.IsDestroyed || local is not { IsActive: true }
+			|| local.Id == Guid.Empty || gate.Invoke() != true || !FocusTransferOwned() ) return null;
+
+		var path = new List<Panel>();
+		for ( Panel node = this; node is not null; node = node.Parent )
+		{
+			if ( !node.IsValid() || node.IsDeleting || !node.IsVisible ) return null;
+			path.Add( node );
+		}
+		return new( manager, scene, local, local.Id, local.SteamId.Value, gate, path );
+	}
+
+	private bool FocusTransferOwned()
+	{
+		if ( InputFocus.Next is not { } next ) return true;
+		for ( Panel node = next; node is not null; node = node.Parent )
+			if ( ReferenceEquals( node, this ) ) return true;
+		return false;
+	}
+
+	private void BindInputOwner()
+	{
+		if ( inputOwner is not null || GameManager.Current is not { } manager || Connection.Local is not { } local ) return;
+		inputOwner = new( manager, Game.ActiveScene, local, local.Id, local.SteamId.Value );
+	}
+
+	private bool InputOwnerCurrent() => inputOwner is null || OwnerCurrent( inputOwner );
+
+	private static bool OwnerCurrent( InputOwner owner ) => owner.Local.IsActive
+		&& ReferenceEquals( owner.Manager, GameManager.Current ) && owner.Scene == Game.ActiveScene
+		&& ReferenceEquals( owner.Local, Connection.Local ) && owner.Local.Id == owner.Recipient
+		&& owner.Local.SteamId.Value == owner.Account && ReferenceEquals( Connection.Find( owner.Recipient ), owner.Local );
+
+	private bool Presented()
+	{
+		for ( Panel node = this; node is not null; node = node.Parent )
+			if ( !node.IsValid() || node.IsDeleting || !node.IsVisible ) return false;
+		return true;
+	}
+
+	private void InvalidateReviews()
+	{
+		confirmationCode = "";
+		preview = null;
+		revoke = null;
+		feedback = null;
+		revision++;
+	}
+
+	public void Retire()
+	{
+		account = "";
+		selectedAction = Axis;
+		inputOwner = null;
+		selectedPlayer = null;
+		selectedRecipient = Guid.Empty;
+		RetireReviews( null );
+	}
+
+	private void RetireReviews( Feedback? next )
+	{
+		confirmationCode = "";
+		preview = null;
+		revoke = null;
+		feedback = next;
+		revision++;
+		if ( this.IsValid() && !IsDeleting ) StateHasChanged();
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		var shown = Presented();
+		if ( shown )
+		{
+			presented = true;
+			if ( !InputOwnerCurrent() || (account != "" && !SelectionCurrent()) ) Retire();
+		}
+		else if ( presented )
+		{
+			presented = false;
+			Retire();
+		}
+	}
+
+	public override void OnDeleted()
+	{
+		ListenForOffers( false );
+		account = "";
+		confirmationCode = "";
+		preview = null;
+		revoke = null;
+		inputOwner = null;
+		selectedPlayer = null;
+		selectedRecipient = Guid.Empty;
+		base.OnDeleted();
+	}
+
+	private string FeedbackClass() => feedback is Feedback.Stale or Feedback.Unavailable ? "drn-warning-text" : "drn-muted";
+
+	// Online players other than you, by name. The page never shows or asks for an account ID.
+	private static List<Connection> Players() => Connection.All
+		.Where( c => c is { IsActive: true } && c != Connection.Local && c.SteamId.Value > 0 )
+		.OrderBy( c => c.DisplayName, StringComparer.OrdinalIgnoreCase ).ToList();
+
+	private static string PlayerName( string account ) =>
+		Players().FirstOrDefault( c => c.SteamId.Value.ToString() == account )?.DisplayName ?? "this player";
+
+	private string FeedbackText() => feedback switch
+	{
+		Feedback.PreviewSent => "Waiting for the server…",
+		Feedback.ConfirmationSent => "Sent. The server reply has the result.",
+		Feedback.RevokeSent => "Revoke requested. Check the server reply before assuming access changed. If no reply arrives, try again.",
+		Feedback.Stale => "That request expired. Start again.",
+		_ => "Can't send right now. Try again."
+	};
+
+	// Row callbacks capture connection objects. A reconnect can reuse every displayed field.
+	private List<Connection> rowPlayers;
+	private Connection rowViewer;
+	private int rowRevision;
+
+	protected override int BuildHash()
+	{
+		var players = Players();
+		if ( !ReferenceEquals( rowViewer, Connection.Local ) || rowPlayers == null || rowPlayers.Count != players.Count
+			|| players.Where( (player, index) => !ReferenceEquals( player, rowPlayers[index] ) ).Any() )
+		{
+			rowViewer = Connection.Local;
+			rowPlayers = players;
+			rowRevision++;
+		}
+		return HashCode.Combine(
+			HashCode.Combine( CanAct, account, selectedAction, confirmationCode, preview, revoke, feedback, revision ),
+			DrnTheme.Revision, CurrentInputOwner(), HashCode.Combine( rowRevision, confirmClear ), string.Join( ",", players.Select( c => $"{c.Id}/{c.SteamId.Value}/{c.DisplayName}" ) ) );
+	}
+}

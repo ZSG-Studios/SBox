@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The HUD pay timer on the host: the real request files, pay schedule and salary policy. Doubles.cs stands in for
+       the engine and the settlement's profile writing. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Economy/Shared/GameManager.PayClock.cs" />
+    <Compile Include="$(Rp)/Modules/Economy/Server/Salary/GameManager.PayClock.Requests.Server.cs;$(Rp)/Modules/Economy/Server/Salary/SalarySchedule.Server.cs" />
+    <Compile Include="$(Rp)/Configuration/SalaryPolicy.Server.cs;$(Rp)/Configuration/SalaryTaxPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Configuration/ShopPrices.Server.cs" />
+    <Compile Include="$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+</Project>

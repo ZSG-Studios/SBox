@@ -1,0 +1,10 @@
+{
+  "VehicleId": "drn.pickup_yellow",
+  "DisplayName": "Yellow pickup",
+  "Model": "models/drn/cars/pickup_yellow_drive.vmdl",
+  "Prefab": "prefabs/drn/vehicles/pickup_yellow.prefab",
+  "__references": [
+    "danduw.pickupcaryellow#106985"
+  ],
+  "__version": 0
+}

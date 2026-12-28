@@ -1,0 +1,23 @@
+{
+  "Types": [
+    {
+      "Id": "quayside.valet",
+      "Name": "Valet stand",
+      "Group": "Service",
+      "Foundable": true,
+      "Roles": [
+        { "Id": "owner", "Name": "Owner", "Rank": 0 },
+        { "Id": "head_valet", "Name": "Head valet", "Rank": 1, "Permissions": [ "Serve", "Prices", "Hire", "ViewAccount" ], "CutPercent": 30 },
+        { "Id": "valet", "Name": "Valet", "Rank": 2, "Permissions": [ "Serve" ], "CutPercent": 20, "Wage": 10, "Seats": 6 }
+      ],
+      "OpenRole": "valet",
+      "Offers": [ "parking" ],
+      "Services": [
+        { "Id": "park", "Name": "Valet parking", "Fee": 60, "MinFee": 20, "MaxFee": 300 }
+      ]
+    }
+  ],
+  "Seeds": [
+    { "Id": "quayside.valet_stand", "Name": "Quayside Valet", "Type": "quayside.valet" }
+  ]
+}

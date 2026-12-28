@@ -1,0 +1,51 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// The report reply card (ReportPanel) on the Reports page loads this sheet. Colours come from the drn-* classes it
+// adds (drn-card, drn-btn, text classes); sizes from tokens.
+.report-reply-host { flex-direction: column; flex-shrink: 0; min-width: 0; }
+.drn-report-reply {
+	flex-direction: column;
+	flex-shrink: 0;
+	min-width: 0;
+	width: 100%;
+
+	.report-card { flex-direction: column; min-width: 0; gap: $drn-section-gap; }
+	.report-card > *, .report-scroll > *, .report-footer > * { flex-shrink: 0; }
+	.report-scroll { min-width: 0; flex-direction: column; gap: $drn-section-gap; }
+	label { min-width: 0; white-space: normal; word-break: break-word; }
+	.report-body {
+		max-width: 100%;
+		white-space: pre-wrap;
+		line-height: 1.35;
+	}
+	.report-footer {
+		width: 100%;
+		min-width: 0;
+		flex-wrap: wrap;
+		gap: $drn-inline-gap;
+		justify-content: flex-end;
+	}
+	.report-footer > .drn-btn { flex-grow: 1; flex-basis: 0; }
+	.report-detail {
+		.report-heading { white-space: pre-wrap; word-break: break-all; }
+		.report-body {
+			min-height: $drn-tile-size;
+			word-break: break-all;
+			pointer-events: all;
+		}
+	}
+	.receipt { word-break: break-all; }
+	.target-review {
+		max-width: 100%;
+		white-space: pre-wrap;
+		word-break: break-all;
+	}
+	.drn-btn {
+		min-width: 0;
+		max-width: 100%;
+		white-space: normal;
+		word-break: break-word;
+		pointer-events: all;
+		flex-shrink: 0;
+	}
+}

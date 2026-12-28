@@ -1,0 +1,96 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// First in the HUD's left column (DrnLeftStack, top left): the objective card, then Activities' chips.
+DrnObjective {
+    flex-shrink: 0;
+    pointer-events: none;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: $drn-hud-pad; // the left column's gap, so every card there is spaced alike
+    font-family: $drn-font;
+    font-size: $drn-hud-text;
+
+    &.hidden { display: none; }
+
+    .card {
+        flex-direction: row;
+        align-items: flex-start;
+        gap: $drn-hud-pad;
+        padding: $drn-hud-pad;
+        max-width: $drn-hud-notice; // one-off card width, like the notices' 340
+        border: $drn-hairline solid transparent; // or the stripe colour traces the far corners
+        border-left: $drn-stripe solid transparent;
+        &.outlined { border: $drn-row-border solid transparent; border-left: $drn-stripe solid transparent; } // high contrast
+        border-radius: $drn-hud-radius;
+        pointer-events: none;
+    }
+
+    .glyph {
+        flex-shrink: 0;
+        font-size: $drn-hud-icon;
+        pointer-events: none;
+    }
+
+    .copy {
+        flex-direction: column;
+        min-width: 0;
+        gap: $drn-hud-gap;
+        pointer-events: none;
+    }
+
+    .heading {
+        font-size: $drn-hud-caption;
+        font-weight: 700;
+        pointer-events: none;
+    }
+
+    .line {
+        font-weight: 600;
+        white-space: normal;
+        word-break: break-word;
+        pointer-events: none;
+    }
+
+    // Activities' chips under the card: Away, the running event (with progress), an open prize draw.
+    .chip {
+        flex-direction: column;
+        gap: $drn-hud-gap;
+        padding: $drn-hud-gap $drn-hud-pad;
+        max-width: $drn-hud-notice;
+        border: $drn-hairline solid transparent; // or the stripe colour traces the far corners
+        border-left: $drn-stripe solid transparent;
+        &.outlined { border: $drn-row-border solid transparent; border-left: $drn-stripe solid transparent; } // high contrast
+        border-radius: $drn-hud-radius;
+        pointer-events: none;
+    }
+
+    .chip-line {
+        flex-direction: row;
+        align-items: center;
+        gap: $drn-hud-gap;
+        pointer-events: none;
+    }
+
+    .chip-glyph { flex-shrink: 0; font-size: $drn-hud-icon; pointer-events: none; }
+
+    .chip-text {
+        font-size: $drn-hud-caption;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        pointer-events: none;
+    }
+
+    .chip-detail { font-size: $drn-hud-caption; font-weight: 600; pointer-events: none; }
+
+    .chip-track {
+        width: 100%;
+        height: $drn-hud-meter;
+        border-radius: $drn-radius-hair;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    .chip-fill { height: 100%; pointer-events: none; }
+}

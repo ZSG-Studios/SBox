@@ -1,0 +1,13 @@
+{
+    "drn.courier.bearing.n": "N",
+    "drn.courier.bearing.ne": "NE",
+    "drn.courier.bearing.e": "E",
+    "drn.courier.bearing.se": "SE",
+    "drn.courier.bearing.s": "S",
+    "drn.courier.bearing.sw": "SO",
+    "drn.courier.bearing.w": "O",
+    "drn.courier.bearing.nw": "NO",
+    "drn.courier.drop": "Point de livraison",
+    "drn.courier.unit": "unité",
+    "drn.courier.units": "unités"
+}

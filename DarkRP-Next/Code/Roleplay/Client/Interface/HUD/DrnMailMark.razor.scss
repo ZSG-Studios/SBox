@@ -1,0 +1,31 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// In the HUD's left column (DrnLeftStack), between the objective and the party card: unread messages and letters.
+DrnMailMark {
+    flex-shrink: 0;
+    pointer-events: none;
+    font-family: $drn-font;
+
+    &.hidden { display: none; }
+
+    .mark {
+        flex-direction: row;
+        align-items: center;
+        gap: $drn-hud-gap;
+        padding: $drn-hud-gap $drn-hud-pad;
+        border: $drn-hairline solid transparent; // or the stripe colour traces the far corners
+        border-left: $drn-stripe solid transparent;
+        &.outlined { border: $drn-row-border solid transparent; border-left: $drn-stripe solid transparent; } // high contrast
+        border-radius: $drn-hud-radius;
+        pointer-events: none;
+    }
+
+    .glyph { flex-shrink: 0; font-size: $drn-hud-icon; pointer-events: none; }
+
+    .text {
+        font-size: $drn-hud-caption;
+        font-weight: 700;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+}

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-31: the Mayor's budget after a server restart. The host's record types, save block, loader and reader are copied
+       unchanged from GameManager.Business.Server.cs at build time and run on real files. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632</NoWarn>
+  </PropertyGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Host>$([System.IO.File]::ReadAllText('../../Code/Roleplay/Modules/Business/Server/GameManager.Business.Server.cs'))</Host>
+      <Line>$([System.Text.RegularExpressions.Regex]::Match($(Host), 'internal sealed record CityBudgetLineRecord\([^;]*;').Value)</Line>
+      <Record>$([System.Text.RegularExpressions.Regex]::Match($(Host), 'internal sealed record CityBudgetRecord\([^;]*;').Value)</Record>
+      <Load>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void LoadCityBudget\(\).*?\r?\n\t\}').Value)</Load>
+      <Read>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate static CityBudgetRecord ReadCityBudget\(.*?\r?\n\t\}').Value)</Read>
+      <Save>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)var record = new CityBudgetRecord\(.*?cityBudgetRecord = record;').Value)</Save>
+    </PropertyGroup>
+    <Error Condition="'$(Line)' == '' or '$(Record)' == '' or '$(Load)' == '' or '$(Read)' == '' or '$(Save)' == ''" Text="A copied member was not found" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using System.Text.Json%3B%0Apublic sealed partial class GameManager {%0A$([MSBuild]::Escape($(Line)))%0A$([MSBuild]::Escape($(Record)))%0A$([MSBuild]::Escape($(Load)))%0A$([MSBuild]::Escape($(Read)))%0Apublic DrnBusinessRefusal Save( long mayor, int tax, IReadOnlyList&lt;(string Target, int PerTick)&gt; lines ) {%0Avar mayorName = %22Mayor%22%3B%0A$([MSBuild]::Escape($(Save)))%0Areturn DrnBusinessRefusal.None%3B%0A}%0A}" />
+    <ItemGroup>
+      <Compile Include="../Shared/StandinFiles.cs" />
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

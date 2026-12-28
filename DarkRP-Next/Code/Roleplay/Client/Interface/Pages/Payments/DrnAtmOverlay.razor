@@ -1,0 +1,11 @@
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits CityOverlay
+
+@* The same banking session runs on the physical glass or at the model-less teller. *@
+<root class="@(Terminal ? "dt-terminal" : "")">
+	@if ( snapshot is { } atm )
+	{
+		<DrnAtmScreen Snapshot=@atm Closed=@Dismiss Terminal=@Terminal CanTouch=@CanInteract />
+	}
+</root>

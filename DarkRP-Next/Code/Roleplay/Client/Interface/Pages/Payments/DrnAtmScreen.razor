@@ -1,0 +1,205 @@
+@using System
+@using System.Linq
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* ATM screen: an Account tab (balances, then Withdraw, Deposit or Transfer) and an Activity tab. The same screen is drawn on the machine's glass
+   and, for the model-less teller, centred on the player's screen. The host checks every request. *@
+<root class="@(Terminal ? "dt-glass drn-surface" : "drn-sheet-host drn-scrim")">
+	@{
+		var source = view;
+		// No pager under a failed or loading list: the rows held from before are not on screen.
+		var count = view != View.History ? recipients.Count : activityState == Load.Ready ? activity.Count : 0;
+		var heading = review != null ? "Review transfer" : view switch
+		{
+			View.Amount => ModeId,
+			View.Recipient => "Transfer",
+			_ => Terminal ? "ATM" : "Bank"
+		};
+	}
+	<div class="dt-window drn-surface">
+		<div class="drn-header dt-head">
+			<div class="drn-header-mark"></div>
+			<div class="drn-header-text">
+				<span class="drn-title">@heading</span>
+				<Label class="drn-muted dt-name" Text=@Title Tokenize=@false />
+			</div>
+			@if ( review == null && view is View.Home or View.History )
+			{
+				<DrnTabs Items=@ScreenTabs Selected=@(view == View.History ? "activity" : "account") Changed=@((string id) => Touch( source, () => ShowTab( id ) )) />
+			}
+			<button class="drn-btn ghost dt-exit" @onclick=@(() => { if ( CanTouch?.Invoke() == true ) Close(); })>
+				<IconPanel class="drn-icon" Text="close" /> Close
+			</button>
+		</div>
+		@if ( review is { } quote )
+		{
+			<div class="dt-body">
+				<div class="dt-hero drn-card">
+					<div class="dt-label drn-muted">Sending to</div>
+					<Label class="dt-person-name" Text=@quote.Name Tokenize=@false />
+					<div class="dt-money">@DrnBanking.Money( quote.Amount )</div>
+				</div>
+				<div class="dt-line"><span class="drn-muted">Fee</span><span>@DrnBanking.Money( quote.Fee )</span></div>
+				<div class="dt-line"><span class="drn-muted">From your bank</span><span>@DrnBanking.Money( quote.Total )</span></div>
+				<div class="dt-line"><span class="drn-muted">@ReviewCountdown( quote )</span></div>
+			</div>
+			<div class="dt-foot">
+				<button class="drn-btn" @onclick=@(() => Touch( source, CancelReview, quote ))>Cancel</button>
+				<button class="drn-btn primary" @onclick=@(() => Touch( source, ConfirmReview, quote ))>Send money</button>
+			</div>
+		}
+		else if ( view == View.Home )
+		{
+			<div class="dt-balance">
+				<div class="dt-wallet drn-card">
+					<div class="dt-label drn-muted"><IconPanel class="drn-icon" Text="account_balance" /> Bank</div>
+					<div class="dt-money">@DrnBanking.Money( bank )</div>
+				</div>
+				<div class="dt-wallet drn-card">
+					<div class="dt-label drn-muted"><IconPanel class="drn-icon" Text="payments" /> Cash</div>
+					<div class="dt-money">@DrnBanking.Money( cash )</div>
+				</div>
+			</div>
+			<div class="dt-actions">
+				<button class="drn-row clickable dt-action" @onclick=@(() => Touch( source, () => Begin( Mode.Withdraw ) ))>
+					<div class="drn-row-icon"><IconPanel class="drn-icon" Text="north" /></div>
+					<span>Withdraw</span>
+				</button>
+				<button class="drn-row clickable dt-action" @onclick=@(() => Touch( source, () => Begin( Mode.Deposit ) ))>
+					<div class="drn-row-icon"><IconPanel class="drn-icon" Text="south" /></div>
+					<span>Deposit</span>
+				</button>
+				<button class="drn-row clickable dt-action" @onclick=@(() => Touch( source, () => Begin( Mode.Transfer ) ))>
+					<div class="drn-row-icon"><IconPanel class="drn-icon" Text="swap_horiz" /></div>
+					<span>Transfer</span>
+				</button>
+			</div>
+			<button class="drn-btn dt-quick @(cash > 0 && !Waiting ? "primary" : "disabled")" @onclick=@(() => Touch( source, QuickDeposit ))>
+				<IconPanel class="drn-icon" Text="south" /> @QuickText
+			</button>
+			<div class="dt-rules drn-muted">@RulesLine</div>
+		}
+		else if ( view == View.Amount )
+		{
+			<div class="dt-body dt-entry">
+				<div class="dt-summary">
+					<div class="dt-label drn-muted">@($"Bank {DrnBanking.Money( bank )} · Cash {DrnBanking.Money( cash )}")</div>
+					@if ( mode == Mode.Transfer )
+					{
+						<button class="drn-btn dt-person" @onclick=@(() => Touch( source, () => Navigate( View.Recipient ) ))>
+							<IconPanel class="drn-icon" Text="person" /> @(selected?.Name ?? "Choose player")
+						</button>
+					}
+					<div class="dt-number">@DrnBanking.Money( ParsedAmount ?? 0 )</div>
+					<div class="dt-message @(problem != null ? "drn-danger-text" : "drn-muted")">@(Waiting ? "Waiting for the bank…" : problem ?? AmountHint)</div>
+					<div class="dt-chips">
+						@foreach ( var chip in AmountTabs )
+						{
+							var preset = chip;
+							<button class="drn-btn dt-chip @(preset.Disabled ? "disabled" : "")" @onclick=@(() => Touch( source, () => Preset( preset ) ))>@preset.Label</button>
+						}
+					</div>
+				</div>
+				<div class="dt-pad">
+					@foreach ( var key in Digits )
+					{
+						var digit = key;
+						<button class="drn-btn @(digit.Length > 1 ? "dt-word" : "")" @onclick=@(() => Touch( source, () => EnterDigit( digit ) ))>
+							@if ( digit == "Del" )
+							{
+								<IconPanel class="drn-icon" Text="backspace" />
+							}
+							else
+							{
+								<span>@digit</span>
+							}
+						</button>
+					}
+				</div>
+			</div>
+			<div class="dt-foot">
+				<button class="drn-btn" @onclick=@(() => Touch( source, () => Navigate( View.Home ) ))><IconPanel class="drn-icon" Text="arrow_back" /> Back</button>
+				<button class="drn-btn @(CanSend && !Waiting ? "primary" : "disabled")" @onclick=@(() => Touch( source, SubmitAmount ))>@(mode == Mode.Transfer ? "Review transfer" : ModeId)</button>
+			</div>
+		}
+		else
+		{
+			<div class="dt-body">
+				@if ( view == View.Recipient )
+				{
+					@if ( !Terminal )
+					{
+						<DrnSearch Placeholder="Find a player" Value=@filter Changed=@((string text) => { filter = text; page = 0; }) />
+					}
+					var people = People;
+					count = people.Count;
+					@if ( count == 0 )
+					{
+						<div class="dt-empty drn-muted">@(recipients.Count == 0 ? "No one else is online" : "No player matches")</div>
+					}
+					@foreach ( var candidate in people.Skip( page * Rows ).Take( Rows ) )
+					{
+						var person = candidate;
+						<button class="drn-row clickable dt-row" @onclick=@(() => Touch( source, () => PickRecipient( person ) ))>
+							<div class="drn-row-icon"><IconPanel class="drn-icon" Text="person" /></div>
+							<span class="drn-grow">@person.Name</span><span class="dt-job drn-muted">@person.Detail</span>
+							<IconPanel class="drn-icon drn-row-mark" Text="chevron_right" />
+						</button>
+					}
+				}
+				else if ( activityState == Load.Failed )
+				{
+					<div class="dt-empty">Activity didn't load</div>
+					<button class="drn-btn" @onclick=@(() => Touch( source, LoadActivity ))>Retry activity</button>
+				}
+				else if ( activityState == Load.Loading || count == 0 )
+				{
+					<div class="dt-empty drn-muted">@(activityState == Load.Loading ? "Loading…" : "No activity yet")</div>
+				}
+				else
+				{
+					@foreach ( var row in activity.Skip( page * Rows ).Take( Rows ) )
+					{
+						<div class="dt-record drn-card">
+							<div class="drn-row-icon drn-raised"><IconPanel class="drn-icon" Text=@KindIcon( row.Kind ) /></div>
+							<div class="dt-what"><span>@KindTitle( row )</span><span class="dt-detail drn-muted">@RowDetail( row )</span></div>
+							<span class="dt-amount @(row.CashDelta + row.BankDelta > 0 ? "drn-success-text" : "")">@RowAmount( row )</span>
+						</div>
+					}
+				}
+			</div>
+			<div class="dt-foot">
+				@if ( view == View.Recipient )
+				{
+					<button class="drn-btn" @onclick=@(() => Touch( source, () => Navigate( View.Home ) ))><IconPanel class="drn-icon" Text="arrow_back" /> Back</button>
+				}
+				@if ( page > 0 )
+				{
+					<button class="drn-btn" @onclick=@(() => Touch( source, () => page = Math.Max( 0, page - 1 ) ))>Previous</button>
+				}
+				@if ( count > (page + 1) * Rows )
+				{
+					<button class="drn-btn" @onclick=@(() => Touch( source, () => { if ( count > (page + 1) * Rows ) page++; } ))>Next</button>
+				}
+			</div>
+		}
+	</div>
+</root>
+
+@code {
+	private double nextTap;
+
+	partial void PlayTerminalCue( string cue )
+	{
+		if ( !Terminal || IsDeleting || !DrnFocus.Has ) return;
+		if ( cue == "tap" )
+		{
+			var now = RealTime.NowDouble;
+			if ( now < nextTap ) return;
+			nextTap = now + 0.055;
+		}
+		Sound.Play( $"sounds/drn/atm/{cue}.sound" );
+	}
+}

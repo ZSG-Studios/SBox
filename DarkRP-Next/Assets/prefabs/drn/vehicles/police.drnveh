@@ -1,0 +1,10 @@
+{
+  "VehicleId": "drn.police",
+  "DisplayName": "Police pickup",
+  "Model": "models/drn/cars/police_drive.vmdl",
+  "Prefab": "prefabs/drn/vehicles/police.prefab",
+  "__references": [
+    "danduw.pickupcar#106975"
+  ],
+  "__version": 0
+}

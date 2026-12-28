@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- D-43: the real settings model, saved record, crosshair preference and the HUD's own drawing rules. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <None Include="$(Rp)/Client/Interface/HUD/DrnHudMount.World.cs" Link="mount.cs" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="$(Rp)/Configuration/Preferences/DrnControls.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.Model.cs;$(Rp)/Configuration/Preferences/DrnPlayerSettings.cs;$(Rp)/Configuration/Preferences/DrnControls.cs;$(Rp)/Configuration/Preferences/DrnEngineKeys.cs;$(Rp)/Configuration/Preferences/DrnCrosshairPreference.cs" />
+  </ItemGroup>
+  <!-- The HUD's code, drawing expressions and stock-reticle rule, and the Settings page's lists, copied unchanged. -->
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Hud>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/HUD/DrnCrosshair.razor'))</Hud>
+      <Rules>$([System.Text.RegularExpressions.Regex]::Match($(Hud), '(?s)private static int styleRevision.*(?=\})').Value)</Rules>
+      <Look>$([System.Text.RegularExpressions.Regex]::Match($(Hud), '(?s)var size = Math.Clamp.*?var color = [^\r\n]*;').Value)</Look>
+      <Css>$([System.Text.RegularExpressions.Regex]::Match($(Hud), 'style=@\((FormattableString[^\r\n]*)\)&gt;&lt;/div&gt;').Groups[1].Value)</Css>
+      <Page>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/Settings/DrnCrosshairSettings.razor'))</Page>
+      <Styles>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)private static readonly \(string Id, string Icon.*?\];').Value)</Styles>
+      <Swatches>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)private static readonly \(string Id, string Name\)\[\] Swatches.*?\];').Value)</Swatches>
+      <Steps>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)private static readonly string\[\] SizeSteps.*?OpacitySteps = [^\r\n]*;').Value)</Steps>
+      <Player>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/HUD/DrnPlayerHud.razor.cs'))</Player>
+      <Stock>$([System.Text.RegularExpressions.Regex]::Match($(Player), 'if \( DrnCrosshair.Chosen != [^\r\n]*;').Value)</Stock>
+    </PropertyGroup>
+    <Error Condition="'$(Rules)' == '' Or '$(Look)' == '' Or '$(Css)' == '' Or '$(Styles)' == '' Or '$(Swatches)' == '' Or '$(Steps)' == '' Or '$(Stock)' == ''" Text="Review the extracted crosshair members." />
+    <ItemGroup>
+      <Member Include="hud" Text="$([MSBuild]::Escape('using System%3b using Sandbox%3b namespace DarkRPNext.Client%3b internal sealed partial class DrnCrosshair {'))%0A$([MSBuild]::Escape($(Rules)))%0A$([MSBuild]::Escape('public string Draw() { var palette = DrnTheme.Current%3b'))%0A$([MSBuild]::Escape($(Look)))%0Areturn $([MSBuild]::Escape($(Css)))$([MSBuild]::Escape('%3b } }'))" />
+      <Member Include="page" Text="$([MSBuild]::Escape('namespace DarkRPNext.Client%3b internal static class CrosshairPage {'))%0A$([MSBuild]::Escape($(Styles.Replace('private ', 'internal '))))%0A$([MSBuild]::Escape($(Swatches.Replace('private ', 'internal '))))%0A$([MSBuild]::Escape($(Steps.Replace('private ', 'internal '))))%0A$([MSBuild]::Escape('}'))" />
+      <Member Include="stock" Text="$([MSBuild]::Escape('using Sandbox%3b namespace DarkRPNext.Client%3b internal static class StockReticle { internal static HudElement Hide( HudElement hidden ) {'))%0A$([MSBuild]::Escape($(Stock)))%0A$([MSBuild]::Escape('return hidden%3b } }'))" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)%(Member.Identity).g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="%(Member.Text)" />
+    <ItemGroup>
+      <Compile Include="@(Member->'$(IntermediateOutputPath)%(Identity).g.cs')" />
+    </ItemGroup>
+  </Target>
+</Project>

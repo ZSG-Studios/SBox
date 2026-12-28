@@ -1,0 +1,80 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Multiline text field for letters, notices and announcements: label above, a fixed-height box that scrolls inside,
+   then a hint (or error) on the left and the character count on the right. The box never grows with its text. *@
+<root>
+	@if ( !string.IsNullOrEmpty( Label ) )
+	{
+		<Label class="drn-label drn-field-label" Tokenize=@false Text=@Label />
+	}
+	<div class="drn-field-box drn-textarea-box">
+		<TextEntry @ref="entry" Multiline=@true Placeholder=@Placeholder Text=@Value MaxLength=@MaxLength
+			Disabled=@Disabled TabIndex=@(Disabled ? -1 : 0) OnTextEdited=@Edited />
+	</div>
+	<div class="drn-textarea-foot">
+		@if ( !string.IsNullOrEmpty( Error ) )
+		{
+			<Label class="drn-caption drn-danger-text drn-grow" Tokenize=@false Text=@Error />
+		}
+		else
+		{
+			<Label class="drn-caption drn-muted drn-grow" Tokenize=@false Text=@(Hint ?? "") />
+		}
+		@if ( MaxLength > 0 )
+		{
+			<Label class=@(Length >= MaxLength ? "drn-caption drn-warning-text" : "drn-caption drn-muted") Tokenize=@false
+				Text=@($"{DrnFormat.Number( Length )} / {DrnFormat.Number( MaxLength )}") />
+		}
+	</div>
+</root>
+
+@code {
+	private TextEntry entry = null;
+
+	[Parameter] public string Label { get; set; }
+	[Parameter] public string Placeholder { get; set; }
+	/// <summary>Current text. The owner keeps it and passes it back.</summary>
+	[Parameter] public string Value { get; set; }
+	/// <summary>Called on every edit with the new text.</summary>
+	[Parameter] public Action<string> Changed { get; set; }
+	/// <summary>One muted line under the box, left of the count.</summary>
+	[Parameter] public string Hint { get; set; }
+	/// <summary>Replaces Hint and turns the border red.</summary>
+	[Parameter] public string Error { get; set; }
+	[Parameter] public bool Disabled { get; set; }
+	/// <summary>Characters allowed; shown as "120 / 500". The server checks the length again.</summary>
+	[Parameter] public int MaxLength { get; set; } = 500;
+	/// <summary>Visible lines before the box scrolls: Short (3), Standard (6) or Tall (10).</summary>
+	[Parameter] public Size Rows { get; set; } = Size.Standard;
+
+	public enum Size { Short, Standard, Tall }
+
+	/// <summary>The text entry, for focus.</summary>
+	public TextEntry Entry => entry;
+
+	private int Length => Value?.Length ?? 0;
+
+	public DrnTextArea() => AddClass( "drn-field drn-textarea" );
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "focused", entry.IsValid() && ReferenceEquals( InputFocus.Current, entry ) );
+		SetClass( "invalid", !string.IsNullOrEmpty( Error ) );
+		SetClass( "disabled", Disabled );
+		SetClass( "short", Rows == Size.Short );
+		SetClass( "tall", Rows == Size.Tall );
+	}
+
+	private void Edited( string text )
+	{
+		if ( Disabled ) return;
+		Value = text;
+		Changed?.Invoke( text );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Label, Placeholder, Value, Hint, Error, Disabled, MaxLength, Rows );
+}

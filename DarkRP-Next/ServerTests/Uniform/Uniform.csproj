@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U4-30: the host enforces job uniforms. The enforcement file (GameManager.JobUniform.Server.cs), city jobs and tint
+       catalogue are compiled as they are; the tint change and allowed-tint methods are copied unchanged from their
+       sources at build time and run against small stand-ins (Program.cs).
+       Run: dotnet run \-\-project ServerTests/Uniform/Uniform.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Characters/Server/GameManager.JobUniform.Server.cs;$(Rp)/Modules/Characters/Shared/Appearance.cs" />
+    <Compile Include="$(Rp)/Api/AppearancePresets.cs;$(Rp)/Core/Server/CityJobs.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Looks>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Characters/Server/GameManager.Appearance.Server.cs'))</Looks>
+      <Briefs>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Jobs/Server/GameManager.JobBrief.Server.cs'))</Briefs>
+      <Apply>$([System.Text.RegularExpressions.Regex]::Match($(Looks), '(?s)\tprivate bool ApplyAppearanceCore\(.*?\r?\n\t\}').Value)</Apply>
+      <Allowed>$([System.Text.RegularExpressions.Regex]::Match($(Briefs), '(?s)\tprivate static AppearancePreset\? AllowedUniformTint\(.*?\r?\n\t\}').Value)</Allowed>
+    </PropertyGroup>
+    <Error Condition="'$(Apply)' == '' or '$(Allowed)' == ''" Text="A copied member was not found in its source file" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using DarkRPNext%3B%0Ausing DarkRPNext.Api%3B%0Apublic sealed partial class GameManager {%0A$([MSBuild]::Escape($(Apply)))%0A$([MSBuild]::Escape($(Allowed)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,39 @@
+﻿@using System
+@using System.Collections.Generic
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* A rail destination whose page is not built yet: the page header, then the actions that already work. *@
+<root>
+	@{ var spec = Page ?? new Spec( "Coming soon", "", "hourglass_empty", Array.Empty<Entry>() ); }
+	<DrnPage Title=@spec.Title Subtitle=@spec.Line>
+		<ChildContent>
+			@if ( spec.Actions.Count > 0 )
+			{
+				<div class="drn-row-layout placeholder-actions">
+					@foreach ( var action in spec.Actions )
+					{
+						var run = action.Run;
+						<DrnButton @key=@action.Label Text=@action.Label Icon=@action.Icon Variant=@DrnButton.Kind.Primary Pressed=@(() => { run?.Invoke(); }) />
+					}
+				</div>
+			}
+			else
+			{
+				<DrnEmptyState Icon=@spec.Icon Title="Coming soon" Detail="This page is being rebuilt." />
+			}
+		</ChildContent>
+	</DrnPage>
+</root>
+
+@code {
+	public sealed record Entry( string Label, string Icon, System.Action Run );
+	public sealed record Spec( string Title, string Line, string Icon, IReadOnlyList<Entry> Actions );
+
+	[Parameter] public Spec Page { get; set; }
+
+	public DrnMenuPlaceholder() => AddClass( "drn-shell-page" );
+
+	protected override int BuildHash() => HashCode.Combine( Page );
+}

@@ -1,0 +1,87 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Colours come from the runtime theme sheet (DrnThemedPanel); these sheets are layout only.
+DrnToolPanel {
+    // One surface behind both halves, or the world shows through the gap between them.
+    border-radius: $drn-radius-md;
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    height: 100%;
+    flex-direction: row;
+    gap: $drn-inline-gap;
+    font-family: $drn-font;
+    pointer-events: all;
+
+    .side, .main {
+        flex-direction: column;
+        gap: $drn-inline-gap;
+        padding: $drn-inline-gap;
+        border-radius: $drn-radius-md;
+        min-height: 0;
+    }
+    .side { width: 38%; flex-shrink: 0; }
+    .main { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; }
+    .pane { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-height: 0; min-width: 0; }
+    // The scrollbar floats over the body: keep the right edge of every row clear of it.
+    .pane.drn-scroll-area.flush .drn-scroll-body { padding-right: $drn-space-sm; }
+    .group { flex-shrink: 0; margin-top: $drn-space-xs; }
+
+    DrnToolPresets {
+        flex-direction: column;
+        gap: $drn-list-gap;
+        width: 100%;
+        margin-bottom: $drn-section-gap;
+    }
+    DrnToolPresets .line { flex-direction: row; align-items: center; gap: $drn-inline-gap; width: 100%; }
+
+    DrnToolSheet {
+        flex-direction: column;
+        gap: $drn-inline-gap;
+        width: 100%;
+    }
+    DrnToolSheet .setting {
+        flex-direction: column;
+        gap: $drn-list-gap;
+        width: 100%;
+        flex-shrink: 0;
+    }
+    DrnToolSheet .setting.disabled { opacity: $drn-disabled-opacity; }
+    DrnToolSheet .group { flex-shrink: 0; }
+
+    .drn-tool-slider {
+        flex-direction: row;
+        align-items: center;
+        gap: $drn-inline-gap;
+        width: 100%;
+        height: $drn-button-compact;
+        cursor: pointer;
+
+        .rail {
+            position: relative;
+            flex-direction: column;
+            justify-content: center;
+            flex-grow: 1;
+            flex-shrink: 1;
+            flex-basis: 0;
+            height: 100%;
+            margin: 0 $drn-mark-radius;
+            pointer-events: none;
+        }
+        .knob {
+            position: absolute;
+            width: $drn-mark;
+            height: $drn-mark;
+            margin-left: calc( $drn-mark-radius * -1 );
+            border-radius: $drn-mark-radius;
+            pointer-events: none;
+        }
+        .drn-progress {
+            width: 100%;
+            height: $drn-space-sm;
+            pointer-events: none;
+        }
+        .drn-label { flex-shrink: 0; min-width: $drn-space-xl; text-align: right; pointer-events: none; }
+    }
+}

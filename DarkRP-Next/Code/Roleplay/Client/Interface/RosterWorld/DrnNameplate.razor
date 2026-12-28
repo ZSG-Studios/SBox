@@ -1,0 +1,149 @@
+@using Sandbox
+@using Sandbox.UI
+@using Sandbox.Platform
+@namespace DarkRPNext.Client
+@inherits PanelComponent
+
+@if ( CurrentOwner() is { } owner && InSight )
+{
+    var job = DrnRosterJobs.For( owner );
+    <root>
+        @* Small and quiet, shown only up close: job colour dot (job data, the only inline colour), name with the public job or "Business · Role" under it, a group mark for your party members, a mic while speaking, a chat mark just after a nearby chat line, a block mark for players you blocked. *@
+        <div @key=@((Player, owner, boundAccount)) class="plate drn-card">
+            <div class="dot" style="background-color: @DrnRosterJobs.ColorFor( job.Title, job.Order );"></div>
+            <div class="lines">
+                <Label class="name drn-text" Tokenize=@false Text=@DisplayName( owner ) />
+                @if ( job.Order != int.MaxValue )
+                {
+                    <Label class="job drn-muted" Tokenize=@false Text=@job.Title />
+                }
+            </div>
+            @if ( DrnRosterModel.InMyParty( owner.SteamId.Value, false ) )
+            {
+                <IconPanel class="drn-icon drn-accent-text party" Text="group" />
+            }
+            @if ( IsSpeaking( owner ) )
+            {
+                <IconPanel class="drn-icon drn-success-text speaking" Text="graphic_eq" />
+            }
+            @if ( DarkRPNext.DrnComms.JustSpoke( owner.Id ) )
+            {
+                <IconPanel class="drn-icon drn-accent-text speaking" Text="chat_bubble" />
+            }
+            @if ( DarkRPNext.DrnComms.IsBlocked( owner.SteamId.Value ) )
+            {
+                <IconPanel class="drn-icon drn-muted speaking" Text="block" />
+            }
+        </div>
+    </root>
+}
+
+@code {
+    [Property] public Player Player;
+
+    private Panel styledRoot;
+    private StyleSheet palette;
+    protected override void OnTreeBuilt()
+    {
+        base.OnTreeBuilt();
+        var root = Panel;
+        if ( !root.IsValid() || root.IsDeleting || ReferenceEquals( styledRoot, root ) ) return;
+        styledRoot = root;
+        palette = null;
+        root.StyleSheet.Load( DrnThemedPanel.ComponentSheet );
+        root.StyleSheet.Load( "/Roleplay/Client/Interface/RosterWorld/DrnNameplate.razor.scss" );
+        DrnThemeSheet.Bind( root, ref palette );
+    }
+
+    // Shown only near the camera and with a clear line of sight to the head; sampled ten times a second.
+    private const float Range = 600f;
+    private bool InSight { get; set; }
+    private RealTimeUntil nextSight;
+
+    protected override void OnUpdate()
+    {
+        base.OnUpdate();
+        if ( Panel.IsValid() ) DrnThemeSheet.Bind( Panel, ref palette );
+        if ( nextSight > 0 ) return;
+        nextSight = 0.1f;
+        InSight = Sight();
+    }
+
+    private bool Sight()
+    {
+        var camera = Scene.IsValid() ? Scene.Camera : null;
+        if ( !camera.IsValid() || !Player.IsValid() ) return false;
+        var eye = camera.WorldPosition;
+        var head = WorldPosition;
+        if ( eye.Distance( head ) > Range ) return false;
+        var trace = Scene.Trace.Ray( eye, head ).WithoutTags( "player", "trigger" );
+        var local = global::Player.FindLocalPlayer();
+        if ( local.IsValid() ) trace = trace.IgnoreGameObjectHierarchy( local.GameObject );
+        var hit = trace.IgnoreGameObjectHierarchy( Player.GameObject ).Run();
+        return !hit.Hit;
+    }
+
+    private Connection boundOwner;
+    private System.Guid boundId;
+    private long boundAccount;
+    private global::Player boundPawn;
+
+    private Connection CurrentOwner()
+    {
+        if ( !Scene.IsValid() || Scene.IsDestroyed || Scene != Game.ActiveScene ||
+            !GamePreferences.DrawHud || !Hud.IsVisible( HudElement.Nameplates ) ||
+            !Player.IsValid() || !Player.Active || Player.GameObject.IsDestroyed || Player.Scene != Scene ||
+            Player.IsLocalPlayer || !ReferenceEquals( GameObject.FindPlayer(), Player ) ||
+            Connection.Local is not { IsActive: true } local ||
+            Player.Network.Owner is not { IsActive: true } owner || owner.Id == local.Id ||
+            !ReferenceEquals( Connection.Find( owner.Id ), owner ) ) return null;
+
+        // A plate belongs to one prefab instance. A recycled owner slot must not relabel it.
+        if ( boundOwner != null && (!ReferenceEquals( boundPawn, Player ) ||
+            !ReferenceEquals( boundOwner, owner ) || boundId != owner.Id ||
+            (boundAccount != 0 && boundAccount != owner.SteamId.Value)) ) return null;
+
+        // During respawn neither overlapping pawn is a safe identity anchor.
+        foreach ( var other in Scene.GetAll<global::Player>() )
+        {
+            if ( !ReferenceEquals( other, Player ) && other.IsValid() && other.Active &&
+                !other.GameObject.IsDestroyed && ReferenceEquals( other.Network.Owner, owner ) ) return null;
+        }
+        if ( boundOwner == null )
+        {
+            boundOwner = owner;
+            boundId = owner.Id;
+            boundPawn = Player;
+        }
+        // The public account can arrive after the remote pawn.
+        if ( boundAccount == 0 ) boundAccount = owner.SteamId.Value;
+        return owner;
+    }
+
+    private static bool IndividualAccount( Connection owner ) =>
+        owner.SteamId.Value > 0 && owner.SteamId.AccountType == SteamId.AccountTypes.Individual;
+
+    private bool IsSpeaking( Connection owner )
+    {
+        if ( !IndividualAccount( owner ) ) return false;
+        // Use this pawn's subtree even when several players share a vehicle root.
+        var voice = Player.GameObject.Components.GetInDescendantsOrSelf<Sandbox.Voice>();
+        return voice.IsValid() && voice.Active && !voice.GameObject.IsDestroyed &&
+            ReferenceEquals( voice.GameObject.FindPlayer(), Player ) && voice.LastPlayed < 0.5f;
+    }
+
+    private static string DisplayName( Connection owner ) =>
+        !string.IsNullOrWhiteSpace( owner.DisplayName ) ? owner.DisplayName.Trim() :
+        Game.Language?.SelectedCode?.StartsWith( "fr", System.StringComparison.OrdinalIgnoreCase ) == true
+            ? "Joueur inconnu" : "Unknown player";
+
+    protected override int BuildHash()
+    {
+        var owner = CurrentOwner();
+        if ( owner == null ) return 0;
+        return System.HashCode.Combine( Player, owner, owner.Id, owner.SteamId.Value,
+            owner.DisplayName, Game.Language?.SelectedCode, IsSpeaking( owner ),
+            System.HashCode.Combine( InSight, DrnRosterJobs.For( owner ), DrnTheme.Revision, DrnRosterModel.InMyParty( owner.SteamId.Value, false ),
+            DarkRPNext.DrnComms.JustSpoke( owner.Id ), DarkRPNext.DrnComms.IsBlocked( owner.SteamId.Value ) ) );
+    }
+}

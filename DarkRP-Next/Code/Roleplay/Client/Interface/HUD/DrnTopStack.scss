@@ -1,0 +1,13 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// The HUD's top-centre column: emergency banner, wanted card, custody card, care offer.
+DrnTopStack {
+    position: absolute;
+    top: $drn-hud-edge;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: $drn-hud-gap;
+    pointer-events: none;
+}

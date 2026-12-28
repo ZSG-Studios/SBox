@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional public property directory for one map",
+  "description": "Use darkrp/property-directory/{normalized-map-id}.json. The ClockLane example uses drn.old-town.json. The server checks exact group membership and duplicate fields. A missing file or {} clears the directory.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "Enabled": { "type": "boolean", "default": false },
+    "PricedOnly": {
+      "type": "boolean",
+      "default": false,
+      "description": "When enabled, the directory lists only groups with a configured positive price on this map. This filter does not change prices or indicate availability."
+    },
+    "Groups": {
+      "type": "array",
+      "description": "Ordered trusted group IDs for this map. Listing a group grants no access and indicates no vacancy.",
+      "uniqueItems": true,
+      "maxItems": 32,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])"
+      }
+    }
+  },
+  "if": { "required": ["Enabled"], "properties": { "Enabled": { "const": true } } },
+  "then": { "required": ["Groups"], "properties": { "Groups": { "minItems": 1 } } }
+}

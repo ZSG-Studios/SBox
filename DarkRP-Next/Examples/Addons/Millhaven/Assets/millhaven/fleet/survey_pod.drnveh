@@ -1,0 +1,5 @@
+{
+  "VehicleId": "millhaven.survey_pod",
+  "DisplayName": "Canal Survey Pod",
+  "Model": "entities/hoverball/hoverball_morph.vmdl"
+}

@@ -1,0 +1,10 @@
+{
+  "VoteDurationSeconds": 90,
+  "VoteQuorumPercent": 60,
+  "ShowProposalDirectory": true,
+  "ProposalSupportTarget": 2,
+  "Modules": {
+    "Characters": true,
+    "Voting": true
+  }
+}

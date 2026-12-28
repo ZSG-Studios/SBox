@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional social emote text menu",
+  "description": "Use stable pack.item IDs. For each choice, omit both French fields to reuse the English pair. Loading a menu sends nothing.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "Enabled": { "type": "boolean", "default": false },
+    "Introduction": { "$ref": "#/$defs/text", "description": "Optional private menu line. Omit both introductions for an empty string when enabled. Disabled menus return null." },
+    "FrenchIntroduction": { "$ref": "#/$defs/text", "description": "Requires Introduction. Omit to use the English introduction for French readers." },
+    "Choices": {
+      "type": "object",
+      "maxProperties": 12,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])" },
+      "additionalProperties": { "$ref": "#/$defs/choice" }
+    }
+  },
+  "dependentRequired": { "FrenchIntroduction": ["Introduction"] },
+  "if": { "required": ["Enabled"], "properties": { "Enabled": { "const": true } } },
+  "then": { "required": ["Choices"], "properties": { "Choices": { "minProperties": 1 } } },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "description": "One plain NFC line without a leading slash. The server checks Unicode format characters and counts UTF-16 units.",
+      "minLength": 1,
+      "maxLength": 80,
+      "not": { "pattern": "^[ /]| $|[^\\S ]|[<>\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]" }
+    },
+    "choice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Label", "Action"],
+      "dependentRequired": { "FrenchLabel": ["FrenchAction"], "FrenchAction": ["FrenchLabel"] },
+      "properties": {
+        "Label": { "$ref": "#/$defs/text", "maxLength": 32 },
+        "Action": { "$ref": "#/$defs/text" },
+        "FrenchLabel": { "$ref": "#/$defs/text", "maxLength": 32 },
+        "FrenchAction": { "$ref": "#/$defs/text" }
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Performance: what the admin log costs for 64 players. The real store, queue and damage tally, timed on an in-memory
+       folder. Checks only counts and sizes; times are printed, never asserted. Argument: files of 2 MB to search (8). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Optimize>true</Optimize>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../AdminLog/Doubles.cs" />
+    <Compile Include="$(Rp)/Modules/Logging/Shared/DrnLog.Types.cs;$(Rp)/Modules/Logging/Server/DrnLogStore.Server.cs;$(Rp)/Modules/Logging/Server/DrnLogPolicy.Server.cs" />
+  </ItemGroup>
+</Project>

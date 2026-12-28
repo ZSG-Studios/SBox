@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U2-07: how an item tile's box looks when selected, focused, hovered and empty. The theme sheet's and the shared
+       stylesheet's tile rules are read from their sources and cascaded as CSS does (more classes win, then later). Which
+       mark a tile carries is TileStates' and SlotStates'. Nothing is drawn: the editor run compares the real colours.
+       Run: dotnet run \-\-project ServerTests/TileFocus/TileFocus.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Ui>../../Code/Roleplay/Client/Interface</Ui>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(Ui)/Theme/DrnThemeSheet.cs;$(Ui)/Theme/DrnComponents.scss;$(Ui)/Theme/DrnItemTile.razor;$(Ui)/Loadouts/DrnInventoryPage.razor" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="Always" />
+  </ItemGroup>
+</Project>

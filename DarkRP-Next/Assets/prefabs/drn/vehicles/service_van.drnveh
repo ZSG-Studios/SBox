@@ -1,0 +1,10 @@
+{
+  "VehicleId": "drn.service_van",
+  "DisplayName": "Service van",
+  "Model": "models/drn/cars/service_van_drive.vmdl",
+  "Prefab": "prefabs/drn/vehicles/service_van.prefab",
+  "__references": [
+    "danduw.pickupcaryellow#106985"
+  ],
+  "__version": 0
+}

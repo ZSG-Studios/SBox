@@ -1,0 +1,5 @@
+{
+  "VendorId": "papermillvendor.canal",
+  "DisplayName": "Canal Stationery Stall",
+  "ProductIds": [ "papermill.postcard", "papermill.notebook" ]
+}

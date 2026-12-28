@@ -1,0 +1,271 @@
+@import "/Roleplay/Client/Interface/Theme/DrnSurface.scss";
+
+// Sizes only this shell uses. Shared ones come from Theme's tokens (DrnSurface).
+$drn-shell-tight: 4px;
+$drn-shell-step: 6px;
+$drn-shell-gap: 8px;
+$drn-shell-pad: 12px;
+$drn-shell-pad-page: 20px;
+// Inner space between the screen edge and the menu's content, the same on all four sides.
+$drn-shell-edge: $drn-space-md;
+$drn-shell-type-strong: 17px;
+$drn-shell-type-rail-icon: 21px;
+$drn-shell-type-avatar-icon: 30px;
+$drn-shell-type-avatar: 42px;
+$drn-shell-scrollbar: 12px;
+$drn-shell-focus-ring: 2px;
+$drn-shell-grip: 6px;
+$drn-shell-topic-min: 134px;
+$drn-shell-page-tab: 150px;
+$drn-shell-inventory-tab: 136px;
+$drn-shell-link-tab: 176px;
+$drn-shell-rail-min: 170px;
+$drn-shell-rail-min-wide: 178px;
+$drn-shell-profile-height: 86px;
+$drn-shell-profile-compact: 74px;
+$drn-shell-avatar: 44px;
+$drn-shell-row-tall: 46px;
+$drn-shell-rail-row: 36px;
+$drn-shell-rail-row-min: 30px;
+
+DrnMenuShell {
+	// Fill the screen root's content box (not absolute edges), so the menu centres in the area the window really
+	// gives it.
+	width: 100%;
+	height: 100%;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	pointer-events: all;
+	font-family: $drn-font;
+	font-size: $drn-type-body;
+
+	DrnMenuScrollbars {
+		position: absolute;
+		top: 0; left: 0; width: 100%; height: 100%;
+		pointer-events: none;
+		.drn-menu-rail {
+			position: absolute;
+			width: $drn-shell-scrollbar;
+			pointer-events: all;
+			cursor: pointer;
+			&.hidden { display: none; }
+		}
+		.drn-menu-grip {
+			position: absolute;
+			left: $drn-inset-tight; width: $drn-shell-grip;
+			border-radius: $drn-inset-tight;
+			pointer-events: none;
+		}
+	}
+	.drn-menu-gutter { padding-right: $drn-space-md; }
+	.drn-page { padding-bottom: $drn-space-md; }
+	.drn-page-body { padding: $drn-shell-step $drn-shell-gap $drn-space-sm; }
+	.drn-page-body.drn-menu-gutter { padding-right: $drn-space-md; }
+
+	// Key relay wraps the whole menu (CityKeyRelay); it lays out like the root it fills.
+	> .city-key-relay {
+		width: 100%; height: 100%;
+		align-items: center; justify-content: center;
+	}
+
+	// Also the empty frame shown for the moment before an old topic moves to its page: it fills the screen like the rest.
+	.guide-frame {
+		font-family: $drn-font;
+		width: 100%;
+		max-width: 100%;
+		height: 100%;
+		max-height: 100%;
+		flex-direction: column;
+		padding: $drn-gap;
+		gap: $drn-gap;
+	}
+	.guide-frame.construction-guide { width: 100%; max-width: 100%; height: 100%; max-height: 100%; min-height: 0; min-width: 0; border-radius: 0; }
+	.guide {
+		min-height: 0;
+		flex-shrink: 1;
+		flex-direction: column;
+		overflow-y: scroll;
+		padding: $drn-shell-tight;
+		gap: $drn-gap;
+	}
+	.bar, .topics, .links, .pages {
+		align-items: center;
+		justify-content: space-between;
+		flex-shrink: 0;
+		flex-wrap: wrap;
+		gap: $drn-grid;
+	}
+	.bar { padding: $drn-space-sm; border-radius: $drn-radius; }
+	label { min-width: 0; word-break: break-word; }
+	.identity { flex-direction: column; min-width: 0; flex-grow: 1; flex-shrink: 1; }
+	.title { font-size: $drn-type-label; font-weight: 700; }
+	.heading { font-size: $drn-type-title; font-weight: 700; }
+	.heading { margin-top: $drn-grid; }
+	.navigation, .hint { flex-shrink: 0; font-size: $drn-type-caption; white-space: normal; }
+
+	button {
+		@include drn-button;
+		min-width: 0;
+		white-space: normal;
+	}
+	button.current {
+		@include drn-primary;
+		font-weight: 700;
+	}
+	.bar button { padding: $drn-grid $drn-shell-pad; }
+	.topics button, .links button, .pages button { flex-grow: 1; }
+	.topics button { flex-basis: 22%; min-width: $drn-shell-topic-min; padding: $drn-grid; }
+	.pages button { flex-basis: $drn-shell-page-tab; }
+	.pages.inventory button { flex-basis: $drn-shell-inventory-tab; padding: $drn-grid; }
+	.links button { flex-basis: $drn-shell-link-tab; }
+	.clear, .guide > .textentry, .guide > .feedback, .body button, .body label { flex-shrink: 0; }
+	.body, .request { flex-direction: column; flex-shrink: 0; gap: $drn-grid; }
+	.body { padding-right: $drn-shell-tight; gap: $drn-shell-pad; }
+	.textentry {
+		@include drn-field;
+		width: 100%; min-width: 0; font-size: $drn-shell-type-strong; align-items: center;
+	}
+	// A box inside a field or search bar is already framed: never draw a second one.
+	.drn-field-box .textentry, .drn-search .textentry { border: 0; background-color: transparent; box-shadow: none; &:focus { border: 0; box-shadow: none; } }
+	.browse { font-weight: 600; }
+	.result { padding-bottom: $drn-grid; }
+
+	.guide-frame.home-frame {
+		width: 100%; max-width: 100%; height: 100%; max-height: 100%; flex-direction: row; border-radius: 0;
+		padding: 0; gap: 0; overflow: hidden;
+		.home-nav > button, .home-close {
+			justify-content: flex-start;
+			flex-shrink: 0;
+			label { flex-shrink: 1; white-space: normal; pointer-events: none; }
+		}
+		// Rail icons only: mounted pages keep Theme's own icon sizes (item tiles, empty states).
+		.profile-rail iconpanel { flex-shrink: 0; font-size: $drn-shell-type-rail-icon; pointer-events: none; }
+	}
+	.profile-rail {
+		width: 20%; min-width: $drn-shell-rail-min; flex-shrink: 0; flex-direction: column;
+		padding: $drn-shell-pad; gap: $drn-gap;
+	}
+	.home-profile {
+		align-items: center; gap: $drn-grid; flex-shrink: 0;
+		height: $drn-shell-profile-height; padding: $drn-grid; border-radius: $drn-radius;
+	}
+	.home-frame .home-avatar {
+		width: $drn-shell-avatar; height: $drn-shell-avatar; border-radius: 50%; flex-shrink: 0;
+		font-size: $drn-shell-type-avatar;
+	}
+	.profile-space { flex-direction: column; flex-grow: 1; min-width: 0; max-height: 100%; overflow-y: scroll; gap: $drn-inset-tight; }
+	.profile-name {
+		font-size: $drn-shell-type-strong; font-weight: 700; width: 100%; flex-shrink: 0;
+		white-space: normal; word-break: break-all; pointer-events: all;
+	}
+	.home-job { font-size: $drn-type-label; flex-shrink: 0; white-space: normal; }
+	.home-nav { flex-direction: column; flex-grow: 1; min-height: 0; overflow-y: scroll; gap: $drn-grid; padding: $drn-space-xs $drn-nudge; }
+	.home-nav.drn-menu-gutter { padding-right: $drn-space-md; }
+	.home-current {
+		align-items: center; flex-shrink: 0; min-height: $drn-shell-row-tall; gap: $drn-grid; padding: $drn-space-sm;
+		border-radius: $drn-radius; justify-content: flex-start;
+		font-weight: 700;
+	}
+	.dashboard { flex-grow: 1; flex-basis: 0; flex-direction: column; gap: $drn-gap; min-width: 0; padding: $drn-shell-pad-page; }
+	.group-title { flex-shrink: 0; font-size: $drn-shell-type-strong; font-weight: 700; padding: $drn-shell-step 0; }
+}
+// Responsive layout
+DrnMenuShell .guide-frame.home-frame {
+ width: 100%; max-width: 100%; height: 100%; max-height: 100%;
+ .profile-rail { padding: $drn-shell-edge; gap: $drn-space-sm; min-width: $drn-shell-rail-min-wide; }
+ .home-profile { height: $drn-shell-profile-compact; padding: $drn-space-sm; }
+ .home-avatar { align-items: center; justify-content: center; text-align: center; width: $drn-button-compact; height: $drn-button-compact; font-size: $drn-shell-type-avatar-icon; }
+ .avatar-initial { overflow: hidden; label { font-size: $drn-shell-type-strong; font-weight: 700; color: $drn-text; } }
+ .home-nav { gap: $drn-space-xs; flex-basis: 0; }
+ .home-nav button, .home-current, .home-close {
+  padding: 0 $drn-space-xs 0 0; min-height: $drn-button; gap: $drn-space-xs; font-size: $drn-type-label;
+  iconpanel { width: $drn-button; align-items: center; justify-content: center; text-align: center; }
+ }
+ .home-current {
+  // The selected Home row is a div: give it the border the button rows have, so selecting moves nothing.
+  border: $drn-hairline solid transparent;
+  iconpanel, label { color: inherit; }
+ }
+ .profile-space { min-height: 0; flex-shrink: 1; }
+ .profile-space .home-job { word-break: break-word; }
+ .home-close iconpanel, .home-nav iconpanel { color: inherit; }
+ .dashboard { padding: $drn-space-sm; gap: $drn-space-sm; }
+ .group-title { padding: $drn-shell-tight 0; font-size: $drn-type-body; }
+ // The frame supplies live Text and Background. The rail supplies Panel and the selected row supplies AccentInk.
+ .home-nav > button, .home-close {
+  background-color: transparent;
+  color: inherit;
+  border: $drn-hairline solid transparent;
+  min-height: $drn-button;
+  max-width: 100%;
+  font-weight: 700;
+  label { color: inherit; }
+  &:hover { border-color: currentColor; }
+  &:focus { border-color: currentColor; box-shadow: 0 0 0 $drn-shell-focus-ring currentColor inset; }
+ }
+ .profile-name { font-size: $drn-type-label; }
+ .home-profile { gap: $drn-shell-tight; }
+
+
+ .home-current label, .home-nav button label { flex-shrink: 1; white-space: normal; word-break: break-word; }
+ .hint { font-size: $drn-type-label; }
+}
+
+DrnMenuShell {
+ .guide-frame.home-frame {
+  .home-nav button.home-origin {
+   // A return landmark, distinct from the filled Dashboard selection and inset focus ring.
+   label { text-decoration: underline; }
+  }
+ }
+}
+
+// F4 rail: every primary destination (Docs/UI-Plan.md section 8) as a compact row.
+DrnMenuShell .guide-frame.home-frame {
+ .home-nav { gap: $drn-nudge; }
+ .home-nav button, .home-current { min-height: $drn-button-compact; }
+ .home-nav iconpanel { width: $drn-button-compact; font-size: $drn-icon; }
+ .home-nav .rail-divider { width: auto; margin: $drn-space-xs $drn-shell-tight; }
+ .home-nav button.rail-settings.active { border-color: currentColor; }
+}
+
+// M-menu shell: a rail destination fills the whole content area; its DrnPage supplies padding and scroll.
+DrnMenuShell .guide-frame.home-frame .dashboard.shell-content { padding: 0; gap: 0; }
+DrnMenuShell .drn-shell-page { width: 100%; height: 100%; min-width: 0; min-height: 0; flex-grow: 1; }
+// Every rail page fills the content area; DrnPage gives all of them the same column (Theme a072c7b).
+DrnMenuShell .dashboard.shell-content > * { width: 100%; height: 100%; min-width: 0; min-height: 0; flex-grow: 1; }
+DrnMenuShell .dashboard.shell-content .drn-page { padding: $drn-shell-edge; }
+DrnMenuShell .dashboard.shell-content .drn-page-body { padding: 0; }
+DrnMenuShell .dashboard.shell-content .drn-page-body.drn-menu-gutter { padding-right: $drn-space-md; }
+DrnMenuShell .shell-sheet { flex-direction: column; width: 100%; min-width: 0; flex-shrink: 0; gap: $drn-section-gap; }
+DrnMenuShell .shell-sheet > DrnPreferences { flex-shrink: 0; width: 100%; height: auto; max-height: $drn-max-uncapped; } // lifts DrnPreferences' own cap; s&box rejects "none"
+// Inside the Settings page the page body scrolls; the colour editor shows all its fields at full height.
+DrnMenuShell .shell-sheet > DrnPreferences .fields { overflow-y: visible; flex-shrink: 0; flex-grow: 0; }
+DrnMenuShell .drn-shell-page .placeholder-actions { flex-wrap: wrap; gap: $drn-inline-gap; }
+DrnMenuShell .home-nav .rail-badge { margin-left: auto; margin-right: $drn-space-xs; flex-shrink: 0; }
+
+// Every rail entry stays on screen: with all of them shown the rows shrink, and only below the minimum does the rail scroll.
+DrnMenuShell .guide-frame.home-frame .home-nav > button, DrnMenuShell .guide-frame.home-frame .home-nav > .home-current {
+ height: $drn-shell-rail-row; min-height: $drn-shell-rail-row-min; flex-shrink: 1; padding-top: 0; padding-bottom: 0;
+}
+
+// Help and Settings are pinned under the list; only the destinations above them scroll.
+DrnMenuShell .guide-frame.home-frame .home-nav.home-foot { flex-grow: 0; flex-shrink: 0; flex-basis: auto; overflow-y: visible; }
+
+// Small screens (UI-Plan §36, DrnSmallScreen): the rail is a drawer behind one button, and Inventory shows an item on its own.
+DrnMenuShell .drn-rail-drawer, DrnMenuShell .inv-back { display: none; }
+DrnMenuShell .guide-frame.home-frame.small {
+ .drn-rail-drawer { display: flex; flex-shrink: 0; align-items: flex-start; padding: $drn-space-xs; }
+ .profile-rail { display: none; }
+ .inv-back { display: flex; }
+ .inv-side > .drn-detail-slot { display: none; }
+ .inv-columns.viewing {
+  .inv-main, .inv-equip-card { display: none; }
+  .inv-side { flex-basis: 100%; flex-shrink: 1; max-width: 100%; }
+  .inv-side > .drn-detail-slot { display: flex; }
+ }
+}
+DrnMenuShell .guide-frame.home-frame.small.rail-open .profile-rail {
+ display: flex; position: absolute; left: $drn-button; top: 0; height: 100%; width: $drn-shell-rail-min-wide; z-index: 10;
+}

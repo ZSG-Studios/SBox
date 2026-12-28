@@ -1,0 +1,211 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* M menu · Home. Who you are and where you stand: portrait, character name, job, money and salary, quick
+   actions to the places players use most, and the staff online. Long explanations live in Help. *@
+@{
+	var info = Snapshot();
+	var stats = Stats( info );
+	var news = News();
+	var objective = Objective();
+	var name = !string.IsNullOrEmpty( characterName ) ? characterName : info.Name;
+}
+<root>
+	<DrnPage Columns=@true Title="Home" State=@PageState StateTitle=@StateTitle StateDetail=@StateDetail StateIcon="home" Retry=@Reload>
+		<ChildContent>
+			<DrnCard>
+				<ChildContent>
+					<div class="drn-identity large">
+						@if ( !string.IsNullOrEmpty( info.Avatar ) )
+						{
+							<img class="drn-avatar" src=@info.Avatar />
+						}
+						else
+						{
+							<div class="drn-avatar"><IconPanel class="drn-icon" Text="person" /></div>
+						}
+						<div class="drn-identity-text">
+							<Label class="drn-title" Tokenize=@false Text=@(string.IsNullOrEmpty( name ) ? "Welcome" : $"Welcome back, {name}") />
+							<Label class="drn-caption" Tokenize=@false Text=@(string.IsNullOrEmpty( info.Job ) ? "No job yet" : info.Job) />
+						</div>
+						<DrnButton Text="Change job" Icon="swap_horiz" Compact=@true Variant=@DrnButton.Kind.Ghost
+							Disabled=@(Navigate == null) Pressed=@(() => { Go( "jobs" ); }) />
+					</div>
+					@if ( !string.IsNullOrWhiteSpace( objective.Text ) )
+					{
+						<DrnListRow Icon="flag" Title=@objective.Text Detail=@(string.IsNullOrWhiteSpace( objective.Source ) ? "Current objective" : $"Current objective · {objective.Source}") />
+					}
+				</ChildContent>
+			</DrnCard>
+
+			@if ( stats.Length > 0 )
+			{
+				<div class="drn-stat-row">
+					@foreach ( var stat in stats )
+					{
+						<DrnStat @key=@stat.Label Label=@stat.Label Value=@stat.Value Icon=@stat.Icon />
+					}
+				</div>
+			}
+
+			@* Two columns across the full menu: what you can do on the left, what is going on on the right, so neither is below the fold. *@
+			<div class="drn-grid cols-2 fit">
+				<div class="drn-column">
+					<DrnCard Title="Quick actions">
+						<ChildContent>
+							<div class="drn-list">
+								@if ( unread > 0 )
+								{
+									<DrnListRow @key=@("replies") Icon="mail" Title=@(unread == 1 ? "1 new private reply" : $"{unread} new private replies")
+										Detail=@RepliesKey() Pressed=@(() => { OpenReplies(); }) />
+								}
+								@foreach ( var action in Actions )
+								{
+									var route = action.Route;
+									<DrnListRow @key=@route Icon=@action.Icon Title=@action.Title Detail=@ActionKey( action )
+										Pressed=@(Navigate == null ? (Action)null : () => { Go( route ); }) />
+								}
+								@if ( CanCallEms() )
+								{
+									<DrnListRow @key=@("ems") Icon="emergency" Title="Call EMS"
+										Detail=@(emsBusy ? "Calling EMS…" : "For a downed player near you")
+										Pressed=@(emsBusy ? (Action)null : () => { CallEms(); }) />
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+				</div>
+				<div class="drn-column">
+					<DrnCard Title="Staff online">
+						<Actions>
+							<DrnBadge Text=@info.Staff.Length.ToString() Kind=@(info.Staff.Length > 0 ? DrnBadge.Tone.Success : DrnBadge.Tone.Neutral) />
+						</Actions>
+						<ChildContent>
+							<div class="drn-list">
+								@if ( info.Staff.Length == 0 )
+								{
+									<DrnListRow Icon="schedule" Title="No staff online" />
+								}
+								else
+								{
+									@foreach ( var staff in info.Staff.Take( StaffShown ) )
+									{
+										<DrnListRow @key=@staff Icon="verified_user" Title=@staff />
+									}
+									@if ( info.Staff.Length > StaffShown )
+									{
+										<DrnListRow Icon="group" Title=@($"{info.Staff.Length - StaffShown} more") />
+									}
+								}
+							</div>
+						</ChildContent>
+					</DrnCard>
+
+					@if ( news.Length > 0 )
+					{
+						<DrnCard Title="City news">
+							<ChildContent>
+								<div class="drn-list">
+									@foreach ( var row in news )
+									{
+										<DrnListRow Icon=@row.Icon Title=@row.Title Detail=@row.Detail />
+									}
+								</div>
+							</ChildContent>
+						</DrnCard>
+					}
+					@if ( DrnActivitiesCard.Shown )
+					{
+						<DrnActivitiesCard />
+					}
+				</div>
+			</div>
+		</ChildContent>
+	</DrnPage>
+</root>
+
+@code {
+	/// <summary>Set by the menu shell: switch to a rail destination by id. Quick actions and "Change job" are disabled while unset.</summary>
+	[Parameter] public Action<string> Navigate { get; set; }
+
+	private const int StaffShown = 4;
+	private string characterName = "";
+	private int unread;
+	private bool started;
+	private int devRevision = DrnDevPageState.Revision;
+
+	public DrnHomePage()
+	{
+		AddClass( "drn-home-page" );
+		StyleSheet.Load( "/Roleplay/Client/Interface/Pages/Home/DrnHomePage.razor.scss" );
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( !started || devRevision != DrnDevPageState.Revision )
+		{
+			started = true;
+			devRevision = DrnDevPageState.Revision;
+			Reload();
+		}
+		ExpireName();
+		ExpireEms();
+		unread = Unread();
+	}
+
+	public override void OnDeleted()
+	{
+		base.OnDeleted();
+		RetireName();
+		RetireGovernment();
+		RetireEms();
+		RetireObjective();
+	}
+
+	private readonly record struct Stat( string Label, string Value, string Icon );
+
+	// Only figures that are known now; a missing one is left out rather than shown as a dash.
+	private static Stat[] Stats( HomeInfo info )
+	{
+		var list = new System.Collections.Generic.List<Stat>();
+		// Figures the player hid in HUD settings are left out here too.
+		if ( !info.MoneyHidden )
+		{
+			if ( info.Cash.HasValue ) list.Add( new( "Cash", DrnFormat.Money( info.Cash.Value ), "payments" ) );
+			if ( info.Bank.HasValue ) list.Add( new( "Bank", DrnFormat.Money( info.Bank.Value ), "account_balance" ) );
+		}
+		if ( !info.SalaryHidden && info.Gross is { } gross )
+			list.Add( new( info.Interval is { } seconds ? $"Salary · every {DrnFormat.Duration( seconds )}" : "Salary", DrnFormat.Money( gross ), "work" ) );
+		if ( info.Online is { } online ) list.Add( new( "Players online", DrnFormat.Number( online ), "groups" ) );
+		return list.ToArray();
+	}
+
+	private sealed record QuickAction( string Route, string Icon, string Title, DrnControl? Key );
+
+	// The places players open most. Each leads to the same rail page as the menu's own entry.
+	private static readonly QuickAction[] Actions =
+	[
+		new( "inventory", "inventory_2", "Inventory", DrnControl.Inventory ),
+		new( "shop", "storefront", "Shop", null ),
+		new( "payments", "send_money", "Payments", null ),
+		new( "character", "person", "Character", null ),
+	];
+
+	private static string ActionKey( QuickAction action ) =>
+		action.Key is { } key && DrnControls.Label( key ) is { Length: > 0 } label ? $"Key: {label}" : "";
+
+	private void Go( string route ) => Navigate?.Invoke( route );
+
+	protected override int BuildHash()
+	{
+		var info = Snapshot();
+		return HashCode.Combine( info.Name, info.Job, HashCode.Combine( info.Cash, info.Bank, info.Gross, info.Interval ), info.Online,
+			HashCode.Combine( info.MoneyHidden, info.SalaryHidden, string.Join( "|", info.Staff ) ), Navigate != null, HashCode.Combine( characterName, unread, government, emsBusy, CanCallEms(), Objective() ),
+			HashCode.Combine( DrnControls.Label( DrnControl.Inventory ), PageState, DrnActivitiesCard.Shown ) );
+	}
+}

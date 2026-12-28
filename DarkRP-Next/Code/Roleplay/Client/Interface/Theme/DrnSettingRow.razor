@@ -1,0 +1,35 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnSlotPanel
+
+@* One setting: the label (and an optional one-line hint) in a fixed-width column, the control in the column beside it. Stack rows inside <div class="drn-settings">, usually in a DrnCard per group, so every label and control lines up down the page. *@
+<root>
+	<div class="drn-setting-label">
+		<Label class="drn-label" Tokenize=@false Text=@Label />
+		@if ( !string.IsNullOrEmpty( Hint ) )
+		{
+			<Label class="drn-caption drn-muted" Tokenize=@false Text=@Hint />
+		}
+	</div>
+	<div class="drn-setting-control">@ChildContent</div>
+</root>
+
+@code {
+	[Parameter] public string Label { get; set; }
+	/// <summary>One short line under the label (a unit, a range). Longer explanations go in Help.</summary>
+	[Parameter] public string Hint { get; set; }
+	[Parameter] public bool Disabled { get; set; }
+
+	public DrnSettingRow() => AddClass( "drn-setting-row" );
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "disabled", Disabled );
+		// Settings · Controls shows one line of Hint; the whole text is in the tooltip.
+		if ( Parent?.HasClass( "control-entry" ) == true ) Tooltip = Hint;
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Revision, Label, Hint, Disabled, ChildContent );
+}

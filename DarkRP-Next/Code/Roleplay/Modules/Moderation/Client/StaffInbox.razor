@@ -1,0 +1,21 @@
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits PanelComponent
+
+<root>
+	@if ( Pending )
+	{
+		<div class="badge drn-card">
+			<div class="head drn-row-layout">
+				<i class="glyph drn-accent-text">mail</i>
+				<label class="heading drn-heading drn-grow">#drn.staff.pending</label>
+				@if ( PendingCount > 1 )
+				{
+					<label class="count drn-caption">@DrnFormat.Number( PendingCount )</label>
+				}
+			</div>
+			<label class="where drn-caption">Read it in Reports</label>
+		</div>
+	}
+</root>

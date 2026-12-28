@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-34, the builds half: no DarkRP Next code saves or restores the world, so what players spawn is gone with the
+       server, and loading a world stays Sandbox's own save system. A check over the source files; the jobs half is run by
+       ServerTests/Gameplay (ProfileTransfers, "mixed history restart": a courier is a citizen after a restart). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>

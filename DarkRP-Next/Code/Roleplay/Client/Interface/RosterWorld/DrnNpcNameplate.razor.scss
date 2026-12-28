@@ -1,0 +1,41 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Business NPC plate on its own WorldPanel (1024×512 panel units), matching DrnNameplate's size and type.
+DrnNpcNameplate {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	align-items: center;
+	justify-content: center;
+	font-family: $drn-font;
+	pointer-events: none;
+
+	* { pointer-events: none; }
+
+	.plate {
+		flex-direction: row;
+		align-items: center;
+		max-width: calc( $drn-tile-size * 8 );
+		gap: $drn-space-sm;
+		padding: $drn-space-xs $drn-space-md;
+		border-radius: $drn-radius-md;
+		opacity: 0.92;
+	}
+	.badge { font-size: $drn-hud-hero; flex-shrink: 0; }
+	.lines { flex-direction: column; min-width: 0; }
+	.name {
+		font-size: $drn-hud-hero;
+		font-weight: $drn-weight-bold;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.role {
+		font-size: $drn-hud-value;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+}

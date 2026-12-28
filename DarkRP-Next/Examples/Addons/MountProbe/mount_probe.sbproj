@@ -1,0 +1,14 @@
+{
+  "Title": "DarkRP Next Mount Probe",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "mount_probe",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "drnprobe/DrnMountProbe.csx\ndrnprobe/probe.prefab",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

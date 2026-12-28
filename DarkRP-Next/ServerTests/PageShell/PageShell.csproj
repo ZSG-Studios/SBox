@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U4-46 (compact rail drawer) and U4-29 (rename). The real @code blocks and partial, against small stand-ins. Markup is not rendered. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632</NoWarn>
+    <Ui>../../Code/Roleplay/Client/Interface</Ui>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../Code/Roleplay/Client/Interface/Pages/Payments/DrnPaymentsPage.razor" Link="markup/DrnPaymentsPage.razor" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../NotifyDouble.cs" />
+    <Compile Include="$(Ui)/Pages/Character/DrnCharacterPage.razor.cs;$(Ui)/Pages/Shop/DrnShopPage.Icons.cs" />
+  </ItemGroup>
+  <Target Name="RazorCode" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Nav>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/Theme/DrnWorkspaceNav.razor'))</Nav>
+      <NavAt>$(Nav.IndexOf('@code {'))</NavAt>
+      <NavBody>$(Nav.Substring($([MSBuild]::Add($(NavAt), 6))))</NavBody>
+      <Who>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/Pages/Character/DrnCharacterPage.razor'))</Who>
+      <WhoAt>$(Who.IndexOf('@code {'))</WhoAt>
+      <WhoBody>$(Who.Substring($([MSBuild]::Add($(WhoAt), 6))))</WhoBody>
+      <Replies>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/../PrivateReplies.razor.cs'))</Replies>
+      <Keys>$([System.Text.RegularExpressions.Regex]::Match($(Replies), '(?s)private static string cachedReplyKeys.*?Trim\(\);\s*\}').Value)</Keys>
+    </PropertyGroup>
+    <Error Condition="'$(NavAt)' == '-1' Or '$(WhoAt)' == '-1'" Text="A Razor @code block is missing." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Nav.g.cs" Overwrite="true" Lines="using System%3Busing System.Collections.Generic%3Busing System.Linq%3Busing Sandbox%3Busing Sandbox.UI%3Bnamespace DarkRPNext.Client%3Bpublic partial class DrnWorkspaceNav : Panel $([MSBuild]::Escape($(NavBody)))" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Who.g.cs" Overwrite="true" Lines="using System%3Busing Sandbox%3Bnamespace DarkRPNext.Client%3Bpublic partial class DrnCharacterPage : DrnThemedPanel $([MSBuild]::Escape($(WhoBody)))" />
+    <Error Condition="'$(Keys)' == ''" Text="PrivateReplies.WithReplyKeys not found." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Keys.g.cs" Overwrite="true" Lines="using System%3Busing Sandbox%3Bnamespace DarkRPNext.Client%3Bpublic sealed partial class PrivateReplies { $([MSBuild]::Escape($(Keys))) }" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Nav.g.cs;$(IntermediateOutputPath)Who.g.cs;$(IntermediateOutputPath)Keys.g.cs" /></ItemGroup>
+  </Target>
+</Project>

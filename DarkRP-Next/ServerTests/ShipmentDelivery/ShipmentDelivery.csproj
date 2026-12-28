@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U4-09: store restock -> shipment -> courier delivery or store-staff collection -> stocked. Shipments.Server.cs,
+       GameManager.StoreShipments.Server.cs and StoreStock.Server.cs as they are; StoreRestockCore, the courier take and the
+       menu hand-over copied unchanged at build time. Accounts, duty and the shop catalogue are stood in. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="$(Rp)/Modules/Services/Server/Shipments.Server.cs;$(Rp)/Modules/Services/Shared/DrnServices.cs;$(Rp)/Modules/Services/Server/ServicePosts.Server.cs;$(Rp)/Configuration/ServicesPolicy.Server.cs;$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+    <Compile Include="$(Rp)/Modules/Stores/Shared/DrnStores.cs;$(Rp)/Modules/Equipment/Shared/DrnItemDefinition.cs;$(Rp)/Modules/Equipment/Shared/DrnInventoryWire.cs;$(Rp)/Modules/Stores/Server/StoreStock.Server.cs;$(Rp)/Modules/Stores/Server/GameManager.StoreShipments.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <S>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Services/Server/GameManager.Services.Server.cs'))</S>
+      <T>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Stores/Server/GameManager.StoreStaff.Server.cs'))</T>
+      <M1>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate sealed class Parcel\r?\n\t\{.*?\r?\n\t\}').Value)</M1>
+      <M2>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal CourierTakeOnHost\(.*?\r?\n\t\}').Value)</M2>
+      <M3>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate bool ParcelJobCurrent\(.*?;\r?\n').Value)</M3>
+      <M4>$([System.Text.RegularExpressions.Regex]::Match($(S), '(?s)\tprivate DrnServiceRefusal CourierHandoverCurrent\(.*?\r?\n\t\}').Value)</M4>
+      <M5>$([System.Text.RegularExpressions.Regex]::Match($(T), '(?s)\tprivate DrnStoreRefusal StoreRestockCore\(.*?\r?\n\t\}').Value)</M5>
+      <Menu>$([System.Text.RegularExpressions.Regex]::Match($(S), 'DrnServiceAction.CourierTake => text == "collect" \? ShipmentCollectOnHost\(').Value)</Menu>
+    </PropertyGroup>
+    <Error Condition="'$(M1)' == '' Or '$(M2)' == '' Or '$(M3)' == '' Or '$(M4)' == '' Or '$(M5)' == '' Or '$(Menu)' == ''" Text="A copied member changed: review ShipmentDelivery." />
+    <ItemGroup>
+      <Lines Include="#define SERVER" />
+      <Lines Include="using DarkRPNext%3B" />
+      <Lines Include="using DarkRPNext.Services%3B" Condition="false" />
+      <Lines Include="public sealed partial class GameManager%0A{%0A$([MSBuild]::Escape($(M1)))%0A$([MSBuild]::Escape($(M2)))%0A$([MSBuild]::Escape($(M3)))%0A$([MSBuild]::Escape($(M4)))%0A$([MSBuild]::Escape($(M5)))%0A}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Lines="@(Lines)" Overwrite="true" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,89 @@
+// DarkRP Next surface mixins for compile-time styling. Import once per scoped stylesheet.
+// New screens should prefer the drn-* component classes (DrnComponents.scss), which follow
+// the player's live palette; these mixins only know the Default palette.
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+$drn-base: $drn-ui-background;
+$drn-panel: $drn-ui-panel;
+$drn-raised: $drn-ui-raised;
+$drn-accent: $drn-ui-accent;
+$drn-text: $drn-ui-text;
+$drn-muted: #D9C9B6;
+$drn-line: $drn-ui-raised-hover;
+$drn-warning: $drn-ui-warning;
+$drn-success: $drn-ui-success;
+$drn-dim: rgba(22, 20, 21, 0.82);
+$drn-grid: $drn-radius-md;
+$drn-gap: $drn-space-md;
+$drn-radius: $drn-radius-md;
+$drn-control: calc( $drn-button - $drn-space-xs );
+
+@mixin drn-surface {
+    background-color: $drn-base;
+    color: $drn-text;
+    font-family: $drn-font;
+    border-radius: $drn-radius;
+}
+
+@mixin drn-card {
+    background-color: $drn-panel;
+    color: $drn-text;
+    padding: $drn-gap;
+    border-radius: $drn-radius;
+    gap: $drn-grid;
+}
+
+@mixin drn-focus {
+    box-shadow: 0 0 0 $drn-row-border $drn-accent inset;
+}
+
+@mixin drn-button {
+    background-color: $drn-raised;
+    color: $drn-text;
+    min-height: $drn-control;
+    border-radius: $drn-radius;
+    padding: $drn-grid $drn-gap;
+    align-items: center;
+    justify-content: center;
+    gap: $drn-grid;
+    font-size: $drn-type-body;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover { background-color: $drn-line; }
+    &:focus { @include drn-focus; }
+    &:disabled, &.disabled {
+        color: $drn-muted;
+        background-color: $drn-panel;
+        cursor: default;
+    }
+}
+
+@mixin drn-primary {
+    @include drn-button;
+    background-color: $drn-accent;
+    color: $drn-base;
+    &:hover { background-color: $drn-text; }
+    &:focus { box-shadow: 0 0 0 $drn-row-border $drn-base inset, 0 0 0 $drn-row-border $drn-accent; }
+}
+
+@mixin drn-field {
+    min-height: $drn-control;
+    border-radius: $drn-radius;
+    background-color: $drn-base;
+    color: $drn-text;
+    padding: $drn-grid $drn-gap;
+    border: $drn-hairline solid $drn-line;
+    &:focus { @include drn-focus; }
+}
+
+@mixin drn-heading {
+    font-size: $drn-type-title;
+    font-weight: 700;
+    color: $drn-text;
+}
+
+@mixin drn-caption {
+    font-size: $drn-type-label;
+    color: $drn-muted;
+    white-space: normal;
+}

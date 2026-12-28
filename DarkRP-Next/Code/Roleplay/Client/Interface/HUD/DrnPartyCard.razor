@@ -1,0 +1,135 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* The local player's party (Parties d360153, GameManager.LocalParty), in the HUD left column (DrnLeftStack) under the objective card: a group icon
+   and the party name, then each member (DrnPartyRow): name and marks, job and distance, wallet, and the HUD's own bars.
+   A party of more than DetailedRows is slimmer, so a full one is not cut off by the left column's limit. The card's ground is the
+   HUD's, and follows its background setting.
+   Hidden when not in a party. The host pushes every change; the card reads once per GameManager. No world markers. *@
+<root class="@(Showing ? "shown" : "hidden")">
+    @if ( Showing && party is { } p )
+    {
+        var colors = DrnTheme.Current;
+        var vitals = DrnHudColors.CardFor( colors, DrnThemeSheet.HighContrast ); // the HUD's colours
+        var members = Order( p.Members );
+        var detailed = members.Count <= DetailedRows;
+        var rows = members.Count > MaxRows ? MaxRows - 1 : MaxRows; // the "+n more" line takes the last row's place
+        <div class="card @DrnHudCard.Mark" style=@($"background-color:{DrnPlayerHud.PanelBack( vitals )};color:{colors.Text};{DrnHudCard.Outline( colors )}border-left-color:{colors.Accent};")>
+            <div class="head">
+                <IconPanel class="glyph" Text="group" style=@($"color:{colors.Accent};") />
+                <Label class="name" Tokenize=@false Text=@(string.IsNullOrWhiteSpace( p.Name ) ? "Party" : p.Name.Trim()) />
+            </div>
+            @foreach ( var m in members.Take( rows ) )
+            {
+                <DrnPartyRow @key=@m.Account Member=@m Info=@Of( info, m ) Small=@detailed Slim=@(!detailed) />
+            }
+            @if ( members.Count > rows )
+            {
+                <Label class="more" Tokenize=@false Text=@($"+{members.Count - rows} more") style=@($"color:{colors.Muted};") />
+            }
+        </div>
+    }
+</root>
+
+@code {
+    internal const int MaxRows = 8;
+    internal const int DetailedRows = 4;
+    internal const double RetryUnanswered = 10;
+    internal const double RefreshSeconds = 0.25;
+    private const float MetresPerUnit = 0.0254f;
+
+    /// <summary>What this client can see about an online member. No metres: yourself, or no pawn. No cash: not known yet.</summary>
+    public readonly record struct MemberInfo( string Job, bool HasVitals, int Health, int Armour, int? Metres,
+        int MaxHealth = 100, int MaxArmour = 100, string Level = "", bool Wanted = false, bool Talking = false, bool Down = false, long? Cash = null );
+
+    /// <summary>What is known about a member, or null.</summary>
+    internal static MemberInfo? Of( System.Collections.Generic.Dictionary<long, MemberInfo> known, DrnPartyMember member ) =>
+        known.TryGetValue( member.Account, out var one ) ? one : null;
+
+    private readonly System.Collections.Generic.Dictionary<long, MemberInfo> info = new();
+    private int infoHash;
+    private double nextLook;
+
+    private DrnPartyView party;
+    private object askedOf;
+    private bool answered;
+    private double nextAsk;
+
+    public DrnPartyCard()
+    {
+        Style.PointerEvents = PointerEvents.None;
+        StyleSheet.Load( "/Roleplay/Client/Interface/HUD/DrnPartyCard.razor.scss" );
+        Listen( true );
+    }
+
+    public override void OnDeleted()
+    {
+        Listen( false );
+        base.OnDeleted();
+    }
+
+    // DrnPartyCard.Parties.cs: the client-only party state, change event and request.
+    partial void Listen( bool on );
+    partial void Read( ref DrnPartyView current, ref bool known );
+    partial void Ask();
+    partial void Look( DrnPartyView current );
+
+    internal void Answered() => answered = true;
+
+    /// <summary>Leader first, then online members, then by name.</summary>
+    internal static System.Collections.Generic.List<DrnPartyMember> Order( System.Collections.Generic.IReadOnlyList<DrnPartyMember> members ) =>
+        (members ?? Array.Empty<DrnPartyMember>()).Where( m => m is not null )
+            .OrderByDescending( m => m.Leader ).ThenByDescending( m => m.Online )
+            .ThenBy( m => m.Name ?? "", StringComparer.OrdinalIgnoreCase ).ToList();
+
+    private bool Showing => party is { Members.Count: > 0 } && GamePreferences.DrawHud;
+
+    public override void Tick()
+    {
+        base.Tick();
+        DrnPartyView current = null;
+        var known = false;
+        Read( ref current, ref known );
+        party = current;
+        if ( known ) answered = true;
+
+        // Health and distance move all the time; a few looks a second are enough and keep the card from rebuilding every frame.
+        if ( RealTime.NowDouble >= nextLook )
+        {
+            nextLook = RealTime.NowDouble + RefreshSeconds;
+            info.Clear();
+            if ( party is { } shown && Showing ) Look( shown );
+            var seen = new HashCode();
+            foreach ( var pair in info ) seen.Add( HashCode.Combine( pair.Key, pair.Value, pair.Value.Cash.HasValue ) );
+            infoHash = seen.ToHashCode();
+        }
+
+        // A new GameManager (join, reconnect) gets one fresh read; the host pushes every later change.
+        var manager = GameManager.Current;
+        if ( !ReferenceEquals( manager, askedOf ) ) { askedOf = manager; answered = known; nextAsk = 0; }
+        if ( manager is null || answered ) return;
+        var now = RealTime.NowDouble;
+        if ( now < nextAsk ) return;
+        nextAsk = now + RetryUnanswered;
+        Ask();
+    }
+
+    private int PartyHash()
+    {
+        var hash = new HashCode();
+        if ( party is { } p )
+        {
+            hash.Add( p.Name );
+            foreach ( var m in p.Members ?? Array.Empty<DrnPartyMember>() )
+                if ( m is not null ) hash.Add( HashCode.Combine( m.Account, m.Name, m.Online, m.Leader ) );
+        }
+        return hash.ToHashCode();
+    }
+
+    protected override int BuildHash() =>
+        HashCode.Combine( PartyHash(), infoHash, Showing, DrnTheme.Revision, DrnThemeSheet.HighContrast, DrnPlayerHud.BackgroundRevision );
+}

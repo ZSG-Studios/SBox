@@ -1,0 +1,84 @@
+@using System
+@using System.Linq
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* M-menu Shop: search and categories, an item grid, then the chosen item with review → confirm. *@
+<root>
+	<DrnPage Title="Shop" Subtitle=@WalletLine State=@PageState StateTitle=@StateTitle StateDetail=@StateDetail
+		StateIcon="storefront" Retry=@Refresh>
+		<Actions>
+			<DrnButton Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Refresh />
+		</Actions>
+		<Toolbar>
+			<DrnSearch Placeholder="Search the shop" Value=@filter Changed=@((string text) => { filter = text; }) />
+			@if ( Tabs.Count > 1 )
+			{
+				<DrnTabs Items=@Tabs Selected=@category Changed=@((string id) => { category = id; }) />
+			}
+		</Toolbar>
+		<ChildContent>
+			@* The items on the left, the chosen one beside them. Theme's slot is always there, so picking an item never moves the grid. *@
+			<div class="drn-split">
+				<div class="drn-split-main">
+					@if ( Visible.Count == 0 )
+					{
+						<DrnEmptyState Icon="search_off" Title="Nothing matches" Detail="Try another word or category." />
+					}
+					else
+					{
+						<div class="drn-item-grid">
+							@foreach ( var row in Visible )
+							{
+								var product = row;
+								var look = DrnItemLook.Product( product.Id );
+								<DrnItemTile @key=@product.Id Name=@product.Name Tooltip=@product.Name
+									Image=@look.Image Icon=@look.Icon Tint=@look.Tint
+									Caption=@DrnFormat.Money( product.Cost ) CaptionTone=@(Affordable( product ) ? DrnBadge.Tone.Neutral : DrnBadge.Tone.Danger)
+									Selected=@(selectedId == product.Id) Pressed=@(() => Select( product )) />
+							}
+						</div>
+					}
+				</div>
+				<div class="drn-split-side">
+					<DrnDetailSlot Tall=@true Chosen=@(SelectedProduct != null) Placeholder="Pick an item" Icon="shopping_bag">
+						<ChildContent>
+							@if ( SelectedProduct is { } item )
+							{
+								var look = DrnItemLook.Product( item.Id );
+								<div class="drn-column picked-detail">
+									<div class="chosen-picture">
+										<DrnItemTile Image=@look.Image Icon=@look.Icon Tint=@look.Tint />
+									</div>
+									<Label class="drn-heading" Tokenize=@false Text=@item.Name />
+									@* One line of text: the status (quote, result, why you can't buy) when there is one, else the facts. *@
+									<Label class=@(StatusLine( item ) is null ? "drn-caption" : StatusClass) Tokenize=@false Text=@(StatusLine( item ) ?? Facts( item )) />
+									@if ( ShowsStepper( item ) )
+									{
+										<div class="drn-row-layout chosen-picture">
+											<DrnButton Icon="remove" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="One less" Disabled=@(waiting || bought != null || quantity <= 1) Pressed=@(() => StepQuantity( item, -1 )) />
+											<Label class="drn-caption" Tokenize=@false Text=@QuantityLabel />
+											<DrnButton Icon="add" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="One more" Disabled=@(waiting || bought != null || quantity >= quantityMax) Pressed=@(() => StepQuantity( item, 1 )) />
+										</div>
+									}
+									@if ( review is { } quote && quote.Product == item.Id )
+									{
+										<DrnButton Text=@ConfirmText( quote ) Icon="shopping_cart_checkout"
+											Variant=@DrnButton.Kind.Primary Pressed=@(() => { if ( ReferenceEquals( review, quote ) ) ConfirmReview(); }) />
+										<DrnButton Text="Cancel" Pressed=@(() => { if ( ReferenceEquals( review, quote ) ) CancelReview(); }) />
+									}
+									else
+									{
+										<DrnButton Text=@(waiting ? "Waiting…" : $"Buy for {DrnFormat.Money( (long)item.Cost * QuantityFor( item ) )}") Icon="shopping_cart"
+											Variant=@DrnButton.Kind.Primary Disabled=@(!CanReview( item )) Pressed=@(() => RequestReview( item )) />
+									}
+								</div>
+							}
+						</ChildContent>
+					</DrnDetailSlot>
+				</div>
+			</div>
+		</ChildContent>
+	</DrnPage>
+</root>

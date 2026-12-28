@@ -1,0 +1,10 @@
+{
+  "VehicleId": "drn.ambulance",
+  "DisplayName": "Ambulance",
+  "Model": "models/drn/cars/ambulance_drive.vmdl",
+  "Prefab": "prefabs/drn/vehicles/ambulance.prefab",
+  "__references": [
+    "danduw.pickupcar#106975"
+  ],
+  "__version": 0
+}

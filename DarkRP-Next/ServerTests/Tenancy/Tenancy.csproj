@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Room rentals (Doors' DrnTenancy): offer and accept, charging once per key, grace, eviction, downtime, owner notice,
+       guest rights and the saved state's JSON round trip. The file is plain C# and is compiled as it is; the bank is a
+       stand-in that, like the journal, pays a key at most once. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <!-- Until Doors' rooms.patch is in the tree, the 07:56 copy of its file is used; then the Code path. -->
+    <Tenancy>../../Code/Roleplay/Modules/Property/Shared/DrnTenancy.cs</Tenancy>
+    <Tenancy Condition="!Exists('$(MSBuildProjectDirectory)/$(Tenancy)')">../../.data_drn/tmp/leftover/rooms-check/DrnTenancy.cs</Tenancy>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Tenancy)" Link="DrnTenancy.cs" />
+    <Compile Include="../../Code/Roleplay/Core/Shared/DrnCharge.cs" />
+  </ItemGroup>
+</Project>

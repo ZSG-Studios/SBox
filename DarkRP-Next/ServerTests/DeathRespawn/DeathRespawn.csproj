@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-05 death to respawn: Sandbox's kill, observer, respawn request and spawn, with the roleplay respawn hook and the
+       medical hold and revive, on small engine doubles. Members of large files are copied unchanged at build time. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+    <Code>../../Code</Code>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Medical/Shared/DrnMedical.cs;$(Rp)/Modules/Medical/Shared/DrnMedicalSystem.cs;$(Rp)/Core/Server/GameManager.ReviveSpawn.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Game>$([System.IO.File]::ReadAllText('$(Code)/GameLoop/GameManager.cs'))</Game>
+      <Player>$([System.IO.File]::ReadAllText('$(Code)/Player/Player.cs'))</Player>
+      <Observer>$([System.IO.File]::ReadAllText('$(Code)/Player/PlayerObserver.cs'))</Observer>
+      <Hooks>$([System.IO.File]::ReadAllText('$(Rp)/Core/Server/GameManager.SandboxHooks.Server.cs'))</Hooks>
+      <Custody>$([System.IO.File]::ReadAllText('$(Rp)/Core/Server/GameManager.CustodyHold.Server.cs'))</Custody>
+      <Medical>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Medical/Shared/GameManager.Medical.Flow.cs'))</Medical>
+
+      <G1>$([System.Text.RegularExpressions.Regex]::Match($(Game), 'public Player SpawnPlayer\( Connection connection, bool force = false \)[^\r\n]*').Value)</G1>
+      <G2>$([System.Text.RegularExpressions.Regex]::Match($(Game), '(?s)\tpublic Player SpawnPlayer\( PlayerData playerData, bool force = false \)\r?\n\t\{.*?\r?\n\t\}').Value)</G2>
+      <G3>$([System.Text.RegularExpressions.Regex]::Match($(Game), '(?s)\tprivate Player FindLivePlayer\(.*?;\r?\n').Value)</G3>
+      <G4>$([System.Text.RegularExpressions.Regex]::Match($(Game), '(?s)\tprivate bool IsCurrentPlayerData\(.*?;\r?\n').Value)</G4>
+      <G5>$([System.Text.RegularExpressions.Regex]::Match($(Game), '(?s)\tpublic Player Respawn\( Connection connection \)\r?\n\t\{.*?\r?\n\t\}').Value)</G5>
+      <G6>$([System.Text.RegularExpressions.Regex]::Match($(Game), '(?s)\tprivate void DestroyObservers\(.*?\r?\n\t\}').Value)</G6>
+      <G7>$([System.Text.RegularExpressions.Regex]::Match($(Game), '(?s)\tinternal void RequestRespawn\(\)\r?\n\t\{.*?\r?\n\t\}').Value)</G7>
+      <P1>$([System.Text.RegularExpressions.Regex]::Match($(Player), '(?s)\tvoid Kill\( in DamageInfo d.*?\r?\n\t\}').Value)</P1>
+      <P2>$([System.Text.RegularExpressions.Regex]::Match($(Player), '(?s)\tvoid CreateRagdollAndGhost\(\)\r?\n\t\{.*?\r?\n\t\}').Value)</P2>
+      <P3>$([System.Text.RegularExpressions.Regex]::Match($(Player), '(?s)\tprivate void Ghost\(\)\r?\n\t\{.*?\r?\n\t\}').Value)</P3>
+      <O1>$([System.Text.RegularExpressions.Regex]::Match($(Observer), '(?s)\tprotected override void OnUpdate\(\)\r?\n\t\{.*?\r?\n\t\}').Value)</O1>
+      <H1>$([System.Text.RegularExpressions.Regex]::Match($(Hooks), '(?s)\tvoid Global\.IPlayerEvents\.OnPlayerRespawning\( PlayerRespawnEvent e \)\r?\n\t\{.*?\r?\n\t\}').Value)</H1>
+      <C1>$([System.Text.RegularExpressions.Regex]::Match($(Custody), '(?s)\tpartial void CustodySpawnAt\(.*?\r?\n\t\}').Value)</C1>
+      <M0>$([System.Text.RegularExpressions.Regex]::Match($(Medical), '(?s)\tprivate sealed class MedicalReviveSpot\r?\n\t\{.*?\r?\n\t\}').Value)</M0>
+      <M1>$([System.Text.RegularExpressions.Regex]::Match($(Medical), '(?s)\tprivate void MedicalRevive\( IMedicalBackend.*?\r?\n\t\}').Value)</M1>
+      <M2>$([System.Text.RegularExpressions.Regex]::Match($(Medical), '(?s)\tprivate void MedicalTrySpawn\(.*?\r?\n\t\}').Value)</M2>
+      <M3>$([System.Text.RegularExpressions.Regex]::Match($(Medical), '(?s)\tinternal void MedicalRespawning\(.*?\r?\n\t\}').Value)</M3>
+      <M4>$([System.Text.RegularExpressions.Regex]::Match($(Medical), '(?s)\tinternal bool MedicalRevivePending\(.*?;\r?\n').Value)</M4>
+      <M5>$([System.Text.RegularExpressions.Regex]::Match($(Medical), '(?s)\tinternal void MedicalSpawned\(.*?\r?\n\t\}').Value)</M5>
+      <M6>$([System.Text.RegularExpressions.Regex]::Match($(Medical), '(?s)\tinternal void MedicalDied\(.*?\r?\n\t\}').Value)</M6>
+      <M7>$([System.Text.RegularExpressions.Regex]::Match($(Medical), 'private static Vector3 BodyOf\([^\r\n]*').Value)</M7>
+    </PropertyGroup>
+    <Error Condition="'$(G1)'=='' or '$(G2)'=='' or '$(G3)'=='' or '$(G4)'=='' or '$(G5)'=='' or '$(G6)'=='' or '$(G7)'=='' or '$(P1)'=='' or '$(P2)'=='' or '$(P3)'=='' or '$(O1)'=='' or '$(H1)'=='' or '$(C1)'=='' or '$(M0)'=='' or '$(M1)'=='' or '$(M2)'=='' or '$(M3)'=='' or '$(M4)'=='' or '$(M5)'=='' or '$(M6)'=='' or '$(M7)'==''" Text="A copied member was not found in its source file" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="public sealed partial class GameManager {%0A$([MSBuild]::Escape($(G1)))%0A$([MSBuild]::Escape($(G2)))%0A$([MSBuild]::Escape($(G3)))%0A$([MSBuild]::Escape($(G4)))%0A$([MSBuild]::Escape($(G5)))%0A$([MSBuild]::Escape($(G6)))%0A$([MSBuild]::Escape($(G7)))%0A$([MSBuild]::Escape($(H1)))%0A$([MSBuild]::Escape($(C1)))%0A$([MSBuild]::Escape($(M0)))%0A$([MSBuild]::Escape($(M1)))%0A$([MSBuild]::Escape($(M2)))%0A$([MSBuild]::Escape($(M3)))%0A$([MSBuild]::Escape($(M4)))%0A$([MSBuild]::Escape($(M5)))%0A$([MSBuild]::Escape($(M6)))%0A$([MSBuild]::Escape($(M7)))%0A}%0Apublic sealed partial class Player {%0A$([MSBuild]::Escape($(P1)))%0A$([MSBuild]::Escape($(P2)))%0A$([MSBuild]::Escape($(P3)))%0A}%0Ainternal sealed partial class PlayerObserver {%0A$([MSBuild]::Escape($(O1)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- R-38: the HUD's left column. DrnLeftStack.cs is compiled unchanged (client build) against stand-ins; its style sheet,
+       the mount order and the card sheets are read as text. Run: dotnet run \-\-project ServerTests/HudLeftStack/HudLeftStack.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Client>../../Code/Roleplay/Client/Interface</Client>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Client)/HUD/DrnLeftStack.cs" />
+    <None Include="$(Client)/HUD/DrnLeftStack.scss;$(Client)/HUD/DrnHudMount.World.cs" Link="ui/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

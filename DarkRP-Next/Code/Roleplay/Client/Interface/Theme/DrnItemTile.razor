@@ -1,0 +1,175 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Item tile: a square box with a tinted plate and a centred icon, the amount bottom-right, then the name (and an optional price) under the box. *@
+<root>
+	<div class="drn-item-box">
+		<div class="drn-item-plate">
+			@if ( Empty && !string.IsNullOrEmpty( EmptyText ) )
+			{
+				<Label class="drn-item-empty-text" Tokenize=@false Text=@EmptyText />
+			}
+			else if ( Empty )
+			{
+				<IconPanel class="drn-item-glyph" @ref="glyph" style=@(DrnIconCentre.Balance( EmptyIcon ?? "add", nudge )) Text=@(EmptyIcon ?? "add") />
+			}
+			else if ( Texture != null )
+			{
+				<div class=@(TrueColour ? "drn-item-image" : "drn-item-image line-art") @ref="textureBox"></div>
+			}
+			else if ( !string.IsNullOrEmpty( Image ) )
+			{
+				<div class=@(LineArt && !TrueColour ? "drn-item-image line-art" : "drn-item-image") style="background-image: url(@Image);"></div>
+			}
+			else
+			{
+				<IconPanel class="drn-item-glyph" @ref="glyph" style=@(DrnIconCentre.Balance( string.IsNullOrEmpty( Icon ) ? "category" : Icon, nudge )) Text=@(string.IsNullOrEmpty( Icon ) ? "category" : Icon) />
+			}
+		</div>
+		@if ( !Empty && Amount > 1 )
+		{
+			<Label class="drn-item-amount" Tokenize=@false Text=@(Amount > 9999 ? "9999+" : DrnFormat.Number( Amount )) />
+		}
+		@if ( !string.IsNullOrEmpty( Marker ) && !Quiet )
+		{
+			<Label class="drn-item-marker" Tokenize=@false Text=@(Marker.Length > 1 ? Marker[..1] : Marker) />
+		}
+		@if ( (!Empty && Mark != State.None) || Selected )
+		{
+			@* Top-right marks: the item's state, then the selection check (accent). Same 16px circles; nothing resizes. *@
+			<div class="drn-item-marks">
+				@if ( !Empty && Mark != State.None )
+				{
+					var markClass = "drn-item-status " + Mark.ToString().ToLowerInvariant();
+					<div class=@markClass><IconPanel Text=@MarkIcon /></div>
+				}
+				@if ( Selected )
+				{
+					<div class="drn-item-status selected-mark"><IconPanel Text="check" /></div>
+				}
+			</div>
+		}
+	</div>
+	@if ( !string.IsNullOrEmpty( Name ) )
+	{
+		<Label class="drn-item-name" Tokenize=@false Text=@Name />
+	}
+	@if ( !string.IsNullOrEmpty( Caption ) )
+	{
+		var captionClass = CaptionClass;
+		<Label class=@captionClass Tokenize=@false Text=@Caption />
+	}
+</root>
+
+@code {
+	/// <summary>Item family; picks the icon tint and its soft plate. Colours adapt to the player's palette.</summary>
+	public enum Category { Other, Food, Drink, Medical, Armor, Weapon, Tool, Gear }
+
+	/// <summary>Item name, one line under the box (ellipsis). Put the full name in Tooltip if it can be long.</summary>
+	[Parameter] public string Name { get; set; }
+	/// <summary>Icon texture path, such as Assets/UI/weapons/*_icon.png. Wins over Icon.</summary>
+	[Parameter] public string Image { get; set; }
+	/// <summary>Loaded icon texture, such as a weapon's DisplayIcon. Wins over Image and Icon.</summary>
+	[Parameter] public Sandbox.Texture Texture { get; set; }
+	private Panel textureBox = null;
+	private Panel glyph = null;
+	private Vector2 nudge; // the half pixel layout dropped (DrnIconCentre.Dropped)
+	/// <summary>Material Symbols glyph, drawn in the category tint.</summary>
+	[Parameter] public string Icon { get; set; }
+	[Parameter] public Category Tint { get; set; }
+	/// <summary>Show the picture (Texture or Image) in its own colours, never tinted: material and paint textures, colour renders.</summary>
+	[Parameter] public bool TrueColour { get; set; }
+	/// <summary>Stack amount, bottom-right of the box; hidden at 1 or less.</summary>
+	[Parameter] public int Amount { get; set; }
+	/// <summary>Hotbar marker top-left: one character (a slot number or a glyph such as "★"). Longer text is cut to one character.</summary>
+	[Parameter] public string Marker { get; set; }
+	/// <summary>Second line under the name: Shop price only. Never a state ("Equipped", "Illegal", "Bound"): use Status.</summary>
+	[Parameter] public string Caption { get; set; }
+	/// <summary>Caption colour: Neutral is muted; Danger for a price the player can't afford.</summary>
+	[Parameter] public DrnBadge.Tone CaptionTone { get; set; }
+	/// <summary>Hotbar editor cells: smaller box, same layout.</summary>
+	[Parameter] public bool Compact { get; set; }
+	/// <summary>Densest cells (all three hotbars on one screen): 40-unit box, smaller corner marks. Wins over Compact.</summary>
+	[Parameter] public bool Mini { get; set; }
+	[Parameter] public bool Selected { get; set; }
+	/// <summary>Item state, as one small mark top-right of the box.</summary>
+	public enum State { None, Equipped, Warning, Locked, Blocked }
+	/// <summary>Equipped = check (success), Warning = "!" (warning, e.g. low charge), Locked = lock (muted, e.g. bound or can't move), Blocked = no-entry (danger, e.g. illegal here).</summary>
+	[Parameter] public State Status { get; set; }
+	/// <summary>Shorthand for Status = Equipped.</summary>
+	[Parameter] public bool Equipped { get; set; }
+	private State Mark => Status != State.None ? Status : Equipped ? State.Equipped : State.None;
+	private string MarkIcon => Mark switch { State.Warning => "priority_high", State.Locked => "lock", State.Blocked => "block", _ => "check" };
+	/// <summary>An open slot: dashed outline and a muted slot glyph (EmptyIcon, default "add").</summary>
+	[Parameter] public bool Empty { get; set; }
+	[Parameter] public string EmptyIcon { get; set; }
+	/// <summary>Quiet empty cell: with Empty, a plain box (solid soft border, no dashes, no icon, no corner marker) showing this short text centred, such as a hotbar key.</summary>
+	[Parameter] public string EmptyText { get; set; }
+	private bool Quiet => Empty && !string.IsNullOrEmpty( EmptyText );
+	/// <summary>Upstream weapon pictures are white line art and take the category tint; colour renders keep their colours.</summary>
+	private bool LineArt => Image?.Contains( "ui/weapons/", StringComparison.OrdinalIgnoreCase ) == true;
+	/// <summary>Drag and drop: how this tile reacts while something is dragged over it.</summary>
+	public enum Drop { None, Valid, Invalid }
+	[Parameter] public bool Disabled { get; set; }
+	[Parameter] public Action Pressed { get; set; }
+	/// <summary>This tile is the one being dragged: it stays in place, faded, while the ghost follows the cursor.</summary>
+	[Parameter] public bool Dragging { get; set; }
+	/// <summary>The copy that follows the cursor: semi-transparent, ignores the mouse. Position it with Style.Left/Top.</summary>
+	[Parameter] public bool Ghost { get; set; }
+	/// <summary>Drop target state while a drag hovers: Valid = accent outline and soft glow, Invalid = dimmed.</summary>
+	[Parameter] public Drop DropState { get; set; }
+
+	public DrnItemTile() => AddClass( "drn-item" );
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "compact", Compact && !Mini );
+		SetClass( "mini", Mini );
+		SetClass( "selected", Selected );
+		SetClass( "equipped", Mark == State.Equipped );
+		SetClass( "empty", Empty );
+		SetClass( "quiet", Quiet );
+		SetClass( "disabled", Disabled );
+		SetClass( "clickable", Pressed != null && !Disabled );
+		SetClass( "dragging", Dragging );
+		SetClass( "ghost", Ghost );
+		SetClass( "drop-valid", DropState == Drop.Valid );
+		SetClass( "drop-invalid", DropState == Drop.Invalid );
+		for ( var i = 0; i < Categories.Length; i++ )
+			SetClass( TintClasses[i], !Empty && Categories[i] == Tint );
+		AcceptsFocus = !Disabled && Pressed != null;
+		nudge = DrnIconCentre.Dropped( glyph );
+	}
+
+	private static readonly Category[] Categories = Enum.GetValues<Category>();
+	private static readonly string[] TintClasses = Array.ConvertAll( Categories, category => "tint-" + DrnItemTints.Key( category ) );
+
+	protected override void OnAfterTreeRender( bool firstTime )
+	{
+		base.OnAfterTreeRender( firstTime );
+		if ( textureBox.IsValid() && textureBox.Style.BackgroundImage != Texture )
+			textureBox.Style.BackgroundImage = Texture;
+	}
+
+	protected override void OnClick( MousePanelEvent e )
+	{
+		base.OnClick( e );
+		if ( Disabled || Pressed == null ) return;
+		e.StopPropagation();
+		Pressed();
+	}
+
+	private string CaptionClass => CaptionTone switch
+	{
+		DrnBadge.Tone.Accent => "drn-item-caption drn-accent-text",
+		DrnBadge.Tone.Success => "drn-item-caption drn-success-text",
+		DrnBadge.Tone.Warning => "drn-item-caption drn-warning-text",
+		DrnBadge.Tone.Danger => "drn-item-caption drn-danger-text",
+		_ => "drn-item-caption drn-muted",
+	};
+
+	protected override int BuildHash() => HashCode.Combine( HashCode.Combine( Texture, Image, Icon, Name ), Amount, Marker, Caption, CaptionTone, Empty, EmptyIcon, HashCode.Combine( Mark, Selected, EmptyText, TrueColour, nudge ) );
+}

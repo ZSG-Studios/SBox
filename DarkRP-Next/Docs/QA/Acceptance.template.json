@@ -1,0 +1,115 @@
+{
+  "build": "",
+  "map": "",
+  "operator": "",
+  "cases": [
+    {
+      "id": "no-player-host",
+      "mode": "",
+      "result": "pending",
+      "utc": "",
+      "actual": "",
+      "clientA": "",
+      "clientB": ""
+    },
+    {
+      "id": "dedicated-join",
+      "mode": "",
+      "result": "pending",
+      "utc": "",
+      "actual": "",
+      "clientA": "",
+      "clientB": "",
+      "server": ""
+    },
+    {
+      "id": "private-status",
+      "mode": "",
+      "result": "pending",
+      "utc": "",
+      "actual": "",
+      "clientA": "",
+      "clientB": "",
+      "server": ""
+    },
+    {
+      "id": "menu",
+      "mode": "",
+      "result": "pending",
+      "utc": "",
+      "actual": "",
+      "clientA": "",
+      "clientB": "",
+      "server": ""
+    },
+    {
+      "id": "rejection",
+      "mode": "",
+      "result": "pending",
+      "utc": "",
+      "actual": "",
+      "clientA": "",
+      "clientB": "",
+      "server": ""
+    },
+    {
+      "id": "delivery",
+      "mode": "",
+      "result": "pending",
+      "utc": "",
+      "actual": "",
+      "clientA": "",
+      "clientB": "",
+      "server": ""
+    },
+    {
+      "id": "reconnect",
+      "mode": "",
+      "result": "pending",
+      "utc": "",
+      "actual": "",
+      "clientA": "",
+      "clientB": "",
+      "server": ""
+    },
+    {
+      "id": "prop-grant",
+      "mode": "",
+      "result": "pending",
+      "utc": "",
+      "actual": "",
+      "clientA": "",
+      "clientB": "",
+      "server": ""
+    },
+    {
+      "id": "restart",
+      "mode": "",
+      "result": "pending",
+      "utc": "",
+      "actual": "",
+      "clientA": "",
+      "clientB": "",
+      "server": ""
+    },
+    {
+      "id": "rpc-recipients",
+      "mode": "",
+      "result": "pending",
+      "utc": "",
+      "actual": "",
+      "clientA": "",
+      "clientB": "",
+      "server": "",
+      "trace": ""
+    },
+    {
+      "id": "client-artifact",
+      "mode": "",
+      "result": "pending",
+      "utc": "",
+      "actual": "",
+      "inspection": ""
+    }
+  ]
+}

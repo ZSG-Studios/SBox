@@ -1,0 +1,16 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnSlotPanel
+
+@* Keep the late-bound fragment fresh without rebuilding its enclosing page, list or scroll body. *@
+<root>
+	@Fragment
+</root>
+
+@code {
+	[Parameter] public RenderFragment Fragment { get; set; }
+
+	protected override bool HasNamedSlots => Fragment != null;
+	protected override int BuildHash() => HashCode.Combine( Revision, Fragment, Refresh );
+}

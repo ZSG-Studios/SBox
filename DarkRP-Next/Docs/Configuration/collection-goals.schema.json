@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional inventory collection goals",
+  "description": "Use darkrp/collection-goals.json. Goals display in ordinal ID order. A disabled policy exposes no goals. Use {} to reset.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "Enabled": { "type": "boolean", "default": false },
+    "Goals": {
+      "type": "object",
+      "maxProperties": 12,
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["Title", "Targets"],
+        "dependentRequired": { "FrenchHint": ["Hint"], "FrenchCompletionNote": ["CompletionNote"], "FrenchSources": ["Sources"] },
+        "properties": {
+          "Title": { "$ref": "#/$defs/title" },
+          "FrenchTitle": { "$ref": "#/$defs/title", "description": "Omit to reuse Title." },
+          "Hint": { "$ref": "#/$defs/line", "description": "Optional guidance for finding missing items. Omit both hints to show no guidance." },
+          "FrenchHint": { "$ref": "#/$defs/line", "description": "Requires Hint. Omit to reuse Hint." },
+          "CompletionNote": { "$ref": "#/$defs/line", "maxLength": 60, "description": "Optional message for a completed checklist. Grants no reward." },
+          "FrenchCompletionNote": { "$ref": "#/$defs/line", "maxLength": 60, "description": "Requires CompletionNote. Omit to reuse CompletionNote." },
+          "Sources": { "$ref": "#/$defs/sources", "description": "Optional source hints keyed only by this goal’s exact target product IDs. The server verifies membership." },
+          "FrenchSources": { "$ref": "#/$defs/sources", "description": "Each translation requires a matching English source for the same product. Missing translations use English." },
+          "Targets": {
+            "description": "Exact saved product IDs, including products from absent addons.",
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 4,
+            "propertyNames": { "$ref": "#/$defs/id" },
+            "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 999 }
+          }
+        }
+      }
+    }
+  },
+  "if": { "required": ["Enabled"], "properties": { "Enabled": { "const": true } } },
+  "then": { "required": ["Goals"], "properties": { "Goals": { "minProperties": 1 } } },
+  "$defs": {
+    "id": { "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])" },
+    "sources": {
+      "type": "object",
+      "maxProperties": 4,
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/line", "maxLength": 48 }
+    },
+    "title": { "$ref": "#/$defs/line", "maxLength": 32 },
+    "line": {
+      "type": "string", "minLength": 1, "maxLength": 80,
+      "description": "One plain NFC line. The server checks duplicate keys, Unicode format characters and UTF-16 length limits.",
+      "not": { "pattern": "^ | $|[^\\S ]|[<>\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]" }
+    }
+  }
+}

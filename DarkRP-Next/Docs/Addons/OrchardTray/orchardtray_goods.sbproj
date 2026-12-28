@@ -1,0 +1,12 @@
+{
+  "Title": "Orchard Tray",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "orchardtray_goods",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "orchardtray/products/apple.drngood\norchardtray/products/pear.drngood",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": { "ParentPackage": "local.darkrp_next" }
+}

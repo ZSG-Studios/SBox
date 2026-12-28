@@ -1,0 +1,14 @@
+{
+  "Title": "Harbor Jobs",
+  "Type": "addon",
+  "Org": "local",
+  "Ident": "harbor_jobs",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": "harbor/jobs/dock_clerk.drnjob",
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "ParentPackage": "local.darkrp_next"
+  }
+}

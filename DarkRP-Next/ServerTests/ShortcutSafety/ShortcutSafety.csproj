@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U2-28: a hotbar shortcut keeps the safety of the action behind it. The host's eligibility rules and its "use"
+       branch are copied unchanged out of GameManager.Loadouts.Server.cs at build time and run over stand-ins. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Loadouts/Shared/DrnLayout.cs" />
+    <None Include="$(Rp)/**/*.cs;$(Rp)/**/*.razor" Link="rp/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CopyHostRules" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Host>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Loadouts/Server/GameManager.Loadouts.Server.cs'))</Host>
+      <Rules>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)bool Food\(string product\)=&gt;.*?: Tool\(key\);').Value)</Rules>
+      <Use>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)if\(operation=="use"\).*?(?=var edited=layout\.Edit)').Value)</Use>
+    </PropertyGroup>
+    <Error Condition="'$(Rules)' == '' Or '$(Use)' == ''" Text="Review the copied host members." />
+    <ItemGroup>
+      <Copy_ Include="rules" Text="$([MSBuild]::Escape('internal partial class Host { public void Press(string operation,int a,string id) {'))%0A$([MSBuild]::Escape($(Rules)))%0A$([MSBuild]::Escape($(Use)))%0A}}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Host.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(Copy_->'%(Text)')" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Host.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

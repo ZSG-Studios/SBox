@@ -1,0 +1,50 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* No class or style on root: they would replace the caller's (class="key", a size). State classes are set in code. *@
+<root>
+    @if ( glyph.IsValid() )
+    {
+        <Image Texture=@glyph style="width: 100%; height: 100%; background-size: contain; background-repeat: no-repeat; background-position: center; pointer-events: none;" />
+    }
+    else
+    {
+        <Label Tokenize=@false Text=@caption style=@($"color: {DrnTheme.Current.Text}; font-size: {DrnTheme.TypeCaption}px; font-weight: 700; white-space: normal; pointer-events: none;") />
+    }
+</root>
+
+@code {
+    public string Binding { get; set; }
+    private Texture glyph;
+    private string caption = "";
+    private (string Binding, bool Pad, string Language) sampled;
+    private double checkAt;
+
+    public DrnBinding()
+    {
+        Style.PointerEvents = PointerEvents.None;
+        AddClass( "text-fallback" );
+    }
+
+    public override void Tick()
+    {
+        base.Tick();
+        var current = (Binding, Input.UsingController, Game.Language?.SelectedCode);
+        var now = RealTime.NowDouble;
+        if (current == sampled && now < checkAt) return;
+        sampled = current;
+        checkAt = now + 0.4;
+        var hasAction = !string.IsNullOrWhiteSpace(Binding);
+        glyph = hasAction ? Input.GetGlyph(Binding, InputGlyphSize.Medium, false) : null;
+        var origin = hasAction && !glyph.IsValid() ? Input.GetButtonOrigin(Binding)?.Trim() : null;
+        var french = sampled.Language?.StartsWith("fr", StringComparison.OrdinalIgnoreCase) == true;
+        caption = string.IsNullOrWhiteSpace(origin) ? (french ? "Non assigné" : "Unbound") : origin;
+        SetClass( "has-glyph", glyph.IsValid() );
+        SetClass( "text-fallback", !glyph.IsValid() );
+    }
+
+    protected override int BuildHash() => HashCode.Combine(sampled, caption, glyph, DrnTheme.Revision);
+}

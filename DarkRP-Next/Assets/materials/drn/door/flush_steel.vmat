@@ -1,0 +1,21 @@
+// Original dark painted steel for the fitted flush Downtown leaves.
+Layer0
+{
+	shader "shaders/standard.shader"
+
+	F_METALNESS_TEXTURE 1
+	F_SPECULAR 1
+	g_flModelTintAmount "1.000"
+	g_vColorTint "[1.000000 1.000000 1.000000 0.000000]"
+	TextureColor "materials/drn/door/steel_color.png"
+	g_bFogEnabled "1"
+	TextureMetalness "[0.450000 0.450000 0.450000 0.000000]"
+	TextureNormal "materials/drn/door/steel_normal.png"
+	TextureRoughness "materials/drn/door/steel_rough.png"
+	TextureAmbientOcclusion "[1.000000 1.000000 1.000000 0.000000]"
+
+	SystemAttributes
+	{
+		PhysicsSurfaceProperties "metal"
+	}
+}

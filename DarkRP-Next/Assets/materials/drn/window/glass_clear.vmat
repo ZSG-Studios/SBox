@@ -1,0 +1,29 @@
+// DarkRP Next clear window glass on Shaders' drn_glass.shader (512f92a): see-through, faint blue-grey tint, very smooth
+// so the environment reflection reads. For panes with something behind them: a real interior, or interior.vmat a few
+// units back. Panes over the unlit void should use the opaque glass.vmat instead.
+Layer0
+{
+	shader "shaders/drn_glass.shader"
+
+	//---- Glass ----
+	Quality "0"
+	RefractionStrength "1.005"
+	BlurAmount "0.000"
+	AlbedoAbsorption "0.000"
+
+	//---- Material ----
+	TextureColor "[0.820000 0.870000 0.920000 0.000000]"
+	TextureNormal "[0.500000 0.500000 1.000000 0.000000]"
+	TextureRoughness "[0.040000 0.040000 0.040000 0.000000]"
+	TextureMetalness "[0.000000 0.000000 0.000000 0.000000]"
+	TextureAmbientOcclusion "[1.000000 1.000000 1.000000 0.000000]"
+	TintColor "[1.000000 1.000000 1.000000 0.000000]"
+
+	//---- Fog ----
+	FogEnabled "1"
+
+	SystemAttributes
+	{
+		PhysicsSurfaceProperties "glass"
+	}
+}

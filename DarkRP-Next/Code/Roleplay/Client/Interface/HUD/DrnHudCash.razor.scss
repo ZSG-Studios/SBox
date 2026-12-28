@@ -1,0 +1,68 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// Full is the HUD's own cash box, size for size (.side, .emblem, .glyph and .economy in DrnPlayerHud.razor.scss).
+// The others are whole, even sizes so nothing is shifted by the engine rounding a length up.
+$drn-cash-small-w: 48px;       // three quarters
+$drn-cash-small-h: 32px;
+$drn-cash-small-top: 2px;
+$drn-cash-small-ring: 16px;
+$drn-cash-small-glyph: 22px;
+$drn-cash-small-text: 10px;
+$drn-cash-small-line: 12px;
+$drn-cash-row-w: 58px;
+$drn-cash-row-h: 16px;         // inside a one-line row
+$drn-cash-row-ring: 14px;
+$drn-cash-row-glyph: 20px;
+
+DrnHudCash {
+	width: $drn-card-money-box;
+	height: $drn-card-box;
+	flex-shrink: 0;
+	flex-direction: column;
+	align-items: center;
+	padding-top: $drn-card-box-top;
+	border: $drn-hairline solid transparent; // coloured inline in high contrast
+	border-radius: $drn-card-zone-radius;
+	font-family: $drn-font;
+	pointer-events: none;
+
+	.emblem { position: relative; width: $drn-card-ring; height: $drn-card-ring; flex-shrink: 0; pointer-events: none; }
+	// Round the icon's square by 3 on every side, so the centre is the same.
+	.cash-glyph { position: absolute; left: $drn-card-glyph-at; top: $drn-card-glyph-at; width: $drn-card-glyph; height: $drn-card-glyph; pointer-events: none; }
+	.cash-icon { font-variation-settings: "FILL" 1; }
+	.amount {
+		flex-shrink: 0;
+		margin-top: $drn-card-money-lift; // the engine sets the digits low in their line
+		height: $drn-card-money-line;
+		line-height: $drn-card-money-line;
+		justify-content: center;
+		text-align: center;
+		font-size: $drn-card-money;
+		font-weight: 500;
+		white-space: nowrap;
+	}
+
+	&.small {
+		width: $drn-cash-small-w;
+		height: $drn-cash-small-h;
+		padding-top: $drn-cash-small-top;
+		// Both as wide as the box: two widths would be rounded to two centres.
+		.emblem { width: 100%; height: $drn-cash-small-ring; }
+		.cash-glyph { left: 0; width: 100%; height: $drn-cash-small-glyph; }
+		.amount { width: 100%; height: $drn-cash-small-line; line-height: $drn-cash-small-line; font-size: $drn-cash-small-text; }
+	}
+
+	&.row {
+		width: $drn-cash-row-w;
+		height: $drn-cash-row-h;
+		padding-top: 0;
+		flex-direction: row;
+		justify-content: center;
+		gap: $drn-nudge;
+		// Icon and amount have the same height, so the engine rounds them to one centre at every scale. An amount's line must be
+		// shorter than its box: a taller one starts at the top.
+		.emblem { width: $drn-cash-row-ring; height: $drn-cash-row-glyph; }
+		.cash-glyph { top: 0; width: $drn-cash-row-glyph; height: $drn-cash-row-glyph; }
+		.amount { margin-top: 0; height: $drn-cash-row-glyph; line-height: 100%; align-items: center; font-size: $drn-cash-small-text; }
+	}
+}

@@ -1,0 +1,44 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnSlotPanel
+
+@* The card that shows the chosen thing. It is always there, at least $drn-detail-min tall, so picking something never pushes the page. *@
+<root>
+	@if ( Chosen )
+	{
+		@ChildContent
+	}
+	else
+	{
+		<div class="drn-detail-empty">
+			<div class="drn-row-icon"><IconPanel class="drn-icon" style=@(DrnIconCentre.Balance( Icon ?? "touch_app" )) Text=@(Icon ?? "touch_app") /></div>
+			<Label class="drn-caption" Tokenize=@false Text=@(Placeholder ?? "Pick an item") />
+		</div>
+	}
+</root>
+
+@code {
+	/// <summary>Something is chosen: show the child content. Otherwise the muted placeholder holds the slot.</summary>
+	[Parameter] public bool Chosen { get; set; }
+	/// <summary>Short muted prompt, such as "Pick an item" or "Pick a vehicle". No sentences.</summary>
+	[Parameter] public string Placeholder { get; set; }
+	[Parameter] public string Icon { get; set; }
+	/// <summary>For details with a picture: the slot holds $drn-detail-tall (200px) in both states.</summary>
+	[Parameter] public bool Tall { get; set; }
+
+	public DrnDetailSlot()
+	{
+		AddClass( "drn-card" );
+		AddClass( "drn-detail-slot" );
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "chosen", Chosen );
+		SetClass( "tall", Tall );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Revision, Chosen, Tall, Placeholder, Icon, ChildContent );
+}

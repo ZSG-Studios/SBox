@@ -1,0 +1,3 @@
+newmtl atm
+Kd 1 1 1
+map_Kd atm_color.png

@@ -1,0 +1,4 @@
+Layer0
+{
+	shader "materials/drn/sky/downtown_sky.shader"
+}

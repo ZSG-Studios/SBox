@@ -1,0 +1,75 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U5-28 (LocalRun "Equipment user"): equip, take damage, change armor, die, reconnect; no unit is copied or lost. The
+       equipment record is the game's own, and the host's load, equip, commit, spawn, death, wear and leave methods are
+       copied unchanged out of GameManager.Equipment.Server.cs. Storage files (Gameplay), weapon drawing and a real
+       client are not covered. Run: dotnet run \-\-project ServerTests/EquipmentJourney/EquipmentJourney.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632;CS0649;CS0414</NoWarn>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Extensions/AddonMetadata.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Shared/DrnItemDefinition.cs;$(Rp)/Modules/Equipment/Shared/DrnInventoryWire.cs" />
+    <Compile Include="$(Rp)/Modules/Equipment/Server/DrnEquipmentState.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyHost" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Source>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Equipment/Server/GameManager.Equipment.Server.cs'))</Source>
+      <MLoadEquipment>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ LoadEquipment\(.*?\r?\n\t\}').Value)</MLoadEquipment>
+      <MCommitEquipment>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ CommitEquipment\(.*?\r?\n\t\}').Value)</MCommitEquipment>
+      <MHandleEquipment>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ HandleEquipment\(.*?\r?\n\t\}').Value)</MHandleEquipment>
+      <MChangeEquipment>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ ChangeEquipment\(.*?\r?\n\t\}').Value)</MChangeEquipment>
+      <MSendEquipmentUpdate>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ SendEquipmentUpdate\(.*?\r?\n\t\}').Value)</MSendEquipmentUpdate>
+      <MItemRestricted>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ ItemRestricted\(.*?\r?\n\t\}').Value)</MItemRestricted>
+      <MLivePawn>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ LivePawn\(.*?\r?\n\t\}').Value)</MLivePawn>
+      <MSampleWear>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ SampleWear\(.*?\r?\n\t\}').Value)</MSampleWear>
+      <MRememberWear>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ RememberWear\(.*?\r?\n\t\}').Value)</MRememberWear>
+      <MApplyArmor>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ ApplyArmor\(.*?\r?\n\t\}').Value)</MApplyArmor>
+      <MFlushOutgoingArmor>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ FlushOutgoingArmor\(.*?\r?\n\t\}').Value)</MFlushOutgoingArmor>
+      <MAttachPawn>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ AttachPawn\(.*?\r?\n\t\}').Value)</MAttachPawn>
+      <MReconcileEquipment>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ ReconcileEquipment\(.*?\r?\n\t\}').Value)</MReconcileEquipment>
+      <MReconcileChanged>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ ReconcileChanged\(.*?\r?\n\t\}').Value)</MReconcileChanged>
+      <MEquipmentSpawned>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ EquipmentSpawned\(.*?\r?\n\t\}').Value)</MEquipmentSpawned>
+      <MEquipmentDied>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ EquipmentDied\(.*?\r?\n\t\}').Value)</MEquipmentDied>
+      <MLeaveEquipment>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ LeaveEquipment\(.*?\r?\n\t\}').Value)</MLeaveEquipment>
+      <MMergeWear>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ MergeWear\(.*?\r?\n\t\}').Value)</MMergeWear>
+      <MRetainWear>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ RetainWear\(.*?\r?\n\t\}').Value)</MRetainWear>
+      <MTryStoreWear>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\t(private|internal|partial)( static)? [\w&lt;&gt;]+ TryStoreWear\(.*?\r?\n\t\}').Value)</MTryStoreWear>
+      <MFullCondition>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tprivate static [\w]+ FullCondition\(.*?%3B\r?\n').Value)</MFullCondition>
+      <MArmorChanged>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tprivate static [\w]+ ArmorChanged\(.*?%3B\r?\n').Value)</MArmorChanged>
+      <Pending>$([System.Text.RegularExpressions.Regex]::Match($(Source), '(?s)\tprivate sealed class PendingWear.*?private double nextWearRetry%3B').Value)</Pending>
+    </PropertyGroup>
+    <Error Condition="'$(MLoadEquipment)' == ''" Text="LoadEquipment was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MCommitEquipment)' == ''" Text="CommitEquipment was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MHandleEquipment)' == ''" Text="HandleEquipment was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MChangeEquipment)' == ''" Text="ChangeEquipment was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MSendEquipmentUpdate)' == ''" Text="SendEquipmentUpdate was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MItemRestricted)' == ''" Text="ItemRestricted was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MLivePawn)' == ''" Text="LivePawn was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MSampleWear)' == ''" Text="SampleWear was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MRememberWear)' == ''" Text="RememberWear was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MApplyArmor)' == ''" Text="ApplyArmor was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MFlushOutgoingArmor)' == ''" Text="FlushOutgoingArmor was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MAttachPawn)' == ''" Text="AttachPawn was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MReconcileEquipment)' == ''" Text="ReconcileEquipment was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MReconcileChanged)' == ''" Text="ReconcileChanged was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MEquipmentSpawned)' == ''" Text="EquipmentSpawned was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MEquipmentDied)' == ''" Text="EquipmentDied was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MLeaveEquipment)' == ''" Text="LeaveEquipment was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MMergeWear)' == ''" Text="MergeWear was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MRetainWear)' == ''" Text="RetainWear was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MTryStoreWear)' == ''" Text="TryStoreWear was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MFullCondition)' == ''" Text="FullCondition was not found in GameManager.Equipment.Server.cs." />
+    <Error Condition="'$(MArmorChanged)' == ''" Text="ArmorChanged was not found in GameManager.Equipment.Server.cs." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Host.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$([MSBuild]::Escape('using System%3b using System.Collections.Generic%3b using System.Linq%3b using DarkRPNext%3b public sealed partial class GameManager {'))%0A$([MSBuild]::Escape($(Pending)))%0A$([MSBuild]::Escape($(MLoadEquipment)))%0A$([MSBuild]::Escape($(MCommitEquipment)))%0A$([MSBuild]::Escape($(MHandleEquipment)))%0A$([MSBuild]::Escape($(MChangeEquipment)))%0A$([MSBuild]::Escape($(MSendEquipmentUpdate)))%0A$([MSBuild]::Escape($(MItemRestricted)))%0A$([MSBuild]::Escape($(MLivePawn)))%0A$([MSBuild]::Escape($(MSampleWear)))%0A$([MSBuild]::Escape($(MRememberWear)))%0A$([MSBuild]::Escape($(MApplyArmor)))%0A$([MSBuild]::Escape($(MFlushOutgoingArmor)))%0A$([MSBuild]::Escape($(MAttachPawn)))%0A$([MSBuild]::Escape($(MReconcileEquipment)))%0A$([MSBuild]::Escape($(MReconcileChanged)))%0A$([MSBuild]::Escape($(MEquipmentSpawned)))%0A$([MSBuild]::Escape($(MEquipmentDied)))%0A$([MSBuild]::Escape($(MLeaveEquipment)))%0A$([MSBuild]::Escape($(MMergeWear)))%0A$([MSBuild]::Escape($(MRetainWear)))%0A$([MSBuild]::Escape($(MTryStoreWear)))%0A$([MSBuild]::Escape($(MFullCondition)))%0A$([MSBuild]::Escape($(MArmorChanged)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Host.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

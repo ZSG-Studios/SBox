@@ -1,0 +1,53 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits PanelComponent
+
+@* Editor dev session only: shows DrnStaffAdminPage full screen for screen checks, without the staff desk.
+   rp_dev_staff_page 1|0, rp_dev_staff_tab <id>, rp_dev_staff_state ok|fail|hold. Never mounted outside the dev session. *@
+<root class="drn-staff-admin-probe drn-surface">
+	<DrnStaffAdminPage @ref="page" />
+</root>
+
+@code {
+	private DrnStaffAdminPage page;
+	private static DrnStaffAdminProbe instance;
+
+	[ConCmd( "rp_dev_staff_page", Help = "Editor dev session: 1 shows the staff admin page full screen for screen checks, 0 hides it." )]
+	public static void Show( int on = 1 )
+	{
+		if ( instance.IsValid() ) instance.GameObject.Destroy();
+		instance = null;
+		if ( on == 0 || !DrnDevSession.Active || Game.ActiveScene is not { } scene || !scene.IsValid() ) return;
+		var go = new GameObject( true, "DarkRP Next staff admin probe" ) { Flags = GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked };
+		var screen = go.AddComponent<ScreenPanel>();
+		screen.ZIndex = 40;
+		instance = go.AddComponent<DrnStaffAdminProbe>();
+	}
+
+	[ConCmd( "rp_dev_staff_tab", Help = "Editor dev session: switch the probe's staff admin page to a tab (overview, players, lookup, audit, groups, settings, map, diagnostics, addons)." )]
+	public static void Tab( string id )
+	{
+		if ( !DrnDevSession.Active || !instance.IsValid() || !instance.page.IsValid() ) return;
+		instance.page.ShowTab( id ?? "" );
+	}
+
+	protected override void OnTreeFirstBuilt()
+	{
+		base.OnTreeFirstBuilt();
+		Panel.StyleSheet.Load( "/Roleplay/Client/Interface/Staff/DrnStaffAdminPage.razor.scss" );
+	}
+
+	// The probe is a scene object; a static must not outlive its scene.
+	protected override void OnDestroy()
+	{
+		if ( instance == this ) instance = null;
+		base.OnDestroy();
+	}
+
+	protected override void OnUpdate()
+	{
+		if ( !DrnDevSession.Active ) GameObject.Destroy();
+	}
+}

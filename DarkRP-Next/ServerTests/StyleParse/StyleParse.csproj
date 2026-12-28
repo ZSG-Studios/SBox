@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- QA, U6-04: every DarkRP Next stylesheet through the engine's own parser (Sandbox.UI.StyleParser), so panels no editor run
+       opens are still covered. Needs FACEPUNCH_ENGINE: the engine build the game is tested on. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <SboxDir Condition="'$(SboxDir)' == '' and '$(FACEPUNCH_ENGINE)' != ''">$(FACEPUNCH_ENGINE)</SboxDir>
+    <SboxDir Condition="'$(SboxDir)' == ''">C:/Program Files (x86)/Steam/steamapps/common/sbox</SboxDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <!-- The paths a game mounts: sheets import each other from the Code and Assets roots. -->
+    <None Include="../../Code/**/*.scss;../../Assets/**/*.scss" Link="root/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <AssemblyMetadata Include="Engine" Value="$(SboxDir)/bin/managed" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,7 @@
+{
+  "IntervalSeconds": 600,
+  "Amounts": {
+    "drn.citizen": 25,
+    "harbor.dock_clerk": 50
+  }
+}

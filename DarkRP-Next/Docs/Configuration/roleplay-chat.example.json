@@ -1,0 +1,9 @@
+{
+  "MinNameLength": 3,
+  "MaxNameLength": 32,
+  "MaxMessageLength": 256,
+  "MaxChatPauseMinutes": 60,
+  "ProximityRange": 600,
+  "AllowAsides": false,
+  "MessageCooldownMilliseconds": 1000
+}

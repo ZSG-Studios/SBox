@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Every swinging downtown door shows an official Facepunch leaf, never one of our own meshes. Runs the real host
+       factory and the real client presentation (DowntownDoors.cs, SANDBOX, client side) for every surveyed door on the
+       stand-ins in Doubles.cs. Hinge hardware and lighting are stand-ins.
+       Mutant check: dotnet run -p:Doors=<path to a changed copy of DowntownDoors.cs> must fail. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <DefineConstants>$(DefineConstants);SANDBOX</DefineConstants>
+    <NoWarn>$(NoWarn);CS0162;CS0168;CS0169;CS0219;CS0414;CS0649;CS0067;CS9113</NoWarn>
+    <Repo Condition="'$(Repo)' == ''">../..</Repo>
+    <Down>$(Repo)/Code/Roleplay/Modules/Downtown</Down>
+    <Doors Condition="'$(Doors)' == ''">$(Down)/DowntownDoors.cs</Doors>
+    <Shutters Condition="'$(Shutters)' == ''">$(Down)/DowntownShutter.cs</Shutters>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="Downtown" Value="$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)','$(Down)'))" />
+    <Compile Include="$(Repo)/ServerTests/GuardedRunner.cs" />
+    <Compile Include="$(Repo)/Code/Roleplay/Extensions/AddonMetadata.cs" />
+    <Compile Include="$(Doors)" />
+    <Compile Include="$(Shutters)" />
+    <Compile Include="$(Down)/DowntownDoors.Dev.cs;$(Down)/DowntownOpenings.cs;$(Down)/DowntownFit.cs;$(Down)/DowntownSlides.cs;$(Down)/DowntownBuildings.cs;$(Down)/DowntownPairStyles.cs;$(Down)/DowntownGovernment.cs;$(Down)/DowntownUnits.cs;$(Down)/DowntownCity.cs;$(Down)/DowntownCustody.cs" />
+  </ItemGroup>
+</Project>

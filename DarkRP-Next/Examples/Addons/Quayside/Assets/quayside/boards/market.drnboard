@@ -1,0 +1,7 @@
+{
+  "SchemaVersion": 1,
+  "BoardId": "quayside.market",
+  "Prompt": "Read the market notice",
+  "Heading": "Lost and found at the night market",
+  "Message": "Missing a set of keys? Ask at the blue stall beside the clock. Describe the key ring so the keeper can match it to you."
+}

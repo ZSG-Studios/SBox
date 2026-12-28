@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- HUD information cards and the speech mark: C-01, U4-12 (door label text), U4-20 (custody and wanted cards),
+       U4-27 (downed card and care offer). Product files are compiled as they are where they stand alone; the Razor
+       @code blocks and single members are copied unchanged from their sources at build time and run against small
+       stand-ins (Doubles.cs). Nothing here renders, plays on a network or opens the engine.
+       Run: dotnet run \-\-project ServerTests/OfflineRows/OfflineRows.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>preview</LangVersion>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+    <Hud>$(Rp)/Client/Interface/HUD</Hud>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Hud)/DrnCustodyCard.Status.cs;$(Hud)/DrnDownedCard.Medical.cs;$(Hud)/DrnCareOffer.Medical.cs" />
+    <Compile Include="$(Rp)/Client/Interface/Theme/DrnFormat.cs" />
+    <Compile Include="$(Rp)/Modules/Medical/Shared/DrnMedical.cs;$(Rp)/Modules/Law/Shared/DrnGovernment.cs;$(Rp)/Modules/Law/Shared/DrnWanted.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Code>(?s)@code \{\r?\n.*\r?\n\}</Code>
+      <Custody>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Hud)/DrnCustodyCard.razor')), '$(Code)').Value)</Custody>
+      <Wanted>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Hud)/DrnWantedCard.razor')), '$(Code)').Value)</Wanted>
+      <Downed>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Hud)/DrnDownedCard.razor')), '$(Code)').Value)</Downed>
+      <Offer>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Hud)/DrnCareOffer.razor')), '$(Code)').Value)</Offer>
+      <Door>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/Interface/World/DrnDoorLabel.razor')), '(?s)\tinternal static \(string Text, string Class\) Describe\(.*?\r?\n\t\}').Value)</Door>
+      <Ownership>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Property/Shared/PropertyDoorInteraction.Status.cs')), '(?s)public enum PropertyDoorOwnership.*?\r?\n\}').Value)</Ownership>
+      <Client>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Communication/Shared/DrnCommsClient.cs'))</Client>
+      <Host>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Communication/Shared/DrnCommsHost.cs'))</Host>
+      <Chat>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Communication/Server/GameManager.Chat.Server.cs'))</Chat>
+      <Marks>$([System.Text.RegularExpressions.Regex]::Match($(Client), 'private static readonly Dictionary&lt;Guid, double&gt; spoke = new\(\)%3B').Value)</Marks>
+      <Just>$([System.Text.RegularExpressions.Regex]::Match($(Client), '(?s)public static bool JustSpoke\(.*?%3B').Value)</Just>
+      <Mark>$([System.Text.RegularExpressions.Regex]::Match($(Client), '(?s)\tinternal static void MarkSpoke\(.*?\r?\n\t\}').Value)</Mark>
+      <Spoke>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tinternal static void Spoke\(.*?\r?\n\t\}').Value)</Spoke>
+      <Receive>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate static void ReceiveSpoke\(.*?\r?\n\t\}').Value)</Receive>
+      <SpeechPick>$([System.Text.RegularExpressions.Regex]::Match($(Chat), '(?s)if \( !team &amp;&amp; !aside[^\r\n]*\)\r?\n[^\r\n]*DrnCommsHost\.Spoke\([^\r\n]*').Value)</SpeechPick>
+    </PropertyGroup>
+    <Error Condition="'$(Custody)' == '' or '$(Ownership)' == '' or '$(Wanted)' == '' or '$(Downed)' == '' or '$(Offer)' == '' or '$(Door)' == ''" Text="A HUD member was not found in its source file" />
+    <Error Condition="'$(Marks)' == '' or '$(Just)' == '' or '$(Mark)' == '' or '$(Spoke)' == '' or '$(Receive)' == '' or '$(SpeechPick)' == ''" Text="A speech member was not found in its source file" />
+    <ItemGroup>
+      <Generated Include="using System%3B using Sandbox%3B using DarkRPNext%3B namespace DarkRPNext.Client%3B" />
+      <Generated Include="public partial class DrnCustodyCard : Panel {$([MSBuild]::Escape($(Custody.Substring(7))))" />
+      <Generated Include="public partial class DrnWantedCard : Panel {$([MSBuild]::Escape($(Wanted.Substring(7))))" />
+      <Generated Include="public partial class DrnDownedCard : DrnThemedPanel {$([MSBuild]::Escape($(Downed.Substring(7))))" />
+      <Generated Include="public partial class DrnCareOffer : DrnThemedPanel {$([MSBuild]::Escape($(Offer.Substring(7))))" />
+      <Generated Include="public static class DoorLabel {$([MSBuild]::Escape($(Door)))}" />
+      <Generated Include="$([MSBuild]::Escape($(Ownership)))" />
+      <Speech Include="using DarkRPNext%3B" />
+      <Speech Include="public static partial class DrnComms {$([MSBuild]::Escape($(Marks)))$([MSBuild]::Escape($(Just)))$([MSBuild]::Escape($(Mark)))}" />
+      <Speech Include="public sealed partial class DrnCommsHost {$([MSBuild]::Escape($(Spoke)))%0A$([MSBuild]::Escape($(Receive)))}" />
+      <Speech Include="public static class ChatPulse { public static void Run(Connection sender, ChatPolicy policy, bool team, bool aside, bool emote, bool localAction, bool description, bool whisper, bool yell) {$([MSBuild]::Escape($(SpeechPick)))} }" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Hud.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(Generated)" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Speech.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(Speech)" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Hud.g.cs;$(IntermediateOutputPath)Speech.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

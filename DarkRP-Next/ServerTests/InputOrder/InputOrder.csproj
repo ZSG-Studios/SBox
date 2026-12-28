@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U1-36 (UI-Plan "Input priority"): each higher layer takes a press before the layers under it. The hotbar's gate and
+       shortcut read, the menu's key handling, the roster's blocker list and Theme's whole dialog layer are the game's own
+       code against small stand-ins. Engine stage order and real key delivery are not covered.
+       Run: dotnet run \-\-project ServerTests/InputOrder/InputOrder.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632;CS0067;CS0649;CS0169;CS0414</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+    <Ui>$(Rp)/Client/Interface</Ui>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Loadouts/Shared/DrnLayout.cs" />
+    <Compile Include="$(Ui)/Theme/DrnOverlayHost.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Weapons>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/HUD/DrnHudMount.Weapons.cs'))</Weapons>
+      <Gate>$([System.Text.RegularExpressions.Regex]::Match($(Weapons), '(?s)private bool Available\(\).*?(?=private bool Attached\(\))').Value)</Gate>
+      <Shortcuts>$([System.Text.RegularExpressions.Regex]::Match($(Weapons), '(?s)private bool CanChoose\(\).*(?=\n\}\s*#endif)').Value)</Shortcuts>
+      <Overlay>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Client/CityOverlay.cs'))</Overlay>
+      <Active>$([System.Text.RegularExpressions.Regex]::Match($(Overlay), 'internal static CityOverlay ActiveOverlay\( Scene scene \) =>[^%3B]*%3B').Value)</Active>
+      <Interact>$([System.Text.RegularExpressions.Regex]::Match($(Overlay), '(?s)private protected bool CanInteract\(\).*?private bool OwnsFocus\( Panel focus \)[^\r\n]*').Value)</Interact>
+      <Frame>$([System.Text.RegularExpressions.Regex]::Match($(Overlay), '(?s)void Component\.ISceneStage\.Start\(\).*?(?=// Closing can synchronously retire)').Value)</Frame>
+      <Roster>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/Scoreboard/RosterShortcut.cs'))</Roster>
+      <Blocker>$([System.Text.RegularExpressions.Regex]::Match($(Roster), '(?s)private static string Blocker\( Scene scene \).*?return null%3B\s*\}').Value)</Blocker>
+    </PropertyGroup>
+    <Error Condition="'$(Gate)' == '' Or '$(Shortcuts)' == ''" Text="Review the hotbar members of DrnHudMount.Weapons.cs." />
+    <Error Condition="'$(Active)' == '' Or '$(Interact)' == '' Or '$(Frame)' == '' Or '$(Blocker)' == ''" Text="Review the members copied from CityOverlay.cs and RosterShortcut.cs." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Hotbar.g.cs" Overwrite="true" Lines="$([MSBuild]::Escape('using System%3b using System.Linq%3b using Sandbox%3b using Sandbox.UI%3b namespace DarkRPNext.Client%3b internal sealed partial class Hotbar {'))%0A$([MSBuild]::Escape($(Gate)))%0A$([MSBuild]::Escape($(Shortcuts)))%0A}" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Menu.g.cs" Overwrite="true" Lines="$([MSBuild]::Escape('using System%3b using System.Linq%3b using Sandbox%3b using Sandbox.UI%3b namespace DarkRPNext.Client%3b public partial class CityOverlay {'))%0A$([MSBuild]::Escape($(Active)))%0A$([MSBuild]::Escape($(Interact)))%0A$([MSBuild]::Escape($(Frame)))%0A}" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Roster.g.cs" Overwrite="true" Lines="$([MSBuild]::Escape('using System.Linq%3b using Sandbox%3b namespace DarkRPNext.Client%3b internal static partial class Roster {'))%0A$([MSBuild]::Escape($(Blocker)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Hotbar.g.cs;$(IntermediateOutputPath)Menu.g.cs;$(IntermediateOutputPath)Roster.g.cs" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The keys that are not the hotbar: the tool wheel, the emote wheel and the medical offer. -->
+  <Target Name="CopyKeys" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Wheel>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/Spawn/DrnBuilderWheelTools.razor'))</Wheel>
+      <WheelGate>$([System.Text.RegularExpressions.Regex]::Match($(Wheel), '(?s)if \( CityOverlay\.ActiveOverlay\( player\.Scene \).*?(?=if \( !capture \))').Value)</WheelGate>
+      <Prompt>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/World/DrnUsePrompt.razor'))</Prompt>
+      <Owns>$([System.Text.RegularExpressions.Regex]::Match($(Prompt), '(?s)internal static bool OtherUiOwnsHint\( Scene scene \).*?return false%3B\s*\}').Value)</Owns>
+      <Emote>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Activities/Client/DrnEmotePresenter.cs'))</Emote>
+      <EmoteOpen>$([System.Text.RegularExpressions.Regex]::Match($(Emote), 'if \( !open &amp;&amp; DrnControls\.Pressed\( key \)[^\r\n]*OpenWheel\( false \)%3B').Value)</EmoteOpen>
+      <Care>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Ui)/HUD/DrnCareOffer.Medical.cs'))</Care>
+      <CarePoll>$([System.Text.RegularExpressions.Regex]::Match($(Care), '(?s)partial void Poll\(\)\r?\n\t\{.*?\r?\n\t\}').Value)</CarePoll>
+      <Engine>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Configuration/Preferences/DrnEngineKeys.cs'))</Engine>
+      <Drop>$([System.Text.RegularExpressions.Regex]::Match($(Engine), '(?s)private static void DropHeldWeapon\( Scene scene \)\r?\n\t\{.*?\r?\n\t\}').Value)</Drop>
+    </PropertyGroup>
+    <Error Condition="'$(WheelGate)' == '' Or '$(Owns)' == '' Or '$(EmoteOpen)' == '' Or '$(CarePoll)' == '' Or '$(Drop)' == ''" Text="Review the copied tool wheel, emote, medical and drop key members." />
+    <ItemGroup>
+      <Keys Include="Wheel" Text="$([MSBuild]::Escape('internal static partial class DrnBuilderWheel { private static bool Gate( Player player, bool capture ) {'))%0A$([MSBuild]::Escape($(WheelGate)))%0Areturn true%3B }%0A}" />
+      <Keys Include="Owns" Text="$([MSBuild]::Escape('internal static partial class DrnUsePrompt {'))%0A$([MSBuild]::Escape($(Owns)))%0A}" />
+      <Keys Include="Emote" Text="$([MSBuild]::Escape('internal sealed partial class EmoteKey { internal void Frame() {'))%0A$([MSBuild]::Escape($(EmoteOpen)))%0A} }" />
+      <Keys Include="Care" Text="$([MSBuild]::Escape('internal sealed partial class CareKeys {'))%0A$([MSBuild]::Escape($(CarePoll)))%0A}" />
+      <Keys Include="Drop" Text="$([MSBuild]::Escape('internal sealed partial class DropKey { internal void Frame( Scene scene ) => DropHeldWeapon( scene )%3B'))%0A$([MSBuild]::Escape($(Drop.Replace('global::', ''))))%0A}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Key%(Keys.Identity).g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using System%3B using System.Linq%3B using Sandbox%3B using Sandbox.UI%3B namespace DarkRPNext.Client%3B%0A%(Keys.Text)" />
+    <ItemGroup>
+      <Compile Include="@(Keys->'$(IntermediateOutputPath)Key%(Identity).g.cs')" />
+    </ItemGroup>
+  </Target>
+</Project>

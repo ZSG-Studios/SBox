@@ -1,0 +1,65 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+DrnPartyPage {
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+}
+
+// A field fills its card up to the button beside it, past the Theme cap on page fields.
+DrnPartyPage .drn-card .drn-field { max-width: $drn-max-uncapped; }
+
+// Permissions grid: a name column that grows, then one fixed column per permission, then the remove column.
+// Header labels and the check buttons share the column width, so marks line up under their names.
+.drn-party-grid-head {
+	flex-direction: row;
+	align-items: center;
+	gap: $drn-space-xs;
+	// Same right edge as the rows: their side padding and border; trailing columns use the same gap.
+	padding: 0 $drn-space-sm;
+	border-left: $drn-row-border solid transparent;
+	border-right: $drn-row-border solid transparent;
+}
+
+.drn-party-col {
+	width: $drn-tile-size;
+	min-width: $drn-tile-size;
+	flex-shrink: 0;
+	justify-content: center;
+	text-align: center;
+	white-space: nowrap;
+}
+
+// The permission marks are the page's controls: a full-height target with a mark that reads at a glance.
+.drn-party-grid .drn-btn.drn-party-col {
+	min-height: $drn-button;
+
+	.drn-icon, IconPanel { font-size: $drn-check; }
+}
+
+.drn-party-remove {
+	width: $drn-button-compact;
+	min-width: $drn-button-compact;
+	flex-shrink: 0;
+}
+
+.drn-party-wrap {
+	flex-wrap: wrap;
+}
+
+// Theme caps a row's trailing controls at half the row. Seven columns are wider than that, so the capped box
+// started mid-row and spilled past the card. Here the name column gives way instead.
+.drn-party-grid .drn-row .drn-row-trailing {
+	max-width: 100%;
+}
+
+// Summary: four short facts in one line.
+.drn-party-facts { flex-direction: row; flex-wrap: wrap; width: 100%; gap: $drn-section-gap; }
+.drn-party-fact { flex-direction: column; flex-grow: 1; flex-basis: 0; min-width: $drn-item-box; }
+
+// One card per member.
+.drn-party-member { flex-direction: column; gap: $drn-inline-gap; min-width: 0; }
+
+// Permission boxes are the page's main control: square and easy to hit.
+.drn-party-grid .drn-party-box { height: $drn-tile-size; .drn-icon { font-size: $drn-type-title; } }

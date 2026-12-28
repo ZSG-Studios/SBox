@@ -1,0 +1,49 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits CityOverlay
+
+@* DarkRP Next's Esc menu. The engine's own menu stays one button away, and holding Escape still leaves the game. *@
+<root>
+	<div class="drn-sheet-host drn-scrim">
+		<div class="esc">
+			<DrnCard Title=@ServerTitle Subtitle=@PlayerLine>
+				<ChildContent>
+					<div class="drn-stack">
+						@if ( confirm != Leave.None )
+						{
+							<label class="drn-text">@(confirm == Leave.Disconnect ? "Disconnect from this server?" : "Quit this game and go back to s&box?")</label>
+							<div class="drn-row-layout actions">
+								<DrnButton Text="Cancel" Pressed=@(() => Ask( Leave.None )) />
+								<DrnButton Text=@(confirm == Leave.Disconnect ? "Disconnect" : "Quit") Variant=@DrnButton.Kind.Danger Pressed=@Confirm />
+							</div>
+						}
+						else
+						{
+							<DrnButton Text="Resume" Icon="play_arrow" Variant=@DrnButton.Kind.Primary Wide=@true Pressed=@Resume />
+							<div class="grid">
+								@foreach ( var (id, text, icon) in Pages )
+								{
+									<div class="cell">
+										<DrnButton Text=@text Icon=@icon Wide=@true Pressed=@(() => Open( id )) />
+									</div>
+								}
+							</div>
+							<div class="drn-divider"></div>
+							<div class="grid">
+								<div class="cell"><DrnButton Text="Settings" Icon="settings" Wide=@true Pressed=@(() => Open( "settings" )) /></div>
+								<div class="cell"><DrnButton Text="Controls" Icon="keyboard" Wide=@true Pressed=@(() => Open( "settings", true )) /></div>
+								<div class="cell"><DrnButton Text="Help" Icon="help" Wide=@true Pressed=@(() => Open( "help" )) /></div>
+								<div class="cell"><DrnButton Text="s&box menu" Icon="apps" Wide=@true Pressed=@EngineMenu /></div>
+								<div class="cell"><DrnButton Text="Disconnect" Icon="logout" Wide=@true Pressed=@(() => Ask( Leave.Disconnect )) /></div>
+								<div class="cell"><DrnButton Text="Quit to s&box" Icon="power_settings_new" Wide=@true Pressed=@(() => Ask( Leave.Quit )) /></div>
+							</div>
+							<label class="drn-caption drn-muted hint">Esc resumes. Hold Esc at any time to leave the game.</label>
+						}
+					</div>
+				</ChildContent>
+			</DrnCard>
+		</div>
+	</div>
+</root>

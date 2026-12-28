@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-40, R-40 (leftover-clause-check.md): a store confirm after walking away, the chat mute gate and the Scoreboard's
+       sanction buttons. The members are copied unchanged from their sources at build time and run on stand-ins. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Rp)/Modules/Moderation/Shared/DrnStaffAdmin.Types.cs" />
+    <Compile Include="../NotifyDouble.cs" />
+    <None Include="$(Rp)/Client/Interface/Scoreboard/DrnScoreboard.razor;$(Rp)/Client/Interface/Scoreboard/DrnScoreboard.razor.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Stores>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Stores/Server/GameManager.Stores.Server.cs'))</Stores>
+      <Chat>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Communication/Server/GameManager.Chat.Server.cs'))</Chat>
+      <Board>$([System.IO.File]::ReadAllText('$(Rp)/Client/Interface/Scoreboard/DrnScoreboard.razor.cs'))</Board>
+      <Dialog>$([System.IO.File]::ReadAllText('$(Rp)/Client/Interface/Staff/DrnStaffSanctionDialog.cs'))</Dialog>
+
+      <Confirm>$([System.Text.RegularExpressions.Regex]::Match($(Stores), '(?s)\tprivate void StoreConfirmOnHost\(.*?\r?\n\t\}').Value)</Confirm>
+      <SpawnFor>$([System.Text.RegularExpressions.Regex]::Match($(Stores), 'private StoreSpawn SpawnFor\([^;]*;').Value)</SpawnFor>
+      <Near>$([System.Text.RegularExpressions.Regex]::Match($(Stores), '(?s)\tprivate StoreSpawn NearStore\(.*?\r?\n\t\}').Value)</Near>
+      <Reaches>$([System.Text.RegularExpressions.Regex]::Match($(Stores), '(?s)\tprivate bool Reaches\(.*?\r?\n\t\}').Value)</Reaches>
+
+      <!-- The chat handler up to the end of the registered-channel block: everything the mute gate stands in front of. -->
+      <Head>$([System.Text.RegularExpressions.Regex]::Match($(Chat), '(?s)void IChatEvent\.OnChatMessage\(.*?DrnChatChannels\.TryMatch.*?\r?\n\t\t\}').Value)</Head>
+      <HeadBody>$(Head.Replace('void IChatEvent.OnChatMessage', 'public void OnChat'))</HeadBody>
+
+      <Sanctions>$([System.Text.RegularExpressions.Regex]::Match($(Board), '(?s)\tprivate static bool CanSanction.*?\r?\n\t\}').Value)</Sanctions>
+      <Expanded>$([System.Text.RegularExpressions.Regex]::Match($(Board), 'private bool IsExpanded\([^;]*;').Value)</Expanded>
+      <Open>$([System.Text.RegularExpressions.Regex]::Match($(Board), 'private bool ActionsOpen =>[^;]*;').Value)</Open>
+      <Target1>$([System.Text.RegularExpressions.Regex]::Match($(Board), 'private Connection ActionTarget\([^;]*;').Value)</Target1>
+      <Current1>$([System.Text.RegularExpressions.Regex]::Match($(Board), 'private static Connection Current\([^;]*;').Value)</Current1>
+      <Service>$([System.Text.RegularExpressions.Regex]::Match($(Dialog), '(?s)public static class DrnStaffSanctions\r?\n\{.*?\r?\n\}').Value)</Service>
+    </PropertyGroup>
+    <Error Condition="'$(Confirm)' == '' or '$(SpawnFor)' == '' or '$(Near)' == '' or '$(Reaches)' == '' or '$(Head)' == '' or '$(Sanctions)' == '' or '$(Expanded)' == '' or '$(Open)' == '' or '$(Target1)' == '' or '$(Current1)' == '' or '$(Service)' == ''" Text="A copied member was not found in its source file" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="using DarkRPNext%3B%0Apublic sealed partial class GameManager {%0A$([MSBuild]::Escape($(Confirm)))%0A$([MSBuild]::Escape($(SpawnFor)))%0A$([MSBuild]::Escape($(Near)))%0A$([MSBuild]::Escape($(Reaches)))%0A$([MSBuild]::Escape($(HeadBody)))%0ARelayed++%3B }%0A}%0Apublic sealed partial class DrnScoreboard {%0A$([MSBuild]::Escape($(Sanctions)))%0A$([MSBuild]::Escape($(Expanded)))%0A$([MSBuild]::Escape($(Open)))%0A$([MSBuild]::Escape($(Target1)))%0A$([MSBuild]::Escape($(Current1)))%0A}%0A$([MSBuild]::Escape($(Service)))" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

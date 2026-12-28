@@ -1,0 +1,56 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnSlotPanel
+
+@* A fixed header (optional) over a body that scrolls, with even padding, a spacer so the last row is never flush with the bottom, and a thin themed scrollbar. Give it a height (flex-grow in a column, or a fixed height). *@
+<root>
+	@if ( Header != null )
+	{
+		<DrnNamedSlot class="drn-scroll-header" Fragment=@Header Revision=@Builds />
+	}
+	<div class="drn-scroll-frame">
+		<div class="drn-scroll-body" @ref="body">
+			@ChildContent
+			<div class="drn-scroll-end"></div>
+		</div>
+		<div class="drn-scroll-track" @ref="track">
+			<div class="drn-scroll-thumb" @ref="thumb"></div>
+		</div>
+	</div>
+</root>
+
+@code {
+	/// <summary>Stays put above the scrolling body: search, chips, a toolbar.</summary>
+	[Parameter] public RenderFragment Header { get; set; }
+	/// <summary>No inner padding: for content that brings its own edges (an item grid inside a card already padded).</summary>
+	[Parameter] public bool Flush { get; set; }
+
+	private Panel body = null;
+	private Panel track = null;
+	private Panel thumb = null;
+
+	public DrnScrollArea() => AddClass( "drn-scroll-area" );
+
+	/// <summary>The scrolling panel, for owners that need ScrollOffset (restoring a position, scrolling a row into view).</summary>
+	public Panel Body => body;
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "flush", Flush );
+		if ( !body.IsValid() || !track.IsValid() || !thumb.IsValid() ) return;
+		// ScrollSize is how far the content can move; the visible height is the body's inner box (same units, layout pixels).
+		var range = body.ScrollSize.y;
+		var visible = body.Box.RectInner.Height * body.ScaleFromScreen;
+		var show = range > 1f && visible > 1f;
+		track.SetClass( "hidden", !show );
+		if ( !show ) return;
+		var fraction = Math.Clamp( visible / (visible + range), 0.08f, 1f );
+		var position = Math.Clamp( body.ScrollOffset.y / range, 0f, 1f );
+		thumb.Style.Height = Length.Percent( fraction * 100f );
+		thumb.Style.Top = Length.Percent( position * (1f - fraction) * 100f );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Revision, Header, ChildContent, Flush );
+}

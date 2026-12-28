@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U3-22: the C card's freeze, unfreeze, colour and material actions. Both game files and DrnToolPolicy.cs are compiled
+       unchanged over the stand-ins in Doubles.cs.
+       Run: dotnet run \-\-project ServerTests/CardActions/CardActions.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Build>../../Code/Roleplay/Modules/BuildAccess</Build>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Build)/Shared/DrnCardActions.cs;$(Build)/Server/DrnCardActions.Server.cs;$(Build)/Shared/DrnToolPolicy.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Optional inactivity reminder",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "Enabled": { "type": "boolean", "default": false },
+    "MovementTolerance": { "type": "integer", "minimum": 0, "maximum": 64, "default": 8 },
+    "FollowUpSeconds": {
+      "description": "Zero disables follow-up. Otherwise allow one extra private reminder this many seconds after the first during continuous inactivity. No automatic role release or penalty.",
+      "type": "integer", "default": 0, "maximum": 3600,
+      "anyOf": [{ "const": 0 }, { "minimum": 60 }]
+    },
+    "ReminderSeconds": { "type": "integer", "minimum": 60, "maximum": 3600, "default": 300 }
+  },
+  "if": { "required": ["FollowUpSeconds"], "properties": { "FollowUpSeconds": { "minimum": 1 } } },
+  "then": { "required": ["Enabled"], "properties": { "Enabled": { "const": true } } }
+}

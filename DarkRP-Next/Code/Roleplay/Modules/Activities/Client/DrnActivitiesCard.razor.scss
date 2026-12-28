@@ -1,0 +1,22 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Layout only: the card, rows, badges and progress bars are Theme components with Theme colours.
+DrnActivitiesCard {
+    flex-direction: column;
+    width: 100%;
+
+    // In a column that stretches (Home), the card takes the height its host is given.
+    > .drn-card { flex-grow: 1; }
+
+    .rows {
+        flex-direction: column;
+        gap: $drn-list-gap;
+        width: 100%;
+    }
+    DrnProgress { width: calc( $drn-tile-size * 2 ); }
+    .actions {
+        flex-direction: row;
+        align-items: center;
+        gap: $drn-inline-gap;
+    }
+}

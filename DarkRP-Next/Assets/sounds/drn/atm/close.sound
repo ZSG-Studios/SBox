@@ -1,0 +1,16 @@
+{
+  "UI": true,
+  "Volume": "0.18",
+  "Pitch": "1",
+  "Decibels": 70,
+  "SelectionMode": "Random",
+  "Sounds": [
+    "sounds/drn/atm/close.vsnd"
+  ],
+  "Occlusion": false,
+  "AirAbsorption": false,
+  "Transmission": false,
+  "DistanceAttenuation": false,
+  "__references": [],
+  "__version": 1
+}

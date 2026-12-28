@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- D-57 and R-04: who may drive. The owned-car guard and the tag driver checks (ambulance, service van) are compiled as
+       they are; the garage driver-seat admission method is copied unchanged out of GameManager.GarageDriver.Server.cs at
+       build time. Stand-ins are in Doubles.cs. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Rp)/Modules/Vehicles/Shared/DrnOwnedCarGuard.cs" />
+    <Compile Include="$(Rp)/Modules/Vehicles/Shared/DrnJobCarRules.cs" />
+    <Compile Include="$(Rp)/Modules/Vehicles/Server/DrnDriverChecks.Server.cs" />
+  </ItemGroup>
+  <Target Name="SeatAdmissionCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <SeatFile>$(IntermediateOutputPath)SeatAdmission.g.cs</SeatFile>
+      <Seat>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(Rp)/Modules/Vehicles/Server/GameManager.GarageDriver.Server.cs')), '(?s)\tinternal static bool CanEnterGarageDriverSeat\(.*?\r?\n\t\}').Value)</Seat>
+    </PropertyGroup>
+    <Error Condition="'$(Seat)' == ''" Text="CanEnterGarageDriverSeat not found" />
+    <WriteLinesToFile File="$(SeatFile)" Overwrite="true" Lines="using DarkRPNext%3B;public sealed partial class GameManager {;$([MSBuild]::Escape($(Seat)));}" />
+    <ItemGroup>
+      <Compile Include="$(SeatFile)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="GrantCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <GrantFile>$(IntermediateOutputPath)Grants.g.cs</GrantFile>
+      <Owned>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Vehicles/Server/GameManager.OwnedVehicles.Server.cs'))</Owned>
+      <Grant>$([System.Text.RegularExpressions.Regex]::Match($(Owned), '(?s)\tinternal static OwnedVehicleResult GrantVehicle\(.*?\r?\n\t\}').Value)</Grant>
+      <Can>$([System.Text.RegularExpressions.Regex]::Match($(Owned), '(?s)\tinternal static OwnedVehicleResult CanGrantVehicle\(.*?\r?\n\t\}').Value)</Can>
+      <Off>$([System.Text.RegularExpressions.Regex]::Match($(Owned), '(?s)\tinternal static bool VehicleSwitchedOff\(.*?;\r?\n').Value)</Off>
+    </PropertyGroup>
+    <Error Condition="'$(Grant)' == '' Or '$(Can)' == '' Or '$(Off)' == ''" Text="A vehicle grant method was not found" />
+    <WriteLinesToFile File="$(GrantFile)" Overwrite="true" Lines="using System%3B;using DarkRPNext%3B;public sealed partial class GameManager {;$([MSBuild]::Escape($(Grant)));$([MSBuild]::Escape($(Can)));$([MSBuild]::Escape($(Off)));}" />
+    <ItemGroup>
+      <Compile Include="$(GrantFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

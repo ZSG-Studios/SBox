@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U5-20 "different devices" and "stale writes": the host's layout handler, the layout and the saved-layout store are
+       the game's own code. A request made against an older saved layout is refused and nothing is overwritten. One
+       host process; the client page and a real second machine are not covered.
+       Run: dotnet run \-\-project ServerTests/LayoutDevices/LayoutDevices.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632;CS0067;CS0649;CS0414</NoWarn>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+    <Loadouts>$(Rp)/Modules/Loadouts</Loadouts>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Sandbox" />
+    <Compile Include="../MemoryFiles.cs" />
+    <Compile Include="$(Rp)/Extensions/AddonMetadata.cs;$(Rp)/Core/Server/DrnRevisionStore.Server.cs" />
+    <Compile Include="$(Loadouts)/Shared/DrnLayout.cs;$(Loadouts)/Shared/DrnShortcutStock.cs;$(Loadouts)/Shared/DrnBagPage.cs" />
+    <Compile Include="$(Loadouts)/Server/DrnLayoutStore.Server.cs;$(Loadouts)/Server/GameManager.Loadouts.Server.cs" />
+  </ItemGroup>
+</Project>

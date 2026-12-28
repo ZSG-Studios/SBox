@@ -1,0 +1,5 @@
+{
+  "MaxMessageLength": 128,
+  "ProximityRange": 250,
+  "MessageCooldownMilliseconds": 1500
+}

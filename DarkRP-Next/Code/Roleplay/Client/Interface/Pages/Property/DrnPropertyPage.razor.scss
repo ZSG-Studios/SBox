@@ -1,0 +1,40 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// The page fills the shell's content area; DrnPage centres the column and owns all spacing.
+DrnPropertyPage {
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+	flex-direction: column;
+}
+
+// The facing card's action row keeps one height whether it shows buttons, "Checking…" or the offer.
+.drn-property-actions {
+	min-height: $drn-button-compact;
+	align-items: center;
+}
+
+// One column (no cards to pair): the facing card keeps its height and a state or empty message fills the rest, centred.
+DrnPropertyPage.drn-property-single .drn-page .drn-page-content.drn-columns {
+	flex-direction: column;
+	flex-wrap: nowrap;
+
+	> .drn-empty {
+		flex-grow: 1;
+	}
+}
+
+// Search takes the row; the area choice keeps one width.
+.drn-property-filters {
+	flex-wrap: nowrap;
+	width: 100%;
+}
+
+.drn-property-area {
+	width: $drn-side-width;
+	flex-shrink: 0;
+}
+
+// Property rows in columns: the grid's column gap (DrnGridLayout counts on it) with a list's row gap.
+.drn-grid.drn-property-rows { row-gap: $drn-list-gap; }

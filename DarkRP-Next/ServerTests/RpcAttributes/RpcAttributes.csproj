@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An [Rpc.*] or [ConCmd] attribute must sit on a method with a body. A hook declaration slipped between the two
+       still compiles, but the real method silently stops being an RPC or a command. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(Rp)/**/*.cs;$(Rp)/**/*.razor" Exclude="$(Rp)/**/obj/**" Link="sources/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

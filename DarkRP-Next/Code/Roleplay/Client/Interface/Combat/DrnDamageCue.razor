@@ -1,0 +1,31 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+<root style="position:absolute;left:0;right:0;top:0;bottom:0;overflow:hidden;pointer-events:none;">
+    @{ var layout = ReadCues(); }
+    @if ( layout.Mask != 0 )
+    {
+        var palette = DrnTheme.Current;
+        var ink = DrnTheme.Ink( palette.Danger );
+        var fill = $"background-color:{palette.Danger};color:{ink};border-color:{ink};pointer-events:none;";
+        @for ( var i = 0; i < 8; i++ )
+        {
+            if ( (layout.Mask & (1 << i)) == 0 ) continue;
+            var position = PositionFor( layout, i );
+            <div class="direction" @key=@i style=@(position + fill)>
+                <IconPanel Text="expand_less" style=@($"color:{ink};transform:rotate({i * 45}deg);pointer-events:none;") />
+            </div>
+        }
+        @if ( (layout.Mask & 256) != 0 )
+        {
+            var position = FormattableString.Invariant( $"left:{layout.X - 52f:0.###}px;top:{layout.Y + layout.Radius + 18f:0.###}px;" );
+            <div class="unknown" style=@(position + fill)>
+                <label>Damage</label>
+                <label>No direction</label>
+            </div>
+        }
+    }
+</root>

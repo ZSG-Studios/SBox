@@ -1,0 +1,128 @@
+@using System
+@using System.Linq
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Store counter: who serves and at what markup, then the store's items, then the chosen item with review → confirm.
+   The host prices, checks range and stock, and settles every purchase. *@
+<root class="drn-sheet-host drn-scrim">
+	<div class="drn-sheet wide drn-surface">
+		<DrnPage Title=@Snapshot.Title Subtitle=@ServingLine State=@PageState StateTitle=@StateTitle StateDetail=@StateDetail
+			StateIcon="storefront" Retry=@Reopen>
+			<Actions>
+				<DrnButton Text="Donate" Icon="volunteer_activism" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@ToggleDonate />
+				<DrnButton Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Reopen />
+				<DrnButton Text="Close" Icon="close" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Close />
+			</Actions>
+			<Toolbar>
+				@if ( StaffBusiness is not null )
+				{
+					<DrnTabs Items=@ViewTabs Selected=@(staffView ? "stock" : "buy") Changed=@((string id) => { staffView = id == "stock"; }) />
+				}
+				@if ( !staffView && Snapshot.Rows.Count > 8 )
+				{
+					<DrnSearch Placeholder="Search this store" Value=@filter Changed=@((string text) => { filter = text; }) />
+				}
+			</Toolbar>
+			<ChildContent>
+				@if ( donateOpen )
+				{
+					<DrnDonateCard Target=@DonateTo.Id TargetName=@DonateTo.Name Closed=@ToggleDonate />
+				}
+				@if ( staffView && StaffBusiness is { } mine )
+				{
+					<DrnStockPanel Business=@mine.Id CanStock=@DrnBusinessRules.Has( mine.Permissions, DrnBusinessPermission.Stock )
+						CanPrice=@DrnBusinessRules.Has( mine.Permissions, DrnBusinessPermission.Prices ) Changed=@Reopen />
+				}
+				else
+				{
+				<div class="store-body">
+					<div class="store-shelf">
+						@if ( Visible.Count == 0 )
+						{
+							<DrnEmptyState Icon="search_off" Title="Nothing matches" Detail="Try another word." />
+						}
+						else
+						{
+							<div class="store-grid">
+								@foreach ( var row in Visible )
+								{
+									var product = row;
+									var look = DrnItemLook.Product( product.ProductId );
+									<div class="store-card" @key=@product.ProductId>
+										<DrnItemTile Name=@product.Name Tooltip=@product.Name Image=@look.Image Icon=@look.Icon Tint=@look.Tint
+											Caption=@DrnFormat.Money( product.Price ) CaptionTone=@(Affordable( product ) ? DrnBadge.Tone.Neutral : DrnBadge.Tone.Danger)
+											Disabled=@(product.Stock == 0) Selected=@(selectedId == product.ProductId) Pressed=@(() => Select( product )) />
+										<Label class=@(product.Stock == 0 ? "drn-caption drn-danger-text store-stock" : "drn-caption drn-muted store-stock")
+											Tokenize=@false Text=@StockLine( product ) />
+									</div>
+								}
+							</div>
+						}
+					</div>
+					<div class="store-buy drn-card">
+						@if ( Selected is { } item )
+						{
+							var look = DrnItemLook.Product( item.ProductId );
+							var quoted = review is { } held && held.Product == item.ProductId ? held.Cost : (int?)null;
+							<div class="store-art">
+								<DrnItemTile Image=@look.Image Icon=@look.Icon Tint=@look.Tint />
+							</div>
+							<Label class="drn-title store-name" Tokenize=@false Text=@item.Name />
+							<Label class="drn-caption drn-muted store-facts" Tokenize=@false Text=@Facts( item ) />
+							@if ( Offering( item ) )
+							{
+								<Label class="drn-heading store-name" Tokenize=@false Text="Offer to" />
+								@if ( nearby.Count == 0 )
+								{
+									<DrnEmptyState Icon="person_search" Title="Nobody close enough" Detail="Stand next to the player you're selling to." />
+								}
+								else
+								{
+									<div class="drn-list store-people">
+										@foreach ( var person in nearby )
+										{
+											var buyer = person;
+											<DrnListRow Icon="person" Title=@buyer.Name Detail=@($"{buyer.Distance:0} units away")
+												Selectable=@true Pressed=@(() => SendOffer( item, buyer )) />
+										}
+									</div>
+								}
+								<div class="drn-grow"></div>
+								<DrnButton Text="Cancel" Variant=@DrnButton.Kind.Ghost Pressed=@(() => ToggleOffer( item )) />
+							}
+							else
+							{
+								<div class="drn-grow"></div>
+								<Label class="store-price" Tokenize=@false Text=@DrnFormat.Money( quoted ?? item.Price ) />
+								<Label class=@(StatusLine( item ) is null ? "drn-caption drn-muted store-status" : StatusClass + " store-status")
+									Tokenize=@false Text=@(StatusLine( item ) ?? PayLine( item )) />
+								@if ( quoted is { } cost )
+								{
+									<DrnButton class="store-primary" Text=@($"Confirm {DrnFormat.Money( cost )}") Icon="shopping_cart_checkout"
+										Variant=@DrnButton.Kind.Primary Pressed=@ConfirmReview />
+									<DrnButton Text="Cancel" Variant=@DrnButton.Kind.Ghost Pressed=@CancelReview />
+								}
+								else
+								{
+									<DrnButton class="store-primary" Text=@(waiting ? "Waiting…" : item.Stock == 0 ? "Out of stock" : "Buy") Icon="shopping_cart"
+										Variant=@DrnButton.Kind.Primary Disabled=@(!CanReview( item )) Pressed=@(() => RequestReview( item )) />
+									@if ( CanOffer( item ) )
+									{
+										<DrnButton Text="Offer to player" Icon="handshake" Pressed=@(() => ToggleOffer( item )) />
+									}
+								}
+							}
+						}
+						else
+						{
+							<DrnEmptyState Icon="shopping_bag" Title="Pick an item" />
+						}
+					</div>
+				</div>
+				}
+			</ChildContent>
+		</DrnPage>
+	</div>
+</root>

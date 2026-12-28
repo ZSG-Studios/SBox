@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Businesses and the city budget (Business 489bd2a, fecf94c): pure rules, the book, payouts and policy parsing.
+       Started from Business's own offline checks; host paths that need the engine stay in LocalRun. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Modules/Business/Server/BusinessBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessContractBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessApplicationBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessLogMerge.Server.cs;$(Rp)/Modules/Business/Server/BusinessAbsence.Server.cs;$(Rp)/Modules/Business/Server/BusinessPayouts.Server.cs;$(Rp)/Modules/Business/Server/BusinessLedger.Server.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/CityBudgetPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../Localization/en/drn_business.json" Link="lang/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Modules/Business/Shared/GameManager.Business.cs;$(Rp)/Modules/Business/Shared/GameManager.Business.Dev.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../Docs/Configuration/business.example.json;../../Docs/Configuration/city-budget.example.json" Link="docs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Rp)/Modules/Business/Server/Businesses.Server.cs;$(Rp)/Modules/Stores/Server/StoreBusinessAdapter.Server.cs;$(Rp)/Modules/Business/Server/GameManager.Business.Server.cs;$(Rp)/Modules/Business/Server/BusinessRewards.Server.cs;$(Rp)/Modules/Business/Server/BusinessContracts.Server.cs;$(Rp)/Modules/Business/Server/BusinessOpenings.Server.cs;$(Rp)/Modules/Business/Server/CityAppointments.Server.cs" Link="sources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

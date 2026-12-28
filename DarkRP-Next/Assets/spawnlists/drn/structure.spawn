@@ -1,0 +1,437 @@
+{
+  "Title": "Structure",
+  "Description": "Walls, floors, windows, stairs, ramps, roofs, beams and pillars",
+  "Icon": "foundation",
+  "RequiredMount": null,
+  "Parent": null,
+  "Order": 1,
+  "HideInSidebar": true,
+  "Items": [
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Walls",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:1x2x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Wall 1x2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:1x3x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Wall 1x3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:2x2x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Wall 2x2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:2x3x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Wall 2x3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:2x4x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Wall 2x4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:3x3x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Wall 3x3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:3x4x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Wall 3x4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:4x4x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Wall 4x4",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Floors and ceilings",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:plate1x1b|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Floor 1x1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:plate2x2b|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Floor 2x2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:plate2x4b|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Floor 2x4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:plate3x3b|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Floor 3x3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:plate4x4b|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Floor 4x4",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Windows and doorways",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:platehole1x1a|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Holed Panel 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:platehole2x2a|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Holed Panel 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:platehole3x3a|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Holed Panel 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:platehole4x4a|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Holed Panel 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:frame1x1x1|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Box Frame 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:frame2x2x2|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Box Frame 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:2x2x1carved025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Triangle Frame 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:4x4x1carved025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Triangle Frame 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Stairs",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:stair05x05x05|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Stairs Half",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:stair1x1x1|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Stairs 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:stair2x2x2|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Stairs 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:stair3x3x3|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Stairs 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:stair4x4x4|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Stairs 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Ramps",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:triangle1x1x1|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Ramp 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:triangle2x2x1|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Ramp 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:triangle3x3x1|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Ramp 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:triangle4x4x1|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Ramp 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:triangle2x2x05|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Narrow Ramp 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:triangle4x4x05|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Narrow Ramp 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Roofs and gables",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:triangle1x1x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Gable 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:triangle2x2x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Gable 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:triangle4x4x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Gable 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:para2x2x1|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Slanted Block 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:shell2x2a|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Dome 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:shell4x4a|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Dome 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:cone2x1|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Cone Roof 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:cone4x2|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Cone Roof 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Railings and bars",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:plate025x2b|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Rail 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:plate025x3b|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Rail 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:plate025x4b|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Rail 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:025x2x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Bar 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:025x4x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Bar 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Beams",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:025x1x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Beam 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:025x3x025|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Beam 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:05x2x05|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Heavy Beam 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:05x3x05|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Heavy Beam 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:05x4x05|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Heavy Beam 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Pillars",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:tube05x05x2|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Round Pillar 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:tube05x05x3|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Round Pillar 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:tube05x05x4|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Round Pillar 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:tube1x1x3|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Wide Pillar 3",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:tube1x1x4|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Wide Pillar 4",
+      "Icon": null
+    },
+    {
+      "Kind": "Title",
+      "Ident": null,
+      "Title": "Curves",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:tubebend1x1x90|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Bend 1",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:tubebend2x2x90|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Bend 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:tubebend2x2x180|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Half Ring 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:tube2x2x2c|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Half Pipe 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:circle2x2b|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Disc 2",
+      "Icon": null
+    },
+    {
+      "Kind": "Item",
+      "Ident": "builder:circle4x4b|materials/construction/tiles/generic_tiles.vmat",
+      "Title": "Disc 4",
+      "Icon": null
+    }
+  ]
+}

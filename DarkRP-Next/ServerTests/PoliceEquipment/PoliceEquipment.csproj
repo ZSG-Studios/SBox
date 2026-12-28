@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- R-49, the links between the behaviour suites. ServerRows runs the real handcuff and baton attacks and the host's
+       arrest and stun rules; PoliceJob runs the real job loadout. This reads what joins them: the prefabs carry those
+       weapon classes with no damage and no second attack, and a weapon's request reaches the arrest and stun cases.
+       Run: dotnet run \-\-project ServerTests/PoliceEquipment/PoliceEquipment.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DrnRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../..'))</DrnRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>DrnRoot</_Parameter1>
+      <_Parameter2>$(DrnRoot)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

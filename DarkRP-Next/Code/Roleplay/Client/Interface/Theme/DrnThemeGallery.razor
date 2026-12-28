@@ -1,0 +1,395 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits PanelComponent
+
+@* Developer showcase of the shared components. Not part of any player flow.
+   Nested content inside a component goes in <ChildContent> (or a named fragment such as <Actions>). *@
+<root>
+	<div class="gallery drn-surface" style="width: @(PreviewWidth > 0 ? $"{PreviewWidth}px" : "100%");">
+		<DrnHeader Title="Theme components" Subtitle="Shared DarkRP Next controls, colored by the player's palette." Large=@true>
+			<ChildContent>
+				<DrnButton @ref="closeButton" Text="Close" Icon="close" Compact=@true Variant=@DrnButton.Kind.Ghost
+					PressedFrom=@((Panel sender) => { if ( !ReferenceEquals( sender, closeButton ) ) return; }) />
+			</ChildContent>
+		</DrnHeader>
+		<DrnTabs Items=@tabs Selected=@tab Changed=@((string id) => { tab = id; })
+			TabMounted=@((string id, Panel element) => { if ( element == null ) tabElements.Remove( id ); else tabElements[id] = element; }) />
+		<div class="gallery-body">
+			<DrnTabs class="gallery-side" Items=@sections Selected=@section Changed=@((string id) => { section = id; }) Vertical=@true />
+			<div class="gallery-main">
+				<DrnCard Title="Buttons" Subtitle="Primary 45px, compact 36px.">
+					<ChildContent>
+						<div class="drn-row-layout">
+							<DrnButton Text="Buy for $250" Icon="shopping_cart" Variant=@DrnButton.Kind.Primary />
+							<DrnButton Text="Preview" />
+							<DrnButton Text="Sell all" Variant=@DrnButton.Kind.Danger />
+							<DrnButton Text="Ghost" Variant=@DrnButton.Kind.Ghost />
+							<DrnButton Text="Unavailable" Disabled=@true />
+							<DrnButton Icon="settings" Compact=@true />
+						</div>
+					</ChildContent>
+				</DrnCard>
+				<DrnCard Title="Fields" Subtitle="Search, labelled fields, hint and error lines.">
+					<ChildContent>
+						<DrnSearch Placeholder="Search items" Value=@query Changed=@((string q) => { query = q; }) />
+						<div class="drn-grid cols-2">
+							<DrnField Label="Amount" Prefix="$" Numeric=@true Value=@amount Changed=@((string v) => { amount = v; }) Hint="Your wallet: $1,250" />
+							<DrnField Label="Recipient" Placeholder="Player name" Value=@recipient Changed=@((string v) => { recipient = v; }) Error="No player by that name is online." />
+						</div>
+					</ChildContent>
+				</DrnCard>
+				<DrnCard Title="Item tiles" Subtitle="DrnItemTile: category tint, amount bottom-right, one state mark top-right, name under the box.">
+					<ChildContent>
+						<div class="drn-item-grid">
+							<DrnItemTile Icon="lunch_dining" Tint=@DrnItemTile.Category.Food Name="Burger" Amount=@(12) />
+							<DrnItemTile Icon="water_full" Tint=@DrnItemTile.Category.Drink Name="Large water" Amount=@(3) />
+							<DrnItemTile Icon="medical_services" Tint=@DrnItemTile.Category.Medical Name="Medkit" Selected=@true />
+							<DrnItemTile Icon="shield" Tint=@DrnItemTile.Category.Armor Name="Vest" Equipped=@true />
+							<DrnItemTile Icon="swords" Tint=@DrnItemTile.Category.Weapon Name="Crowbar" Marker="2" />
+							<DrnItemTile Icon="construction" Tint=@DrnItemTile.Category.Tool Name="Toolgun" Status=@DrnItemTile.State.Warning />
+							<DrnItemTile Icon="gavel" Tint=@DrnItemTile.Category.Tool Name="Lockpick" Status=@DrnItemTile.State.Blocked />
+							<DrnItemTile Icon="key" Tint=@DrnItemTile.Category.Other Name="Keys" Status=@DrnItemTile.State.Locked />
+							<DrnItemTile Icon="backpack" Tint=@DrnItemTile.Category.Gear Name="Backpack" />
+							<DrnItemTile Icon="menu_book" Tint=@DrnItemTile.Category.Other Name="Notebook" Amount=@(1250) />
+							<DrnItemTile Empty=@true EmptyIcon="shield" Name="Armor" />
+						</div>
+						<div class="drn-item-grid">
+							<DrnItemTile Icon="lunch_dining" Tint=@DrnItemTile.Category.Food Name="Apple" Caption="$5" Selected=@true />
+							<DrnItemTile Icon="medical_services" Tint=@DrnItemTile.Category.Medical Name="Medkit" Caption="$75" CaptionTone=@DrnBadge.Tone.Danger />
+							<DrnItemTile Compact=@true Icon="lunch_dining" Tint=@DrnItemTile.Category.Food Amount=@(4) Marker="1" />
+							<DrnItemTile Compact=@true Icon="swords" Tint=@DrnItemTile.Category.Weapon Marker="2" Selected=@true />
+							<DrnItemTile Compact=@true Empty=@true Marker="3" />
+							<DrnItemTile Icon="water_full" Tint=@DrnItemTile.Category.Drink Name="Dragging" Dragging=@true />
+							<DrnItemTile Empty=@true EmptyIcon="backpack" Name="Drop here" DropState=@DrnItemTile.Drop.Valid />
+							<DrnItemTile Empty=@true EmptyIcon="shield" Name="Can't drop" DropState=@DrnItemTile.Drop.Invalid />
+						</div>
+						<div class="drn-item-grid">
+							<DrnItemTile Image="ui/drn/weapons/ar_4_icon.png" TrueColour=@true Tint=@DrnItemTile.Category.Weapon Name="M4" />
+							<DrnItemTile Image="ui/drn/weapons/sg_5_icon.png" TrueColour=@true Tint=@DrnItemTile.Category.Weapon Name="MP5" Amount=@(2) Selected=@true />
+							<DrnItemTile Image="ui/drn/weapons/crowbar_icon.png" TrueColour=@true Tint=@DrnItemTile.Category.Weapon Name="Crowbar" Marker="3" />
+							<DrnItemTile Image="ui/drn/weapons/physgun_icon.png" TrueColour=@true Tint=@DrnItemTile.Category.Tool Name="Physics gun" Status=@DrnItemTile.State.Locked />
+							<DrnItemTile Compact=@true Image="ui/drn/weapons/ar_4_icon.png" TrueColour=@true Tint=@DrnItemTile.Category.Weapon Marker="1" />
+							<DrnItemTile Mini=@true Image="ui/drn/weapons/sg_5_icon.png" TrueColour=@true Tint=@DrnItemTile.Category.Weapon Marker="2" />
+						</div>
+					</ChildContent>
+				</DrnCard>
+				<div class="drn-grid cols-2">
+					<DrnDetailSlot Placeholder="Pick an item" Icon="shopping_bag" />
+					<DrnDetailSlot Chosen=@true>
+						<ChildContent>
+							<DrnListRow Icon="lunch_dining" Title="Apple" Detail="$5 each · You own 5">
+								<ChildContent>
+									<DrnButton Text="Buy for $5" Icon="shopping_cart" Compact=@true Variant=@DrnButton.Kind.Primary />
+								</ChildContent>
+							</DrnListRow>
+						</ChildContent>
+					</DrnDetailSlot>
+				</div>
+				<DrnCard Title="Sub-menu and scroll area" Subtitle="DrnTabs Chips with counts over a DrnScrollArea; the rail uses DrnTabs Vertical with counts.">
+					<ChildContent>
+						<DrnScrollArea class="gallery-scroll" Flush=@true>
+							<Header>
+								<DrnTabs Chips=@true Items=@chips Selected=@chip Changed=@((string id) => { chip = id; }) />
+							</Header>
+							<ChildContent>
+								@for ( var i = 1; i <= 12; i++ )
+								{
+									var n = i;
+									<DrnListRow Icon="chair" Title=@($"Prop {n}") Detail="models/props/chair.vmdl" Selectable=@true Selected=@(n == 2) />
+								}
+							</ChildContent>
+						</DrnScrollArea>
+					</ChildContent>
+				</DrnCard>
+				<DrnCard Title="Settings group" Subtitle="DrnSettingRow: label column, control column, rows aligned.">
+					<ChildContent>
+						<div class="drn-settings">
+							<DrnSettingRow Label="Show details" Hint="Below each prop.">
+								<ChildContent>
+									<DrnTabs Items=@toggle Selected=@detail Changed=@((string id) => { detail = id; }) />
+								</ChildContent>
+							</DrnSettingRow>
+							<DrnSettingRow Label="Rope length" Hint="Units, 10–2,000.">
+								<ChildContent>
+									<DrnField Numeric=@true Value=@amount Changed=@((string v) => { amount = v; }) />
+								</ChildContent>
+							</DrnSettingRow>
+							<DrnSettingRow Label="Owner only" Disabled=@true>
+								<ChildContent>
+									<DrnTabs Items=@toggle Selected="off" />
+								</ChildContent>
+							</DrnSettingRow>
+						</div>
+					</ChildContent>
+				</DrnCard>
+				<DrnCard Title="Page blocks" Subtitle="drn-split, drn-identity, drn-meta, drn-dot, drn-swatch, drn-key, DrnSettingNote, drn-actions.">
+					<ChildContent>
+						<div class="drn-split">
+							<div class="drn-split-main">
+								<DrnListRow Icon="storefront" Title="Ace Hardware" Detail="Hardware · owned" Selectable=@true Selected=@true>
+									<ChildContent>
+										<div class="drn-meta">
+											<div class="drn-dot success"></div>
+											<Label class="drn-caption" Text="42 m" />
+											<IconPanel class="drn-icon drn-muted" Text="north_east" />
+										</div>
+									</ChildContent>
+								</DrnListRow>
+								<DrnListRow Icon="local_hospital" Title="City Hospital" Detail="Medical · NPC on duty" Selectable=@true>
+									<ChildContent>
+										<div class="drn-meta">
+											<div class="drn-dot"></div>
+											<Label class="drn-caption" Text="180 m" />
+										</div>
+									</ChildContent>
+								</DrnListRow>
+							</div>
+							<div class="drn-split-side drn-raised">
+								<div class="drn-identity">
+									<div class="drn-avatar"><IconPanel class="drn-icon" Text="person" /></div>
+									<div class="drn-identity-text">
+										<Label class="drn-heading" Text="Alex Mercer" />
+										<Label class="drn-caption" Text="Owner · Ace Hardware" />
+									</div>
+								</div>
+								<div class="drn-row-layout">
+									<div class="drn-swatch selected" style="background-color: #C0392B;"></div>
+									<div class="drn-swatch" style="background-color: #2E86C1;"></div>
+									<div class="drn-swatch" style="background-color: #28B463;"></div>
+								</div>
+							</div>
+						</div>
+						<div class="drn-settings">
+							<DrnSettingRow Label="Open menu" Hint="Home, Jobs, Shop…">
+								<ChildContent>
+									<DrnButton class="drn-key" Text="M" Compact=@true />
+									<DrnButton Text="Off" Compact=@true Variant=@DrnButton.Kind.Ghost />
+								</ChildContent>
+							</DrnSettingRow>
+							<DrnSettingNote Tag="Conflict" Text="Also bound to Inventory. Pick another key." Kind=@DrnBadge.Tone.Danger />
+						</div>
+						<div class="drn-actions">
+							<Label class="drn-caption" Text="Changes apply at the next payroll." />
+							<DrnButton Text="Cancel" Compact=@true Variant=@DrnButton.Kind.Ghost />
+							<DrnButton Text="Save" Compact=@true Variant=@DrnButton.Kind.Primary />
+						</div>
+					</ChildContent>
+				</DrnCard>
+				<DrnCard Title="Controls" Subtitle="DrnToggle, DrnSelect, DrnPager, DrnConfirmRow, DrnConfirm and a context menu (right-click the row).">
+					<ChildContent>
+						<div class="drn-settings">
+							<DrnSettingRow Label="Show names" Hint="Above players.">
+								<ChildContent>
+									<DrnToggle Value=@showNames Changed=@((bool v) => { showNames = v; }) />
+								</ChildContent>
+							</DrnSettingRow>
+							<DrnSettingRow Label="Owner only" Disabled=@true>
+								<ChildContent>
+									<DrnToggle Value=@true Disabled=@true />
+								</ChildContent>
+							</DrnSettingRow>
+							<DrnSettingRow Label="Store type">
+								<ChildContent>
+									<DrnSelect Options=@storeTypes Selected=@storeType Changed=@((string id) => { storeType = id; }) />
+								</ChildContent>
+							</DrnSettingRow>
+						</div>
+						<DrnListRow Icon="person" Title="Alex Mercer" Detail="Right-click for actions" @ref="contextRow" />
+						<DrnPager Offset=@pageOffset PageSize=@(24) Total=@(130) Changed=@((int o) => { pageOffset = o; }) />
+						@if ( confirmingDiscard )
+						{
+							<DrnConfirmRow Question="Discard 3 Medkits? This can't be undone." ConfirmText="Discard" ConfirmIcon="delete"
+								Confirmed=@(() => { confirmingDiscard = false; }) Cancelled=@(() => { confirmingDiscard = false; }) />
+						}
+						else
+						{
+							<div class="drn-actions">
+								<DrnButton Text="Discard" Icon="delete" Compact=@true Pressed=@(() => { confirmingDiscard = true; }) />
+								<DrnButton Text="Sell house" Icon="sell" Compact=@true Variant=@DrnButton.Kind.Danger
+									PressedFrom=@((Panel b) => { DrnConfirm.Open( b, "Sell this house?", "You get $12,500. Your keys stop working at once.", "Sell", () => { } ); }) />
+							</div>
+						}
+					</ChildContent>
+				</DrnCard>
+				<DrnCard Title="Text, colour and tooltips" Subtitle="DrnTextArea, DrnColorPicker (swatches + hex), DrnTooltip on hover.">
+					<ChildContent>
+						<DrnTextArea Label="Announcement" Placeholder="Write to the whole city…" Value=@letter MaxLength=@(280)
+							Hint="Shown to every player for one minute." Changed=@((string t) => { letter = t; }) />
+						<DrnColorPicker Value=@pickedColor AllowCustom=@true Changed=@((string c) => { pickedColor = c; }) />
+						<div class="drn-row-layout">
+							<DrnButton Icon="info" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="A plain tooltip on an icon button" />
+							<DrnButton Text="Locked" Icon="lock" Compact=@true Disabled=@false @ref="tooltipButton" />
+						</div>
+					</ChildContent>
+				</DrnCard>
+				<DrnCard Title="Late header actions" Subtitle="Actions that appear or change after the first render: Apply after 3 s, a count every 2 s.">
+					<Actions>
+						<DrnBadge Text=@($"Staff online {LateCount}") Kind=@DrnBadge.Tone.Accent />
+						@if ( LateReady )
+						{
+							<DrnButton Text="Apply" Icon="check" Compact=@true Variant=@DrnButton.Kind.Primary />
+						}
+					</Actions>
+					<ChildContent>
+						<Label class="drn-caption" Text=@(LateReady ? "Loaded: Apply is in the header." : "Loading…") />
+					</ChildContent>
+				</DrnCard>
+				<DrnCard Title="Page" Subtitle="DrnPage: header, pinned toolbar, one scrolling body, inline state.">
+					<ChildContent>
+						<div class="drn-row-layout gallery-pages">
+							<DrnPage class="drn-surface" Title="Shop" Subtitle="Prices include city tax.">
+								<Actions>
+									<DrnButton Text="Reload" Icon="refresh" Compact=@true Variant=@DrnButton.Kind.Ghost />
+								</Actions>
+								<Toolbar>
+									<DrnSearch Placeholder="Search the shop" Value=@query Changed=@((string q) => { query = q; }) />
+								</Toolbar>
+								<ChildContent>
+									<div class="drn-stat-row">
+										<DrnStat Icon="account_balance_wallet" Value="$1,250" Label="Wallet" />
+										<DrnStat Icon="schedule" Value="$85" Label="Next salary" Tone=@DrnBadge.Tone.Success />
+									</div>
+									<div class="drn-grid cols-2">
+										<DrnCard Title="Medical" Subtitle="3 items" />
+										<DrnCard Title="Food" Subtitle="12 items" />
+										<DrnCard Title="Tools" Subtitle="4 items" />
+									</div>
+									<DrnListRow Icon="medical_services" Title="Medkit" Detail="$250 · heals 50" Selectable=@true Selected=@true />
+									<DrnListRow Icon="lunch_dining" Title="Burger" Detail="$25 · food" Selectable=@true />
+									<DrnListRow Icon="construction" Title="Toolgun" Detail="$900 · building" Selectable=@true />
+									<DrnListRow Icon="key" Title="Lockpick" Detail="$400 · illegal" />
+									<DrnListRow Icon="shield" Title="Armor" Detail="$600 · 100 armor" />
+								</ChildContent>
+							</DrnPage>
+							<DrnPage class="drn-surface" Title="Property" State=@DrnPage.Status.Error
+								StateDetail="The server didn't answer. Your doors are unchanged." Retry=@(() => { }) />
+						</div>
+					</ChildContent>
+				</DrnCard>
+				<DrnCard Title="Jobs">
+					<ChildContent>
+						<DrnListRow Icon="local_police" Title="Police Officer" Detail="Salary $85 · 3 of 6 slots" Selected=@true Pressed=@(() => { })>
+							<ChildContent><DrnBadge Text="Open" Kind=@DrnBadge.Tone.Success /></ChildContent>
+						</DrnListRow>
+						<DrnListRow Icon="local_hospital" Title="Medic" Detail="Salary $70 · Full" Pressed=@(() => { })>
+							<ChildContent><DrnBadge Text="Full" Kind=@DrnBadge.Tone.Warning /></ChildContent>
+						</DrnListRow>
+						<DrnListRow Icon="gavel" Title="Mayor" Detail="Elected role" Pressed=@(() => { })>
+							<ChildContent><DrnBadge Text="Vote" Kind=@DrnBadge.Tone.Accent /></ChildContent>
+						</DrnListRow>
+						<DrnProgress Value=@(0.62f) />
+					</ChildContent>
+				</DrnCard>
+				<DrnCard Title="Empty state">
+					<ChildContent>
+						<DrnEmptyState Icon="inventory_2" Title="No items yet" Detail="Buy items from a shop or pick them up in the city.">
+							<ChildContent><DrnButton Text="Open shop" Variant=@DrnButton.Kind.Primary Compact=@true /></ChildContent>
+						</DrnEmptyState>
+					</ChildContent>
+				</DrnCard>
+			</div>
+		</div>
+		<div class="drn-footer">
+			<Label class="drn-caption drn-grow" Tokenize=@false Text="Changes apply when you confirm." />
+			<DrnButton Text="Cancel" />
+			<DrnButton Text="Confirm" Variant=@DrnButton.Kind.Primary />
+		</div>
+	</div>
+</root>
+
+@code {
+	/// <summary>Width in px for checking narrow layouts; 0 fills the screen.</summary>
+	[Property] public int PreviewWidth { get; set; }
+
+	private string tab = "home", section = "all", chip = "all", detail = "on", query = "", amount = "250", recipient = "Alex";
+	private bool showNames = true, confirmingDiscard;
+	private string storeType = "general";
+	private int pageOffset;
+	private DrnListRow contextRow;
+	private string letter = "", pickedColor = "#1E88E5";
+	private DrnButton tooltipButton;
+	private bool contextBound;
+
+	// Right-click menu on the sample row, bound once the row exists.
+	private void BindContext()
+	{
+		if ( tooltipButton.IsValid() ) DrnTooltip.Set( tooltipButton, "Locked", "Unlocks at level 5." );
+		if ( contextBound || !contextRow.IsValid() ) return;
+		contextBound = true;
+		DrnMenuPopup.OnRightClick( contextRow, menu =>
+		{
+			menu.AddHeading( "Alex Mercer" );
+			menu.AddItem( "Send money", "payments", () => { } );
+			menu.AddItem( "Copy name", "content_copy", () => { } );
+			menu.AddDivider();
+			menu.AddItem( "Report", "flag", () => { }, danger: true );
+		} );
+	}
+	private static readonly System.Collections.Generic.List<DrnSelect.Option> storeTypes = new()
+	{
+		new( "general", "General store", "storefront" ), new( "gun", "Gun store", "target" ), new( "car", "Car lot", "directions_car" ),
+		new( "hardware", "Hardware", "construction" ), new( "armour", "Armour", "shield", Disabled: true ),
+	};
+	private StyleSheet palette;
+	// Element references, as an owner would keep them for focus restore.
+	private DrnButton closeButton = null;
+	private readonly Dictionary<string, Panel> tabElements = new();
+
+	private static readonly IReadOnlyList<DrnTabs.Tab> tabs = new DrnTabs.Tab[]
+	{
+		new( "home", "Home", "home" ),
+		new( "jobs", "Jobs", "work", "4" ),
+		new( "shop", "Shop", "storefront" ),
+		new( "inventory", "Inventory", "backpack" ),
+		new( "property", "Property", "house" ),
+		new( "staff", "Staff", "shield_person", Disabled: true ),
+	};
+
+	private static readonly IReadOnlyList<DrnTabs.Tab> sections = new DrnTabs.Tab[]
+	{
+		new( "all", "All items", "apps", Count: 42 ),
+		new( "weapons", "Weapons", "swords", Count: 6 ),
+		new( "food", "Food", "restaurant", Count: 18 ),
+		new( "tools", "Tools", "build", Count: 1250 ),
+	};
+
+	private static readonly IReadOnlyList<DrnTabs.Tab> chips = new DrnTabs.Tab[]
+	{
+		new( "all", "All", Count: 128 ),
+		new( "furniture", "Furniture", Count: 40 ),
+		new( "walls", "Walls", Count: 22 ),
+		new( "lights", "Lights", Count: 9 ),
+		new( "signs", "Signs", Count: 0 ),
+	};
+
+	private static readonly IReadOnlyList<DrnTabs.Tab> toggle = new DrnTabs.Tab[] { new( "on", "On" ), new( "off", "Off" ) };
+
+	protected override void OnTreeFirstBuilt()
+	{
+		base.OnTreeFirstBuilt();
+		if ( !Game.IsEditor ) { Enabled = false; return; }
+		Panel.StyleSheet.Load( DrnThemedPanel.ComponentSheet );
+		Panel.StyleSheet.Load( "/Roleplay/Client/Interface/Theme/DrnThemeGallery.razor.scss" );
+	}
+
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		// Developer tool: never shown in a real game, only in the editor.
+		if ( !Game.IsEditor ) { Enabled = false; return; }
+		if ( Panel != null ) DrnThemeSheet.Bind( Panel, ref palette );
+		BindContext();
+	}
+
+	// Late header actions: the card and its header must follow these without a Revision.
+	private RealTimeSince lateOpened = 0;
+	private bool LateReady => lateOpened > 3f;
+	private int LateCount => (int)(lateOpened / 2f) % 7;
+
+	protected override int BuildHash() => HashCode.Combine( HashCode.Combine( tab, section, query, PreviewWidth, chip, detail, LateReady, LateCount ),
+		showNames, storeType, pageOffset, confirmingDiscard, letter, pickedColor );
+}

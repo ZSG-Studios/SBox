@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-05: buying a business-site building makes you owner. The host's own quote, reservation, purchase and business
+       ownership sync run unchanged (copied or compiled at build time) over the real profile, title and business journals
+       on in-memory storage. Scene, aim, door bindings, settings and network are stand-ins.
+       Run: dotnet run \-\-project ServerTests/PropertyBuy/PropertyBuy.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Gameplay/TestJournal.cs" />
+    <Compile Include="$(Rp)/Core/Server/Accounts/*.Server.cs;$(Rp)/Modules/Characters/Server/Profile*.Server.cs;$(Rp)/Modules/Characters/Server/PropertyMarket.Profiles.Server.cs;$(Rp)/Modules/Characters/Server/BusinessLedger.Profiles.Server.cs;$(Rp)/Modules/Economy/Server/*.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Property/Server/PropertyAccess.Server.cs;$(Rp)/Modules/Property/Server/PropertyAcquisition.Server.cs;$(Rp)/Modules/Property/Server/PropertyJournal.Server.cs;$(Rp)/Modules/Property/Server/PropertyRelease.Server.cs;$(Rp)/Modules/Property/Server/PropertySnapshot.Server.cs;$(Rp)/Modules/Property/Server/PropertyVacancy.Server.cs;$(Rp)/Modules/Property/Server/PropertyOwners.Server.cs" />
+    <Compile Include="$(Rp)/Core/Server/GameManager.PropertyReservation.Server.cs;$(Rp)/Core/Server/GameManager.PropertyQuotes.Server.cs;$(Rp)/Api/Jobs.cs;$(Rp)/Core/Server/DrnWriterLock.Server.cs;$(Rp)/Modules/Economy/Server/PropertyIntents/PropertyIntentJournal.Server.cs" />
+    <Compile Include="$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Modules/Business/Server/BusinessBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessContractBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessApplicationBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessLogMerge.Server.cs;$(Rp)/Modules/Business/Server/BusinessAbsence.Server.cs;$(Rp)/Modules/Business/Server/BusinessPayouts.Server.cs;$(Rp)/Modules/Business/Server/BusinessLedger.Server.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/CityBudgetPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Core>$(MSBuildProjectDirectory)/$(Rp)/Core/Server</Core>
+      <Market>$([System.IO.File]::ReadAllText('$(Core)/GameManager.PropertyMarket.Server.cs'))</Market>
+      <Upkeep>$([System.IO.File]::ReadAllText('$(Core)/GameManager.PropertyUpkeep.Server.cs'))</Upkeep>
+      <Api>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Business/Server/Businesses.Server.cs'))</Api>
+      <Shared>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Property/Shared/GameManager.PropertyMarket.cs'))</Shared>
+      <Reason>$([System.Text.RegularExpressions.Regex]::Match($(Shared), 'public enum PropertyMarketReason[^\{]*\{[^\}]*\}').Value)</Reason>
+      <Titles>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Property/Server/PropertyTitleLookup.Server.cs'))</Titles>
+      <Refund>$([System.Text.RegularExpressions.Regex]::Match($(Market), '(?s)internal static Guid PropertyRefundReceipt\(.*?%3B').Value)</Refund>
+      <Pace>$([System.Text.RegularExpressions.Regex]::Match($(Market), '(?s)\tprivate void PaceProperty\(.*?\r?\n\t\}').Value)</Pace>
+      <Disabled>$([System.Text.RegularExpressions.Regex]::Match($(Market), '(?s)\tprivate PropertyMarketReason\? PropertyMarketDisabled\(.*?\r?\n\t\}').Value)</Disabled>
+      <Quote>$([System.Text.RegularExpressions.Regex]::Match($(Market), '(?s)\tprivate PropertyMarketReason QuotePropertyReason\(.*?\r?\n\t\}').Value)</Quote>
+      <Send>$([System.Text.RegularExpressions.Regex]::Match($(Market), '(?s)\tprivate void SendPropertyQuote\(.*?\r?\n\t\}').Value)</Send>
+      <Complete>$([System.Text.RegularExpressions.Regex]::Match($(Market), '(?s)\tprivate void CompletePropertyPurchase\(.*?\r?\n\t\}').Value)</Complete>
+      <Buy>$([System.Text.RegularExpressions.Regex]::Match($(Market), '(?s)\tprivate PropertyMarketReason BuyProperty\(.*?\r?\n\t\}').Value)</Buy>
+      <Sync>$([System.Text.RegularExpressions.Regex]::Match($(Upkeep), '(?s)\tprivate void SyncBusinessPremises\(.*?\r?\n\t\}').Value)</Sync>
+      <For>$([System.Text.RegularExpressions.Regex]::Match($(Api), '(?s)internal static string ForPremises\(.*?%3B').Value)</For>
+      <Get>$([System.Text.RegularExpressions.Regex]::Match($(Api), 'internal static BusinessRecord Get\( string id \) =>[^\r\n]*').Value)</Get>
+      <Owner>$([System.Text.RegularExpressions.Regex]::Match($(Api), '(?s)internal static DrnBusinessRefusal SetOwner\(.*?return result%3B\s*\}').Value)</Owner>
+      <Title>$([System.Text.RegularExpressions.Regex]::Match($(Titles), 'internal readonly record struct PropertyDoorTitle\([^\r\n]*\r?\n\{[\s\S]*?\r?\n\}').Value)</Title>
+      <Status>$([System.Text.RegularExpressions.Regex]::Match($(Titles), 'internal enum PropertyLookupStatus[^\r\n]*').Value)</Status>
+      <Lookup>$([System.Text.RegularExpressions.Regex]::Match($(Titles), '(?s)\tinternal PropertyLookupStatus Lookup\(.*?\r?\n\t\}').Value)</Lookup>
+      <Current>$([System.Text.RegularExpressions.Regex]::Match($(Titles), '(?s)\tprivate bool IsCurrent\(.*?current\.Price == expected\.Price\)%3B').Value)</Current>
+    </PropertyGroup>
+    <Error Condition="'$(Refund)' == '' or '$(Pace)' == '' or '$(Disabled)' == '' or '$(Quote)' == '' or '$(Send)' == '' or '$(Complete)' == '' or '$(Buy)' == '' or '$(Sync)' == '' or '$(For)' == '' or '$(Get)' == '' or '$(Owner)' == '' or '$(Title)' == '' or '$(Status)' == '' or '$(Lookup)' == '' or '$(Current)' == ''" Text="A copied member was not found in its source file" />
+    <ItemGroup>
+      <Copied Include="using DarkRPNext%3B using System.Security.Cryptography%3B using System.Text%3B" />
+      <Copied Include="$([MSBuild]::Escape($(Reason)))" />
+      <Copied Include="public sealed partial class GameManager {%0A$([MSBuild]::Escape($(Refund)))%0A$([MSBuild]::Escape($(Pace)))%0A$([MSBuild]::Escape($(Disabled)))%0A$([MSBuild]::Escape($(Quote)))" />
+      <Copied Include="$([MSBuild]::Escape($(Send)))%0A$([MSBuild]::Escape($(Complete)))%0A$([MSBuild]::Escape($(Buy)))%0A$([MSBuild]::Escape($(Sync)))%0A}" />
+      <Copied Include="namespace DarkRPNext {%0A$([MSBuild]::Escape($(Status)))%0A$([MSBuild]::Escape($(Title)))%0Ainternal sealed partial class PropertyTitleLookup {%0A$([MSBuild]::Escape($(Lookup)))%0A$([MSBuild]::Escape($(Current)))%0A}%0Ainternal static partial class Businesses {%0A$([MSBuild]::Escape($(For)))%0A$([MSBuild]::Escape($(Get)))%0A$([MSBuild]::Escape($(Owner)))%0A} }" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(Copied)" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Members.g.cs" /></ItemGroup>
+  </Target>
+</Project>

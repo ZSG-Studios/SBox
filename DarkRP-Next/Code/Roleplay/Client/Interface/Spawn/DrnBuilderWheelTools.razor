@@ -1,0 +1,219 @@
+@using System
+@using System.Collections.Generic
+@using System.Globalization
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* The middle-mouse tool picker (UI-Plan §7 "Middle mouse: quick tool selection"). With the tool gun out, pressing
+   the tool menu key (middle mouse by default) opens a wheel of the approved tools; point at one and release, or
+   click it. A tool with a wheel of its own (the builder's shapes) keeps the key for that wheel. Selection goes through
+   DrnSpawnTools.Select, so the host still checks the tool. Mounted inside DrnBuilderWheel. *@
+<root>
+    @if ( open )
+    {
+        <div class="wheel drn-surface" @ref="Wheel">
+            @for ( var i = 0; i < tools.Count; i++ )
+            {
+                var index = i;
+                var tool = tools[i];
+                <div class="slot drn-item @(index == hovered ? "selected" : "") @(tool.Approved ? "" : "disabled")" style="@SlotStyle( index )"
+                     @onclick=@(() => Choose( tool ))>
+                    <div class="drn-item-box">
+                        <IconPanel class="drn-icon glyph" Text=@tool.Icon />
+                    </div>
+                </div>
+            }
+            <div class="middle">
+                <IconPanel class="drn-icon glyph large" Text=@(Shown?.Icon ?? "build") />
+                <Label class="drn-label name" Tokenize=@false Text=@(Shown?.Title ?? "Tools") />
+                <Label class="drn-caption drn-muted note" Tokenize=@false Text=@Note() />
+            </div>
+        </div>
+    }
+</root>
+
+@code {
+    internal sealed record Entry( string Mode, string Title, string Icon )
+    {
+        public bool Approved => DrnSpawnTools.Approved( Mode );
+    }
+
+    private const float Radius = 0.41f;
+    // Within this share of the wheel's half width around the middle, nothing is pointed at.
+    private const float DeadZone = 0.22f;
+
+    // Set by rp_dev_tool_wheel (DrnBuilderWheelTools.Dev.cs) in the editor dev session only.
+    private static bool devOpen;
+    private bool open;
+    private bool preview;
+    private Connection opener;
+    private Player pawn;
+    private PlayerInventory inventory;
+    private Toolgun toolgun;
+    private ToolMode mode;
+    private List<Entry> tools = new();
+    private int hovered = -1;
+
+    // The wheel is up: the HUD's Use prompt stays out of its way (DrnUsePrompt.ViewerReady).
+    internal static bool Showing { get; private set; }
+
+    public Panel Wheel { get; set; }
+
+    private Entry Shown => hovered >= 0 && hovered < tools.Count ? tools[hovered] : tools.FirstOrDefault( t => DrnSpawnTools.IsCurrent( t.Mode ) );
+
+    private string Note() => hovered >= 0 && hovered < tools.Count && !tools[hovered].Approved ? DrnSpawnTools.Unavailable
+        : hovered >= 0 ? "Release to use" : "Point at a tool";
+
+    /// <summary>The tool gun is out, its mode has no menu of its own and no other menu is open.</summary>
+    private bool CanOpen( bool capture = false )
+    {
+        var player = Player.FindLocalPlayer();
+        if ( Connection.Local is not { IsActive: true } local || !player.IsValid() || !player.Active ||
+             player.GameObject.IsDestroyed || player.Scene != Game.ActiveScene || player.Health <= 0 ||
+             !ReferenceEquals( player.Network.Owner, local ) ) return false;
+        var bag = player.GetComponent<PlayerInventory>();
+        if ( !bag.IsValid() || !bag.Active || !ReferenceEquals( bag.Network.Owner, local ) ||
+             bag.ActiveWeapon is not Toolgun gun || !gun.IsValid() || !ReferenceEquals( gun.Inventory, bag ) ) return false;
+        // The host can disable the stock default before another mode is selected.
+        if ( gun.GameObject is null || gun.GameObject.IsDestroyed ) return false;
+        var current = gun.GetCurrentMode();
+        if ( current is null ? DrnSpawnTools.NoBuilding :
+             !current.IsValid() || !current.Active || !string.IsNullOrEmpty( current.MenuAction ) ) return false;
+        if ( CityOverlay.ActiveOverlay( player.Scene ) != null ) return false;
+        if ( SpawnMenuHost.IsOpen || Inventory.IsOpen || Input.Down( "Score" ) || !Hud.IsVisible( HudElement.ToolMenu ) ) return false;
+        // Chat, typed text, a reply reader and input a screen already took come before building (UI-Plan, Input priority).
+        if ( capture && (Game.IsMainMenuVisible || Input.Suppressed || Input.EscapePressed || Input.Pressed( "Chat" ) ||
+             InputFocus.Current != null || InputFocus.Next != null ||
+             player.Scene.GetAllComponents<PrivateReplies>().Any( reader => reader.HandlesInput )) ) return false;
+
+        if ( !capture )
+            return ReferenceEquals( opener, local ) && ReferenceEquals( pawn, player ) &&
+                ReferenceEquals( inventory, bag ) && ReferenceEquals( toolgun, gun ) && ReferenceEquals( mode, current );
+
+        opener = local;
+        pawn = player;
+        inventory = bag;
+        toolgun = gun;
+        mode = current;
+        return true;
+    }
+
+    private bool StillOpen() => preview ? devOpen && DrnDevSession.Active : CanOpen();
+
+    public override void Tick()
+    {
+        base.Tick();
+        if ( !open )
+        {
+            preview = devOpen && DrnDevSession.Active;
+            if ( preview || Input.Pressed( "ToolMenu" ) && CanOpen( true ) ) Open();
+        }
+        else if ( !StillOpen() || (!preview && Input.EscapePressed) )
+        {
+            if ( Input.EscapePressed ) Input.EscapePressed = false;
+            Close( false );
+        }
+        else
+        {
+            // With the cursor free the release normally arrives as OnMouseUp; this catches it when it reaches game input.
+            if ( !preview && Input.Released( "ToolMenu" ) ) Close( true );
+            else Point();
+        }
+        SetClass( "open", open );
+        Showing = open;
+        // Only while open does the picker take the mouse (frees the cursor, stops the view turning).
+        Style.PointerEvents = open ? PointerEvents.All : PointerEvents.None;
+    }
+
+    private void Open()
+    {
+        tools = DrnSpawnTools.Available().Where( a => DrnSpawnTools.Approved( a.Type.TargetType.Name ) )
+            .Select( a => new Entry( a.Type.TargetType.Name, DrnSpawnTools.Title( a.Type ), a.Type.Icon ?? "build" ) )
+            .ToList();
+        hovered = -1;
+        if ( tools.Count == 0 ) { Close( false ); return; }
+        open = true;
+        StateHasChanged();
+    }
+
+    private void Close( bool choose )
+    {
+        // Either release can arrive after the last hover update. Never commit the cached slot.
+        if ( choose && open )
+        {
+            var index = PointedIndex();
+            if ( index >= 0 ) { Choose( tools[index] ); return; }
+        }
+        open = false;
+        Showing = false;
+        devOpen = false;
+        opener = null;
+        pawn = null;
+        inventory = null;
+        toolgun = null;
+        mode = null;
+        StateHasChanged();
+    }
+
+    public override void OnDeleted()
+    {
+        Showing = false;
+        base.OnDeleted();
+    }
+
+    private void Choose( Entry tool )
+    {
+        // Mouse-up and click may arrive before the next Tick or after a different wheel opened.
+        if ( !open || IsDeleting || !tools.Any( entry => ReferenceEquals( entry, tool ) ) ) return;
+        var allowed = StillOpen() && !Input.EscapePressed && tool.Approved;
+        Close( false );
+        if ( allowed && DrnSpawnTools.Select( tool.Mode ) ) Sound.Play( "sounds/kenney/ui/ui.button.press.sound" );
+    }
+
+    /// <summary>Hovered slot from the cursor's direction out of the wheel's middle.</summary>
+    private int PointedIndex()
+    {
+        if ( !Wheel.IsValid() || Wheel.IsDeleting || tools.Count == 0 ) return -1;
+        var size = Wheel.Box.Rect.Size;
+        if ( !float.IsFinite( size.x ) || !float.IsFinite( size.y ) || size.x <= 0 || size.y <= 0 ) return -1;
+        var local = Wheel.MousePosition - size * 0.5f;
+        var distance = local.Length;
+        if ( !float.IsFinite( distance ) || distance < size.x * 0.5f * DeadZone ) return -1;
+        var angle = MathF.Atan2( local.x, -local.y ).RadianToDegree();
+        var slice = 360f / tools.Count;
+        return ((int)MathF.Round( angle / slice )).UnsignedMod( tools.Count );
+    }
+
+    private void Point()
+    {
+        var previous = hovered;
+        hovered = PointedIndex();
+        if ( hovered != previous )
+        {
+            if ( hovered >= 0 ) Sound.Play( "sounds/kenney/ui/ui.button.over.sound" );
+            StateHasChanged();
+        }
+    }
+
+    protected override void OnMouseUp( MousePanelEvent e )
+    {
+        base.OnMouseUp( e );
+        if ( !open || e.MouseButton != MouseButtons.Middle ) return;
+        e.StopPropagation();
+        Close( true );
+    }
+
+    private string SlotStyle( int index )
+    {
+        var angle = (index * 360f / Math.Max( 1, tools.Count )).DegreeToRadian();
+        float x = MathF.Sin( angle ), y = -MathF.Cos( angle );
+        return $"left: {N( 50 + x * Radius * 100 )}%; top: {N( 50 + y * Radius * 100 )}%;";
+    }
+
+    private static string N( float value ) => value.ToString( "0.###", CultureInfo.InvariantCulture );
+
+    protected override int BuildHash() => HashCode.Combine( open, hovered, tools, DrnSpawnTools.PolicyRevision );
+}

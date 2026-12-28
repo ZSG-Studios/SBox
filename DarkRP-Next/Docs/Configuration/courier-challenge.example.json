@@ -1,0 +1,7 @@
+{
+  "Enabled": false,
+  "ShowChallengeProgress": true,
+  "TargetDeliveries": 3,
+  "DurationSeconds": 300,
+  "MinimumSecondsBetweenStarts": 0
+}

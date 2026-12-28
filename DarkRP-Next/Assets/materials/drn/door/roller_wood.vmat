@@ -1,0 +1,20 @@
+// Original painted wood for the nine fitted Downtown roller panels.
+Layer0
+{
+	shader "shaders/standard.shader"
+
+	F_SPECULAR 1
+	g_flModelTintAmount "1.000"
+	g_vColorTint "[1.000000 1.000000 1.000000 0.000000]"
+	TextureColor "materials/drn/door/oak_color.png"
+	g_bFogEnabled "1"
+	TextureMetalness "[0.020000 0.020000 0.020000 0.000000]"
+	TextureNormal "materials/drn/door/oak_normal.png"
+	TextureRoughness "materials/drn/door/oak_rough.png"
+	TextureAmbientOcclusion "[1.000000 1.000000 1.000000 0.000000]"
+
+	SystemAttributes
+	{
+		PhysicsSurfaceProperties "wood"
+	}
+}

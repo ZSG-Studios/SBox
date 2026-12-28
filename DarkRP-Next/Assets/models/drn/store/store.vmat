@@ -1,0 +1,16 @@
+// DarkRP Next store props: one material, flat colours from a palette texture (build-store.ps1).
+Layer0
+{
+    shader "shaders/standard.shader"
+    F_SPECULAR 1
+    F_METALNESS_TEXTURE 1
+    TextureColor "models/drn/store/store_color.png"
+    TextureNormal "[0.5 0.5 1 1]"
+    TextureRoughness "models/drn/store/store_roughness.png"
+    TextureMetalness "models/drn/store/store_metalness.png"
+    TextureAmbientOcclusion "[1 1 1 1]"
+    g_flRoughnessScaleFactor "1"
+    g_flModelTintAmount "1"
+    g_vColorTint "[1 1 1 1]"
+    SystemAttributes { PhysicsSurfaceProperties "metal" }
+}

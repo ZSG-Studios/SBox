@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-45: the editor dev session's owner, employee, duty, Mayor and funded toggles. The whole Business dev stand-in and the
+       shared business types are compiled unchanged; the network and the dev session are stand-ins.
+       Run: dotnet run \-\-project ServerTests/DevToggles/DevToggles.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Mod>../../Code/Roleplay/Modules/Business/Shared</Mod>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Mod)/DrnBusiness.cs;$(Mod)/GameManager.Business.Dev.cs;$(Mod)/GameManager.Business.DevApplications.cs;$(Mod)/GameManager.Business.DevContracts.cs" />
+  </ItemGroup>
+</Project>

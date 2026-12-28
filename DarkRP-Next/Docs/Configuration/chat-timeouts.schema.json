@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dedicated public chat timeouts",
+  "description": "Map individual SteamID64 strings to UTC expiry instants. The host checks the individual account range, duplicate keys and a 65,536 UTF-16 unit file limit. An empty object clears the list.",
+  "type": "object",
+  "maxProperties": 1024,
+  "propertyNames": {
+    "pattern": "^76561[0-9]{12}(?![\\s\\S])",
+    "description": "Canonical individual SteamID64 from 76561197960265729 through 76561202255233023."
+  },
+  "additionalProperties": {
+    "type": "string",
+    "format": "date-time",
+    "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z(?![\\s\\S])"
+  }
+}

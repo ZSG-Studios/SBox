@@ -1,0 +1,61 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+<root class="tool-shortcuts">
+    @if (!covered && step is { } shown)
+    {
+        @if (shown.Picking)
+        {
+            <div class="picker" @key=@shown>
+                <DrnQuickTools @ref="shown.Picker" />
+            </div>
+        }
+        else
+        {
+            <DrnPage @key=@shown Title="Tool shortcuts" Subtitle=@shown.Summary>
+                <ChildContent>
+                    @if (!string.IsNullOrEmpty(feedback))
+                    {
+                        <label class="drn-caption">@feedback</label>
+                    }
+                    @if (shown.Captions != null)
+                    {
+                        <div class="drn-grid cols-2" @key=@shown.Captions>
+                            @for (int i=0;i<10;i++)
+                            {
+                                var col=i;
+                                var slot=shown.Slots[col];
+                                <DrnButton @key=@slot @ref="slot.Button" Text=@(PositionText(shown.Captions[col])) Compact=@true
+                                    Pressed=@(() => { Click(shown,slot,col); }) />
+                            }
+                        </div>
+                    }
+                    @if (shown.Review != null)
+                    {
+                        <DrnCard Raised=@true>
+                            <ChildContent>
+                                <label class="drn-text">@(PositionText(shown.Review))</label>
+                            </ChildContent>
+                        </DrnCard>
+                    }
+                    <div class="drn-row-layout" @key=@shown.Primary>
+                        @if (shown.PrimaryText != null)
+                        {
+                            <DrnButton @ref="shown.Primary.Button" Text=@shown.PrimaryText Variant=@DrnButton.Kind.Primary
+                                Pressed=@(() => { Click(shown,shown.Primary); }) />
+                        }
+                        @if (shown.Mode != null)
+                        {
+                            <DrnButton @ref="shown.Cancel.Button" Text="Cancel" Variant=@DrnButton.Kind.Ghost
+                                Pressed=@(() => { Click(shown,shown.Cancel); }) />
+                        }
+                    </div>
+                </ChildContent>
+            </DrnPage>
+        }
+    }
+</root>

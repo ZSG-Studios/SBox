@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-42: every [Sync] member is on a reviewed list, and the staff log search answers nobody but a permitted
+       caller. The real link and log types on stand-ins; the reply RPC's body is swapped for a recorder. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Log>../../Code/Roleplay/Modules/Logging</Log>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs;$(Log)/Shared/DrnLog.Types.cs;$(Log)/Server/DrnLogLink.Server.cs" />
+    <Using Include="Sandbox" />
+    <None Include="../../Code/Roleplay/**/*.cs" LinkBase="sources" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="Link" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Shared>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Log)/Shared/DrnLogLink.cs'))</Shared>
+      <Body>$([System.Text.RegularExpressions.Regex]::Match($(Shared), '(?s)private void Reply\(.*?\r?\n\t\}').Value)</Body>
+      <Swapped>$(Shared.Replace($(Body), 'private void Reply( Guid recipient, Guid request, bool ok, string message, string json ) => Wire.Add( recipient, ok, message, json )%3B'))</Swapped>
+    </PropertyGroup>
+    <Error Condition="'$(Body)' == ''" Text="DrnLogLink.Reply was not found." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Link.g.cs" Overwrite="true" Lines="$([MSBuild]::Escape($(Swapped)))" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Link.g.cs" /></ItemGroup>
+  </Target>
+</Project>

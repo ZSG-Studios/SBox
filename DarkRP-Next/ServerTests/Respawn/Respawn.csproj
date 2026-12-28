@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-05: downed to respawn. The real request handler and SpawnPlayer (Code/GameLoop/GameManager.cs, read only) and the
+       real medical gate, death, give-up and spawned handlers are copied unchanged at build time; MedicalBook is compiled. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../../Code/Roleplay/Modules/Medical/Shared/DrnMedical.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Game>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/GameLoop/GameManager.cs'))</Game>
+      <Flow>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../Code/Roleplay/Modules/Medical/Shared/GameManager.Medical.Flow.cs'))</Flow>
+      <Spawn>$([System.Text.RegularExpressions.Regex]::Match($(Game), '(?s)\tpublic Player SpawnPlayer\( PlayerData playerData, bool force = false \).*?\r?\n\t\}').Value)</Spawn>
+      <Live>$([System.Text.RegularExpressions.Regex]::Match($(Game), '(?s)\tprivate Player FindLivePlayer\(.*?;\r?\n').Value)</Live>
+      <Current>$([System.Text.RegularExpressions.Regex]::Match($(Game), '(?s)\tprivate bool IsCurrentPlayerData\(.*?;\r?\n').Value)</Current>
+      <Observers>$([System.Text.RegularExpressions.Regex]::Match($(Game), '(?s)\tprivate void DestroyObservers\(.*?\r?\n\t\}').Value)</Observers>
+      <Request>$([System.Text.RegularExpressions.Regex]::Match($(Game), '(?s)\tinternal void RequestRespawn\(\).*?\r?\n\t\}').Value)</Request>
+      <Gate>$([System.Text.RegularExpressions.Regex]::Match($(Flow), '(?s)\tinternal void MedicalRespawning\(.*?\r?\n\t\}').Value)</Gate>
+      <Spawned>$([System.Text.RegularExpressions.Regex]::Match($(Flow), '(?s)\tinternal void MedicalSpawned\(.*?\r?\n\t\}').Value)</Spawned>
+      <Died>$([System.Text.RegularExpressions.Regex]::Match($(Flow), '(?s)\tinternal void MedicalDied\(.*?\r?\n\t\}').Value)</Died>
+      <GiveUp>$([System.Text.RegularExpressions.Regex]::Match($(Flow), '(?s)\tprivate \(DrnMedicalRefusal, string\) MedicalGiveUp\(.*?\r?\n\t\}').Value)</GiveUp>
+      <Pawn>$([System.Text.RegularExpressions.Regex]::Match($(Flow), '(?s)\tprivate Player MedicalPawn\(.*?\r?\n\t\}').Value)</Pawn>
+      <Spot>$([System.Text.RegularExpressions.Regex]::Match($(Flow), '(?s)\tprivate sealed class MedicalReviveSpot.*?\r?\n\t\}').Value)</Spot>
+    </PropertyGroup>
+    <Error Condition="'$(Spawn)' == '' or '$(Live)' == '' or '$(Current)' == '' or '$(Observers)' == '' or '$(Request)' == '' or '$(Gate)' == '' or '$(Spawned)' == '' or '$(Died)' == '' or '$(GiveUp)' == '' or '$(Pawn)' == '' or '$(Spot)' == ''" Text="A respawn member was not found; update the copy" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" Lines="using DarkRPNext%3B%0Apublic sealed partial class GameManager%0A{%0A$([MSBuild]::Escape($(Spawn)))%0A$([MSBuild]::Escape($(Live)))%0A$([MSBuild]::Escape($(Current)))%0A$([MSBuild]::Escape($(Observers)))%0A$([MSBuild]::Escape($(Request)))%0A$([MSBuild]::Escape($(Gate)))%0A$([MSBuild]::Escape($(Spawned)))%0A$([MSBuild]::Escape($(Died)))%0A$([MSBuild]::Escape($(GiveUp)))%0A$([MSBuild]::Escape($(Pawn)))%0A$([MSBuild]::Escape($(Spot)))%0A}" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Members.g.cs" /></ItemGroup>
+  </Target>
+</Project>

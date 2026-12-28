@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Server civic proposal allowlist",
+  "type": "object",
+  "propertyNames": {
+    "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])"
+  },
+  "additionalProperties": {
+    "type": "object",
+    "required": ["Question", "Labels"],
+    "additionalProperties": false,
+    "properties": {
+      "Question": { "type": "string", "minLength": 1, "maxLength": 160 },
+      "Labels": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 6,
+        "uniqueItems": true,
+        "items": { "type": "string", "minLength": 1, "maxLength": 48 }
+      }
+    }
+  }
+}

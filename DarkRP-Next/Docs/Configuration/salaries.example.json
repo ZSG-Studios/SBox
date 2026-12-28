@@ -1,0 +1,7 @@
+{
+  "IntervalSeconds": 300,
+  "Amounts": {
+    "drn.citizen": 25,
+    "drn.courier": 40
+  }
+}

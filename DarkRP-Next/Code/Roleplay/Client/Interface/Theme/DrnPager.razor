@@ -1,0 +1,65 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Pagination under a long list: previous, "25–48 of 130", next. Hidden when everything fits on one page.
+   The owner keeps Offset (first row shown, 0-based) and asks the server for the page Changed gives it.
+   Total unknown (the server sends pages without a count): leave Total at -1 and set HasMore; it shows "Page N". *@
+<root>
+	@if ( Shown )
+	{
+		var first = Math.Max( 0, Offset );
+		<DrnButton Icon="chevron_left" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="Previous page"
+			Disabled=@(Busy || first <= 0) Pressed=@(() => { Turn( -1 ); }) />
+		<Label class="drn-caption drn-pager-text" Tokenize=@false Text=@Caption( first ) />
+		<DrnButton Icon="chevron_right" Compact=@true Variant=@DrnButton.Kind.Ghost Tooltip="Next page"
+			Disabled=@(Busy || !CanGoOn( first )) Pressed=@(() => { Turn( 1 ); }) />
+	}
+</root>
+
+@code {
+	/// <summary>Index of the first row shown, 0-based.</summary>
+	[Parameter] public int Offset { get; set; }
+	[Parameter] public int PageSize { get; set; } = 24;
+	/// <summary>All rows; -1 when the server doesn't say (then use <see cref="HasMore"/>).</summary>
+	[Parameter] public int Total { get; set; } = -1;
+	/// <summary>Only when Total is unknown: true if the server said there is a next page.</summary>
+	[Parameter] public bool HasMore { get; set; }
+	/// <summary>Called with the new Offset.</summary>
+	[Parameter] public Action<int> Changed { get; set; }
+	/// <summary>True while a page request is out: both buttons wait.</summary>
+	[Parameter] public bool Busy { get; set; }
+
+	public DrnPager() => AddClass( "drn-pager" );
+
+	private bool Known => Total >= 0;
+
+	private bool Shown => PageSize > 0 && (Known ? Total > PageSize : Offset > 0 || HasMore);
+
+	private bool CanGoOn( int first ) => Known ? first + PageSize < Total : HasMore;
+
+	private string Caption( int first )
+	{
+		if ( !Known ) return $"Page {DrnFormat.Number( first / PageSize + 1 )}";
+		var last = Math.Min( Total, first + PageSize );
+		return $"{DrnFormat.Number( first + 1 )}–{DrnFormat.Number( last )} of {DrnFormat.Number( Total )}";
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "hidden", !Shown );
+	}
+
+	private void Turn( int direction )
+	{
+		if ( PageSize <= 0 ) return;
+		var next = Math.Max( 0, Offset + direction * PageSize );
+		if ( Known ) next = Math.Min( next, Math.Max( 0, (Total - 1) / PageSize * PageSize ) );
+		else if ( direction > 0 && !HasMore ) return;
+		if ( next != Offset ) Changed?.Invoke( next );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Offset, PageSize, Total, HasMore, Busy );
+}

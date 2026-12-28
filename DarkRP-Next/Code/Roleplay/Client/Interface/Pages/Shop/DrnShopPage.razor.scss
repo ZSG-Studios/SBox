@@ -1,0 +1,26 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+DrnShopPage {
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+
+	// Larger tiles than the inventory's: the shop has the room, and the pictures are what people shop by.
+	.drn-item-grid .drn-item {
+		width: $drn-shop-box;
+		.drn-item-box { width: $drn-shop-box; height: $drn-shop-box; }
+		.drn-item-plate { width: $drn-shop-plate; height: $drn-shop-plate; }
+		.drn-item-box .drn-item-plate .drn-item-glyph { font-size: $drn-tile-large; }
+		.drn-item-image { width: $drn-shop-image; height: $drn-shop-image; }
+	}
+	// The empty slot is tall: its prompt sits in the middle, not against the left edge.
+	.drn-detail-slot .drn-detail-empty { justify-content: center; }
+	// The chosen item's card runs to the bottom of the menu beside the shelf.
+	.drn-split { flex-grow: 1; align-items: stretch; }
+	.drn-split-side > .drn-detail-slot { flex-grow: 1; }
+	.drn-split-side > .drn-detail-slot.chosen { justify-content: flex-start; }
+	.picked-detail { gap: $drn-inline-gap; }
+	.chosen-picture { justify-content: center; align-items: center; }
+	.picked-detail Label { text-align: center; justify-content: center; }
+}

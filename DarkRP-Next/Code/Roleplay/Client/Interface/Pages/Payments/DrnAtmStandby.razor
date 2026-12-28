@@ -1,0 +1,22 @@
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits PanelComponent
+
+<root class="drn-atm-standby @(Fascia ? "fascia" : "idle")">
+	@if ( Fascia )
+	{
+		<span>DOWNTOWN TRUST</span>
+	}
+	else
+	{
+		<div class="identity"><div class="mark"></div><span>ATM</span></div>
+		<div class="rule"></div>
+		<div class="hint"><IconPanel Text="touch_app" /><span>Press Use to start</span></div>
+	}
+</root>
+
+@code {
+	public bool Fascia { get; set; }
+	protected override int BuildHash() => Fascia ? 1 : 0;
+}

@@ -1,0 +1,51 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Layout, gaps and the centred column come from DrnPage and Theme's drn-identity, drn-split, drn-grid,
+// drn-section, drn-swatch and drn-actions blocks. Only sizes that are this page's own live here.
+.drn-character-page {
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+}
+
+// The Appearance card's own root: one full-width column, like a card placed straight in the page.
+.drn-appearance-card {
+	flex-direction: column;
+	flex-shrink: 0;
+	width: 100%;
+	min-width: 0;
+	> .drn-split.appearance-error {
+		flex-wrap: wrap;
+		> .drn-split-side { max-width: 100%; }
+		> .drn-split-main { flex-basis: $drn-setting-control; }
+		> .drn-split-main > .drn-actions { flex-wrap: wrap; }
+	}
+	// The preview grows with the menu; the choices take the rest.
+	> .drn-split > .drn-split-side { width: auto; flex-basis: 32%; min-width: $drn-side-width; max-width: calc( $drn-tile-size * 9 ); }
+	// Wider than that, the preview is taller than a 21:9 menu; at 4:3 it is shorter than the choices. Both columns end level.
+	> .drn-split { align-items: stretch; }
+	> .drn-split > .drn-split-side > .drn-card:last-child { flex-grow: 1; }
+	> .drn-split > .drn-split-main > .drn-card:last-child { flex-grow: 1; }
+	> .drn-split > .drn-split-main {
+		flex-direction: column;
+		gap: $drn-section-gap;
+	}
+	// At 130% on 4:3 the four actions were wider than their column and covered the preview card: tighter
+	// padding keeps them on one line, and a longer label wraps instead of spilling left.
+	> .drn-split > .drn-split-main > .drn-actions {
+		flex-wrap: wrap;
+		> .drn-btn { padding: 0 $drn-space-sm; }
+	}
+}
+
+// The model preview fills the side column at the detail media height; the camera background follows the theme.
+.drn-character-preview {
+	width: 100%;
+	height: auto;
+	min-height: $drn-detail-media;
+	aspect-ratio: 0.8;
+	flex-shrink: 0;
+	border-radius: $drn-radius-md;
+	cursor: pointer;
+}

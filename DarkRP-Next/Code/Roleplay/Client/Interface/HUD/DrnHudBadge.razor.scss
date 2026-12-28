@@ -1,0 +1,36 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+DrnHudBadge {
+	width: $drn-card-badge;
+	height: $drn-card-badge;
+	flex-shrink: 0;
+	position: relative;
+	z-index: 1;
+	align-items: center;
+	justify-content: center;
+	border-radius: $drn-card-badge;
+	pointer-events: none;
+
+	// White shapes, tinted inline. Each file's box is centred on the drawn shape and leaves it 22.5 high.
+	.art {
+		position: relative;
+		width: $drn-card-art;
+		height: $drn-card-art;
+		flex-shrink: 0;
+		background-size: contain;
+		background-position: center;
+		background-repeat: no-repeat;
+		&.favorite, &.favorite_border { background-image: url( /UI/drn/hud/bar-heart.svg ); }
+		&.shield { background-image: url( /UI/drn/hud/bar-shield.svg ); }
+		&.bolt { background-image: url( /UI/drn/hud/bar-bolt.svg ); }
+		&.restaurant { background-image: url( /UI/drn/hud/bar-fork.svg ); }
+		&.water_drop { background-image: url( /UI/drn/hud/bar-drop.svg ); }
+	}
+
+	DrnArmorShield {
+		position: relative;
+		width: $drn-card-shield;
+		height: $drn-card-shield;
+		.rating { font-size: $drn-card-rating; font-weight: 700; }
+	}
+}

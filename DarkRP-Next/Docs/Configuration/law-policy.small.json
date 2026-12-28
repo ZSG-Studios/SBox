@@ -1,0 +1,6 @@
+{
+  "AnnounceEnactment": false,
+  "MaxActiveLaws": 5,
+  "MaxTextLength": 120,
+  "ProposalCooldownSeconds": 300
+}

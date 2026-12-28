@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Server building model policy",
+  "type": "object",
+  "additionalProperties": false,
+  "default": {},
+  "properties": {
+    "Allowed": { "$ref": "#/$defs/paths" },
+    "Blocked": { "$ref": "#/$defs/paths" }
+  },
+  "$defs": {
+    "paths": {
+      "type": "array",
+      "maxItems": 512,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "maxLength": 256,
+        "pattern": "^[a-z0-9_-]+(?:[./][a-z0-9_-]+)*\\.vmdl(?![\\s\\S])"
+      }
+    }
+  }
+}

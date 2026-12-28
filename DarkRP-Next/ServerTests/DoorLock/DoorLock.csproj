@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U6-37, the property owner journey: a player's open, lock and unlock request for an authored property door. The host
+       file PropertyDoorInteraction.Server.cs is compiled as it is and the authored-door check is copied unchanged. Who holds
+       Use and Lock is a stand-in here; the real rights and their revoking are PropertyLive.
+       Run: dotnet run \-\-project ServerTests/DoorLock/DoorLock.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS8632;CS0649</NoWarn>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <Property>../../Code/Roleplay/Modules/Property</Property>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="$(Property)/Server/PropertyDoorInteraction.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyDoor" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Shared>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Property)/Shared/PropertyDoorInteraction.cs'))</Shared>
+      <Authored>$([System.Text.RegularExpressions.Regex]::Match($(Shared), '(?s)private bool TryResolveAuthored\(.*?return true;\r?\n\t\}').Value)</Authored>
+      <Hosts>$([System.Text.RegularExpressions.Regex]::Match($(Shared), '(?s)internal bool TryResolveHostDoor\(.*?TryResolveAuthored\( false[^%3B]*%3B').Value)</Hosts>
+      <Remote>$([System.Text.RegularExpressions.Regex]::Match($(Shared), '(?s)partial void UseOnHost\( Connection caller \)%3B.*?partial void LockStateOnHost\( Connection caller, bool locked \)%3B').Value)</Remote>
+    </PropertyGroup>
+    <Error Condition="'$(Authored)' == '' Or '$(Hosts)' == '' Or '$(Remote)' == ''" Text="Review the members copied from PropertyDoorInteraction.cs." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Door.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="$([MSBuild]::Escape('namespace DarkRPNext%3b public sealed partial class PropertyDoorInteraction {'))%0A$([MSBuild]::Escape($(Authored)))%0A$([MSBuild]::Escape($(Hosts)))%0A$([MSBuild]::Escape($(Remote)))%0Ainternal void Lock( Connection caller, bool locked ) => LockStateOnHost( caller, locked )%3b%0Ainternal void Use( Connection caller ) => UseOnHost( caller )%3b%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Door.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

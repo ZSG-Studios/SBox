@@ -1,0 +1,45 @@
+Core/Server/Accounts/ProfileJournal.Server.cs|internal abstract partial class ProfileJournal|DarkRPNext|private bool TryAppendLinked( LinkedIntent pair )
+Core/Server/Accounts/ProfileJournal.Server.cs|internal abstract partial class ProfileJournal|DarkRPNext|private void AppendExclusive( AccountIndex index, Entry entry
+Modules/Equipment/Server/GameManager.ItemDrops.Server.cs|public sealed partial class GameManager||private void SendItemDropResult(
+Modules/Services/Server/GameManager.Services.Server.cs|public sealed partial class GameManager||private void SendServiceResult(
+Modules/Services/Server/GameManager.Services.Server.cs|public sealed partial class GameManager||internal void ServicesEditOnHost(
+Modules/Voting/Server/GameManager.Voting.Server.cs|public sealed partial class GameManager||private void HandleVote(
+Modules/Voting/Server/GameManager.Voting.Server.cs|public sealed partial class GameManager||private void HandlePetition(
+Modules/Voting/Server/GameManager.Election.Server.cs|public sealed partial class GameManager||private void StandForOffice(
+Modules/Voting/Server/GameManager.Election.Server.cs|public sealed partial class GameManager||private bool BeginElectionRequest(
+Modules/Voting/Server/GameManager.Election.Server.cs|public sealed partial class GameManager||private void WithdrawNomination(
+Modules/Business/Server/GameManager.Business.Server.cs|public sealed partial class GameManager||private void SendBusinessResult(
+Modules/Commerce/Server/GameManager.CommerceResults.Server.cs|public sealed partial class GameManager||private void SendCommerceResult(
+Modules/Banking/Server/GameManager.Banking.Server.cs|public sealed partial class GameManager||private void SendBankResult(
+Modules/Moderation/Server/GameManager.Reports.Server.cs|public sealed partial class GameManager||private void ReportBusy(
+Modules/Moderation/Server/GameManager.Reports.Server.cs|public sealed partial class GameManager||private bool TrySubmitReport(
+Modules/Moderation/Server/GameManager.Reports.Server.cs|public sealed partial class GameManager||private void TakeOldestAvailableReport(
+Modules/Moderation/Server/GameManager.Reports.Server.cs|public sealed partial class GameManager||private bool TryChangeReportClaim(
+Modules/Moderation/Server/GameManager.Reports.Server.cs|public sealed partial class GameManager||private bool CloseOpenReport(
+Core/Server/GameManager.ReadPace.Server.cs|public sealed partial class GameManager||internal bool TakeReadBudget(
+Core/Server/GameManager.PropertyGrants.Server.cs|public sealed partial class GameManager||private void ApplyAccess(
+Core/Server/GameManager.Builders.Server.cs|public sealed partial class GameManager||private void ManageBuilderAccess(
+Modules/Parties/Server/GameManager.Parties.Server.cs|public sealed partial class GameManager||private void PartyActOnHost(
+Modules/Jobs/Server/GameManager.AddonJobs.Server.cs|public sealed partial class GameManager||private void HandleAddonJob(
+Modules/Moderation/Server/GameManager.StaffMessages.Server.cs|public sealed partial class GameManager||private bool TrySendStaffMessage(
+Modules/Law/Server/GameManager.Government.Server.cs|public sealed partial class GameManager||private void HandleGovernmentAction(
+Modules/Medical/Shared/GameManager.Medical.Flow.cs|public sealed partial class GameManager||private void MedicalHandle(
+Modules/Property/Server/PropertyDoorInteraction.Server.cs|public sealed partial class GameManager||internal void TrySetPropertyDoorLockState(
+Modules/Stores/Server/GameManager.StoreSites.Server.cs|public sealed partial class GameManager||private void StoreReloadOnHost(
+Modules/Stores/Server/GameManager.StoreSites.Server.cs|public sealed partial class GameManager||private bool TrySaveStoreSites(
+Modules/Stores/Server/GameManager.StoreSites.Server.cs|public sealed partial class GameManager||private void SaveStoreSites(
+Modules/Vehicles/Server/GameManager.GarageGuest.Server.cs|public sealed partial class GameManager||private void HandleGarageGuest(
+Modules/Vehicles/Server/GameManager.GarageGuest.Server.cs|internal sealed partial class GarageBindings|DarkRPNext|private string EditGuestCore(
+Modules/Moderation/Server/DrnStaffAdmin.Server.cs|public sealed partial class DrnStaffAdmin|DarkRPNext|private bool Paced( Connection actor )
+Modules/Communication/Shared/DrnCommsHost.cs|public sealed partial class DrnCommsHost|DarkRPNext|private static void HandleAction(
+Modules/Communication/Shared/DrnCommsHost.cs|public sealed partial class DrnCommsHost|DarkRPNext|internal static DrnCommsRefusal DeliverLetter(
+Modules/Communication/Shared/DrnCommsHost.cs|public sealed partial class DrnCommsHost|DarkRPNext|public static int PostEvent(
+Modules/Building/Shared/DrnBuildLifetime.cs|public sealed partial class DrnBuildLifetime : IPhysgunEvent|DarkRPNext|void IPhysgunEvent.OnPhysgunGrab(
+Modules/Stores/Server/GameManager.StoreCounter.Server.cs|public sealed partial class GameManager||private void StoreCounterOnHost(
+Modules/Stores/Server/GameManager.StoreCounter.Server.cs|public sealed partial class GameManager||private bool CounterUnderRoof(
+Modules/Stores/Server/GameManager.StoreCounter.Server.cs|public sealed partial class GameManager||private bool CounterSeesDoor(
+Modules/Downtown/DowntownDoors.cs|internal sealed partial class DowntownDoor|DarkRPNext|private void HandleKeys(
+Modules/Banking/Server/GameManager.Banking.Server.cs|public sealed partial class GameManager||private void PickupOnHost(
+Core/Server/GameManager.Builders.Server.cs|public sealed partial class GameManager||private void ClearAllShares(
+Core/Server/GameManager.Tenancy.Server.cs|public sealed partial class GameManager||internal void TickTenancy(
+Core/Server/GameManager.Tenancy.Server.cs|public sealed partial class GameManager||private void TenancyRequestOnHost(

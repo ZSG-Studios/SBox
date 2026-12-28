@@ -1,0 +1,72 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Single-line text field: label above, entry box (optional prefix such as "$"), one hint or error line below. *@
+<root>
+	@if ( !string.IsNullOrEmpty( Label ) )
+	{
+		<Label class="drn-label drn-field-label" Tokenize=@false Text=@Label />
+	}
+	<div class="drn-field-box">
+		@if ( !string.IsNullOrEmpty( Prefix ) )
+		{
+			<Label class="drn-field-prefix drn-muted" Tokenize=@false Text=@Prefix />
+		}
+		<TextEntry @ref="entry" Placeholder=@Placeholder Text=@Value MaxLength=@MaxLength Numeric=@Numeric
+			Disabled=@Disabled TabIndex=@(Disabled ? -1 : 0) OnTextEdited=@Edited />
+	</div>
+	@if ( !string.IsNullOrEmpty( Error ) )
+	{
+		<Label class="drn-caption drn-danger-text drn-field-note" Tokenize=@false Text=@Error />
+	}
+	else if ( !string.IsNullOrEmpty( Hint ) )
+	{
+		<Label class="drn-caption drn-muted drn-field-note" Tokenize=@false Text=@Hint />
+	}
+</root>
+
+@code {
+	private TextEntry entry = null;
+
+	/// <summary>Short label above the box, e.g. "Amount".</summary>
+	[Parameter] public string Label { get; set; }
+	[Parameter] public string Placeholder { get; set; }
+	/// <summary>Current text. The owner keeps it and passes it back.</summary>
+	[Parameter] public string Value { get; set; }
+	/// <summary>Called on every edit with the new text.</summary>
+	[Parameter] public Action<string> Changed { get; set; }
+	/// <summary>Digits only (TextEntry.Numeric). Parse and range-check in the owner; the server checks again.</summary>
+	[Parameter] public bool Numeric { get; set; }
+	/// <summary>Muted text inside the box before the entry, e.g. "$".</summary>
+	[Parameter] public string Prefix { get; set; }
+	/// <summary>One muted line under the box.</summary>
+	[Parameter] public string Hint { get; set; }
+	/// <summary>Replaces Hint and turns the border red, e.g. "More than your wallet".</summary>
+	[Parameter] public string Error { get; set; }
+	[Parameter] public bool Disabled { get; set; }
+	[Parameter] public int MaxLength { get; set; } = 64;
+
+	/// <summary>The text entry, for focus.</summary>
+	public TextEntry Entry => entry;
+
+	public DrnField() => AddClass( "drn-field" );
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "focused", entry.IsValid() && ReferenceEquals( InputFocus.Current, entry ) );
+		SetClass( "invalid", !string.IsNullOrEmpty( Error ) );
+		SetClass( "disabled", Disabled );
+	}
+
+	private void Edited( string text )
+	{
+		if ( Disabled ) return;
+		Value = text;
+		Changed?.Invoke( text );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Label, Placeholder, Value, Numeric, Prefix, Hint, Error, Disabled );
+}

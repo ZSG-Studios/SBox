@@ -1,0 +1,131 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits PanelComponent
+
+<root style="pointer-events: none;">
+    @if ( ShowActivity() )
+    {
+        var colors = DrnTheme.Current;
+        <div class="activity" style="background-color: @colors.Panel; color: @colors.Text; pointer-events: none;">
+            <IconPanel Text="cloud_download" style=@($"color: {colors.Text}; pointer-events: none;") />
+            <label>Loading</label>
+        </div>
+    }
+</root>
+
+@code {
+    private Panel styledRoot;
+    protected override void OnTreeBuilt()
+    {
+        base.OnTreeBuilt();
+        var root = Panel;
+        if ( !root.IsValid() || root.IsDeleting || ReferenceEquals( root, styledRoot ) ) return;
+        root.Style.PointerEvents = PointerEvents.None;
+        styledRoot = root;
+        root.StyleSheet.Load( "/Roleplay/Client/Interface/Combat/DrnCloudActivity.razor.scss" );
+    }
+
+    // The tracker exposes one aggregate bit, not a request or a completion result.
+#if !SERVER
+    private sealed record Visit( Scene Scene, GameManager Manager, Connection Viewer, Guid Id, long Account, Player Pawn );
+    private Visit loadingVisit;
+    private bool waitForIdle;
+#endif
+
+    private bool ShowActivity()
+    {
+#if SERVER
+        return false;
+#else
+        if ( Application.IsDedicatedServer ) return false;
+        if ( !CloudLoadTracker.IsLoading )
+        {
+            loadingVisit = null;
+            waitForIdle = false;
+            return false;
+        }
+        if ( waitForIdle ) return false;
+
+        var viewer = Connection.Local;
+        var pawn = Player.FindLocalPlayer();
+        if ( !OwnsPawn( viewer, pawn ) )
+        {
+            // Never carry a busy interval across a lost or replaced owner.
+            waitForIdle = true;
+            loadingVisit = null;
+            return false;
+        }
+        loadingVisit ??= new Visit( Scene, GameManager.Current, viewer, viewer.Id, viewer.SteamId.Value, pawn );
+
+        if ( !DrnFocus.Has || Game.IsOnMenu || Game.IsMainMenuVisible ||
+            !GamePreferences.DrawHud || !GamePreferences.DrawCrosshair ||
+            !Scene.Camera.IsValid() || !Scene.Camera.Active ) return false; // Not the aggregate Crosshair mask: the DarkRP crosshair styles veto the stock reticle there.
+
+        // HUD listeners run during the visibility query. Recheck before using the pawn.
+        if ( !OwnsPawn( viewer, pawn ) )
+        {
+            waitForIdle = true;
+            loadingVisit = null;
+            return false;
+        }
+        if ( !CloudLoadTracker.IsLoading ||
+            (pawn.HiddenHud & HudElement.Crosshair) != 0 || Input.Suppressed ||
+            SpawnMenuHost.IsOpen || Inventory.IsOpen || InputFocus.Current != null || InputFocus.Next != null ||
+            CityOverlay.ActiveOverlay( Scene ) != null ||
+            Scene.Get<DrnScoreboard>().IsValid() ||
+            Scene.GetAllComponents<PrivateReplies>().Any( view => view.HandlesInput || view.CoversEditor ) ||
+            Scene.GetAllComponents<PlayerObserver>().Any( ghost => ghost.IsValid() && ghost.Active &&
+                ReferenceEquals( ghost.Network.Owner, viewer ) ) ) return false;
+
+        var bag = pawn.GetComponent<PlayerInventory>();
+        if ( !bag.IsValid() || bag.GameObject.IsDestroyed || !bag.Active || !bag.Network.IsOwner ||
+            !ReferenceEquals( bag.Network.Owner, viewer ) || !ReferenceEquals( bag.Player, pawn ) ||
+            bag.ActiveWeapon is not BaseSandboxWeapon weapon || !weapon.IsValid() || !weapon.Active ||
+            weapon.GameObject.IsDestroyed || weapon.Scene != Scene || !ReferenceEquals( weapon.Owner, pawn ) ||
+            !ReferenceEquals( weapon.Inventory, bag ) || weapon.Slot < 0 || weapon.Slot >= bag.MaxSlots ) return false;
+
+        if ( weapon is CameraWeapon or SniperWeapon { IsScoped: true } or IronSightsWeapon { IsAiming: true } ||
+            weapon is Physgun physgun && physgun._state.IsValid() ) return false;
+        if ( weapon is Toolgun toolgun )
+        {
+            var mode = toolgun.GetCurrentMode();
+            if ( !mode.IsValid() || !mode.Active || mode is BuilderTool builder && builder.ShapeMenu.IsOpen ) return false;
+        }
+        return true;
+#endif
+    }
+
+#if !SERVER
+    private bool OwnsPawn( Connection viewer, Player pawn )
+    {
+        if ( !Active || GameObject.IsDestroyed || !Scene.IsValid() || Scene.IsDestroyed ||
+            Scene.IsEditor || Scene != Game.ActiveScene || !Networking.IsActive ||
+            viewer is not { IsActive: true } || !ReferenceEquals( Connection.Local, viewer ) ||
+            viewer.Id == Guid.Empty || !ReferenceEquals( Connection.Find( viewer.Id ), viewer ) ||
+            GameManager.Current == null || GameManager.Current.Scene != Scene ||
+            !pawn.IsValid() || !pawn.Active || !pawn.IsLocalPlayer || pawn.GameObject.IsDestroyed ||
+            pawn.Scene != Scene || !(pawn.Health > 0) || !ReferenceEquals( pawn.Network.Owner, viewer ) ||
+            !ReferenceEquals( pawn, Player.FindLocalPlayer() ) ) return false;
+
+        return loadingVisit is not { } visit ||
+            (ReferenceEquals( visit.Scene, Scene ) && ReferenceEquals( visit.Manager, GameManager.Current ) &&
+             ReferenceEquals( visit.Viewer, viewer ) && visit.Id == viewer.Id &&
+             visit.Account == viewer.SteamId.Value && ReferenceEquals( visit.Pawn, pawn ));
+    }
+#endif
+
+    protected override int BuildHash() => ShowActivity() ? HashCode.Combine( true, DrnTheme.Revision ) : 0;
+
+    protected override void OnDisabled()
+    {
+#if !SERVER
+        if ( loadingVisit != null ) waitForIdle = true;
+        loadingVisit = null;
+#endif
+        styledRoot = null;
+        base.OnDisabled();
+    }
+}

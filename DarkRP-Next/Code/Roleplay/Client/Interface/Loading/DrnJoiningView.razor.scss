@@ -1,0 +1,126 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// Arrival art sizes and tones (text and shade over the picture). Everything else comes from DrnTokens.
+$join-text: #fffaf5;
+$join-text-soft: #e8e0db;           // destination and tip lines
+$join-shadow: #090708;              // behind the stage and percentage
+$join-shade-top: rgba(10,8,9,.26);
+$join-shade-clear: rgba(10,8,9,0);
+$join-shade-mid: rgba(10,8,9,.24);
+$join-shade-floor: rgba(10,8,9,.95);
+$join-title: 36px;                  // "DarkRP Next" when the wordmark image is missing
+$join-track: 8px;                   // progress bar height
+$join-track-radius: 4px;
+$join-track-fill: rgba(255,245,232,.25);
+$join-cancel: 50px;                 // Cancel button height
+$join-hc-panel: #100e10;            // high contrast: solid panel behind the journey
+$join-hc-text: white;
+$join-stage: 32px;                  // stage and percentage
+$join-line: 18px;                   // destination and tip lines
+$join-wordmark-inset: -3px;         // the wordmark picture has a clear margin left of the logo; this lines it up with the text
+
+DrnJoiningView {
+	position: absolute;
+	left: 0; right: 0; top: 0; bottom: 0;
+	overflow: hidden;
+	color: $join-text;
+	font-family: $drn-font;
+	pointer-events: none;
+
+	.skyline, .shade {
+		position: absolute;
+		left: 0; right: 0; top: 0; bottom: 0;
+		pointer-events: none;
+	}
+	.skyline {
+		background-image: url("/ui/drn/downtown-arrival.png");
+		background-size: cover;
+		background-position: center center;
+	}
+	.shade {
+		background-image: linear-gradient( to bottom, $join-shade-top 0%, $join-shade-clear 40%, $join-shade-mid 60%, $join-shade-floor 92% );
+	}
+
+	.identity {
+		position: absolute;
+		left: 6%; top: 9%; width: 54%;
+		pointer-events: none;
+	}
+	.wordmark { width: $drn-wordmark-width; height: $drn-wordmark-height; max-width: 100%; object-fit: contain; margin-left: $join-wordmark-inset; }
+	.title { font-size: $join-title; font-weight: $drn-weight-heavy; }
+	.journey {
+		position: absolute;
+		left: 6%; right: 6%; bottom: 6%;
+		flex-direction: column;
+		gap: $drn-space-md;
+		pointer-events: none;
+	}
+	.status, .footer {
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: space-between;
+		gap: $drn-space-md;
+	}
+	.lines { flex-direction: column; flex-shrink: 1; min-width: 0; gap: $drn-nudge; }
+	.stage, .percent {
+		font-size: $join-stage;
+		font-weight: $drn-weight-bold;
+		text-shadow: 0 $drn-hairline $drn-radius-xs $join-shadow;
+	}
+	.stage, .detail { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+	.detail, .tip-text { font-size: $join-line; color: $join-text-soft; }
+	.track {
+		flex-shrink: 0;
+		height: $join-track;
+		border-radius: $join-track-radius;
+		background-color: $join-track-fill;
+		overflow: hidden;
+		pointer-events: none;
+	}
+	.fill { height: 100%; border-radius: $join-track-radius; transition: width .15s ease-out; flex-shrink: 0; }
+	.sweep { width: 28%; animation: drn-join-sweep 1.7s ease-in-out infinite alternate; }
+	.tip {
+		align-items: center;
+		flex-shrink: 1;
+		min-width: 0;
+		gap: $drn-space-sm;
+		iconpanel { flex-shrink: 0; font-size: $drn-icon; }
+	}
+	.tip-text { min-width: 0; flex-shrink: 1; white-space: normal; word-break: break-word; }
+	.cancel {
+		flex-shrink: 0;
+		height: $join-cancel;
+		padding: 0 $drn-space-md;
+		gap: $drn-space-xs;
+		border-radius: $drn-radius-md;
+		align-items: center;
+		font-size: $drn-type-body;
+		font-weight: $drn-weight-medium;
+		cursor: pointer;
+		pointer-events: all;
+		iconpanel { font-size: $drn-icon; pointer-events: none; }
+		label { pointer-events: none; }
+		&:hover { opacity: 0.85; }
+	}
+	&.short {
+		.journey { gap: $drn-space-sm; }
+		.detail, .tip-text { font-size: $drn-type-label; }
+		.stage, .percent { font-size: $drn-type-heading; }
+	}
+	&.hc {
+		.journey { background-color: $join-hc-panel; padding: $drn-space-md; }
+		.detail, .tip-text { color: $join-hc-text; }
+		.cancel { border: $drn-row-border solid currentColor; }
+	}
+}
+
+@keyframes drn-join-sweep {
+	0% { margin-left: 0%; }
+	100% { margin-left: 72%; }
+}
+
+// Reduced motion preference.
+DrnJoiningView.drn-reduced-motion {
+	.fill { transition: none; }
+	.sweep { animation: none; }
+}

@@ -1,0 +1,10 @@
+{
+  "VehicleId": "drn.hatchback",
+  "DisplayName": "Yellow hatchback",
+  "Model": "models/drn/cars/hatchback_drive.vmdl",
+  "Prefab": "prefabs/drn/vehicles/hatchback.prefab",
+  "__references": [
+    "danduw.simplecars#106973"
+  ],
+  "__version": 0
+}

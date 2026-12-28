@@ -1,0 +1,15 @@
+// DarkRP Next apple (build-apple.py).
+Layer0
+{
+	shader "shaders/standard.shader"
+	F_SPECULAR 1
+	TextureColor "models/drn/food/apple_color.png"
+	TextureNormal "[0.5 0.5 1 1]"
+	TextureRoughness "[0.42 0.42 0.42 0]"
+	TextureAmbientOcclusion "[1 1 1 1]"
+	g_flMetalness "0"
+	g_flRoughnessScaleFactor "1"
+	g_flModelTintAmount "1"
+	g_vColorTint "[1 1 1 1]"
+	SystemAttributes { PhysicsSurfaceProperties "flesh" }
+}

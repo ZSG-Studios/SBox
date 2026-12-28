@@ -1,0 +1,436 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "StartingBalance": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000,
+      "default": 500
+    },
+    "DeliveryPay": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000,
+      "default": 75
+    },
+    "MaxProps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "default": 50
+    },
+    "MaxPropSize": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200,
+      "default": 0
+    },
+    "PropSpawnCost": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000,
+      "default": 0
+    },
+    "MaxWireLinks": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 500,
+      "default": 30
+    },
+    "DisconnectGraceSeconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "default": 180
+    },
+    "PropShareSeconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400,
+      "default": 600
+    },
+    "MaxPropRecipients": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64,
+      "default": 8
+    },
+    "MaxProperties": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 3
+    },
+    "VoteDurationSeconds": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 600,
+      "default": 60
+    },
+    "VoteQuorumPercent": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 50
+    },
+    "VoteResultSeconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3600,
+      "default": 300
+    },
+    "ProposalSupportTarget": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64,
+      "default": 0,
+      "not": {
+        "const": 1
+      }
+    },
+    "MaxInventoryUnits": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000,
+      "default": 0
+    },
+    "MaxInventoryStacks": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1024,
+      "default": 0
+    },
+    "MaxUnitsPerStack": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000,
+      "default": 0
+    },
+    "MaxPersonalInventoryLocks": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 64,
+      "default": 64
+    },
+    "MaxDiscardUnitsPerAction": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8,
+      "default": 8
+    },
+    "AppearanceCooldownMilliseconds": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 10000,
+      "default": 500
+    },
+    "MaxGarageGrantsPerAdmission": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1024,
+      "default": 1024
+    },
+    "MaxParkedVehicles": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 32,
+      "default": 32
+    },
+    "PropertyRefundPercent": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 0
+    },
+    "StartingCash": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000,
+      "default": 0
+    },
+    "BankDepositFeePercent": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 50,
+      "default": 0
+    },
+    "BankWithdrawFeePercent": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 50,
+      "default": 0
+    },
+    "BankTransferFeePercent": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 50,
+      "default": 0
+    },
+    "BankMaxPerTransaction": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000,
+      "default": 0
+    },
+    "BankDailyLimit": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000,
+      "default": 0
+    },
+    "CashDropOnDeathPercent": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 100
+    },
+    "AtmUseDistance": {
+      "type": "integer",
+      "minimum": 48,
+      "maximum": 256,
+      "default": 96
+    },
+    "GiveCashDistance": {
+      "type": "integer",
+      "minimum": 48,
+      "maximum": 512,
+      "default": 128
+    },
+    "ShowProposalDirectory": {
+      "type": "boolean",
+      "default": false
+    },
+    "PropsTakeDamage": {
+      "type": "boolean",
+      "default": false
+    },
+    "DisabledVehicles": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 128,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])"
+      },
+      "description": "Owned-car model IDs (pack.name) that can no longer be sold or granted. Players keep cars they already own. Omit for none."
+    },
+    "StartingLoadoutEnabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "StartingLoadout": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "maxLength": 120,
+        "pattern": "^(?!/)(?!.*\\.\\.)[^\\\\:\\s]\u002B\\.prefab$"
+      },
+      "default": [
+        "weapons/physgun/physgun.prefab",
+        "weapons/toolgun/toolgun.prefab"
+      ]
+    },
+    "ServerName": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 48
+    },
+    "Atms": {
+      "type": "array",
+      "maxItems": 32,
+      "description": "Map files only (darkrp/maps/\u003Cmap\u003E.json). Omit to use the built-in list for the map; [] means no ATMs.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "Position"
+        ],
+        "properties": {
+          "Position": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number",
+              "minimum": -1000000,
+              "maximum": 1000000
+            }
+          },
+          "Yaw": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360,
+            "default": 0
+          },
+          "Label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32
+          }
+        }
+      }
+    },
+    "NonDiscardableProducts": {
+      "type": "array",
+      "uniqueItems": true,
+      "default": [],
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}(?![\\s\\S])"
+      }
+    },
+    "DisabledClothingHues": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 6,
+      "items": {
+        "type": "string",
+        "enum": [
+          "sky_blue",
+          "sage",
+          "terracotta",
+          "plum",
+          "amber",
+          "rose"
+        ]
+      },
+      "default": []
+    },
+    "Addons": {
+      "type": "object",
+      "description": "Server-owner values for addons' own settings (declared in their .drnsettings). A map file sets only the keys it names. Values that don't match the addon's declaration are ignored.",
+      "maxProperties": 64,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}(?![\\s\\S])", "not": { "enum": ["drn", "darkrp", "sandbox"] } },
+      "additionalProperties": {
+        "type": "object",
+        "maxProperties": 64,
+        "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}(?![\\s\\S])" },
+        "additionalProperties": {
+          "oneOf": [
+            { "type": "boolean" },
+            { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+            { "type": "string", "maxLength": 256 }
+          ]
+        }
+      }
+    },
+    "Modules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Jobs": {
+          "type": "boolean",
+          "default": true
+        },
+        "Economy": {
+          "type": "boolean",
+          "default": true
+        },
+        "Characters": {
+          "type": "boolean",
+          "default": true
+        },
+        "PropProtection": {
+          "type": "boolean",
+          "default": true
+        },
+        "Building": {
+          "type": "boolean",
+          "default": true
+        },
+        "Commerce": {
+          "type": "boolean",
+          "default": true
+        },
+        "Inventory": {
+          "type": "boolean",
+          "default": true
+        },
+        "Property": {
+          "type": "boolean",
+          "default": true
+        },
+        "Voting": {
+          "type": "boolean",
+          "default": true
+        },
+        "Communication": {
+          "type": "boolean",
+          "default": true
+        },
+        "Law": {
+          "type": "boolean",
+          "default": true
+        },
+        "Moderation": {
+          "type": "boolean",
+          "default": true
+        },
+        "Vehicles": {
+          "type": "boolean",
+          "default": true
+        },
+        "JobSpawns": {
+          "type": "boolean",
+          "default": true
+        },
+        "Custody": {
+          "type": "boolean",
+          "default": true
+        },
+        "Appearance": {
+          "type": "boolean",
+          "default": true
+        },
+        "GarageSessionPasses": {
+          "type": "boolean",
+          "default": true
+        },
+        "GarageTenMinutePasses": {
+          "type": "boolean",
+          "default": true
+        },
+        "GarageIncomingOptIn": {
+          "type": "boolean",
+          "default": false
+        },
+        "FullStrengthTints": {
+          "type": "boolean",
+          "default": true
+        },
+        "ExtendedTints": {
+          "type": "boolean",
+          "default": true
+        },
+        "InventoryDiscard": {
+          "type": "boolean",
+          "default": true
+        },
+        "GarageGuestGrants": {
+          "type": "boolean",
+          "default": true
+        },
+        "Bank": {
+          "type": "boolean",
+          "default": true
+        },
+        "ItemDrops": {
+          "type": "boolean",
+          "default": true
+        },
+        "Processing": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

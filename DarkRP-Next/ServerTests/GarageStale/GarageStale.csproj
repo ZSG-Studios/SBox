@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- U4-15: the Garage page recovers when the selected vehicle is gone. The reply handler, the row parser and the
+       Selected property are copied unchanged out of DrnGaragePage.razor.cs at build time. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../NotifyDouble.cs" />
+  </ItemGroup>
+  <Target Name="PageCopy" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <CopyFile>$(IntermediateOutputPath)Page.g.cs</CopyFile>
+      <Page>$([System.IO.File]::ReadAllText('$(Rp)/Modules/Vehicles/Client/DrnGaragePage.razor.cs'))</Page>
+      <Receive>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)\tprivate void ReceiveGarage\(.*?\r?\n\t\}').Value)</Receive>
+      <Parse>$([System.Text.RegularExpressions.Regex]::Match($(Page), '(?s)\tprivate static List.Vehicle. Parse\(.*?\r?\n\t\}').Value)</Parse>
+      <Selected>$([System.Text.RegularExpressions.Regex]::Match($(Page), '\tprivate Vehicle Selected =>[^\r\n]*').Value)</Selected>
+    </PropertyGroup>
+    <Error Condition="'$(Receive)' == '' Or '$(Parse)' == '' Or '$(Selected)' == ''" Text="A garage page member was not found" />
+    <WriteLinesToFile File="$(CopyFile)" Overwrite="true" Lines="using System%3B;using System.Collections.Generic%3B;using System.Linq%3B;public sealed partial class Page {;$([MSBuild]::Escape($(Receive)));$([MSBuild]::Escape($(Parse)));$([MSBuild]::Escape($(Selected)));}" />
+    <ItemGroup>
+      <Compile Include="$(CopyFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

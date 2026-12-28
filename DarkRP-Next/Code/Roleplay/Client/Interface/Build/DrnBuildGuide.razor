@@ -1,0 +1,18 @@
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+<root class="@(compact ? "compact" : "wide")">
+	@if ( context != null && route != Route.Retired )
+	{
+		<div class="@(route == Route.Planner ? "page parked" : "page")" @ref="HelpPage">
+			<DrnBuildHelp @key=@context @ref="Help" ReadContext=@readHelp IsCurrent=@keepHelp
+				CanAct=@allowHelp PlannerRequested=@openPlanner Dismissed=@closeHelp />
+		</div>
+		@if ( route == Route.Planner )
+		{
+			<DrnBuildEstimate @key=@plannerVisit @ref="Estimate" Visit=@plannerVisit
+				CanAct=@allowEstimate Back=@returnHelp />
+		}
+	}
+</root>

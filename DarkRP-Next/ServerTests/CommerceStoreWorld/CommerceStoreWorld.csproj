@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-11 store world layer on the host: AdvanceStores end to end, spawning sites, shelves, clerks and car lots, handover,
+       clerk exit, cleanup, addon sites, staff site and shelf editing through the host request members, and the Use
+       components. Every store server file and the shared site, shelf and lot files are compiled as they are; the shared
+       request file is compiled without its client receive members (CommerceStoreClient runs those). The engine and the
+       services around the stores are stand-ins (Engine.cs, Services.cs). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+    <Mod>$(Rp)/Modules</Mod>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="$(Mod)/Stores/Server/*.Server.cs" Exclude="$(Mod)/Stores/Server/StoreBusinessAdapter.Server.cs" />
+    <Compile Include="$(Mod)/Stores/Shared/DrnStores.cs;$(Mod)/Stores/Shared/DrnStoreBuiltIns.cs;$(Mod)/Stores/Shared/DrnStoreLot.cs;$(Mod)/Stores/Shared/DrnStoreSite.cs;$(Mod)/Stores/Shared/DrnStoreShelf.cs;$(Mod)/Stores/Shared/GameManager.StoreLot.cs" />
+    <Compile Include="$(Mod)/Equipment/Shared/DrnItemDefinition.cs;$(Mod)/Equipment/Shared/DrnInventoryWire.cs;$(Rp)/Extensions/AddonMetadata.cs;$(Rp)/Api/Stores.Server.cs" />
+    <Compile Include="$(Mod)/Commerce/Server/PurchaseQuotes.Server.cs;$(Rp)/Core/Server/Accounts/Purchase.Server.cs" />
+    <Compile Include="$(Mod)/Commerce/Server/PurchaseQuotes.Reserved.Server.cs;$(Mod)/../Core/Server/DrnInventoryRoom.Server.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Shared>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Mod)/Stores/Shared/GameManager.Stores.cs'))</Shared>
+      <Npcs>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Mod)/Npcs/Shared/GameManager.Npcs.cs'))</Npcs>
+      <Core>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Core/Server/GameManager.Roleplay.Server.cs'))</Core>
+      <Buy>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Mod)/Commerce/Server/GameManager.Purchases.Server.cs'))</Buy>
+      <Prices>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Configuration/ShopPrices.Server.cs'))</Prices>
+      <Requests>$([System.Text.RegularExpressions.Regex]::Replace($(Shared), '(?s)\t\[Rpc\.Broadcast\( NetFlags\.HostOnly \)\]\r?\n\tprivate void .*?\r?\n\t\}\r?\n', ''))</Requests>
+      <Facing>$([System.Text.RegularExpressions.Regex]::Match($(Npcs), '(?s)\tprivate static void SetBusinessNpcFacing\(.*?\r?\n\t\}').Value)</Facing>
+      <Disable>$([System.Text.RegularExpressions.Regex]::Match($(Npcs), '(?s)\tprivate static void DisableBusinessNpc\(.*?\r?\n\t\}').Value)</Disable>
+      <Owns>$([System.Text.RegularExpressions.Regex]::Match($(Core), '\tprivate bool OwnsActiveScene\(\).*').Value)</Owns>
+      <Limit>$([System.Text.RegularExpressions.Regex]::Match($(Buy), '(?s)\tprivate static string PurchaseLimitReason\(.*?\r?\n\t\}').Value)</Limit>
+      <Namespaced>$([System.Text.RegularExpressions.Regex]::Match($(Prices), '(?s)internal static class NamespacedId\r?\n\{.*?\r?\n\}').Value)</Namespaced>
+    </PropertyGroup>
+    <Error Condition="'$(Facing)' == '' or '$(Disable)' == '' or '$(Owns)' == '' or '$(Limit)' == '' or '$(Namespaced)' == ''" Text="A copied member was not found" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Requests.g.cs" Overwrite="true" Lines="$([MSBuild]::Escape($(Requests)))" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" Lines="public sealed partial class GameManager {%0A$([MSBuild]::Escape($(Facing)))%0A$([MSBuild]::Escape($(Disable)))%0A$([MSBuild]::Escape($(Owns)))%0A$([MSBuild]::Escape($(Limit)))%0A}" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Id.g.cs" Overwrite="true" Lines="namespace DarkRPNext%3B%0A$([MSBuild]::Escape($(Namespaced)))" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Requests.g.cs;$(IntermediateOutputPath)Members.g.cs;$(IntermediateOutputPath)Id.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,18 @@
+@import "/Roleplay/Client/Interface/HUD/DrnHudTokens.scss";
+
+// The HUD's left column: objective (+ Activities chips), then party. C# notes in DrnLeftStack.cs say why 55%.
+DrnLeftStack {
+    position: absolute;
+    top: $drn-hud-edge;
+    left: $drn-hud-edge;
+    max-height: 55%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: $drn-hud-pad;
+    overflow: hidden;
+    pointer-events: none;
+    // DrnLeftStack.cs: hidden under the C menu, whose object card uses this corner.
+    &.covered { opacity: 0; }
+    // DrnChatBox.Room.cs: the open chat has no room below the column.
+    &.chatting { opacity: 0; }
+}

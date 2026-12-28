@@ -1,0 +1,16 @@
+@import "/Roleplay/Client/Interface/Theme/DrnSurface.scss";
+
+DrnMenuAddonPage
+{
+	.addon-body
+	{
+		flex-direction: column;
+		width: 100%;
+	}
+
+	// rp_dev_addon_tab's sample body (dev session only).
+	.addon-sample
+	{
+		width: 100%;
+	}
+}

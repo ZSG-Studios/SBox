@@ -1,0 +1,11 @@
+{
+  "Enabled": false,
+  "AllowClear": true,
+  "AllowOperatorReset": false,
+  "RequireMultipleWords": false,
+  "ReservedNames": [],
+  "ReservedTitles": [],
+  "HideFromIdentifyByDefault": false,
+  "CooldownSeconds": 60,
+  "IdentifyRange": 160
+}

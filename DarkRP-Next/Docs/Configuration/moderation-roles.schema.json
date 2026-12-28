@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dedicated server moderation roles",
+  "type": "object",
+  "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}(?![\\s\\S])" },
+  "additionalProperties": {
+    "type": "object",
+    "required": ["Members", "Capabilities"],
+    "additionalProperties": false,
+    "properties": {
+      "Members": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "description": "Exact individual SteamID64. The loader verifies the account range and uniqueness across roles.",
+          "pattern": "^[1-9][0-9]{16}(?![\\s\\S])"
+        }
+      },
+      "Capabilities": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": {
+          "enum": ["drn.reports.read", "drn.reports.resolve", "drn.staff.message", "drn.audit.read", "drn.custody.detain", "drn.custody.release"]
+        }
+      }
+    }
+  }
+}

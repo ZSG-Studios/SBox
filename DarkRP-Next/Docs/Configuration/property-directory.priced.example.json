@@ -1,0 +1,8 @@
+{
+  "Enabled": true,
+  "PricedOnly": true,
+  "Groups": [
+    "clocklane.studio",
+    "clocklane.loft"
+  ]
+}

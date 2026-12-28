@@ -1,0 +1,5 @@
+// Layout spacing. Kept for existing imports; values come from DrnTokens.scss.
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+$drn-rail: $drn-button;
+$drn-inset: $drn-space-sm;
+$drn-layout-gap: $drn-space-xs;

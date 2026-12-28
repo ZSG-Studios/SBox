@@ -1,0 +1,111 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* One party member, the same on the HUD party card and the Party page: an online dot, the name, marks and a star for the
+   leader, the job and distance, their wallet (DrnHudCash) at the right end, and the HUD's own health and armor bars
+   (DrnHudMeter) side by side, mirrored round the middle. Small is the party card's; Slim is one line per member, for a
+   party of more than DrnPartyCard.DetailedRows. No figures on the bars, as on the HUD. *@
+@{
+	var colors = DrnTheme.Current;
+	var m = Member;
+	var online = m?.Online == true;
+}
+<root class=@(Slim ? "slim" : Small ? "small" : "full")>
+	@if ( m is not null )
+	{
+		<div class="top">
+			@if ( Face )
+			{
+				@* Their first letter lies under the picture, so somebody without one still has a plate. *@
+				<div class="face" style=@($"background-color:{colors.Raised};color:{colors.Accent};")>
+					<Label class="letter" Tokenize=@false Text=@Letter />
+					<img class="picture" src=@(m.Account < 76561197960265728 ? "" : $"avatar:{m.Account}") />
+				</div>
+			}
+			<div class="words">
+				<div class="member">
+					<div class="dot" style=@($"background-color:{(online ? colors.Success : colors.Raised)};")></div>
+					<Label class="who" Tokenize=@false Text=@Name style=@($"color:{(online ? colors.Text : colors.Muted)};") />
+					@if ( Slim && Brief.Length > 0 )
+					{
+						<Label class="brief" Tokenize=@false Text=@Brief style=@($"color:{(Info?.Down == true ? colors.Danger : colors.Muted)};") />
+					}
+					@if ( !online )
+					{
+						<Label class="brief" Text="Offline" style=@($"color:{colors.Muted};") />
+					}
+					@if ( Info?.Talking == true )
+					{
+						<IconPanel class="mark" Text="mic" style=@($"color:{colors.Success};") />
+					}
+					@if ( Info?.Wanted == true )
+					{
+						<Label class="wanted" Text="WANTED" style=@($"color:{colors.Danger};border-color:{colors.Danger};") />
+					}
+					@if ( m.Leader )
+					{
+						<IconPanel class="leader" Text="star" style=@($"color:{colors.Warning};") />
+					}
+				</div>
+				@if ( !Slim && online && Info is not null )
+				{
+					<Label class="where" Tokenize=@false Text=@Where style=@($"color:{(Info?.Down == true ? colors.Danger : colors.Muted)};") />
+				}
+				@if ( !string.IsNullOrEmpty( Note ) )
+				{
+					<Label class="where" Tokenize=@false Text=@Note style=@($"color:{colors.Muted};") />
+				}
+			</div>
+			@if ( online )
+			{
+				<DrnHudCash Amount=@(Info?.Cash) Shape=@(Slim ? DrnHudCash.Look.Row : Small ? DrnHudCash.Look.Small : DrnHudCash.Look.Full) />
+			}
+		</div>
+		@if ( online && Info is { HasVitals: true } i )
+		{
+			<div class="bars">
+				<DrnHudMeter Icon="favorite" Value=@i.Health Maximum=@i.MaxHealth BadgeRight=@true Small=@(Small || Slim) />
+				<DrnHudMeter Icon="shield" Value=@i.Armour Maximum=@i.MaxArmour Tier=@i.Level Small=@(Small || Slim) />
+			</div>
+		}
+	}
+</root>
+
+@code {
+	public DrnPartyMember Member { get; set; }
+	/// <summary>What this client sees of them now; null while nothing is known.</summary>
+	public DrnPartyCard.MemberInfo? Info { get; set; }
+	public bool Small { get; set; }
+	public bool Slim { get; set; }
+	/// <summary>Show their picture (the Party page).</summary>
+	public bool Face { get; set; }
+	/// <summary>Said after the name, for example "(you)".</summary>
+	public string Suffix { get; set; } = "";
+	/// <summary>One more quiet line under the job.</summary>
+	public string Note { get; set; } = "";
+
+	private string Name => (string.IsNullOrWhiteSpace( Member?.Name ) ? "Player" : Member.Name.Trim()) + Suffix;
+	// An emoji is two chars, and half of one draws nothing.
+	private string Letter => char.IsSurrogate( Name[0] ) ? "?" : char.ToUpperInvariant( Name[0] ).ToString();
+
+	private string Where
+	{
+		get
+		{
+			if ( Info is not { } i ) return "";
+			var where = i.Metres is { } metres ? $"{i.Job} · {metres} m" : i.Job;
+			return i.Down ? $"Down · {where}" : !i.HasVitals ? $"Not spawned · {where}" : where;
+		}
+	}
+
+	// One line per member has room for the state or the distance, never for figures the bars already show.
+	private string Brief => Member?.Online != true || Info is not { } i ? ""
+		: i.Down ? "Down" : !i.HasVitals ? "Not spawned" : i.Metres is { } metres ? $"{metres} m" : "";
+
+	// A missing amount hashes like zero, so whether there is one is told apart.
+	protected override int BuildHash() => HashCode.Combine( HashCode.Combine( Member, Info, Info?.Cash.HasValue ), Small, Slim, Face, Suffix, Note,
+		DrnTheme.Revision, DrnThemeSheet.HighContrast );
+}

@@ -1,0 +1,5 @@
+[
+  { "Id": "drn.sandwich", "Station": "stove", "Inputs": [ { "Product": "drn.bread", "Quantity": 1 }, { "Product": "drn.apple", "Quantity": 1 } ], "Output": "drn.sandwich", "OutputQuantity": 1, "Seconds": 20 },
+  { "Id": "drn.burger", "Station": "stove", "Inputs": [ { "Product": "drn.bread", "Quantity": 1 }, { "Product": "drn.sandwich", "Quantity": 1 } ], "Output": "drn.burger", "OutputQuantity": 1, "Seconds": 30 },
+  { "Id": "harbor.soda_crate", "Station": "workbench", "Inputs": [ { "Product": "drn.soda", "Quantity": 6 } ], "Output": "harbor.soda_crate", "OutputQuantity": 1, "Seconds": 45, "Jobs": [ "drn.mechanic" ] }
+]

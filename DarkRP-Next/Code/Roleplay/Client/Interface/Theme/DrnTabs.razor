@@ -1,0 +1,133 @@
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+<root>
+	@if ( Items != null )
+	{
+		@foreach ( var tab in Items )
+		{
+			var item = tab;
+			var selected = item.Id == Selected;
+			var classes = "drn-tab" + (selected ? " selected" : "") + (item.Disabled ? " disabled" : "");
+			<div @key=@item.Id class=@classes @ref="elements[item.Id]"
+				AcceptsFocus=@(!item.Disabled) TabIndex=@(item.Disabled ? -1 : 0)
+				@onclick=@(() => Choose( item ))>
+				@if ( !string.IsNullOrEmpty( item.Icon ) )
+				{
+					<IconPanel class="drn-icon" style=@(DrnIconCentre.Row( item.Icon )) Text=@item.Icon />
+				}
+				<Label Tokenize=@false Text=@item.Label />
+				@if ( item.Count.HasValue )
+				{
+					<Label class="drn-tab-count" Tokenize=@false Text=@DrnFormat.Number( item.Count.Value ) />
+				}
+				@if ( !string.IsNullOrEmpty( item.Badge ) )
+				{
+					<Label class="drn-badge drn-tab-badge" Tokenize=@false Text=@item.Badge />
+				}
+				<div class="drn-tab-mark"></div>
+			</div>
+		}
+	}
+</root>
+
+@code {
+	/// <summary>Count: a muted number after the label (right-aligned in Vertical), e.g. items in a category. Badge is for alerts.</summary>
+	public sealed record Tab( string Id, string Label, string Icon = null, string Badge = null, bool Disabled = false, int? Count = null );
+
+	[Parameter] public IReadOnlyList<Tab> Items { get; set; }
+	/// <summary>Id of the selected tab.</summary>
+	[Parameter] public string Selected { get; set; }
+	/// <summary>Called with the chosen tab id. The owner sets Selected.</summary>
+	[Parameter] public Action<string> Changed { get; set; }
+	/// <summary>Sidebar navigation instead of a wrapping strip.</summary>
+	[Parameter] public bool Vertical { get; set; }
+	/// <summary>Filter chips: small pills in a wrapping row, selected = accent border. For quick filters above a list or grid.</summary>
+	[Parameter] public bool Chips { get; set; }
+
+	/// <summary>
+	/// Called after render with each tab's element when it is first created or replaced, so an owner
+	/// can keep references for focus restore. Called again with null when the tab is removed.
+	/// </summary>
+	[Parameter] public Action<string, Panel> TabMounted { get; set; }
+
+	// @ref reads the current value before assigning, so a missing key must read as null, not throw.
+	private sealed class RefMap : Dictionary<string, Panel>
+	{
+		public new Panel this[string id]
+		{
+			get => TryGetValue( id, out var panel ) ? panel : null;
+			set => base[id] = value;
+		}
+	}
+
+	private readonly RefMap elements = new();
+	private readonly Dictionary<string, Panel> announced = new();
+
+	public DrnTabs() => AddClass( "drn-tabs" );
+
+	/// <summary>The live element for tab <paramref name="id"/>, or null if it is not rendered.</summary>
+	public Panel TabElement( string id ) =>
+		id != null && elements.TryGetValue( id, out var panel ) && Live( panel ) ? panel : null;
+
+	/// <summary>The tab id an element belongs to, or null. Use it to reject clicks from stale elements.</summary>
+	public string TabId( Panel element )
+	{
+		if ( element == null ) return null;
+		foreach ( var pair in elements )
+			if ( ReferenceEquals( pair.Value, element ) && Live( pair.Value ) ) return pair.Key;
+		return null;
+	}
+
+	private bool Live( Panel panel ) => panel.IsValid() && !panel.IsDeleting && ReferenceEquals( panel.Parent, this );
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "vertical", Vertical );
+		SetClass( "chips", Chips && !Vertical );
+	}
+
+	protected override void OnAfterTreeRender( bool firstTime )
+	{
+		base.OnAfterTreeRender( firstTime );
+		var current = new HashSet<string>();
+		if ( Items != null ) foreach ( var tab in Items ) if ( tab?.Id != null ) current.Add( tab.Id );
+
+		foreach ( var id in elements.Keys.ToArray() )
+			if ( !current.Contains( id ) ) elements.Remove( id );
+
+		foreach ( var id in announced.Keys.ToArray() )
+		{
+			if ( current.Contains( id ) ) continue;
+			announced.Remove( id );
+			TabMounted?.Invoke( id, null );
+		}
+
+		foreach ( var pair in elements.ToArray() )
+		{
+			if ( !Live( pair.Value ) ) continue;
+			if ( announced.TryGetValue( pair.Key, out var known ) && ReferenceEquals( known, pair.Value ) ) continue;
+			announced[pair.Key] = pair.Value;
+			TabMounted?.Invoke( pair.Key, pair.Value );
+		}
+	}
+
+	private void Choose( Tab tab )
+	{
+		if ( tab.Disabled || tab.Id == Selected ) return;
+		Changed?.Invoke( tab.Id );
+	}
+
+	protected override int BuildHash()
+	{
+		var hash = new HashCode();
+		hash.Add( Selected );
+		if ( Items != null ) foreach ( var tab in Items ) hash.Add( tab );
+		return hash.ToHashCode();
+	}
+}

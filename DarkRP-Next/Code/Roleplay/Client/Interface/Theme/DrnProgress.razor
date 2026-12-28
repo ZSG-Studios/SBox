@@ -1,0 +1,26 @@
+@using System
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+<root>
+	<div class="drn-progress-fill" style="width: @(MathF.Round( Math.Clamp( Value, 0f, 1f ) * 100f, 1 ).ToString( System.Globalization.CultureInfo.InvariantCulture ))%;"></div>
+</root>
+
+@code {
+	/// <summary>0 to 1.</summary>
+	[Parameter] public float Value { get; set; }
+	[Parameter] public DrnBadge.Tone Kind { get; set; } = DrnBadge.Tone.Accent;
+
+	public DrnProgress() => AddClass( "drn-progress" );
+
+	public override void Tick()
+	{
+		base.Tick();
+		SetClass( "success", Kind == DrnBadge.Tone.Success );
+		SetClass( "warning", Kind == DrnBadge.Tone.Warning );
+		SetClass( "danger", Kind == DrnBadge.Tone.Danger );
+	}
+
+	protected override int BuildHash() => HashCode.Combine( Value );
+}

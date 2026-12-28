@@ -1,0 +1,95 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits Panel
+
+@* The local player's current objective (GameManager.Objective.cs), top left on the HUD edge margin:
+   a flag, "Objective", and the line (at most 140 chars). Hidden while the text is empty. The host pushes every change;
+   the card reads once per GameManager (join, reconnect), retrying only while unanswered. Under it, Activities' chips
+   (DrnObjective.Activities.cs): Away, the running event and an open prize draw. *@
+<root class="@(Showing || chips.Count > 0 ? "shown" : "hidden")">
+    @{ var colors = DrnTheme.Current; }
+    @if ( Showing )
+    {
+        <div class="card @DrnHudCard.Mark" style=@($"background-color:{DrnPlayerHud.PanelBack( DrnHudColors.CardFor( colors, DrnThemeSheet.HighContrast ) )};color:{colors.Text};{DrnHudCard.Outline( colors )}border-left-color:{colors.Accent};")>
+            <IconPanel class="glyph" Text="flag" style=@($"color:{colors.Accent};") />
+            <div class="copy">
+                <Label class="heading" Tokenize=@false Text="Objective" style=@($"color:{colors.Muted};") />
+                <Label class="line" Tokenize=@false Text=@text />
+            </div>
+        </div>
+    }
+    @foreach ( var chip in chips )
+    {
+        var tint = chip.Tone switch { 1 => colors.Accent, 2 => colors.Warning, 3 => colors.Success, _ => colors.Muted };
+        <div class="chip @DrnHudCard.Mark" @key=@chip.Icon style=@($"background-color:{DrnPlayerHud.PanelBack( DrnHudColors.CardFor( colors, DrnThemeSheet.HighContrast ) )};color:{colors.Text};{DrnHudCard.Outline( colors )}border-left-color:{colors.Accent};")>
+            <div class="chip-line">
+                <IconPanel class="chip-glyph" Text=@chip.Icon style=@($"color:{tint};") />
+                <Label class="chip-text" Tokenize=@false Text=@chip.Text />
+            </div>
+            @if ( !string.IsNullOrEmpty( chip.Detail ) )
+            {
+                <Label class="chip-detail" Tokenize=@false Text=@chip.Detail style=@($"color:{colors.Muted};") />
+            }
+            @if ( chip.Progress >= 0 )
+            {
+                <div class="chip-track" style=@($"background-color:{colors.Raised};")>
+                    <div class="chip-fill" style=@($"background-color:{tint};width:{chip.Progress * 100:0.#}%;")></div>
+                </div>
+            }
+        </div>
+    }
+</root>
+
+@code {
+    internal const double RetryUnanswered = 10;
+
+    private string text = "";
+    private object askedOf;
+    private bool answered;
+    private double nextAsk;
+
+    public DrnObjective()
+    {
+        Style.PointerEvents = PointerEvents.None;
+        StyleSheet.Load( "/Roleplay/Client/Interface/HUD/DrnObjective.razor.scss" );
+        Listen( true );
+    }
+
+    public override void OnDeleted()
+    {
+        Listen( false );
+        base.OnDeleted();
+    }
+
+    // DrnObjective.Server.cs: the client-only objective state, reply subscription and request.
+    partial void Listen( bool on );
+    partial void Read( ref string current );
+    partial void Ask();
+
+    internal void Answered() => answered = true;
+
+    private bool Showing => !string.IsNullOrWhiteSpace( text ) && GamePreferences.DrawHud && DrnPlayerSettings.Effective( "hud.objectives" ) != "off";
+
+    public override void Tick()
+    {
+        base.Tick();
+        var current = "";
+        Read( ref current );
+        text = (current ?? "").Trim();
+        chips = Chips();
+
+        // A new GameManager (join, reconnect, map change) gets one fresh read; pushes cover every later change.
+        var manager = GameManager.Current;
+        if ( !ReferenceEquals( manager, askedOf ) ) { askedOf = manager; answered = false; nextAsk = 0; }
+        if ( manager is null || answered ) return;
+        var now = RealTime.NowDouble;
+        if ( now < nextAsk ) return;
+        nextAsk = now + RetryUnanswered;
+        Ask();
+    }
+
+    protected override int BuildHash() =>
+        HashCode.Combine( text, ChipsHash(), Showing, DrnTheme.Revision, DrnThemeSheet.HighContrast, DrnPlayerHud.BackgroundRevision );
+}

@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- P-08: two players seek the last job opening and exactly one gets it. The courier switch and its limit, the city
+       job application with its seat count and admission check, and the seat rule are copied unchanged from their sources
+       at build time; accounts and the engine are stand-ins (Program.cs). The host takes requests one at a time, so
+       "together" is two requests back to back, and one arriving while the other's admission rules are running. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Addon>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Jobs/Server/GameManager.AddonJobs.Server.cs'))</Addon>
+      <Turns>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Jobs/Server/GameManager.JobTransitions.Server.cs'))</Turns>
+      <Core>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Core/Server/GameManager.Roleplay.Server.cs'))</Core>
+      <Catalog>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Core/Server/JobCatalogStartup.Server.cs'))</Catalog>
+      <Seats>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Configuration/JobApprovals.Server.cs'))</Seats>
+      <Ask>$([System.Text.RegularExpressions.Regex]::Match($(Addon), '(?s)\tprivate void HandleAddonJob\(.*?\r?\n\t\}').Value)</Ask>
+      <Join>$([System.Text.RegularExpressions.Regex]::Match($(Addon), '(?s)\tprivate string ApplyJob\(.*?\r?\n\t\}').Value)</Join>
+      <Keep>$([System.Text.RegularExpressions.Regex]::Match($(Addon), '(?s)\tprivate Func&lt;string, bool&gt; CaptureJobApproval\(.*?%3B\r?\n').Value)</Keep>
+      <Count>$([System.Text.RegularExpressions.Regex]::Match($(Addon), '(?s)\tprivate int Occupancy\(.*?\r?\n\t\}').Value)</Count>
+      <Holds>$([System.Text.RegularExpressions.Regex]::Match($(Addon), '(?s)\tprivate static bool HoldsJob\(.*?%3B\r?\n').Value)</Holds>
+      <Applicant>$([System.Text.RegularExpressions.Regex]::Match($(Addon), '(?s)\tprivate bool CurrentApplicant\(.*?%3B\r?\n').Value)</Applicant>
+      <Check>$([System.Text.RegularExpressions.Regex]::Match($(Turns), '(?s)\tpartial void CheckJobSwitch\(.*?\r?\n\t\}').Value)</Check>
+      <Couriers>$([System.Text.RegularExpressions.Regex]::Match($(Turns), '(?s)\tprivate int CourierOccupancy\(\).*?\r?\n\t\}').Value)</Couriers>
+      <Switch>$([System.Text.RegularExpressions.Regex]::Match($(Core), '(?s)\tprivate string SwitchBuiltinJob\(.*?\r?\n\t\}').Value)</Switch>
+      <Named>$([System.Text.RegularExpressions.Regex]::Match($(Core), '(?s)\tprivate static string SessionJobId\(.*?%3B\r?\n').Value)</Named>
+      <Active>$([System.Text.RegularExpressions.Regex]::Match($(Core), 'internal string ActiveCustomJob =>[^\r\n]*').Value)</Active>
+      <Clear>$([System.Text.RegularExpressions.Regex]::Match($(Core), '(?s)internal void ClearCustomJob\(\).*?\}').Value)</Clear>
+      <Enter>$([System.Text.RegularExpressions.Regex]::Match($(Catalog), '(?s)\tinternal bool CanEnter\(.*?\r?\n\t\}').Value)</Enter>
+      <Status>$([System.Text.RegularExpressions.Regex]::Match($(Seats), '(?s)internal enum JobApprovalStatus.*?\}').Value)</Status>
+      <Approval>$([System.Text.RegularExpressions.Regex]::Match($(Seats), '(?s)internal readonly record struct JobApproval\(.*?\r?\n\}').Value)</Approval>
+    </PropertyGroup>
+    <Error Condition="'$(Ask)' == '' or '$(Join)' == '' or '$(Keep)' == '' or '$(Count)' == '' or '$(Holds)' == '' or '$(Applicant)' == '' or '$(Check)' == '' or '$(Couriers)' == '' or '$(Switch)' == '' or '$(Named)' == '' or '$(Active)' == '' or '$(Clear)' == '' or '$(Enter)' == '' or '$(Status)' == '' or '$(Approval)' == ''" Text="A copied member was not found" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" Lines="using DarkRPNext%3B%0Ausing DarkRPNext.Api%3B%0Apublic sealed partial class GameManager {%0A$([MSBuild]::Escape($(Ask)))%0A$([MSBuild]::Escape($(Join)))%0A$([MSBuild]::Escape($(Keep)))%0A$([MSBuild]::Escape($(Count)))%0A$([MSBuild]::Escape($(Holds)))%0A$([MSBuild]::Escape($(Applicant)))%0A$([MSBuild]::Escape($(Check)))%0A$([MSBuild]::Escape($(Couriers)))%0A$([MSBuild]::Escape($(Switch)))%0A$([MSBuild]::Escape($(Named)))%0Aprivate sealed partial class Session {%0A$([MSBuild]::Escape($(Active)))%0A$([MSBuild]::Escape($(Clear)))%0A}%0A}" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)Catalog.g.cs" Overwrite="true" Lines="#nullable enable annotations%0Ausing DarkRPNext.Api%3B%0Anamespace DarkRPNext%3B%0A$([MSBuild]::Escape($(Status)))%0A$([MSBuild]::Escape($(Approval)))%0Ainternal sealed partial class JobCatalogStartup {%0A$([MSBuild]::Escape($(Enter)))%0A}" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)Members.g.cs;$(IntermediateOutputPath)Catalog.g.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

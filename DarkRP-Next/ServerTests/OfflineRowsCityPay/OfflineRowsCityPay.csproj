@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- B-31 (also the B-29 budget half): the Mayor funds the Hospital from the treasury and its on-duty doctor is paid from
+       that money. The pay tick, the budget, the salary lines and the business post are copied unchanged from the game at
+       build time; the business book, policies and payout entries are compiled. The money ledger is a stand-in.
+       Run: dotnet run \-\-project ServerTests/OfflineRowsCityPay/OfflineRowsCityPay.csproj -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DefineConstants>$(DefineConstants);SERVER</DefineConstants>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067;CS8632</NoWarn>
+    <Rp>../../Code/Roleplay</Rp>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/StandinFiles.cs" />
+    <Compile Include="../GuardedRunner.cs" />
+    <Compile Include="../Business/Stubs.cs" />
+    <Compile Include="$(Rp)/Modules/Business/Shared/DrnBusiness.cs;$(Rp)/Modules/Business/Server/BusinessBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessContractBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessApplicationBook.Server.cs;$(Rp)/Modules/Business/Server/BusinessLogMerge.Server.cs;$(Rp)/Modules/Business/Server/BusinessAbsence.Server.cs;$(Rp)/Modules/Business/Server/BusinessPayouts.Server.cs;$(Rp)/Modules/Business/Server/BusinessLedger.Server.cs;$(Rp)/Configuration/BusinessPolicy.Server.cs;$(Rp)/Configuration/CityBudgetPolicy.Server.cs;$(Rp)/Configuration/PolicyValidation.Server.cs;$(Rp)/Extensions/AddonMetadata.cs" />
+  </ItemGroup>
+  <Target Name="CopyMembers" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Host>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Business/Server/GameManager.Business.Server.cs'))</Host>
+      <City>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/$(Rp)/Modules/Business/Server/CityAppointments.Server.cs'))</City>
+      <Records>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)internal sealed record CityBudgetLineRecord.*?CityBudgetRoot = [^\n]*?;').Value)</Records>
+      <Effective>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)internal \(int Tax, [^\n]*EffectiveBudget\(\).*?\n\t\}').Value)</Effective>
+      <Set>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)private DrnBusinessRefusal SetCityBudget\(.*?\n\t\}').Value)</Set>
+      <Targets>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)private IEnumerable&lt;\(BusinessRecord Business, int Amount\)> BudgetTargets\(.*?\n\t\}').Value)</Targets>
+      <Tick>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void AdvanceBusinessPay\(.*?\r?\n\t\}').Value)</Tick>
+      <Unsettled>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate sealed record UnsettledPay\(.*?(%3B|\r?\n\t\})\r?\n').Value)</Unsettled>
+      <Keep>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void KeepPay\(.*?\r?\n\t\}').Value)</Keep>
+      <Record>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void RecordPay\(.*?\r?\n\t\}').Value)</Record>
+      <Retry>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tprivate void RetryUnsettledPay\(.*?\r?\n\t\}').Value)</Retry>
+      <Post>$([System.Text.RegularExpressions.Regex]::Match($(Host), '(?s)\tinternal BankPostResult PostBusiness\(.*?\r?\n\t\}').Value)</Post>
+      <Salary>$([System.Text.RegularExpressions.Regex]::Match($(City), '(?s)\tinternal static Dictionary&lt;\(string, string\), int> SalaryLines\(.*?\r?\n\t\}').Value)</Salary>
+      <Wage>$([System.Text.RegularExpressions.Regex]::Match($(City), '(?s)\tinternal int PublicWage\(.*?\r?\n\t\}').Value)</Wage>
+    </PropertyGroup>
+    <Error Condition="'$(Records)' == '' or '$(Effective)' == '' or '$(Set)' == '' or '$(Targets)' == '' or '$(Tick)' == '' or '$(Unsettled)' == '' or '$(Keep)' == '' or '$(Record)' == '' or '$(Retry)' == '' or '$(Post)' == '' or '$(Salary)' == '' or '$(Wage)' == ''" Text="A copied member was not found in its source file" />
+    <ItemGroup>
+      <Copied Include="using System.Text.Json%3B using DarkRPNext%3B using Sandbox%3B public sealed partial class GameManager {" />
+      <Copied Include="$([MSBuild]::Escape($(Records)));$([MSBuild]::Escape($(Effective)));$([MSBuild]::Escape($(Set)));$([MSBuild]::Escape($(Targets)));$([MSBuild]::Escape($(Tick)));$([MSBuild]::Escape($(Unsettled)));$([MSBuild]::Escape($(Keep)));$([MSBuild]::Escape($(Record)))" />
+      <Copied Include="$([MSBuild]::Escape($(Retry)));$([MSBuild]::Escape($(Post)));$([MSBuild]::Escape($(Salary)));$([MSBuild]::Escape($(Wage)))" />
+      <Copied Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)Members.g.cs" Overwrite="true" WriteOnlyWhenDifferent="true" Lines="@(Copied)" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)Members.g.cs" /></ItemGroup>
+  </Target>
+</Project>

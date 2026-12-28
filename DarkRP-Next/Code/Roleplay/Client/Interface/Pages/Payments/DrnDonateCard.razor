@@ -1,0 +1,31 @@
+@using System
+@using System.Linq
+@using Sandbox.UI
+@namespace DarkRPNext.Client
+@inherits DrnThemedPanel
+
+@* Donate to the city or a business (P-23, Banking a4f5e11): amount, where the money comes from, Donate. The host takes
+   cash first unless a source is picked, checks the amount and the per-transaction cap, and answers with BankResultReply. *@
+<root>
+	<DrnCard Title=@($"Donate to {TargetName}") Subtitle="A gift: nothing is bought and it can't be undone">
+		<Actions>
+			@if ( Closed != null )
+			{
+				<DrnButton Text="Close" Compact=@true Variant=@DrnButton.Kind.Ghost Pressed=@Closed />
+			}
+		</Actions>
+		<ChildContent>
+			<div class="drn-stack">
+				<DrnField Prefix="$" Numeric=@true MaxLength=@(8) Placeholder="Whole dollars" Value=@amount Hint=@SourceHint
+					Changed=@((string text) => { amount = text; }) />
+				<DrnTabs Chips=@true Items=@PresetTabs Selected=@amount Changed=@((string id) => { amount = id; }) />
+				@if ( CashOn )
+				{
+					<DrnTabs Chips=@true Items=@SourceTabs Selected=@(from.ToString()) Changed=@ChooseSource />
+				}
+				<DrnButton Text=@ButtonText Icon="volunteer_activism" Variant=@DrnButton.Kind.Primary Wide=@true Disabled=@(!CanDonate)
+					Pressed=@Donate />
+			</div>
+		</ChildContent>
+	</DrnCard>
+</root>

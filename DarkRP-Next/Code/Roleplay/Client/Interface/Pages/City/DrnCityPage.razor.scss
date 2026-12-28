@@ -1,0 +1,108 @@
+@import "/Roleplay/Client/Interface/Theme/DrnTokens.scss";
+
+// The page fills the shell's content area; DrnPage centres the column and owns all spacing.
+DrnCityPage {
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+	flex-direction: column;
+}
+
+// The chosen notice: heading and prompt stay at the top of the Tall detail slot; the message fills the rest and
+// scrolls. No line-height override: s&box measures text at its default line height, so an override hides the last line.
+
+.drn-city-notice {
+	flex-direction: column;
+	justify-content: flex-start;
+	gap: $drn-inline-gap;
+	min-width: 0;
+	width: 100%;
+	height: $drn-detail-tall;
+
+	> Label {
+		flex-shrink: 0;
+	}
+}
+
+.drn-city-notice-message {
+	// A second inline gap above the box keeps a half-scrolled line clear of the prompt.
+	margin-top: $drn-inline-gap;
+	flex-direction: column;
+	align-items: stretch;
+	justify-content: flex-start;
+	flex-grow: 1;
+	flex-shrink: 1;
+	min-height: 0;
+	overflow-y: scroll;
+
+	> Label {
+		flex-shrink: 0;
+	}
+}
+
+
+// Map tab: a drawn top-down map. Pins are placed by percent from data (left/top); everything else is Theme's.
+.drn-city-map {
+	position: relative;
+	width: 100%;
+	height: calc( $drn-detail-tall * 3 ); // the full-screen menu: the chosen pin sits beside it, not under it
+	border-radius: $drn-radius-md;
+	overflow: hidden;
+	flex-shrink: 0;
+}
+
+// One pin: a small round Theme row (its border turns accent when chosen, same size), centred on its point.
+.drn-city-pin {
+	position: absolute;
+	width: $drn-button-compact;
+	height: $drn-button-compact;
+	border-radius: $drn-button-compact;
+	align-items: center;
+	justify-content: center;
+	transform: translateX( -50% ) translateY( -50% );
+	cursor: pointer;
+
+	&.you {
+		cursor: default;
+	}
+}
+
+.drn-city-map-legend {
+	flex-direction: row;
+	flex-wrap: wrap;
+	gap: $drn-inline-gap;
+	margin-top: $drn-inline-gap;
+}
+
+// Assets' downtown overview picture, placed by percent from its frame (OverviewStyle), under every pin.
+.drn-city-map-image {
+	position: absolute;
+	background-size: 100% 100%;
+	background-repeat: no-repeat;
+	pointer-events: none;
+}
+
+// The tabs' columns: cards keep the section gap and their own height; the page scrolls, not the columns.
+// Both classes, so these outrank Theme's list gap between the cards. The columns end level: the last card takes the rest.
+.drn-split.drn-city-cols {
+	align-items: stretch;
+
+	> .drn-split-main > *:last-child { flex-grow: 1; }
+	> .drn-split-side > *:last-child { flex-grow: 1; }
+
+	> .drn-split-main,
+	> .drn-split-side {
+		gap: $drn-section-gap;
+
+		> * {
+			flex-shrink: 0;
+		}
+	}
+
+	// The narrow side column (emergency calls): a row's badge and distance stack, so the call's text keeps its width.
+	> .drn-split-side .drn-row-trailing {
+		flex-direction: column;
+		align-items: flex-end;
+	}
+}

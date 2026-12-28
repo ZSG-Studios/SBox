@@ -1,0 +1,4 @@
+{
+    "drn.social.roll.nearby": "Someone nearby rolled a {face}.",
+    "drn.social.roll.sized": "Someone nearby rolled {face} on a d{sides}."
+}
